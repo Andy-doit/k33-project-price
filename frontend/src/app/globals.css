@@ -1,0 +1,65 @@
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Ngăn trượt cạnh phải dựng trên hộp thoại Radix */
+.rt-DialogContent.app-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  animation: none;
+}
+
+/* In phiếu báo giá: chỉ in hộp thoại đang mở */
+@media print {
+  body:has(.print-sheet) > .radix-themes:first-of-type {
+    display: none;
+  }
+  .rt-BaseDialogOverlay:has(.print-sheet),
+  .rt-BaseDialogOverlay:has(.print-sheet) :is(.rt-BaseDialogScroll, .rt-BaseDialogScrollPadding) {
+    position: static;
+    display: block;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .rt-BaseDialogOverlay:has(.print-sheet)::before {
+    display: none;
+  }
+  .rt-DialogContent.print-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    box-shadow: none;
+  }
+}

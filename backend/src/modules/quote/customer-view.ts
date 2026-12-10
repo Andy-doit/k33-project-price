@@ -1,0 +1,112 @@
+/**
+ * Nội dung phiếu báo giá GỬI KHÁCH: không có tên đại lý, mã dịch vụ nội bộ, địa chỉ ô Excel hay giá mua.
+ * Khách thấy tên hãng vận chuyển (nếu xác định được), thời gian giao, các khoản bằng tên thương mại và tổng tiền.
+ */
+
+const CARRIERS: Array<[RegExp, string]> = [
+  [/\bUPS(?![A-Z])/i, 'UPS'],
+  [/\bDHL(?![A-Z])/i, 'DHL'],
+  [/\bFED\s?EX(?![A-Z])/i, 'FedEx'],
+  [/\bTNT(?![A-Z])/i, 'TNT'],
+  [/\bTOLL(?![A-Z])/i, 'TOLL'],
+  [/\bAUS?\s?POST(?![A-Z])/i, 'AUPOST'],
+  [/\bARAMEX(?![A-Z])/i, 'Aramex'],
+];
+
+/** Phí giao nội địa ở nước đến: là phụ phí, không được xếp hạng như cước vận chuyển. */
+export function isLocalDelivery(destZone: string | null | undefined): boolean {
+  return /GIAO\s*NỘI\s*ĐỊA|LOCAL\s*TRUCKING/i.test((destZone || '').normalize('NFC'));
+}
+
+export const GENERIC_SERVICE_NAME = 'Chuyển phát quốc tế';
+
+/** Chỉ lấy tên hãng trong danh sách đã biết — không bao giờ in nguyên chữ của file đại lý. */
+export function publicServiceName(texts: Array<string | null | undefined>): string {
+  for (const text of texts) {
+    if (!text) continue;
+    for (const [re, name] of CARRIERS) {
+      if (re.test(text)) return name;
+    }
+  }
+  return GENERIC_SERVICE_NAME;
+}
+
+export function publicDeliveryTime(text: string | null | undefined): string | null {
+  const m = /(\d{1,2})\s*[-–]\s*(\d{1,2})\s*(?:ngày|days?)/i.exec((text || '').normalize('NFC'));
+  return m ? `${m[1]}–${m[2]} ngày` : null;
+}
+
+export interface CustomerLine {
+  label: string;
+  /** null = đã nằm trong giá hoặc chưa xác nhận, xem note */
+  amount: number | null;
+  note: string | null;
+}
+
+export interface CustomerView {
+  service_name: string;
+  delivery_time: string | null;
+  total: number | null;
+  lines: CustomerLine[];
+}
+
+interface StoredLine {
+  code?: string;
+  labelVi?: string;
+  label_vi?: string;
+  amount?: number;
+  status?: string;
+}
+
+const LABEL_BY_CODE: Record<string, string> = {
+  BASE_FREIGHT: 'Cước vận chuyển',
+  FUEL_SURCHARGE: 'Phụ phí xăng dầu',
+  VAT: 'Thuế VAT',
+};
+
+function lineLabel(line: StoredLine, hidden: string[]): string {
+  const code = line.code || '';
+  if (LABEL_BY_CODE[code]) return LABEL_BY_CODE[code];
+  if (code.startsWith('VAT')) return LABEL_BY_CODE.VAT;
+  // Tên phụ phí trong file thì giữ, trừ khi lẫn địa chỉ ô, tên sheet hoặc tên đại lý
+  const name = (line.labelVi || line.label_vi || '').replace(/\([^)]*\)/g, '').trim();
+  const lower = name.toLowerCase();
+  const leaks = name.length > 60 || /sheet|ô\s?[A-Z]+\d+/i.test(name) || hidden.some((h) => h && lower.includes(h));
+  return name && !leaks ? name : 'Phụ phí khác';
+}
+
+/**
+ * Tổng khách trả có thể đã cộng lãi: dòng cước vận chuyển = tổng trừ các khoản phụ phí,
+ * để phiếu luôn cộng khớp và không lộ giá mua.
+ */
+export function buildCustomerView(input: {
+  total: number | null;
+  breakdown: StoredLine[];
+  serviceTexts: Array<string | null | undefined>;
+  /** Tên/mã đại lý không được phép xuất hiện trên phiếu. */
+  hiddenNames?: string[];
+}): CustomerView {
+  const hidden = (input.hiddenNames ?? []).flatMap((n) => [n.toLowerCase(), n.split('_')[0].toLowerCase()]).filter((n) => n.length > 2);
+  const lines: CustomerLine[] = [];
+  let others = 0;
+  for (const line of input.breakdown) {
+    if (line.code === 'BASE_FREIGHT') continue;
+    const amount = line.amount ?? 0;
+    if (line.status === 'CHARGED' && amount > 0) {
+      others += amount;
+      lines.push({ label: lineLabel(line, hidden), amount, note: null });
+    } else if (line.status === 'INCLUDED') {
+      lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Đã gồm trong cước' });
+    } else if (line.status === 'UNKNOWN') {
+      lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Chưa xác nhận' });
+    }
+  }
+  const total = input.total;
+  const freight = total === null ? null : Math.round((total - others) * 100) / 100;
+  return {
+    service_name: publicServiceName(input.serviceTexts),
+    delivery_time: input.serviceTexts.map(publicDeliveryTime).find(Boolean) ?? null,
+    total,
+    lines: [{ label: LABEL_BY_CODE.BASE_FREIGHT, amount: freight, note: null }, ...lines],
+  };
+}

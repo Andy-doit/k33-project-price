@@ -1,0 +1,221 @@
+'use client';
+
+import { Button, Input, Select } from '@/components/ui';
+import { useState } from 'react';
+import type { BatchSummaryResponse } from '@/types/pricing';
+
+type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
+
+export interface RuleEdits {
+  surcharge_amount?: number;
+  surcharge_unit?: string;
+  currency?: string;
+  min_surcharge_amount?: number;
+  tier_amounts?: {
+    weight?: number[];
+    item?: number[];
+    range_min?: number;
+    range_max?: number;
+    extra_per_piece?: number;
+  };
+}
+
+interface StoredTiers {
+  weightTiers?: Array<{ minKg?: number | null; maxKg?: number | null; amount: number }>;
+  itemTiers?: Array<{ minCount?: number | null; maxCount?: number | null; amount: number }>;
+  rangeMin?: number;
+  rangeMax?: number;
+  extraPerPiece?: { amount: number; unitLabel?: string };
+}
+
+const UNITS: Array<[string, string]> = [
+  ['PER_SHIPMENT', '/lô'],
+  ['PER_KG', '/kg'],
+  ['PER_ITEM', '/món, kiện'],
+  ['PERCENT', '%'],
+  ['NOTE_ONLY', 'Chỉ ghi chú'],
+];
+const CURRENCIES = ['VND', 'USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD'];
+const FIELD = 'rounded border border-slate-300 bg-white px-1.5 py-1 text-[10px] tabular-nums';
+
+function readTiers(json?: string | null): StoredTiers {
+  if (!json) return {};
+  try {
+    return (JSON.parse(json) as StoredTiers) || {};
+  } catch {
+    return {};
+  }
+}
+
+const toNumber = (text: string) => Number(text.replace(/[\s,]/g, ''));
+
+export function PolicyRuleActions({
+  rule,
+  pending,
+  onReview,
+}: {
+  rule: PolicyRule;
+  pending: boolean;
+  onReview: (status: 'APPROVED' | 'HOLD', edits?: RuleEdits) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const tiers = readTiers(rule.tiers_json);
+  const tiered = Boolean(tiers.weightTiers?.length || tiers.itemTiers?.length || tiers.rangeMax);
+  const name = rule.commodity_name_vi || rule.commodity_code || 'quy tắc';
+
+  const amountFields: Array<{ key: string; label: string; current: number }> = [
+    ...(tiers.weightTiers || []).map((t, i) => ({
+      key: `w${i}`,
+      label: `${t.minKg ?? 0}–${t.maxKg ?? '∞'} kg`,
+      current: t.amount,
+    })),
+    ...(tiers.itemTiers || []).map((t, i) => ({
+      key: `i${i}`,
+      label: `${t.minCount ?? 1}–${t.maxCount ?? '∞'} món`,
+      current: t.amount,
+    })),
+    ...(tiers.rangeMin !== undefined ? [{ key: 'rmin', label: 'Khoảng: từ', current: tiers.rangeMin }] : []),
+    ...(tiers.rangeMax !== undefined ? [{ key: 'rmax', label: 'Khoảng: đến', current: tiers.rangeMax }] : []),
+    ...(tiers.extraPerPiece
+      ? [{ key: 'extra', label: `Cộng thêm/${tiers.extraPerPiece.unitLabel || 'món'}`, current: tiers.extraPerPiece.amount }]
+      : []),
+    ...(!tiered ? [{ key: 'amount', label: 'Số tiền', current: rule.surcharge_amount }] : []),
+  ];
+
+  /** Chỉ gửi những ô người duyệt đã gõ. Trả null khi có số không hợp lệ. */
+  const collect = (): RuleEdits | null => {
+    const typed = Object.entries(draft).filter(([, v]) => v.trim() !== '');
+    for (const [key, value] of typed) {
+      if (key !== 'unit' && key !== 'currency' && !(toNumber(value) >= 0)) return null;
+    }
+    const get = (key: string) => (draft[key]?.trim() ? toNumber(draft[key]) : undefined);
+    const edits: RuleEdits = {
+      surcharge_amount: get('amount'),
+      surcharge_unit: draft.unit && draft.unit !== rule.surcharge_unit ? draft.unit : undefined,
+      currency: draft.currency && draft.currency !== (rule.currency || 'VND') ? draft.currency : undefined,
+      min_surcharge_amount: get('min'),
+    };
+    const list = (prefix: string, values: Array<{ amount: number }> | undefined) =>
+      values?.some((_, i) => get(`${prefix}${i}`) !== undefined)
+        ? values.map((t, i) => get(`${prefix}${i}`) ?? t.amount)
+        : undefined;
+    const tierEdits = {
+      weight: list('w', tiers.weightTiers),
+      item: list('i', tiers.itemTiers),
+      range_min: get('rmin'),
+      range_max: get('rmax'),
+      extra_per_piece: get('extra'),
+    };
+    if (Object.values(tierEdits).some((v) => v !== undefined)) edits.tier_amounts = tierEdits;
+    return edits;
+  };
+
+  const submit = async (status: 'APPROVED' | 'HOLD') => {
+    const edits = collect();
+    if (!edits) {
+      setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000.');
+      return;
+    }
+    setError('');
+    if (await onReview(status, edits)) {
+      setDraft({});
+      setOpen(false);
+    }
+  };
+
+  const hasDraft = Object.values(draft).some((v) => v.trim() !== '');
+  const set = (key: string, value: string) => setDraft((prev) => ({ ...prev, [key]: value }));
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center gap-1">
+        <Button variant="secondary" size="1"
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? 'Đóng' : 'Sửa'}
+        </Button>
+        <Button variant="success" size="1"
+          type="button"
+          disabled={pending || (rule.rule_status === 'APPROVED' && !hasDraft)}
+          onClick={() => void submit('APPROVED')}
+        >
+          Duyệt
+        </Button>
+        <Button variant="secondary" size="1"
+          type="button"
+          disabled={pending || (rule.rule_status === 'HOLD' && !hasDraft)}
+          onClick={() => void submit('HOLD')}
+        >
+          Giữ lại
+        </Button>
+      </div>
+      {open && (
+        <div className="flex max-w-md flex-wrap justify-end gap-1.5 rounded border border-slate-200 bg-slate-50 p-2">
+          {amountFields.map((field) => (
+            <label key={field.key} className="flex items-center gap-1 text-[10px] text-slate-600">
+              {field.label}
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={draft[field.key] ?? ''}
+                onChange={(e) => set(field.key, e.target.value)}
+                placeholder={field.current.toLocaleString('vi-VN')}
+                aria-label={`${field.label} — ${name}`}
+                className={`${FIELD} w-24 text-right`}
+              />
+            </label>
+          ))}
+          <Select
+            aria-label={`Đơn vị — ${name}`}
+            value={draft.unit ?? rule.surcharge_unit}
+            onChange={(e) => set('unit', e.target.value)}
+            className={FIELD}
+          >
+            {!UNITS.some(([value]) => value === rule.surcharge_unit) && (
+              <option value={rule.surcharge_unit}>{rule.surcharge_unit}</option>
+            )}
+            {UNITS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={`Tiền tệ — ${name}`}
+            value={draft.currency ?? rule.currency ?? 'VND'}
+            onChange={(e) => set('currency', e.target.value)}
+            className={FIELD}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          <label className="flex items-center gap-1 text-[10px] text-slate-600">
+            Tối thiểu
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={draft.min ?? ''}
+              onChange={(e) => set('min', e.target.value)}
+              placeholder={rule.min_surcharge_amount?.toLocaleString('vi-VN') ?? 'không'}
+              aria-label={`Mức tối thiểu — ${name}`}
+              className={`${FIELD} w-24 text-right`}
+            />
+          </label>
+          <span className="w-full text-right text-[10px] text-slate-500">Sửa xong bấm Duyệt hoặc Giữ lại để lưu.</span>
+        </div>
+      )}
+      {error && (
+        <span role="alert" className="text-[10px] font-semibold text-red-700">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}

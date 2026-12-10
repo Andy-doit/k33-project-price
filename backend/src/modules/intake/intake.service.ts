@@ -1,0 +1,1588 @@
+import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
+import { isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
+import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
+import { isUnreviewedRule, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
+import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '@infrastructure/prisma/prisma.service';
+import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
+import { IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
+import { ExtractedSurchargeRule, WorkbookParseResult } from '@modules/parser/strategies/excel-parser.strategy';
+import { ValidatorFinding } from '@modules/parser/validators/rate-table.validator';
+import { SkillService } from '@modules/skill/skill.service';
+import { DIFF_FIELDS, diffKey, loadBaseline, loadPriceChanges } from '@modules/candidate/price-change';
+import { appendAiRun, estimateCostUsd, IMPORT_MODELS, listAiRuns, type AiRunRecord } from '@infrastructure/ai-gateway/ai-run';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import AdmZip from 'adm-zip';
+import { XMLParser } from 'fast-xml-parser';
+import { v4 as uuidv4 } from 'uuid';
+
+/** Đọc lúc chạy để test trỏ được sang thư mục tạm. */
+const storageDir = () => process.env.K33_STORAGE_DIR || path.resolve(__dirname, '..', '..', '..', '..', 'storage', 'raw');
+
+export interface BatchParserMetadata {
+  engine: string;
+  ingestionMode: IngestionMode;
+  aiUsed: boolean;
+  aiStatus: string;
+  aiWarning?: string | null;
+  effectiveNote?: string | null;
+  aiInsights?: ExcelSheetAiInsight[];
+  aiAuditQuestions?: CrossSheetAuditQuestion[];
+  /** Model người nạp đã chọn; "Đọc lại file" dùng đúng model này */
+  modelChoice?: string;
+  aiFailedSheets?: string[];
+  validatorFindings?: ValidatorFinding[];
+  fixedFxHints?: WorkbookParseResult['fixedFxHints'];
+  unreadCells?: WorkbookParseResult['unreadCells'];
+  globalVatPolicy?: WorkbookParseResult['globalVatPolicy'];
+  appliedSkillId?: string | null;
+  appliedSkillCode?: string | null;
+  appliedSkillSummary?: string | null;
+  /** Tài liệu hướng dẫn đã gửi cho AI trong lần đọc này */
+  guidanceUsed?: UsedGuidance[];
+  /** Phiên bản bộ đọc đã tạo ra kết quả này (xem READER_VERSION). */
+  readerVersion?: number;
+}
+
+/** Tăng khi bộ đọc file có sửa lỗi ảnh hưởng kết quả; bản đọc bằng số cũ hơn sẽ được nhắc đọc lại. */
+export const READER_VERSION = 3;
+
+export function encodeParserMeta(meta: BatchParserMetadata): string {
+  return JSON.stringify({ ...meta, readerVersion: READER_VERSION });
+}
+
+export function decodeParserMeta(raw: string | null | undefined): BatchParserMetadata {
+  if (!raw) {
+    return {
+      engine: 'v2.1-nestjs-stream',
+      ingestionMode: 'RULE_ONLY_NO_AI',
+      aiUsed: false,
+      aiStatus: 'LEGACY',
+      aiWarning: null,
+      effectiveNote: null,
+      aiInsights: [],
+      validatorFindings: [],
+      fixedFxHints: [],
+      globalVatPolicy: null,
+    };
+  }
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<BatchParserMetadata>;
+      return {
+        engine: parsed.engine || 'v2.2-nestjs-hybrid',
+        ingestionMode: parsed.ingestionMode || 'RULE_ONLY_NO_AI',
+        aiUsed: Boolean(parsed.aiUsed),
+        aiStatus: parsed.aiStatus || 'UNKNOWN',
+        aiWarning: parsed.aiWarning ?? null,
+        effectiveNote: parsed.effectiveNote ?? null,
+        aiInsights: Array.isArray(parsed.aiInsights) ? parsed.aiInsights : [],
+        aiAuditQuestions: Array.isArray(parsed.aiAuditQuestions) ? parsed.aiAuditQuestions : [],
+        aiFailedSheets: Array.isArray(parsed.aiFailedSheets) ? parsed.aiFailedSheets : [],
+        modelChoice: typeof parsed.modelChoice === 'string' ? parsed.modelChoice : undefined,
+        validatorFindings: Array.isArray(parsed.validatorFindings) ? parsed.validatorFindings : [],
+        fixedFxHints: Array.isArray(parsed.fixedFxHints) ? parsed.fixedFxHints : [],
+        unreadCells: Array.isArray(parsed.unreadCells) ? parsed.unreadCells : [],
+        globalVatPolicy: parsed.globalVatPolicy ?? null,
+        appliedSkillId: parsed.appliedSkillId ?? null,
+        appliedSkillCode: parsed.appliedSkillCode ?? null,
+        appliedSkillSummary: parsed.appliedSkillSummary ?? null,
+        guidanceUsed: Array.isArray(parsed.guidanceUsed) ? parsed.guidanceUsed : [],
+        readerVersion: typeof parsed.readerVersion === 'number' ? parsed.readerVersion : 0,
+      };
+    } catch {
+      // Fallback for legacy non-JSON parserVersion string
+    }
+  }
+  return {
+    engine: raw,
+    ingestionMode: 'RULE_ONLY_NO_AI',
+    aiUsed: false,
+    aiStatus: 'LEGACY',
+    aiWarning: null,
+    effectiveNote: null,
+    aiInsights: [],
+    validatorFindings: [],
+    fixedFxHints: [],
+    globalVatPolicy: null,
+  };
+}
+
+export { toPartnerCode };
+
+@Injectable()
+export class IntakeService {
+  constructor(
+    private prisma: PrismaService,
+    private parserDispatcher: ParserDispatcher,
+    private skillService: SkillService,
+    private guidanceService: GuidanceService,
+  ) {}
+
+  public async processUpload(
+    fileBuffer: Buffer,
+    filename: string,
+    mimeType: string,
+    partnerIdParam?: string,
+    /** Model người nạp file chọn; bỏ trống thì dùng cấu hình máy chủ. */
+    model?: string,
+  ) {
+    if (!fileBuffer || fileBuffer.length === 0) {
+      throw new BadRequestException('Nội dung file rỗng!');
+    }
+
+    // File .xls cũ (hoặc Excel đặt mật khẩu) bắt đầu bằng D0 CF 11 E0: bộ đọc không mở được
+    if (fileBuffer.length >= 4 && fileBuffer.readUInt32BE(0) === 0xd0cf11e0) {
+      throw new BadRequestException(
+        'Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. Hãy mở bằng Excel, bỏ mật khẩu và lưu lại thành .xlsx.',
+      );
+    }
+
+    // 1. Calculate SHA-256 for Idempotency
+    const fileSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const fileSizeBytes = fileBuffer.length;
+
+    // 2. Partner resolution: explicit parameter -> filename -> content signature
+    const partnerCatalog = PARTNER_CATALOG;
+
+    // Nhà cung cấp mới: tên người dùng nhập được chuẩn hóa thành mã riêng
+    const requested = partnerIdParam && partnerIdParam !== 'AUTO' ? partnerIdParam.trim() : '';
+    const requestedCode = toPartnerCode(requested);
+    let detectedPid = requestedCode || 'GENERIC';
+    let detectedPname = partnerCatalog[detectedPid] || requested || 'ĐỐI TÁC VẬN CHUYỂN';
+
+    if (detectedPid === 'GENERIC') {
+      const fnameUpper = filename.normalize('NFC').toUpperCase();
+      if (fnameUpper.includes('LOGASIA')) {
+        detectedPid = 'LOGASIA';
+      } else if (fnameUpper.includes('SPT') || fnameUpper.includes('SGLOBAL')) {
+        detectedPid = 'SPT';
+      } else if (/(?<![A-Z])NAM[\s_.-]*(?:ĐẾ|DE)(?![A-Z])/.test(fnameUpper)) {
+        detectedPid = 'NAM_DE';
+      } else if (fnameUpper.includes('KANGO')) {
+        detectedPid = 'KANGO';
+      } else if (fnameUpper.includes('MKLOG')) {
+        detectedPid = 'MKLOG';
+      } else {
+        // Fallback: inspect raw file text/XML for known partner signatures (even when renamed)
+        const snippet = fileBuffer.toString('utf8', 0, Math.min(fileBuffer.length, 200000)).toUpperCase();
+        if (snippet.includes('LOGASIA')) detectedPid = 'LOGASIA';
+        else if (snippet.includes('SAIGON POSTEL') || snippet.includes('SGLOBAL')) detectedPid = 'SPT';
+        else if (snippet.includes('NAM ĐẾ') || snippet.includes('NAM DE')) detectedPid = 'NAM_DE';
+        else if (snippet.includes('KANGO')) detectedPid = 'KANGO';
+        else if (snippet.includes('MKLOG')) detectedPid = 'MKLOG';
+      }
+      detectedPname = partnerCatalog[detectedPid] || 'ĐỐI TÁC VẬN CHUYỂN';
+    }
+
+    // 3. Check existing receipt
+    const existingReceipt = await this.prisma.sourceReceipt.findFirst({
+      where: { fileSha256 },
+      include: { batches: true },
+    });
+
+    if (!existingReceipt && requestedCode && !partnerCatalog[requestedCode]) {
+      const known = await this.prisma.sourceReceipt.findMany({
+        distinct: ['partnerId'],
+        select: { partnerId: true },
+      });
+      const codes = [...Object.keys(partnerCatalog), ...known.map((k) => k.partnerId)];
+      const similar = codes.includes(requestedCode) ? undefined : codes.find((c) => isSimilarPartnerCode(c, requestedCode));
+      if (similar) {
+        throw new BadRequestException(
+          `"${requested}" gần giống nhà cung cấp đã có (${partnerCatalog[similar] || similar}). Hãy chọn nhà cung cấp đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.`,
+        );
+      }
+    }
+
+    // Không gộp các đại lý lạ vào một mã chung: kích hoạt bảng sau sẽ thay thế bảng của đại lý khác
+    if (!existingReceipt && detectedPid === 'GENERIC') {
+      throw new BadRequestException(
+        'Không nhận ra nhà cung cấp từ file. Hãy chọn nhà cung cấp, hoặc chọn "Nhà cung cấp mới" và nhập tên.',
+      );
+    }
+
+    const now = new Date();
+    const saveDir = path.join(
+      storageDir(),
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+    );
+    if (!fs.existsSync(saveDir)) {
+      fs.mkdirSync(saveDir, { recursive: true });
+    }
+    const storagePath = path.join(saveDir, `${fileSha256}.${filename.split('.').pop() || 'bin'}`);
+
+    let receiptId = '';
+    let receiptCode = '';
+    let isDuplicate = false;
+
+    if (existingReceipt) {
+      isDuplicate = true;
+      receiptId = existingReceipt.id;
+      receiptCode = existingReceipt.receiptCode;
+      detectedPid = existingReceipt.partnerId;
+      detectedPname = existingReceipt.partnerName;
+      if (!fs.existsSync(storagePath)) {
+        fs.writeFileSync(storagePath, fileBuffer);
+      }
+    } else {
+      receiptId = uuidv4();
+      receiptCode = `RCP-${detectedPid}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
+
+      // Save immutable raw file
+      fs.writeFileSync(storagePath, fileBuffer);
+
+      await this.prisma.sourceReceipt.create({
+        data: {
+          id: receiptId,
+          receiptCode,
+          partnerId: detectedPid,
+          partnerName: detectedPname,
+          channel: 'PORTAL_UPLOAD',
+          receivedAt: now.toISOString().replace('T', ' ').slice(0, 19),
+          sourceFilename: filename,
+          fileSha256,
+          fileSizeBytes,
+          intakeStatus: 'VALIDATED',
+          notes: 'File tiếp nhận qua Web Console (NestJS Backend)',
+        },
+      });
+
+      await this.prisma.rawArtifact.create({
+        data: {
+          id: uuidv4(),
+          receiptId,
+          storageUri: storagePath,
+          mimeType,
+          totalSheets: 0,
+          sheetCatalogJson: '[]',
+          isImmutable: 1,
+        },
+      });
+    }
+
+    // 4. Check if batch already exists for this receipt
+    let batch = await this.prisma.candidateBatch.findFirst({
+      where: { receiptId },
+    });
+
+    if (batch && batch.batchStatus === 'AI_UNAVAILABLE') {
+      return this.reparseBatch(batch.id, true, model);
+    }
+
+    let totalRows = 0;
+    let validRows = 0;
+    let warningRows = 0;
+    let parserMeta: BatchParserMetadata;
+    let aiRun: AiRunRecord | null = null;
+
+    if (batch) {
+      // File đã đọc rồi: chọn model là chạy thử để so sánh, không ghi gì vào bảng giá
+      if (model) {
+        const guidance = await this.guidanceService.resolveForPartner(detectedPid);
+        aiRun = (
+          await this.readFile(model, { fileBuffer, filename, mimeType, fileSha256, partnerName: detectedPname, partnerId: detectedPid, guidance: guidance.text, applied: false })
+        ).aiRun;
+      }
+      totalRows = batch.totalRowsExtracted || 0;
+      validRows = batch.validRowsCount || 0;
+      warningRows = batch.warningRowsCount || 0;
+      parserMeta = decodeParserMeta(batch.parserVersion);
+    } else {
+      // 5. Parse items + surcharges + sheet catalog using ParserDispatcher
+      const guidance = await this.guidanceService.resolveForPartner(detectedPid);
+      const read = await this.readFile(model, { fileBuffer, filename, mimeType, fileSha256, partnerName: detectedPname, partnerId: detectedPid, guidance: guidance.text, applied: true });
+      const parseOutput = read.parseOutput;
+      aiRun = read.aiRun;
+      const activeSkill = await this.skillService.findActiveSkillForPartner(detectedPid);
+      const skillApply = activeSkill
+        ? await this.skillService.applySkillToParsedData(activeSkill.id, parseOutput)
+        : null;
+
+      parserMeta = {
+        engine: 'v2.4-p0-validated',
+        modelChoice: model,
+        ingestionMode: parseOutput.ingestionMode,
+        aiUsed: parseOutput.aiUsed,
+        aiStatus: parseOutput.aiStatus,
+        aiWarning: parseOutput.aiWarning ?? null,
+        effectiveNote: parseOutput.effectiveNote ?? null,
+        aiInsights: parseOutput.aiInsights ?? [],
+        aiAuditQuestions: parseOutput.aiAuditQuestions ?? [],
+        aiFailedSheets: parseOutput.aiFailedSheets ?? [],
+        validatorFindings: parseOutput.validatorFindings ?? [],
+        fixedFxHints: parseOutput.fixedFxHints ?? [],
+        unreadCells: parseOutput.unreadCells ?? [],
+        globalVatPolicy: parseOutput.globalVatPolicy ?? null,
+        guidanceUsed: parseOutput.ingestionMode === 'HYBRID_EXCEL_AI' ? guidance.used : [],
+        appliedSkillId: skillApply?.skillId ?? null,
+        appliedSkillCode: skillApply?.skillCode ?? null,
+        appliedSkillSummary: skillApply?.summaryVi ?? null,
+      };
+
+      if (parseOutput.sheetCatalog.length > 0) {
+        await this.prisma.rawArtifact.updateMany({
+          where: { receiptId },
+          data: {
+            totalSheets: parseOutput.sheetCatalog.length,
+            sheetCatalogJson: JSON.stringify(parseOutput.sheetCatalog),
+          },
+        });
+      }
+
+      const latestPartnerBatch = await this.prisma.candidateBatch.findFirst({
+        where: { receipt: { partnerId: detectedPid } },
+        orderBy: { versionNumber: 'desc' },
+      });
+      const nextVersion = (latestPartnerBatch?.versionNumber || 0) + 1;
+
+      const batchId = uuidv4();
+      const batchCode = `BAT-${detectedPid}-V${nextVersion}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 12)}`;
+      const initialStatus =
+        parseOutput.ingestionMode === 'AI_UNAVAILABLE' && parseOutput.items.length === 0
+          ? 'AI_UNAVAILABLE'
+          : 'PENDING_REVIEW';
+
+      await this.prisma.candidateBatch.create({
+        data: {
+          id: batchId,
+          receiptId,
+          batchCode,
+          versionNumber: nextVersion,
+          parserVersion: encodeParserMeta(parserMeta),
+          batchStatus: initialStatus,
+          effectiveFrom: parseOutput.effectiveFromHint ?? null,
+        },
+      });
+
+      const built = this.buildCandidateRows(parseOutput.items, batchId, detectedPid);
+      validRows = built.validRows;
+      warningRows = built.warningRows;
+      const candidateRows = built.candidateRows;
+
+      // Batch insert candidate items in chunks of 500 (SQLite bind parameter safety)
+      const CHUNK_SIZE = 500;
+      for (let i = 0; i < candidateRows.length; i += CHUNK_SIZE) {
+        await this.prisma.candidateItem.createMany({
+          data: candidateRows.slice(i, i + CHUNK_SIZE),
+        });
+      }
+
+      // Batch insert extracted SurchargeRules (Mandatory baseline fees, Remote Zipcodes, Commodity fees, Unsupported rules)
+      if (parseOutput.surcharges.length > 0) {
+        const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, detectedPid);
+
+        for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
+          await this.prisma.surchargeRule.createMany({
+            data: surchargeRows.slice(i, i + CHUNK_SIZE),
+          });
+        }
+      }
+
+      // Batch insert Country-to-Zone mappings (DHL - ZONE, UPS - Zone)
+      if (parseOutput.countryZones && parseOutput.countryZones.length > 0) {
+        const czRows = parseOutput.countryZones.map((cz) => ({
+          id: uuidv4(),
+          receiptId,
+          partnerId: detectedPid,
+          carrierCode: cz.carrierCode,
+          serviceName: cz.serviceName || null,
+          countryName: cz.countryName,
+          countryCode: cz.countryCode || null,
+          zoneCode: cz.zoneCode,
+          sourceSheetName: cz.sourceSheetName,
+          sourceRowIndex: cz.sourceRowIndex,
+        }));
+
+        for (let i = 0; i < czRows.length; i += CHUNK_SIZE) {
+          await this.prisma.countryZoneMapping.createMany({
+            data: czRows.slice(i, i + CHUNK_SIZE),
+          });
+        }
+      }
+
+      totalRows = candidateRows.length;
+
+      batch = await this.prisma.candidateBatch.update({
+        where: { id: batchId },
+        data: {
+          totalRowsExtracted: totalRows,
+          validRowsCount: validRows,
+          warningRowsCount: warningRows,
+        },
+      });
+
+      if (skillApply && skillApply.autoResolvedEntries.length > 0) {
+        await this.skillService.recordAutoResolvedQuestions(
+          batchId,
+          skillApply.autoResolvedEntries,
+        );
+      }
+      await this.skillService.syncAndListClarifications(batchId);
+      if (skillApply) await this.skillService.replayAnswers(batchId, skillApply.skillId);
+    }
+
+    const message = this.buildUploadMessage({
+      filename,
+      isDuplicate,
+      totalRows,
+      parserMeta,
+    });
+
+    return {
+      status: parserMeta.ingestionMode === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE' : 'SUCCESS',
+      isDuplicate,
+      receiptId,
+      receiptCode,
+      batchId: batch.id,
+      batchCode: batch.batchCode,
+      batchStatus: batch.batchStatus,
+      ingestionMode: parserMeta.ingestionMode,
+      aiUsed: parserMeta.aiUsed,
+      aiStatus: parserMeta.aiStatus,
+      aiWarning: parserMeta.aiWarning ?? null,
+      totalRows,
+      validRows,
+      warningRows,
+      fileSha256,
+      fileSizeBytes,
+      partnerId: detectedPid,
+      partnerName: detectedPname,
+      filename,
+      message,
+      aiRun,
+      aiRuns: listAiRuns(fileSha256),
+    };
+  }
+
+  /** Đọc file một lần, đo token/chi phí/thời gian và ghi vào sổ các lần chạy. */
+  private async readFile(
+    model: string | undefined,
+    input: {
+      fileBuffer: Buffer;
+      filename: string;
+      mimeType: string;
+      fileSha256: string;
+      partnerName: string;
+      partnerId: string;
+      guidance: string;
+      applied: boolean;
+    },
+  ) {
+    const { result: parseOutput, usage } = await this.parserDispatcher.trackRun(model, () =>
+      this.parserDispatcher.parseFileWithMetadata(
+        input.fileBuffer,
+        input.filename,
+        input.mimeType,
+        input.partnerName,
+        input.partnerId,
+        input.guidance,
+      ),
+    );
+    if (usage.calls === 0) return { parseOutput, aiRun: null };
+    const findings = parseOutput.validatorFindings ?? [];
+    const aiRun: AiRunRecord = {
+      ...usage,
+      at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      filename: input.filename,
+      fileSha256: input.fileSha256,
+      applied: input.applied,
+      costUsd: estimateCostUsd(usage),
+      status: parseOutput.aiStatus,
+      sheetsRead: parseOutput.aiInsights?.length ?? 0,
+      sheetsFailed: parseOutput.aiFailedSheets?.length ?? 0,
+      aiRules: (parseOutput.aiInsights ?? []).reduce((sum, i) => sum + (i.extracted_rules?.length ?? 0), 0),
+      totalRows: parseOutput.items.length,
+      blockerFindings: findings.filter((f) => f.severity === 'BLOCKER').length,
+      otherFindings: findings.filter((f) => f.severity !== 'BLOCKER').length,
+    };
+    appendAiRun(aiRun);
+    return { parseOutput, aiRun };
+  }
+
+  private buildSurchargeRows(
+    surcharges: ExtractedSurchargeRule[],
+    receiptId: string,
+    partnerId: string,
+  ) {
+    return surcharges.map((s) => {
+      const ruleStatus =
+        s.carriedDecision?.ruleStatus ||
+        s.ruleStatusOverride ||
+        (s.ruleCategory === 'UNSUPPORTED_RULE' ? 'NEED_REVIEW' : 'PENDING_REVIEW');
+      return {
+        id: uuidv4(),
+        receiptId,
+        partnerId,
+        serviceCode: s.serviceCode || null,
+        ruleCategory: s.ruleCategory,
+        chargeScope: s.chargeScope || 'SHIPMENT_CONDITIONAL',
+        targetRegion: s.targetRegion,
+        commodityCode: s.commodityCode || null,
+        commodityNameVi: s.commodityNameVi || null,
+        surchargeAmount: s.surchargeAmount,
+        surchargeUnit: s.surchargeUnit,
+        currency: s.currency || 'VND',
+        minSurchargeAmount: s.minSurchargeAmount ?? null,
+        tiersJson: s.tiersJson || null,
+        ruleStatus,
+        verifiedBy: s.carriedDecision?.verifiedBy ?? null,
+        verifiedAt: s.carriedDecision ? new Date().toISOString() : null,
+        zipcodePattern: s.zipcodePattern || null,
+        zoneType: s.zoneType || null,
+        sourceSheetName: s.sourceSheetName,
+        sourceRowIndex: s.sourceRowIndex,
+        notes: s.notes || null,
+      };
+    });
+  }
+
+  private buildCandidateRows(
+    parsedItems: StandardParsedItem[],
+    batchId: string,
+    partnerId: string,
+  ) {
+    let validRows = 0;
+    let warningRows = 0;
+    const candidateRows = parsedItems.map((item, idx) => {
+      const reasons: string[] = [];
+      if (item.fuelStatus === 'UNKNOWN') reasons.push('UNKNOWN_FUEL_SURCHARGE');
+      const effectiveVatStatus = item.vatStatus || 'UNKNOWN';
+      if (effectiveVatStatus === 'UNKNOWN') reasons.push('UNKNOWN_VAT');
+      if (item.currency === 'UNKNOWN') reasons.push('MISSING_CURRENCY');
+      if (item.priceFloor && item.priceFloor > item.baseRate) {
+        reasons.push(`PRICE_DROP_FLOOR_${item.priceFloor}`);
+      }
+      const isWarn = reasons.length > 0;
+      if (isWarn) warningRows++;
+      else validRows++;
+
+      return {
+        id: uuidv4(),
+        batchId,
+        rowSequence: idx + 1,
+        partnerId,
+        carrierCode: item.carrierCode || 'SPECIAL_LINE',
+        serviceCode: item.serviceCode,
+        serviceName: item.serviceName,
+        serviceType: 'FLAT',
+        regionCode: item.regionCode,
+        destZone: item.destZone,
+        weightFrom: item.weightFrom,
+        weightTo: item.weightTo,
+        weightStep: 0.5,
+        minBillableWeight: item.minBillableWeight ?? null,
+        rateUnit: item.rateUnit || 'PER_SHIPMENT',
+        currency: item.currency || 'VND',
+        baseRate: item.baseRate,
+        fuelStatus: item.fuelStatus,
+        fuelRatePercent: item.fuelStatus === 'EXCL' ? (item.fuelRatePercent ?? null) : item.fuelStatus === 'INCLUDED' ? 0 : null,
+        vatStatus: effectiveVatStatus,
+        vatRatePercent: effectiveVatStatus === 'EXCL' ? (item.vatRatePercent ?? null) : null,
+        dimDivisor: item.dimDivisor ?? 5000,
+        baselineAllinRate: item.fuelStatus === 'UNKNOWN' ? null : item.baseRate,
+        sourceSheetIndex: 0,
+        sourceSheetName: item.sourceSheetOrPage || 'Sheet 1',
+        sourceCellAddress: item.sourceCellAddress || 'A1',
+        sourceRowIndex: item.sourceRowIndex || 1,
+        sourceColIndex: item.sourceColIndex || 1,
+        rawTextValue: item.rawTextValue,
+        footnoteText: item.footnoteText || null,
+        ruleCheckStatus: isWarn ? 'WARNING' : 'VALID',
+        ruleViolationReasons: JSON.stringify(reasons),
+        provenanceType: item.provenanceType,
+        sourceBoundingBox: item.sourceBoundingBox || null,
+      };
+    });
+    return { candidateRows, validRows, warningRows };
+  }
+
+  private buildUploadMessage(input: {
+    filename: string;
+    isDuplicate: boolean;
+    totalRows: number;
+    parserMeta: BatchParserMetadata;
+  }): string {
+    const { filename, isDuplicate, totalRows, parserMeta } = input;
+    if (parserMeta.ingestionMode === 'AI_UNAVAILABLE' && totalRows === 0) {
+      return `Đã lưu file gốc '${filename}', nhưng thiếu AI hoặc AI lỗi nên chưa bóc được bảng cước (0 dòng giả). Hãy cấp AI Key và bấm "Cho AI đọc lại".`;
+    }
+    if (isDuplicate) {
+      return `File '${filename}' đã có sẵn trong hệ thống (${totalRows} dòng cước).`;
+    }
+    if (parserMeta.ingestionMode === 'HYBRID_EXCEL_AI') {
+      const sheetsChecked = parserMeta.aiInsights?.length || 0;
+      const missedCount = parserMeta.aiInsights?.filter((x) => Boolean(x.missed_table_alert)).length || 0;
+      return `File '${filename}' đã bóc ${totalRows} dòng cước (Code chuẩn) & AI đã rà xong ghi chú/cấu trúc ${sheetsChecked} sheet${
+        missedCount > 0 ? ` (cảnh báo ${missedCount} sheet đặc thù cần chú ý!)` : ''
+      }.`;
+    }
+    if (parserMeta.ingestionMode === 'RULE_ONLY_NO_AI' && parserMeta.aiStatus === 'MISSING_KEY') {
+      return `File '${filename}' đã được hệ thống tự bóc bằng Quy tắc (${totalRows} dòng) do chưa có AI API Key — vui lòng kiểm tra lại ghi chú.`;
+    }
+    if (parserMeta.ingestionMode === 'RULE_ONLY_NO_AI' && parserMeta.aiStatus !== 'SUCCESS') {
+      return `File '${filename}' đã bóc ${totalRows} dòng cước bằng Quy tắc. AI chưa rà được file này (${parserMeta.aiStatus}) — các câu hỏi bắt buộc vẫn đầy đủ, có thể bấm "Đọc lại file" sau để AI rà thêm.`;
+    }
+    return `File '${filename}' đã được tiếp nhận và bóc tách thành công ${totalRows} dòng cước candidate!`;
+  }
+
+  public async reparseBatch(batchId: string, isDuplicate = false, model?: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({
+      where: { id: batchId },
+      include: {
+        receipt: {
+          include: { artifacts: { take: 1 } },
+        },
+      },
+    });
+    if (!batch || !batch.receipt) {
+      throw new NotFoundException('Không tìm thấy đợt bảng giá.');
+    }
+    if (!['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(batch.batchStatus || '')) {
+      throw new ConflictException(
+        `Không thể đọc lại đợt đang ở trạng thái ${batch.batchStatus}. Hãy tạo bản chỉnh sửa mới nếu cần.`,
+      );
+    }
+    const artifact = batch.receipt.artifacts[0];
+    if (!artifact || !fs.existsSync(artifact.storageUri)) {
+      throw new NotFoundException('Không tìm thấy file gốc RAW trên ổ đĩa để đọc lại.');
+    }
+
+    const fileBuffer = fs.readFileSync(artifact.storageUri);
+    const guidance = await this.guidanceService.resolveForPartner(batch.receipt.partnerId);
+    // Không chỉ định model thì giữ model lần trước; bản cũ chưa ghi thì tra sổ các lần chạy
+    const choice =
+      model ??
+      decodeParserMeta(batch.parserVersion).modelChoice ??
+      listAiRuns(batch.receipt.fileSha256).find((run) => run.applied && IMPORT_MODELS.some((m) => m.id === run.model))?.model;
+    const { parseOutput, aiRun } = await this.readFile(choice, {
+      fileBuffer,
+      filename: batch.receipt.sourceFilename,
+      mimeType: artifact.mimeType,
+      fileSha256: batch.receipt.fileSha256,
+      partnerName: batch.receipt.partnerName,
+      partnerId: batch.receipt.partnerId,
+      guidance: guidance.text,
+      applied: true,
+    });
+    const activeSkill = await this.skillService.findActiveSkillForPartner(batch.receipt.partnerId);
+    const skillApply = activeSkill
+      ? await this.skillService.applySkillToParsedData(activeSkill.id, parseOutput)
+      : null;
+
+    const parserMeta: BatchParserMetadata = {
+      engine: 'v2.4-p0-validated',
+      modelChoice: choice,
+      ingestionMode: parseOutput.ingestionMode,
+      aiUsed: parseOutput.aiUsed,
+      aiStatus: parseOutput.aiStatus,
+      aiWarning: parseOutput.aiWarning ?? null,
+      effectiveNote: parseOutput.effectiveNote ?? null,
+      aiInsights: parseOutput.aiInsights ?? [],
+      aiAuditQuestions: parseOutput.aiAuditQuestions ?? [],
+      aiFailedSheets: parseOutput.aiFailedSheets ?? [],
+      validatorFindings: parseOutput.validatorFindings ?? [],
+      fixedFxHints: parseOutput.fixedFxHints ?? [],
+      unreadCells: parseOutput.unreadCells ?? [],
+      globalVatPolicy: parseOutput.globalVatPolicy ?? null,
+      guidanceUsed: parseOutput.ingestionMode === 'HYBRID_EXCEL_AI' ? guidance.used : [],
+      appliedSkillId: skillApply?.skillId ?? null,
+      appliedSkillCode: skillApply?.skillCode ?? null,
+      appliedSkillSummary: skillApply?.summaryVi ?? null,
+    };
+
+    const built = this.buildCandidateRows(
+      parseOutput.items,
+      batch.id,
+      batch.receipt.partnerId,
+    );
+    const nextStatus =
+      parseOutput.ingestionMode === 'AI_UNAVAILABLE' && built.candidateRows.length === 0
+        ? 'AI_UNAVAILABLE'
+        : 'PENDING_REVIEW';
+
+    const receiptIdForTx = batch.receipt.id;
+    const partnerIdForTx = batch.receipt.partnerId;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.clarificationQuestion.deleteMany({ where: { batchId: batch.id } });
+      await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
+      await tx.findingReview.deleteMany({ where: { batchId: batch.id } });
+      await tx.candidateItem.deleteMany({ where: { batchId: batch.id } });
+      await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
+      await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
+
+      const CHUNK_SIZE = 500;
+      for (let i = 0; i < built.candidateRows.length; i += CHUNK_SIZE) {
+        await tx.candidateItem.createMany({
+          data: built.candidateRows.slice(i, i + CHUNK_SIZE),
+        });
+      }
+
+      if (parseOutput.surcharges.length > 0) {
+        const surchargeRows = this.buildSurchargeRows(
+          parseOutput.surcharges,
+          receiptIdForTx,
+          partnerIdForTx,
+        );
+        for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
+          await tx.surchargeRule.createMany({
+            data: surchargeRows.slice(i, i + CHUNK_SIZE),
+          });
+        }
+      }
+
+      if (parseOutput.countryZones && parseOutput.countryZones.length > 0) {
+        const czRows = parseOutput.countryZones.map((cz) => ({
+          id: uuidv4(),
+          receiptId: receiptIdForTx,
+          partnerId: partnerIdForTx,
+          carrierCode: cz.carrierCode,
+          serviceName: cz.serviceName || null,
+          countryName: cz.countryName,
+          countryCode: cz.countryCode || null,
+          zoneCode: cz.zoneCode,
+          sourceSheetName: cz.sourceSheetName,
+          sourceRowIndex: cz.sourceRowIndex,
+        }));
+        for (let i = 0; i < czRows.length; i += CHUNK_SIZE) {
+          await tx.countryZoneMapping.createMany({
+            data: czRows.slice(i, i + CHUNK_SIZE),
+          });
+        }
+      }
+
+      if (parseOutput.sheetCatalog.length > 0) {
+        await tx.rawArtifact.update({
+          where: { id: artifact.id },
+          data: {
+            totalSheets: parseOutput.sheetCatalog.length,
+            sheetCatalogJson: JSON.stringify(parseOutput.sheetCatalog),
+          },
+        });
+      }
+
+      return tx.candidateBatch.update({
+        where: { id: batch.id },
+        data: {
+          parserVersion: encodeParserMeta(parserMeta),
+          batchStatus: nextStatus,
+          effectiveFrom: batch.effectiveFrom || parseOutput.effectiveFromHint || null,
+          totalRowsExtracted: built.candidateRows.length,
+          validRowsCount: built.validRows,
+          warningRowsCount: built.warningRows,
+          errorRowsCount: 0,
+        },
+      });
+    }, { timeout: 30000, maxWait: 10000 });
+
+    if (skillApply && skillApply.autoResolvedEntries.length > 0) {
+      await this.skillService.recordAutoResolvedQuestions(
+        batch.id,
+        skillApply.autoResolvedEntries,
+      );
+    }
+    await this.skillService.syncAndListClarifications(batch.id);
+    if (skillApply) await this.skillService.replayAnswers(batch.id, skillApply.skillId);
+
+    const totalRows = built.candidateRows.length;
+    const message = this.buildUploadMessage({
+      filename: batch.receipt.sourceFilename,
+      isDuplicate,
+      totalRows,
+      parserMeta,
+    });
+
+    return {
+      status: parserMeta.ingestionMode === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE' : 'SUCCESS',
+      isDuplicate,
+      receiptId: batch.receipt.id,
+      receiptCode: batch.receipt.receiptCode,
+      batchId: updated.id,
+      batchCode: updated.batchCode,
+      batchStatus: updated.batchStatus,
+      ingestionMode: parserMeta.ingestionMode,
+      aiUsed: parserMeta.aiUsed,
+      aiStatus: parserMeta.aiStatus,
+      aiWarning: parserMeta.aiWarning ?? null,
+      totalRows,
+      validRows: built.validRows,
+      warningRows: built.warningRows,
+      fileSha256: batch.receipt.fileSha256,
+      fileSizeBytes: batch.receipt.fileSizeBytes,
+      partnerId: batch.receipt.partnerId,
+      partnerName: batch.receipt.partnerName,
+      filename: batch.receipt.sourceFilename,
+      message,
+      aiRun,
+      aiRuns: listAiRuns(batch.receipt.fileSha256),
+    };
+  }
+
+  public async getBatches() {
+    return this.prisma.candidateBatch.findMany({
+      include: {
+        receipt: true,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  public async getBatchSheets(batchId: string) {
+    const rows = await this.prisma.candidateItem.groupBy({
+      by: ['sourceSheetName', 'ruleCheckStatus'],
+      where: { batchId },
+      _count: { _all: true },
+    });
+
+    const map = new Map<
+      string,
+      { sheetName: string; total: number; validCount: number; warningCount: number; cellWarningCount: number; errorCount: number }
+    >();
+
+    for (const r of rows) {
+      const name = r.sourceSheetName || 'Sheet 1';
+      if (!map.has(name)) {
+        map.set(name, { sheetName: name, total: 0, validCount: 0, warningCount: 0, cellWarningCount: 0, errorCount: 0 });
+      }
+      const entry = map.get(name)!;
+      const cnt = r._count._all;
+      entry.total += cnt;
+      if (r.ruleCheckStatus === 'VALID') entry.validCount += cnt;
+      else if (r.ruleCheckStatus === 'WARNING') entry.warningCount += cnt;
+      else if (r.ruleCheckStatus === 'ERROR') entry.errorCount += cnt;
+    }
+
+    // Dòng chỉ "chưa rõ PPXD/VAT" là việc của cả sheet (trả lời một lần), không tính là ô cần kiểm riêng
+    const warnReasons = await this.prisma.candidateItem.groupBy({
+      by: ['sourceSheetName', 'ruleViolationReasons'],
+      where: { batchId, ruleCheckStatus: 'WARNING' },
+      _count: { _all: true },
+    });
+    const sheetLevel = new Set(['UNKNOWN_FUEL_SURCHARGE', 'UNKNOWN_VAT']);
+    for (const r of warnReasons) {
+      const entry = map.get(r.sourceSheetName || 'Sheet 1');
+      if (!entry) continue;
+      let codes: string[] = [];
+      if (r.ruleViolationReasons) {
+        try {
+          const parsed: unknown = JSON.parse(r.ruleViolationReasons);
+          codes = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
+        } catch {
+          codes = [r.ruleViolationReasons];
+        }
+      }
+      if (codes.some((c) => !sheetLevel.has(c))) entry.cellWarningCount += r._count._all;
+    }
+
+    return Array.from(map.values());
+  }
+
+  public async getBatchSummary(batchId: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({
+      where: { id: batchId },
+      include: {
+        receipt: true,
+      },
+    });
+    if (!batch || !batch.receipt) {
+      throw new NotFoundException('Không tìm thấy đợt bóc tách.');
+    }
+
+    const parserMeta = decodeParserMeta(batch.parserVersion);
+    const [items, extractedFeesAndNotes, remoteZipGroupedRaw, rawArtifacts, countryZonesCount, chinaAreas] = await Promise.all([
+      this.prisma.candidateItem.findMany({
+        where: { batchId },
+        select: {
+          sourceSheetName: true,
+          serviceName: true,
+          rateUnit: true,
+          weightFrom: true,
+          weightTo: true,
+          fuelStatus: true,
+          vatStatus: true,
+        },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          receiptId: batch.receiptId,
+          // Mã vùng xa có hàng chục nghìn dòng: duyệt theo nhóm qua câu hỏi, không liệt kê từng dòng
+          NOT: { ruleCategory: 'REMOTE_ZIPCODE' },
+          OR: [
+            {
+              ruleCategory: {
+                in: ['MANDATORY_FEE', 'IMPORT_SURCHARGE', 'CONDITION_NOTE', 'COMMODITY', 'UNSUPPORTED_RULE', 'EXEMPTION', 'LIMIT'],
+              },
+            },
+            ...UNREVIEWED_RULE_FILTERS,
+          ],
+        },
+        orderBy: [{ sourceSheetName: 'asc' }, { sourceRowIndex: 'asc' }, { commodityCode: 'asc' }],
+      }),
+      this.prisma.surchargeRule.groupBy({
+        by: ['sourceSheetName', 'zoneType', 'ruleStatus', 'surchargeAmount', 'surchargeUnit', 'currency'],
+        where: {
+          receiptId: batch.receiptId,
+          ruleCategory: { in: ['REMOTE_ZIPCODE', 'ZIP_ZONE_MAP'] },
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.rawArtifact.findMany({
+        where: { receiptId: batch.receiptId },
+        select: { sheetCatalogJson: true },
+        take: 1,
+      }),
+      this.prisma.countryZoneMapping.count({
+        where: { receiptId: batch.receiptId },
+      }),
+      this.prisma.countryZoneMapping.findMany({
+        where: {
+          receiptId: batch.receiptId,
+          serviceName: { startsWith: 'Service Area:' },
+        },
+        orderBy: { countryName: 'asc' },
+      }),
+    ]);
+
+    let sheet_catalog: Array<{
+      sheetIndex: number;
+      sheetName: string;
+      category: string;
+      extractedItems: number;
+      extractedRules: number;
+    }> = [];
+    try {
+      const parsedCat = JSON.parse(rawArtifacts[0]?.sheetCatalogJson || '[]');
+      if (Array.isArray(parsedCat)) sheet_catalog = parsedCat;
+    } catch {
+      sheet_catalog = [];
+    }
+
+    const remote_zip_groups = remoteZipGroupedRaw.map((g) => ({
+      source_sheet_name: g.sourceSheetName || 'REMOTE',
+      zone_type: g.zoneType || 'REMOTE',
+      rule_status: g.ruleStatus,
+      surcharge_amount: g.surchargeAmount,
+      surcharge_unit: g.surchargeUnit,
+      currency: g.currency || 'VND',
+      zip_count: g._count._all,
+    }));
+
+    const mandatoryFees = extractedFeesAndNotes.filter((f) => f.ruleCategory === 'MANDATORY_FEE');
+
+    const variantMap = new Map<
+      string,
+      {
+        service_group: string;
+        sheet_name: string;
+        rows_count: number;
+        min_weight: number;
+        max_weight: number;
+        rate_unit: string;
+        fuel_unknown_count: number;
+        vat_unknown_count: number;
+      }
+    >();
+
+    let totalFuelUnknown = 0;
+    let totalFuelIncluded = 0;
+    let totalFuelExcl = 0;
+    let totalVatUnknown = 0;
+
+    for (const it of items) {
+      if (it.fuelStatus === 'UNKNOWN') totalFuelUnknown++;
+      else if (it.fuelStatus === 'INCLUDED') totalFuelIncluded++;
+      else totalFuelExcl++;
+
+      if (it.vatStatus === 'UNKNOWN') totalVatUnknown++;
+
+      // Group "SPT EXPRESS · DHL - Duoi 31kg · Tài liệu 0.5-2kg (Zone 1)" cleanly even with inner parens
+      const withoutZone = it.serviceName.replace(/\s*\([^()]*\)\s*$/, '').trim();
+      const groupParts = withoutZone.split('·').map((s) => s.trim());
+      const serviceGroup =
+        groupParts.length >= 3 ? groupParts.slice(2).join(' · ') : withoutZone;
+      const key = `${it.sourceSheetName}::${serviceGroup}::${it.rateUnit || 'PER_SHIPMENT'}`;
+
+      if (!variantMap.has(key)) {
+        variantMap.set(key, {
+          service_group: serviceGroup,
+          sheet_name: it.sourceSheetName,
+          rows_count: 0,
+          min_weight: it.weightFrom,
+          max_weight: it.weightTo,
+          rate_unit: it.rateUnit || 'PER_SHIPMENT',
+          fuel_unknown_count: 0,
+          vat_unknown_count: 0,
+        });
+      }
+      const entry = variantMap.get(key)!;
+      entry.rows_count++;
+      entry.min_weight = Math.min(entry.min_weight, it.weightFrom);
+      entry.max_weight = Math.max(entry.max_weight, it.weightTo);
+      if (it.fuelStatus === 'UNKNOWN') entry.fuel_unknown_count++;
+      if (it.vatStatus === 'UNKNOWN') entry.vat_unknown_count++;
+    }
+
+    const variant_breakdown = Array.from(variantMap.values()).map((v) => ({
+      service_group: v.service_group,
+      sheet_name: v.sheet_name,
+      rows_count: v.rows_count,
+      weight_range:
+        v.min_weight === v.max_weight
+          ? `${v.max_weight} kg`
+          : v.max_weight >= 9999
+            ? `${v.min_weight} kg+`
+            : `${v.min_weight}–${v.max_weight} kg`,
+      rate_unit: v.rate_unit,
+      fuel_unknown_count: v.fuel_unknown_count,
+      vat_unknown_count: v.vat_unknown_count,
+    }));
+
+    const goGreenRule = mandatoryFees.find((f) => f.commodityCode?.includes('GO_GREEN'));
+    const peakRules = mandatoryFees.filter((f) => f.commodityCode?.includes('PEAK'));
+
+    const component_checklist: Array<{
+      code: string;
+      label_vi: string;
+      status: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+      summary: string;
+      provenance?: string;
+    }> = [
+      {
+        code: 'BASE_FREIGHT',
+        label_vi: 'Cước vận chuyển cơ bản',
+        status: 'INCLUDED',
+        summary: `${items.length.toLocaleString('vi-VN')} mức cước (${variant_breakdown.length} nhóm bảng cước)`,
+        provenance: variant_breakdown[0]?.sheet_name,
+      },
+    ];
+
+    if (goGreenRule) {
+      component_checklist.push({
+        code: 'GO_GREEN',
+        label_vi: 'Phí Go Green',
+        status: 'EXCLUDED',
+        summary: `Chưa bao gồm — ${goGreenRule.surchargeAmount.toLocaleString('vi-VN')} ${goGreenRule.surchargeUnit === 'PER_KG' ? 'VNĐ/KG' : 'VNĐ'}`,
+        provenance: `Sheet ${goGreenRule.sourceSheetName || ''} · Dòng ${goGreenRule.sourceRowIndex || ''}`,
+      });
+    }
+
+    if (peakRules.length > 0) {
+      const amounts = peakRules.map((p) => p.surchargeAmount);
+      const minPeak = Math.min(...amounts);
+      const maxPeak = Math.max(...amounts);
+      component_checklist.push({
+        code: 'PEAK_SURCHARGE',
+        label_vi: `Phí cao điểm (${peakRules.length} khu vực)`,
+        status: 'EXCLUDED',
+        summary: `Chưa bao gồm — từ ${minPeak.toLocaleString('vi-VN')} đến ${maxPeak.toLocaleString('vi-VN')} VNĐ/KG`,
+        provenance: `Sheet ${peakRules[0].sourceSheetName || ''} · Dòng ${peakRules[0].sourceRowIndex || ''}`,
+      });
+    }
+
+    component_checklist.push({
+      code: 'FUEL_SURCHARGE',
+      label_vi: 'Phụ phí xăng dầu (PPXD)',
+      status:
+        totalFuelUnknown > 0
+          ? 'UNKNOWN'
+          : totalFuelExcl > 0
+            ? 'EXCLUDED'
+            : 'INCLUDED',
+      summary:
+        totalFuelUnknown > 0
+          ? `Chưa rõ trong bảng giá (${totalFuelUnknown.toLocaleString('vi-VN')} dòng cần xác minh — không tự giả định 0đ)`
+          : totalFuelExcl > 0
+            ? `Chưa bao gồm PPXD (${totalFuelExcl.toLocaleString('vi-VN')} dòng)`
+            : `Đã bao gồm PPXD (${totalFuelIncluded.toLocaleString('vi-VN')} dòng)`,
+    });
+
+    component_checklist.push({
+      code: 'TAX_VAT',
+      label_vi: 'Thuế GTGT (VAT)',
+      status: totalVatUnknown > 0 ? 'UNKNOWN' : 'EXCLUDED',
+      summary:
+        totalVatUnknown > 0
+          ? `Chưa công bố trong bảng giá (${totalVatUnknown.toLocaleString('vi-VN')} dòng — không tự gán 8%)`
+          : 'Áp dụng tách riêng VAT theo ghi chú bảng giá',
+    });
+
+    const unsupportedRules = extractedFeesAndNotes.filter((f) => f.ruleCategory === 'UNSUPPORTED_RULE');
+    if (unsupportedRules.length > 0) {
+      component_checklist.push({
+        code: 'UNSUPPORTED_RULE',
+        label_vi: `Quy tắc/Phí đặc thù cần kiểm tra (${unsupportedRules.length})`,
+        status: 'UNKNOWN',
+        summary: `Phát hiện ${unsupportedRules.length} công thức/đơn vị chưa tự động hóa (${unsupportedRules[0].commodityNameVi || 'CBM/Pallet/Nấc tiếp'}) — giữ nguyên văn cần Pricing xem.`,
+        provenance: `Sheet ${unsupportedRules[0].sourceSheetName || ''} · Dòng ${unsupportedRules[0].sourceRowIndex || ''}`,
+      });
+    }
+
+    // Cảnh báo đã được trả lời ở bước "Trả lời câu hỏi" cũng tính là xong
+    const answeredKeys = new Set(
+      (
+        await this.prisma.clarificationQuestion.findMany({
+          where: { batchId, status: { not: 'OPEN' }, OR: [{ questionKey: { startsWith: 'VAL:' } }, { questionKey: { startsWith: 'FIXED_FX:' } }] },
+          select: { questionKey: true },
+        })
+      ).map((q) => q.questionKey),
+    );
+    const reviewedKeys = new Set(
+      (await this.prisma.findingReview.findMany({ where: { batchId }, select: { findingKey: true } })).map(
+        (r) => r.findingKey,
+      ),
+    );
+
+    return {
+      batch_id: batch.id,
+      batch_code: batch.batchCode,
+      batch_status: batch.batchStatus,
+      effective_from: batch.effectiveFrom,
+      effective_note: parserMeta.effectiveNote ?? null,
+      country_zones_count: countryZonesCount,
+      variant_breakdown,
+      component_checklist,
+      mandatory_surcharges: extractedFeesAndNotes.map((f) => ({
+        id: f.id,
+        rule_category: f.ruleCategory,
+        charge_scope: f.chargeScope,
+        commodity_code: f.commodityCode,
+        commodity_name_vi: f.commodityNameVi,
+        target_region: f.targetRegion,
+        surcharge_amount: f.surchargeAmount,
+        surcharge_unit: f.surchargeUnit,
+        currency: f.currency || 'VND',
+        min_surcharge_amount: f.minSurchargeAmount ?? null,
+        tiers_json: f.tiersJson ?? null,
+        rule_status: isUnreviewedRule(f) ? 'NEED_REVIEW' : f.ruleStatus,
+        source_sheet_name: f.sourceSheetName,
+        source_row_index: f.sourceRowIndex,
+        notes: f.notes,
+      })),
+      remote_zip_groups,
+      sheet_catalog,
+      china_service_areas: chinaAreas.map((c) => ({
+        country_name: c.countryName,
+        zone_code: c.zoneCode,
+        service_area: (c.serviceName || '').replace(/^Service Area:\s*/i, ''),
+      })),
+      ai_insights: parserMeta.aiInsights ?? [],
+      guidance_used: parserMeta.guidanceUsed ?? [],
+      reader_outdated: (parserMeta.readerVersion ?? 0) < READER_VERSION,
+      validator_findings: [...(parserMeta.validatorFindings ?? []), ...(await loadPriceChanges(this.prisma, batchId))].map((f) => ({
+        ...f,
+        key: findingKey(f),
+        must_confirm: mustConfirm(f),
+        answered: answeredKeys.has(findingQuestionKey(f)),
+        reviewed:
+          reviewedKeys.has(findingKey(f)) || answeredKeys.has(findingQuestionKey(f)),
+      })),
+      fixed_fx_hints: parserMeta.fixedFxHints ?? [],
+      global_vat_policy: parserMeta.globalVatPolicy ?? null,
+    };
+  }
+
+  public async getBatchDiff(batchId: string) {
+    const currentBatch = await this.prisma.candidateBatch.findUnique({
+      where: { id: batchId },
+      include: { receipt: true },
+    });
+    if (!currentBatch || !currentBatch.receipt) {
+      return { baselineBatchCode: null, diffs: {} };
+    }
+
+    // Cùng bản đối chiếu với bước xác nhận giá thay đổi
+    const prevBatch = await loadBaseline(this.prisma, batchId, currentBatch.receipt.partnerId);
+
+    if (!prevBatch) {
+      return { baselineBatchCode: null, diffs: {} };
+    }
+
+    const [currItems, prevItems] = await Promise.all([
+      this.prisma.candidateItem.findMany({
+        where: { batchId },
+        select: { id: true, ...DIFF_FIELDS },
+      }),
+      this.prisma.candidateItem.findMany({
+        where: { batchId: prevBatch.id },
+        select: DIFF_FIELDS,
+      }),
+    ]);
+
+    const prevMap = new Map<string, number>();
+    for (const p of prevItems) {
+      prevMap.set(diffKey(p), p.baseRate);
+    }
+
+    const diffs: Record<
+      string,
+      { previousRate: number | null; diffAmount: number; diffPercent: number; changeType: 'UP' | 'DOWN' | 'SAME' | 'NEW' }
+    > = {};
+
+    for (const c of currItems) {
+      const oldRate = prevMap.get(diffKey(c));
+      if (oldRate === undefined) {
+        diffs[c.id] = { previousRate: null, diffAmount: 0, diffPercent: 0, changeType: 'NEW' };
+      } else {
+        const diffAmount = c.baseRate - oldRate;
+        const diffPercent = oldRate > 0 ? Math.round((diffAmount / oldRate) * 1000) / 10 : 0;
+        const changeType = diffAmount > 0 ? 'UP' : diffAmount < 0 ? 'DOWN' : 'SAME';
+        diffs[c.id] = { previousRate: oldRate, diffAmount, diffPercent, changeType };
+      }
+    }
+
+    return {
+      baselineBatchCode: prevBatch.batchCode,
+      baselineVersion: prevBatch.versionNumber,
+      diffs,
+    };
+  }
+
+  public async getBatchItems(
+    batchId: string,
+    statusFilter?: string,
+    search?: string,
+    limit = 50,
+    offset = 0,
+    sheetName?: string,
+  ) {
+    const whereClause: Record<string, unknown> = { batchId };
+    if (statusFilter && statusFilter !== 'ALL') {
+      whereClause.ruleCheckStatus = statusFilter;
+    }
+    if (sheetName && sheetName.trim()) {
+      whereClause.sourceSheetName = sheetName.trim();
+    }
+    if (search && search.trim()) {
+      const q = search.trim();
+      whereClause.OR = [
+        { serviceName: { contains: q } },
+        { sourceSheetName: { contains: q } },
+        { regionCode: { contains: q } },
+        { destZone: { contains: q } },
+      ];
+    }
+
+    const [rawItems, total] = await Promise.all([
+      this.prisma.candidateItem.findMany({
+        where: whereClause,
+        orderBy: { rowSequence: 'asc' },
+        take: limit,
+        skip: offset,
+      }),
+      this.prisma.candidateItem.count({ where: whereClause }),
+    ]);
+
+    const items = rawItems.map((r) => ({
+      id: r.id,
+      batch_id: r.batchId,
+      row_sequence: r.rowSequence,
+      partner_id: r.partnerId,
+      carrier_code: r.carrierCode,
+      service_code: r.serviceCode,
+      service_name: r.serviceName,
+      service_type: r.serviceType,
+      region_code: r.regionCode,
+      dest_zone: r.destZone,
+      weight_from: r.weightFrom,
+      weight_to: r.weightTo,
+      weight_step: r.weightStep,
+      min_billable_weight: r.minBillableWeight ?? null,
+      rate_unit: r.rateUnit,
+      currency: r.currency,
+      base_rate: r.baseRate,
+      fuel_status: r.fuelStatus,
+      fuel_rate_percent: r.fuelRatePercent,
+      vat_status: r.vatStatus,
+      vat_rate_percent: r.vatRatePercent,
+      dim_divisor: r.dimDivisor,
+      baseline_allin_rate: r.baselineAllinRate,
+      source_sheet_index: r.sourceSheetIndex,
+      source_sheet_name: r.sourceSheetName,
+      source_cell_address: r.sourceCellAddress,
+      source_row_index: r.sourceRowIndex,
+      source_col_index: r.sourceColIndex,
+      raw_text_value: r.rawTextValue,
+      footnote_text: r.footnoteText,
+      rule_check_status: r.ruleCheckStatus,
+      rule_violation_reasons: r.ruleViolationReasons,
+      provenance_type: r.provenanceType,
+      source_bounding_box: r.sourceBoundingBox,
+      // camelCase aliases for full compatibility
+      batchId: r.batchId,
+      rowSequence: r.rowSequence,
+      partnerId: r.partnerId,
+      carrierCode: r.carrierCode,
+      serviceCode: r.serviceCode,
+      serviceName: r.serviceName,
+      serviceType: r.serviceType,
+      regionCode: r.regionCode,
+      destZone: r.destZone,
+      weightFrom: r.weightFrom,
+      weightTo: r.weightTo,
+      baseRate: r.baseRate,
+      fuelStatus: r.fuelStatus,
+      sourceSheetName: r.sourceSheetName,
+      sourceCellAddress: r.sourceCellAddress,
+      ruleCheckStatus: r.ruleCheckStatus,
+      footnoteText: r.footnoteText,
+      provenanceType: r.provenanceType,
+      sourceBoundingBox: r.sourceBoundingBox,
+    }));
+
+    return { batchId, total, items };
+  }
+
+  public async getBatchSourceFile(batchId: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({
+      where: { id: batchId },
+      include: {
+        receipt: {
+          include: { artifacts: { take: 1 } },
+        },
+      },
+    });
+    if (!batch || !batch.receipt) {
+      throw new NotFoundException('Không tìm thấy đợt bảng giá.');
+    }
+    const artifact = batch.receipt.artifacts[0];
+    if (!artifact || !fs.existsSync(artifact.storageUri)) {
+      throw new NotFoundException('File gốc không tồn tại trên ổ đĩa lưu trữ.');
+    }
+    return {
+      storageUri: artifact.storageUri,
+      sourceFilename: batch.receipt.sourceFilename,
+      fileSha256: batch.receipt.fileSha256,
+      mimeType: artifact.mimeType,
+    };
+  }
+
+  private colLetterToIndex(letters: string): number {
+    let col = 0;
+    for (let i = 0; i < letters.length; i++) {
+      col = col * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return col - 1;
+  }
+
+  private indexToColLetter(idx: number): string {
+    let n = idx + 1;
+    let out = '';
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      out = String.fromCharCode(65 + rem) + out;
+      n = Math.floor((n - 1) / 26);
+    }
+    return out;
+  }
+
+  private decodeCellAddress(addr: string): { r: number; c: number } | null {
+    const m = /^([A-Z]+)(\d+)$/i.exec(addr.trim());
+    if (!m) return null;
+    return {
+      c: this.colLetterToIndex(m[1].toUpperCase()),
+      r: Math.max(0, parseInt(m[2], 10) - 1),
+    };
+  }
+
+  public async getSheetPreview(
+    batchId: string,
+    sheetName: string,
+    cellAddress: string,
+    rowIndex: number,
+    colIndex: number,
+    window?: { rStart: number; rEnd: number; cStart: number; cEnd: number },
+  ) {
+    const fileInfo = await this.getBatchSourceFile(batchId);
+    const ext = path.extname(fileInfo.storageUri).toLowerCase();
+    if (!['.xlsx', '.csv'].includes(ext)) {
+      return {
+        is_spreadsheet: false,
+        sheet_name: sheetName,
+        target_cell: cellAddress,
+        file_sha256: fileInfo.fileSha256,
+        source_filename: fileInfo.sourceFilename,
+        message: 'File gốc là ảnh/PDF hoặc định dạng cũ, không hỗ trợ lưới ô trực tiếp.',
+        col_headers: [],
+        rows: [],
+      };
+    }
+
+    const decoded = cellAddress ? this.decodeCellAddress(cellAddress) : null;
+    const targetR = decoded ? decoded.r : Math.max(0, rowIndex);
+    const targetC = decoded ? decoded.c : Math.max(0, colIndex);
+    const rStart = window ? window.rStart : Math.max(0, targetR - 4);
+    const rEnd = window ? window.rEnd : targetR + 4;
+    const cStart = window ? window.cStart : Math.max(0, targetC - 3);
+    const cEnd = window ? window.cEnd : targetC + 3;
+
+    const cellMap = new Map<string, string>();
+    let resolvedSheet = sheetName;
+
+    if (ext === '.csv') {
+      const lines = fs.readFileSync(fileInfo.storageUri, 'utf8').split(/\r?\n/);
+      for (let r = rStart; r <= Math.min(rEnd, lines.length - 1); r++) {
+        const cols = lines[r].split(',');
+        for (let c = cStart; c <= Math.min(cEnd, cols.length - 1); c++) {
+          cellMap.set(`${r}:${c}`, (cols[c] || '').replace(/^"|"$/g, '').trim());
+        }
+      }
+    } else {
+      const zip = new AdmZip(fileInfo.storageUri);
+      const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+
+      const sharedStrings: string[] = [];
+      const sstEntry = zip.getEntry('xl/sharedStrings.xml');
+      if (sstEntry) {
+        const sstDoc = xml.parse(sstEntry.getData().toString('utf8'));
+        const siList = sstDoc?.sst?.si ? (Array.isArray(sstDoc.sst.si) ? sstDoc.sst.si : [sstDoc.sst.si]) : [];
+        for (const si of siList) {
+          if (typeof si?.t === 'string') sharedStrings.push(si.t);
+          else if (si?.t?.['#text'] !== undefined) sharedStrings.push(String(si.t['#text']));
+          else if (Array.isArray(si?.r)) {
+            const runs = si.r as Array<{ t?: string | { '#text'?: unknown } }>;
+            sharedStrings.push(
+              runs
+                .map((run) =>
+                  typeof run?.t === 'string'
+                    ? run.t
+                    : String(run?.t?.['#text'] ?? ''),
+                )
+                .join(''),
+            );
+          } else sharedStrings.push('');
+        }
+      }
+
+      let sheetTarget = 'xl/worksheets/sheet1.xml';
+      const wbEntry = zip.getEntry('xl/workbook.xml');
+      const relsEntry = zip.getEntry('xl/_rels/workbook.xml.rels');
+      if (wbEntry && relsEntry) {
+        const wbDoc = xml.parse(wbEntry.getData().toString('utf8'));
+        const relsDoc = xml.parse(relsEntry.getData().toString('utf8'));
+        const sheetsRaw = wbDoc?.workbook?.sheets?.sheet;
+        const sheets = (sheetsRaw ? (Array.isArray(sheetsRaw) ? sheetsRaw : [sheetsRaw]) : []) as Array<Record<string, string>>;
+        const relsRaw = relsDoc?.Relationships?.Relationship;
+        const rels = (relsRaw ? (Array.isArray(relsRaw) ? relsRaw : [relsRaw]) : []) as Array<Record<string, string>>;
+        const matched = sheets.find((s) => s?.['@_name'] === sheetName) || sheets[0];
+        if (matched) {
+          resolvedSheet = matched['@_name'] || sheetName;
+          const rId = matched['@_r:id'];
+          const rel = rels.find((rl) => rl?.['@_Id'] === rId);
+          if (rel?.['@_Target']) {
+            sheetTarget = rel['@_Target'].startsWith('/') ? rel['@_Target'].slice(1) : `xl/${rel['@_Target'].replace(/^xl\//, '')}`;
+          }
+        }
+      }
+
+      const sheetEntry = zip.getEntry(sheetTarget);
+      if (sheetEntry) {
+        const wsDoc = xml.parse(sheetEntry.getData().toString('utf8'));
+        const rowNodesRaw = wsDoc?.worksheet?.sheetData?.row;
+        const rowNodes = rowNodesRaw ? (Array.isArray(rowNodesRaw) ? rowNodesRaw : [rowNodesRaw]) : [];
+        for (const rowNode of rowNodes) {
+          const rIdx = parseInt(rowNode?.['@_r'] || '0', 10) - 1;
+          if (rIdx < rStart || rIdx > rEnd) continue;
+          const cellsRaw = rowNode?.c;
+          const cells = cellsRaw ? (Array.isArray(cellsRaw) ? cellsRaw : [cellsRaw]) : [];
+          for (const cNode of cells) {
+            const ref = cNode?.['@_r'];
+            const pos = ref ? this.decodeCellAddress(ref) : null;
+            if (!pos || pos.c < cStart || pos.c > cEnd) continue;
+            let text = '';
+            if (cNode?.['@_t'] === 's' && cNode?.v !== undefined) {
+              text = sharedStrings[parseInt(String(cNode.v), 10)] ?? '';
+            } else if (cNode?.['@_t'] === 'inlineStr') {
+              text = String(cNode?.is?.t?.['#text'] ?? cNode?.is?.t ?? '');
+            } else if (cNode?.v !== undefined) {
+              text = String(cNode.v);
+            }
+            cellMap.set(`${pos.r}:${pos.c}`, text);
+          }
+        }
+      }
+    }
+
+    const colHeaders: Array<{ colIndex: number; colLetter: string }> = [];
+    for (let c = cStart; c <= cEnd; c++) {
+      colHeaders.push({ colIndex: c, colLetter: this.indexToColLetter(c) });
+    }
+
+    const rows: Array<{
+      rowNumber: number;
+      cells: Array<{ address: string; value: string; isTarget: boolean }>;
+    }> = [];
+    for (let r = rStart; r <= rEnd; r++) {
+      const cells: Array<{ address: string; value: string; isTarget: boolean }> = [];
+      for (let c = cStart; c <= cEnd; c++) {
+        const addr = `${this.indexToColLetter(c)}${r + 1}`;
+        cells.push({
+          address: addr,
+          value: cellMap.get(`${r}:${c}`) ?? '',
+          isTarget: r === targetR && c === targetC,
+        });
+      }
+      rows.push({ rowNumber: r + 1, cells });
+    }
+
+    return {
+      is_spreadsheet: true,
+      sheet_name: resolvedSheet,
+      target_cell: cellAddress || `${this.indexToColLetter(targetC)}${targetR + 1}`,
+      file_sha256: fileInfo.fileSha256,
+      source_filename: fileInfo.sourceFilename,
+      col_headers: colHeaders,
+      rows,
+    };
+  }
+
+  /**
+   * Chữ tiêu đề gốc nằm phía trên mỗi cột giá của một sheet (VD: "AIR CANADA BAO THUẾ / DOOR - DOOR" phía trên "CHANNEL : CAK").
+   * Để màn hình xem giá hiện đúng nghĩa của cột thay vì chỉ mã nội bộ.
+   */
+  public async getSheetHeaders(batchId: string, sheetName: string) {
+    const items = await this.prisma.candidateItem.findMany({
+      where: { batchId, sourceSheetName: sheetName },
+      select: { sourceCellAddress: true },
+    });
+    const firstRowByCol = new Map<string, number>();
+    for (const it of items) {
+      const m = /^([A-Z]+)(\d+)$/.exec(it.sourceCellAddress);
+      if (!m) continue;
+      const row = parseInt(m[2], 10);
+      const prev = firstRowByCol.get(m[1]);
+      if (prev === undefined || row < prev) firstRowByCol.set(m[1], row);
+    }
+    const columns: Record<string, string[]> = {};
+    if (firstRowByCol.size === 0) return { sheet_name: sheetName, columns };
+    const maxRow = Math.max(...Array.from(firstRowByCol.values()));
+    const maxCol = Math.max(
+      ...Array.from(firstRowByCol.keys()).map((letter) => this.decodeCellAddress(`${letter}1`)?.c ?? 0),
+    );
+    const preview = await this.getSheetPreview(batchId, sheetName, '', 0, 0, {
+      rStart: 0,
+      rEnd: Math.min(maxRow, 2000),
+      cStart: 0,
+      cEnd: maxCol,
+    });
+    if (!preview.is_spreadsheet) return { sheet_name: sheetName, columns };
+    const byAddr = new Map<string, string>();
+    for (const row of preview.rows) {
+      for (const cell of row.cells) if (cell.value) byAddr.set(cell.address, cell.value);
+    }
+    firstRowByCol.forEach((firstRow, letter) => {
+      const texts: string[] = [];
+      for (let r = Math.max(1, firstRow - 6); r < firstRow; r++) {
+        const raw = (byAddr.get(`${letter}${r}`) || '').replace(/\s+/g, ' ').trim();
+        if (raw && /\p{L}/u.test(raw) && !texts.includes(raw)) texts.push(raw.slice(0, 160));
+      }
+      if (texts.length > 0) columns[letter] = texts;
+    });
+    return { sheet_name: sheetName, columns };
+  }
+}

@@ -1,0 +1,187 @@
+export type FuelStatus = 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+export type RuleCheckStatus = 'VALID' | 'WARNING' | 'ERROR';
+export type ProvenanceType = 'EXCEL_CELL' | 'CSV_ROW' | 'PDF_PAGE' | 'IMAGE_BBOX';
+
+export interface DataProvenance {
+  type: ProvenanceType;
+  fileName: string;
+  sheetName?: string;
+  sheetIndex?: number;
+  cellAddress?: string;
+  rowIndex?: number;
+  colIndex?: number;
+  pageNumber?: number;
+  boundingBox?: [number, number, number, number]; // [ymin, xmin, ymax, xmax]
+  rawValue?: string;
+  footnote?: string;
+}
+
+export interface CandidateItemModel {
+  id: string;
+  batchId: string;
+  receiptId?: string;
+  rowSequence: number;
+  partnerId: string;
+  carrierCode?: string;
+  serviceCode: string;
+  serviceName: string;
+  serviceType: string;
+  regionCode: string;
+  destZone: string;
+  weightFrom: number;
+  weightTo: number;
+  weightStep: number;
+  minBillableWeight?: number | null;
+  rateUnit: string;
+  currency: string;
+  baseRate: number;
+  fuelStatus: FuelStatus;
+  fuelRatePercent?: number;
+  vatStatus: string;
+  vatRatePercent?: number | null;
+  dimDivisor: number;
+  baselineAllinRate?: number;
+  provenance: DataProvenance;
+  ruleCheckStatus: RuleCheckStatus;
+  ruleViolationReasons: string[];
+}
+
+export type QuoteConfidence = 'FROM_FILE' | 'INFERRED_AI' | 'OPS_CONFIRMED';
+export type QuoteStatus = 'QUOTABLE' | 'QUOTABLE_WITH_ASSUMPTIONS' | 'BLOCKED';
+export type CliffPolicy = 'LITERAL' | 'FLOOR_AT_PREV_BAND';
+
+export interface QuoteAssumption {
+  code: string;
+  messageVi: string;
+  priceImpact: 'RAISES' | 'LOWERS' | 'NEUTRAL' | 'UNKNOWN';
+  sourceRef?: string;
+}
+
+export interface MayIncurFee {
+  code: string;
+  nameVi: string;
+  amount: number | null;
+  currency: string;
+  unit: string;
+  sourceRef: string;
+  notes?: string;
+}
+
+export interface PriceBreakdownItem {
+  code: string;
+  labelVi: string;
+  amount: number;
+  status: 'CHARGED' | 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN';
+  confidence?: QuoteConfidence;
+  sourceRef?: string;
+  notes?: string;
+}
+
+export interface QuoteRequestModel {
+  partnerId?: string;
+  batchId?: string;
+  serviceCode: string;
+  region: string;
+  countryHint?: string;
+  weightKg: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  commodityCode?: string;
+  itemCount?: number;
+  /** Số kiện trong lô; thiếu thì tính 1 kiện và nói rõ trên báo giá */
+  packageCount?: number;
+  destinationZip?: string;
+  requireVat?: boolean;
+  shipDate?: string;
+  cliffPolicy?: CliffPolicy;
+}
+
+export interface PricingRuleScope {
+  partnerId?: string;
+  receiptId?: string | null;
+  serviceCode?: string | null;
+  targetRegion?: string;
+  sourceSheetName?: string;
+  tiersJson?: string | null;
+}
+
+export interface MandatoryFeeModel extends PricingRuleScope {
+  ruleCategory?: string;
+  ruleStatus?: string;
+  combinationMode?: string;
+  commodityCode: string;
+  commodityNameVi: string;
+  targetRegion: string;
+  surchargeAmount: number;
+  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PERCENT' | 'NOTE_ONLY' | 'UNKNOWN_AMOUNT';
+  minSurchargeAmount?: number | null;
+  sourceSheetName?: string;
+  sourceRowIndex?: number;
+  notes?: string;
+}
+
+export interface QuoteResponseModel {
+  partnerId: string;
+  partnerName: string;
+  serviceCode: string;
+  serviceName: string;
+  region: string;
+  currency: string;
+  weightKg: number;
+  dimWeightKg?: number;
+  chargeableWeightKg: number;
+  level1RawRate: number;
+  level2BaselineAllin?: number;
+  level3FinalAllin?: number;
+  fuelStatus: FuelStatus;
+  quoteStatus: QuoteStatus;
+  confidence: QuoteConfidence;
+  isQuotable: boolean;
+  unquotableReason?: string;
+  assumptions: QuoteAssumption[];
+  mayIncur: MayIncurFee[];
+  breakdown: PriceBreakdownItem[];
+  provenance: DataProvenance;
+}
+
+export interface SurchargeCommodityModel extends PricingRuleScope {
+  partnerId: string;
+  commodityCode: string;
+  commodityNameVi: string;
+  surchargeAmount: number;
+  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PER_ITEM' | 'MANUAL_CHECK_CASE' | 'PERCENT';
+  currency?: string;
+  minSurchargeAmount?: number | null;
+  tiersJson?: string | null;
+  sourceSheetName?: string;
+  notes?: string;
+}
+
+export interface RemoteZipcodeModel extends PricingRuleScope {
+  zipcode: string;
+  zoneType: string; // REMOTE | DAS | METRO | REMOTE_1..4 | REMOTE_CHECK_CASE | REMOTE_NEEDS_FEE | DAS_NEEDS_FEE
+  surchargeAmount: number;
+  surchargeUnit?: string;
+  currency?: string;
+  partnerId: string;
+  targetRegion?: string;
+}
+
+export interface CalculateQuoteOptions {
+  partnerHasRemoteCatalog?: boolean;
+  fxRates?: Record<string, number>;
+  exemptFlags?: string[];
+  conditionalMayIncur?: MayIncurFee[];
+  isOpsConfirmedBatch?: boolean;
+  preflightAssumptions?: QuoteAssumption[];
+  preflightBlockReason?: string;
+  skipRemoteZipCheck?: boolean;
+  blockingSheetRules?: Array<PricingRuleScope & {
+    ruleCategory: string;
+    ruleStatus: string;
+    commodityNameVi: string;
+    sourceSheetName?: string;
+    notes?: string;
+  }>;
+}

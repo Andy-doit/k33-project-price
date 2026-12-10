@@ -1,0 +1,719 @@
+import { ExtractedSurchargeRule, SpecialCellMarker, ExtractedExcelItem } from './types';
+import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactOrBannerNoise, indexToCol, parseCellRateDetailed, detectRegion } from './cells';
+import { detectCarrierCode, buildVariantToken } from './money-detect';
+import { FuelStatus } from '@domain/models';
+
+export function extractRateTablesFromSheet(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  mergeGrid: Record<number, Record<number, string>>,
+  mergeSpanGrid: Record<number, Record<number, number>>,
+  maxColIdx: number,
+  sName: string,
+  sIdx: number,
+  partnerId: string,
+  partnerName: string,
+  inlineRules: ExtractedSurchargeRule[],
+  verticalMergeChildGrid?: Record<number, Record<number, boolean>>,
+  diag?: { specialCellMarkers: SpecialCellMarker[]; mergedEmptyCells: string[]; rejectedCells?: string[] },
+): ExtractedExcelItem[] {
+  const results: ExtractedExcelItem[] = [];
+  const sortedRows = Object.keys(grid)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  interface TableSegment {
+    sectionTitle: string;
+    headerRowNum: number | null;
+    rows: Array<{ rowNum: number; from: number; to: number; unitHint?: 'KG' | 'CBM' }>;
+  }
+
+  // Pre-scan sheet-level currency, VAT %, min weight, and fuel flags before row extraction
+  const sNameUpper = sName.toUpperCase();
+  let sheetHasFuelIncluded = false;
+  let sheetHasFuelExcl = false;
+  let sheetFuelSource: string | null = null;
+  let sheetVatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN' = 'UNKNOWN';
+  let sheetVatRatePercent: number | null = null;
+  let sheetVatCondition: string | null = null;
+  let sheetVatSource: string | null = null;
+  let sheetVatBelow21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
+  let sheetVatAbove21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
+  let sheetMinBillableWeight: number | null = null;
+  let sheetCurrency = detectCurrencyToken(sNameUpper) || 'VND';
+  let topBannerText = sName;
+
+  for (const rNum of sortedRows) {
+    for (const c in grid[rNum]) {
+      const rawTxt = (grid[rNum][c]?.val || '').trim();
+      const cellRef = grid[rNum][c]?.ref || `R${rNum}C${c}`;
+      const txt = rawTxt.toUpperCase();
+      if (rNum <= 10 && txt) {
+        topBannerText += ` ${txt}`;
+        const detectedCur = detectCurrencyToken(txt);
+        if (detectedCur && detectedCur !== 'VND') {
+          sheetCurrency = detectedCur;
+        }
+      }
+      const minWMatch = rawTxt.match(
+        /\b(?:MIN|TỐI\s*THIỂU)\s*(\d+(?:[.,]\d+)?)\s*KG\b/i,
+      );
+      if (minWMatch && rNum <= 15) {
+        const parsedMin = parseFloat(minWMatch[1].replace(',', '.'));
+        if (parsedMin > 0 && parsedMin <= 10000) {
+          sheetMinBillableWeight = parsedMin;
+        }
+      }
+      // Inspect clause by clause (avoid splitting inside decimal weights like "0.5 kg", split ", CHƯA BAO GỒM..." like MKLOG AIR ÚC N38)
+      const clauses = txt
+        .split(/(?<!\d)\.(?!\d)|[\n;]+|(?=\bGIÁ\s+CHƯA\b)|,\s*(?=CHƯA\b|ĐÃ\b)/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const cl of clauses) {
+        // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
+        const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
+        if (
+          !cl.includes('CHƯA BAO GỒM') &&
+          !isCommodityBundleClause &&
+          (cl.includes('ĐÃ BAO GỒM PHỤ PHÍ XĂNG DẦU') ||
+            cl.includes('ĐÃ BAO GỒM PPXD') ||
+            cl.includes('ĐÃ GỒM PPXD') ||
+            /ĐÃ\s*(?:BAO\s*)?GỒM.*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFUEL\b)/i.test(cl))
+        ) {
+          sheetHasFuelIncluded = true;
+          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+        }
+        if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b)|EXCL\.?\s*FUEL/i.test(cl)) {
+          sheetHasFuelExcl = true;
+          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+        }
+        const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
+        const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
+        const vatPctMatch = cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i);
+        const parsedVatPct = vatPctMatch ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
+        const isTruncatedNeuLay = /NẾU\s*LẤ[YT]?\s*(?:…|\.\.\.)?\s*$/i.test(cl);
+
+        // Trap guard: "BAO THUẾ" (import duty included) must NEVER trigger VAT INCLUDED
+        if (
+          !cl.includes('CHƯA') &&
+          /(?:ĐÃ\s*(?:BAO\s*)?GỒM|ĐÃ\s*CÓ).*?(?:\bVAT\b|\bTHUẾ\s*GTGT\b)/i.test(cl)
+        ) {
+          if (isBelow21Clause) {
+            sheetVatBelow21 = { status: 'INCLUDED', rate: 0 };
+          } else if (isAbove21Clause) {
+            sheetVatAbove21 = { status: 'INCLUDED', rate: 0 };
+          } else {
+            sheetVatStatus = 'INCLUDED';
+            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
+          }
+        } else if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl)) {
+          if (isAbove21Clause) {
+            sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
+          } else if (isBelow21Clause) {
+            sheetVatBelow21 = { status: 'EXCL', rate: parsedVatPct };
+          } else {
+            sheetVatStatus = 'EXCL';
+            if (parsedVatPct !== null) sheetVatRatePercent = parsedVatPct;
+            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
+            if (isTruncatedNeuLay) {
+              sheetVatCondition = 'TRUNCATED_NEU_LAY';
+              if (sheetVatRatePercent === null) sheetVatRatePercent = 8;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const allowSmallRates = sheetCurrency !== 'VND';
+
+  // Find all columns that act as weight columns, splitting stacked vertical sub-tables into independent segments
+  const weightColScores: Record<number, { segments: TableSegment[]; hasHeader: boolean }> = {};
+
+  for (let c = 1; c <= maxColIdx; c++) {
+    let hasHeader = false;
+    const segments: TableSegment[] = [];
+    let pendingRows: Array<{ rowNum: number; from: number; to: number; unitHint?: 'KG' | 'CBM' }> = [];
+    let currentSectionTitle = '';
+    let currentHeaderRowNum: number | null = null;
+
+    const flushSegment = () => {
+      if (pendingRows.length > 0) {
+        segments.push({
+          sectionTitle: currentSectionTitle,
+          headerRowNum: currentHeaderRowNum,
+          rows: pendingRows,
+        });
+        pendingRows = [];
+      }
+    };
+
+    for (const rNum of sortedRows) {
+      const rawW = (grid[rNum]?.[c]?.val || '').trim();
+      const mergedW = (mergeGrid[rNum]?.[c] || '').trim();
+      const cellVal = rawW || mergedW;
+
+      const wParsed = rawW ? parseWeightToken(rawW) : null;
+      const isDomesticTruckingSeg = /GIAO\s*NỘI\s*ĐỊA|LOCAL\s*TRUCKING/i.test(currentSectionTitle);
+      const allowRowSmallRates =
+        allowSmallRates || isDomesticTruckingSeg || (wParsed?.unitHint === 'CBM');
+
+      let hasRateInRow = false;
+      for (let rc = c + 1; rc <= Math.min(maxColIdx, c + 15); rc++) {
+        const rawRateStr = grid[rNum]?.[rc]?.val || '';
+        const parsedRate = parseCellNumericRate(rawRateStr, allowRowSmallRates);
+        if (parsedRate !== null) {
+          hasRateInRow = true;
+          break;
+        }
+      }
+
+      const normalizedRawW = rawW.replace(/\s+/g, ' ').trim();
+      if (
+        normalizedRawW &&
+        /^(weight|kg|khối lượng|trọng lượng|mức cân|số kg|cân nặng)/i.test(normalizedRawW)
+      ) {
+        hasHeader = true;
+        if (pendingRows.length > 0) {
+          flushSegment();
+          currentSectionTitle = '';
+        }
+        currentHeaderRowNum = rNum;
+        // Check immediate row above the Weight header for stacked sub-table titles (e.g. SEA US: SEA UST, SEA USK, PHÍ GIAO NỘI ĐỊA US)
+        const aboveTitle = ((grid[rNum - 1]?.[c]?.val || mergeGrid[rNum - 1]?.[c] || '') as string)
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (
+          aboveTitle &&
+          aboveTitle.length <= 55 &&
+          !/^(services?|line|weight|kg|country|countries|stt)$/i.test(aboveTitle) &&
+          !isContactOrBannerNoise(aboveTitle)
+        ) {
+          currentSectionTitle = aboveTitle;
+        }
+        continue;
+      }
+
+      if (
+        !hasRateInRow &&
+        cellVal &&
+        cellVal.length <= 60 &&
+        /^(tài liệu|hàng hóa|hàng hoá|document|parcel|\bdoc\b|\bwp\b|non[- ]?doc|chứng từ|sea\s+us[tk]?|phí\s*giao\s*nội\s*địa)/i.test(cellVal)
+      ) {
+        if (pendingRows.length > 0) {
+          flushSegment();
+          currentHeaderRowNum = null;
+        }
+        currentSectionTitle = cellVal.replace(/\s+/g, ' ').trim();
+        continue;
+      }
+
+      if (!rawW) continue;
+
+      if (wParsed && hasRateInRow) {
+        pendingRows.push({ rowNum: rNum, from: wParsed.from, to: wParsed.to, unitHint: wParsed.unitHint });
+      }
+    }
+
+    flushSegment();
+    // Scan un-matched weight rows that only contain MERGED_EMPTY vertical cells (e.g. AIR CAN 5.5-20kg, AIR EU freezing <10kg)
+    if (verticalMergeChildGrid && diag) {
+      for (const rNum of sortedRows) {
+        const rawW = (grid[rNum]?.[c]?.val || '').trim();
+        const wP = rawW ? parseWeightToken(rawW) : null;
+        if (!wP) continue;
+        for (let rc = c + 1; rc <= Math.min(maxColIdx, c + 10); rc++) {
+          const cellVal = (grid[rNum]?.[rc]?.val || '').trim();
+          if (!cellVal && verticalMergeChildGrid[rNum]?.[rc]) {
+            const addr = `${indexToCol(rc)}${rNum}`;
+            if (!diag.mergedEmptyCells.includes(addr)) {
+              diag.mergedEmptyCells.push(addr);
+              diag.specialCellMarkers.push({
+                sheetName: sName,
+                cellAddress: addr,
+                rowIndex: rNum,
+                colIndex: rc,
+                destZone: `Col ${indexToCol(rc)}`,
+                token: mergeGrid[rNum]?.[rc] ? `MERGED(${mergeGrid[rNum][rc].slice(0, 25)})` : 'MERGED_BLANK',
+                kind: 'MERGED_EMPTY',
+              });
+            }
+          }
+        }
+      }
+    }
+    // Tighten strictly increasing open-ended brackets ("TỪ 30KG" -> 30..99.99, "TỪ 100KG" -> 100..499.99)
+    for (const seg of segments) {
+      for (let i = 0; i < seg.rows.length - 1; i++) {
+        if (seg.rows[i].to >= 9999 && seg.rows[i + 1].from > seg.rows[i].from) {
+          seg.rows[i].to = Math.round((seg.rows[i + 1].from - 0.01) * 100) / 100;
+        }
+      }
+    }
+    const totalMatched = segments.reduce((acc, s) => acc + s.rows.length, 0);
+    const hasAuthenticWeightShape = segments.some((s) =>
+      s.rows.some((r) => {
+        const rw = (grid[r.rowNum]?.[c]?.val || '').trim();
+        return /kg|cbm|[-–+<>]|[.,]/i.test(rw) || r.from < 50;
+      }),
+    );
+    if ((totalMatched >= 2 && (hasHeader || hasAuthenticWeightShape)) || (hasHeader && totalMatched >= 1)) {
+      weightColScores[c] = { segments, hasHeader };
+    }
+  }
+
+  const weightCols = Object.keys(weightColScores)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  if (weightCols.length === 0) return [];
+
+  const carrierCode = detectCarrierCode(topBannerText);
+  const feeFootnoteHint =
+    inlineRules.length > 0
+      ? ` | Lưu ý ô A${inlineRules[0].sourceRowIndex}: có ${inlineRules.length} phụ phí/quy tắc từ ghi chú`
+      : '';
+
+  let recordedDimRuleForSheet = false;
+
+  // Process each weight column & its vertical segments
+  for (let wIdx = 0; wIdx < weightCols.length; wIdx++) {
+    const wCol = weightCols[wIdx];
+    const nextWCol = wIdx + 1 < weightCols.length ? weightCols[wIdx + 1] : maxColIdx + 1;
+    const segments = weightColScores[wCol].segments;
+    // Khối có nhắc DIM nhưng không nêu hệ số cước thì không mượn hệ số của khối khác
+    const blockDim = findDimDivisor(grid, wCol, nextWCol);
+    // DIM dính liền chữ trong tiêu đề của một cột giá (vd. "Door - DoorDim/5500") chỉ áp cho đúng cột đó, không suy ra cả sheet
+    const dimDivisor =
+      blockDim.value ?? (blockDim.mentioned ? undefined : findDimDivisor(grid, 1, maxColIdx + 1).value);
+
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const seg = segments[segIdx];
+      const weightRows = seg.rows;
+      if (weightRows.length === 0) continue;
+
+      const prevSegmentEndRow =
+        segIdx > 0 ? segments[segIdx - 1].rows[segments[segIdx - 1].rows.length - 1].rowNum : 0;
+
+      const isDomesticTruckingSeg = /GIAO\s*NỘI\s*ĐỊA|LOCAL\s*TRUCKING/i.test(seg.sectionTitle || '');
+
+      // Determine rate columns between wCol+1 and nextWCol-1 for this segment
+      const rateColsSet = new Set<number>();
+      const segRowSet = new Set<number>();
+      for (const { rowNum, unitHint } of weightRows) {
+        segRowSet.add(rowNum);
+        for (let rc = wCol + 1; rc < nextWCol; rc++) {
+          const rawCell = (grid[rowNum]?.[rc]?.val || '').trim();
+          if (rawCell && /^(?:OFF|-+|CHECK\s*CASE(?:\s*BY\s*CASE)?)$/i.test(rawCell)) {
+            const kind = /^OFF$/i.test(rawCell) ? 'OFF' : /CHECK/i.test(rawCell) ? 'CHECK_CASE' : 'DASH';
+            diag?.specialCellMarkers.push({
+              sheetName: sName,
+              cellAddress: grid[rowNum][rc]?.ref || `${indexToCol(rc)}${rowNum}`,
+              rowIndex: rowNum,
+              colIndex: rc,
+              destZone: `Col ${indexToCol(rc)}`,
+              token: rawCell,
+              kind,
+            });
+          }
+          const parsedRate = parseCellNumericRate(
+            rawCell,
+            allowSmallRates || isDomesticTruckingSeg || unitHint === 'CBM',
+          );
+          if (parsedRate !== null) {
+            rateColsSet.add(rc);
+          }
+        }
+      }
+
+      // Cột danh sách mã bưu điện / ghi chú có lẫn một số tiền (AIR UK E17 "1.200.000/Kiện") không phải cột giá
+      for (const rc of Array.from(rateColsSet)) {
+        let rates = 0;
+        let texts = 0;
+        for (const { rowNum, unitHint } of weightRows) {
+          const raw = (grid[rowNum]?.[rc]?.val || '').trim();
+          if (!raw) continue;
+          if (parseCellNumericRate(raw, allowSmallRates || isDomesticTruckingSeg || unitHint === 'CBM') !== null) rates += 1;
+          else if (/\p{L}/u.test(raw) && !/^(?:OFF|CHECK|LIÊN\s*HỆ|CONTACT|LH\b|N\/A)/i.test(raw)) texts += 1;
+        }
+        if (rates <= 2 && texts > rates) {
+          rateColsSet.delete(rc);
+          for (const { rowNum, unitHint } of weightRows) {
+            const cell = grid[rowNum]?.[rc];
+            const small = allowSmallRates || isDomesticTruckingSeg || unitHint === 'CBM';
+            if (cell && parseCellNumericRate(cell.val.trim(), small) !== null) diag?.rejectedCells?.push(cell.ref);
+          }
+        }
+      }
+
+      const sortedRateCols = Array.from(rateColsSet).sort((a, b) => a - b);
+      if (sortedRateCols.length === 0) continue;
+
+      const firstDataRow = weightRows[0].rowNum;
+      const headerFloorRow = Math.max(
+        prevSegmentEndRow + 1,
+        seg.headerRowNum ? Math.max(1, seg.headerRowNum - 2) : Math.max(1, firstDataRow - 4),
+      );
+
+      // Reconstruct clean headers for each column, preserving long inline policy strings for VAT/Fuel detection
+      const headers: Record<number, string> = {};
+      const colPolicyContext: Record<number, string> = {};
+      // "UPS SAVER 1" chỉ ghi ở cột đầu nhưng áp cho các cột bên phải tới nhãn kế tiếp
+      const serviceLabels: Record<number, string> = {};
+      for (let hr = headerFloorRow; hr < firstDataRow; hr++) {
+        let current = '';
+        for (let rc = wCol + 1; rc < nextWCol; rc++) {
+          const label = (grid[hr]?.[rc]?.val || '').replace(/\s+/g, ' ').trim();
+          if (/^(?:UPS|DHL|FEDEX)\s+(?:SAVER|EXP[A-Z]*|WWEF)(?:\s+\d)?$/i.test(label)) current = label;
+          if (current) serviceLabels[rc] = current;
+        }
+      }
+      for (const rc of sortedRateCols) {
+        const parts: string[] = [];
+        const ctxParts: string[] = [];
+        if (seg.sectionTitle) ctxParts.push(seg.sectionTitle.toUpperCase());
+        for (let hr = headerFloorRow; hr < firstDataRow; hr++) {
+          const directVal = grid[hr]?.[rc]?.val?.trim();
+          const mergedVal = mergeGrid[hr]?.[rc]?.trim();
+          const spanCols = mergeSpanGrid[hr]?.[rc] || 1;
+          const hVal = (directVal || mergedVal || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+          const rawMulti = (directVal || mergedVal || '').trim();
+          if (!hVal) continue;
+          const deliveryPartnerM = hVal.match(/\(\s*Delivery\s+By\s+([A-Za-z]+)\s*\)/i);
+          if (deliveryPartnerM) {
+            ctxParts.push(hVal.toUpperCase());
+            const dp = deliveryPartnerM[1].toUpperCase();
+            if (!parts.includes(dp)) parts.unshift(dp);
+          }
+          if (!directVal && spanCols >= 6) continue;
+          ctxParts.push(hVal.toUpperCase());
+          if (hVal.length >= 45) {
+            // Keep concise channel line for multi-line headers like AIR US D4 ("CHANNEL : UST - Ngoài Cali\n7 - 15 Ngày...") & AIR EU J5
+            if (/^\s*(?:CHANNEL\s*:|EU\s*ĐÔNG\s*LẠNH|SEA\s*BAO\s*THUẾ|USA?\s*HÀNG|USA?\s*HOÀN|USA?\s*CÂY)/i.test(rawMulti)) {
+              const firstLine = (rawMulti.split(/\r?\n/)[0] || '').replace(/\s+/g, ' ').trim().slice(0, 65);
+              if (firstLine && !parts.includes(firstLine) && !isContactOrBannerNoise(firstLine)) {
+                parts.push(firstLine);
+              }
+            }
+            continue;
+          }
+          if (isContactOrBannerNoise(hVal)) continue;
+          if (seg.sectionTitle && hVal === seg.sectionTitle) continue;
+          if (!parts.includes(hVal)) {
+            parts.push(hVal);
+          }
+        }
+        if (serviceLabels[rc] && !parts.includes(serviceLabels[rc])) parts.unshift(serviceLabels[rc]);
+        headers[rc] = parts.length > 0 ? parts.join(' · ') : `Cột ${indexToCol(rc)}`;
+        colPolicyContext[rc] = ctxParts.join(' ');
+      }
+
+      // Also check non-numeric header/rate columns (e.g. UPS C7 "OFF", G4 "Phí Trucking Check Case") for special tokens
+      for (let rc = wCol + 1; rc < nextWCol; rc++) {
+        if (rateColsSet.has(rc)) continue;
+        for (const { rowNum } of weightRows) {
+          const rawCell = (grid[rowNum]?.[rc]?.val || '').trim();
+          if (rawCell && /^(?:OFF|CHECK\s*CASE(?:\s*BY\s*CASE)?)$/i.test(rawCell)) {
+            const hdr = (grid[rowNum - 1]?.[rc]?.val || grid[firstDataRow - 1]?.[rc]?.val || mergeGrid[firstDataRow - 2]?.[rc] || `Cột ${indexToCol(rc)}`)
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 50);
+            const kind = /^OFF$/i.test(rawCell) ? 'OFF' : 'CHECK_CASE';
+            diag?.specialCellMarkers.push({
+              sheetName: sName,
+              cellAddress: grid[rowNum][rc]?.ref || `${indexToCol(rc)}${rowNum}`,
+              rowIndex: rowNum,
+              colIndex: rc,
+              destZone: hdr,
+              token: rawCell,
+              kind,
+            });
+          }
+        }
+      }
+
+      const variantToken = seg.sectionTitle ? buildVariantToken(seg.sectionTitle) : '';
+      const cleanSheetSlug = sName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+      // Extract items
+      for (const { rowNum, from, to, unitHint } of weightRows) {
+        for (const rc of sortedRateCols) {
+          const hText = headers[rc] || '';
+          const hUpper = hText.toUpperCase();
+          const colCtx = colPolicyContext[rc] || hUpper;
+
+          // Skip DIM oversize penalty tables inside freight extraction (e.g. YẾN BẢO HIỂM M3/N3 "Phụ Thu Nếu Vượt Quá Dim Quy Định / Bill")
+          if (/PHỤ\s*THU.*VƯỢT\s*QUÁ\s*DIM|VƯỢT\s*QUÁ\s*DIM/i.test(`${hUpper} ${colCtx}`)) {
+            if (!recordedDimRuleForSheet) {
+              recordedDimRuleForSheet = true;
+              inlineRules.push({
+                partnerId,
+                ruleCategory: 'CONDITION_NOTE',
+                chargeScope: 'SHIPMENT_CONDITIONAL',
+                targetRegion: 'MULTI_ZONE',
+                commodityCode: `DIM_OVERSIZE_${cleanSheetSlug.slice(0, 12)}`,
+                commodityNameVi: 'Phụ thu vượt quá kích thước/DIM quy định (/Bill)',
+                surchargeAmount: 0,
+                surchargeUnit: 'PER_SHIPMENT',
+                currency: 'VND',
+                sourceSheetName: sName,
+                sourceRowIndex: rowNum,
+                notes: `Ô ${indexToCol(rc)}${firstDataRow - 1} (${sName}): Phụ thu riêng theo bảng giới hạn kích thước /6000 (không gộp vào giá cước kg)`,
+              });
+            }
+            continue;
+          }
+
+          const rateCell = grid[rowNum]?.[rc];
+          const colLetter = indexToCol(rc);
+          if (!rateCell || !rateCell.val.trim()) {
+            // Record MERGED_EMPTY without interpolating (e.g. AIR CAN 5.5-20kg, AIR EU freezing <10kg)
+            if (verticalMergeChildGrid?.[rowNum]?.[rc]) {
+              const addr = `${colLetter}${rowNum}`;
+              diag?.mergedEmptyCells.push(addr);
+              diag?.specialCellMarkers.push({
+                sheetName: sName,
+                cellAddress: addr,
+                rowIndex: rowNum,
+                colIndex: rc,
+                destZone: hText.slice(0, 50) || `Zone ${colLetter}`,
+                token: mergeGrid[rowNum]?.[rc] ? `MERGED(${mergeGrid[rowNum][rc].slice(0, 25)})` : 'MERGED_BLANK',
+                kind: 'MERGED_EMPTY',
+              });
+            }
+            continue;
+          }
+
+          const cellCurrency = rateCell.val.match(/^\s*\d[\d.,]*\s*(AUD|CAD|USD|EUR|GBP|NZD|SGD)(?![A-Z])/i)?.[1];
+          let colCurrency =
+            cellCurrency?.toUpperCase() ||
+            detectCurrencyToken(colCtx) ||
+            detectCurrencyToken(hUpper) ||
+            detectCurrencyToken(rateCell.val.toUpperCase()) ||
+            sheetCurrency;
+          // Trap guard: domestic US trucking rates ("260..4090") without currency symbol must NOT fake VND!
+          if (isDomesticTruckingSeg && colCurrency === 'VND' && !/VNĐ|VND|Đ\b/i.test(`${colCtx} ${rateCell.val}`)) {
+            colCurrency = 'UNKNOWN';
+          }
+
+          const detailedRate = parseCellRateDetailed(
+            rateCell.val,
+            colCurrency !== 'VND' || isDomesticTruckingSeg || unitHint === 'CBM',
+          );
+          if (detailedRate === null) continue;
+          const rateNum = detailedRate.value;
+          // "CAD-YEN SAO BH" là tên nước, không phải tiền: ngoại tệ không ghi trong ô mà giá từ 100.000
+          // trở lên thì chỉ có thể là đồng Việt Nam (giá ngoại tệ thật chỉ vài chục đến vài trăm)
+          if (colCurrency !== 'VND' && colCurrency !== 'UNKNOWN' && !cellCurrency && rateNum >= 100000) {
+            colCurrency = 'VND';
+          }
+
+          if (detailedRate.explicitPerKg) {
+            diag?.specialCellMarkers.push({
+              sheetName: sName,
+              cellAddress: rateCell.ref,
+              rowIndex: rowNum,
+              colIndex: rc,
+              destZone: hText.slice(0, 50) || `Zone ${colLetter}`,
+              token: rateCell.val.replace(/\s+/g, ' ').trim().slice(0, 30),
+              kind: 'TEXT_RATE',
+            });
+          }
+
+          const colMinMatch = hText.match(/\bMIN\s*(\d+(?:[.,]\d+)?)\s*KG\b/i);
+          const colMinWeight = colMinMatch
+            ? parseFloat(colMinMatch[1].replace(',', '.'))
+            : sheetMinBillableWeight;
+
+          const regCode = detectRegion(sNameUpper, `${hUpper} ${colCtx}`);
+
+          const colFuelIncl = /(?:ĐÃ\s*(?:BAO\s*)?GỒM|INCL(?:UDED)?)\s*(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|PPXD|FUEL)/i.test(colCtx);
+          const colFuelExcl =
+            colCtx.includes('CHƯA BAO GỒM PPXD') ||
+            colCtx.includes('CHƯA PPXD') ||
+            /\bEXCL\.?\s*(?:FUEL|PPXD)\b/i.test(colCtx);
+
+          const isFuelIncluded = sheetHasFuelIncluded || colFuelIncl;
+          const isFuelExcl = sheetHasFuelExcl || colFuelExcl;
+
+          const fuelStatus: FuelStatus = isFuelIncluded
+            ? 'INCLUDED'
+            : isFuelExcl
+              ? 'EXCL'
+              : 'UNKNOWN';
+
+          const fuelSource = colFuelIncl || colFuelExcl ? `Header cột ${colLetter} · Sheet ${sName}` : sheetFuelSource;
+
+          // Resolve VAT by (1) column/section explicit override, (2) weight bracket, (3) sheet default
+          let itemVatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN' = sheetVatStatus;
+          let itemVatRate: number | null = sheetVatRatePercent;
+          let itemVatCondition: string | null = sheetVatCondition;
+          let itemVatSource: string | null = sheetVatSource;
+          if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|\bNO\s+VAT\b|EXCL\.?\s*VAT/i.test(colCtx)) {
+            itemVatStatus = 'EXCL';
+            const colVatPct = colCtx.match(/(?:VAT|THUẾ\s*GTGT)\s*(\d+(?:[.,]\d+)?)\s*%/i);
+            if (colVatPct) itemVatRate = parseFloat(colVatPct[1].replace(',', '.'));
+            itemVatSource = `Header cột ${colLetter} · Sheet ${sName}`;
+          } else if (!colCtx.includes('CHƯA') && /(?:ĐÃ\s*(?:BAO\s*)?GỒM|ĐÃ\s*CÓ).*?(?:\bVAT\b|\bTHUẾ\s*GTGT\b)/i.test(colCtx)) {
+            itemVatStatus = 'INCLUDED';
+            itemVatRate = 0;
+            itemVatSource = `Header cột ${colLetter} · Sheet ${sName}`;
+          } else if (to <= 20 && sheetVatBelow21) {
+            itemVatStatus = sheetVatBelow21.status;
+            itemVatRate = sheetVatBelow21.rate;
+          } else if (from >= 21 && sheetVatAbove21) {
+            itemVatStatus = sheetVatAbove21.status;
+            itemVatRate = sheetVatAbove21.rate;
+          }
+
+          const svcSuffix = hText ? hText.substring(0, 35) : colLetter;
+          const isCbmUnit = unitHint === 'CBM' || /\/\s*CBM\b/i.test(rateCell.val);
+          const isPerKg =
+            !isCbmUnit &&
+            !(isDomesticTruckingSeg && !detailedRate.explicitPerKg) &&
+            (from !== to ||
+              hUpper.includes('/KG') ||
+              hUpper.includes('PER KG') ||
+              hUpper.includes('ĐƠN GIÁ/KG') ||
+              colCurrency !== 'VND' ||
+              detailedRate.explicitPerKg);
+          const rateUnit = isCbmUnit ? 'PER_CBM' : isPerKg ? 'PER_KG' : 'PER_SHIPMENT';
+
+          const regShort = regCode === 'MULTI_ZONE' ? 'MZ' : regCode;
+          const serviceCode = variantToken
+            ? `${partnerId}_${regShort}_${cleanSheetSlug.slice(0, 12)}_${variantToken}_${colLetter}`.substring(0, 36)
+            : `${partnerId}_${regCode}_${sName.replace(/[^A-Za-z0-9_]/g, '_')}_${colLetter}`.substring(0, 36);
+
+          const serviceName = seg.sectionTitle
+            ? `${partnerName} · ${sName} · ${seg.sectionTitle} (${svcSuffix})`
+            : `${partnerName} · ${sName} (${svcSuffix})`;
+
+          results.push({
+            partnerId,
+            partnerName,
+            carrierCode,
+            serviceCode,
+            serviceName,
+            regionCode: regCode,
+            destZone: (isDomesticTruckingSeg ? `${seg.sectionTitle} · ${hText}` : hText).substring(0, 65) || `Zone ${colLetter}`,
+            weightFrom: from,
+            weightTo: to,
+            minBillableWeight: colMinWeight ?? null,
+            dimDivisor: blockDim.columnOnly.get(rc) ?? dimDivisor,
+            rateUnit,
+            currency: colCurrency,
+            baseRate: colCurrency === 'VND' ? Math.round(rateNum) : Math.round(rateNum * 100) / 100,
+            fuelStatus,
+            vatStatus: itemVatStatus,
+            vatRatePercent: itemVatRate,
+            vatCondition: itemVatCondition,
+            fuelSource,
+            vatSource: itemVatSource,
+            confidence: 'FROM_FILE',
+            sectionChannel: seg.sectionTitle || null,
+            cellAddress: rateCell.ref,
+            sheetName: sName,
+            sheetIndex: sIdx,
+            rowIndex: rowNum,
+            colIndex: rc,
+            rawValue: rateCell.val,
+            footnote: `Ô ${rateCell.ref} · Sheet ${sName}${feeFootnoteHint}`,
+          });
+        }
+      }
+    }
+  }
+
+  results.push(...extractHeavyLotColumns(grid, results));
+  return results;
+}
+
+/**
+ * Hệ số cước "DIM CHIA 5000" / "Dim 5,500" / "Cước Dim/6000" trong một khối cột; nhiều giá trị khác nhau thì không chọn.
+ * "GW hoặc Dim/5000 > 30kg" là điều kiện của phụ phí quá khổ, không phải hệ số cước.
+ */
+export function findDimDivisor(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  fromCol: number,
+  toCol: number,
+): { value?: number; mentioned: boolean; columnOnly: Map<number, number> } {
+  const found = new Set<number>();
+  const columnSets = new Map<number, Set<number>>();
+  // Câu ghi rõ "Cước Dim" thắng các hệ số của quy cách đóng gói ghi ở cuối sheet
+  const freight = new Set<number>();
+  let mentioned = false;
+  for (const row of Object.values(grid)) {
+    for (const [col, cell] of Object.entries(row)) {
+      if (Number(col) < fromCol || Number(col) >= toCol) continue;
+      const text = (cell.val || '').normalize('NFC');
+      for (const m of text.matchAll(/DIM\s*(?:CHIA\s*)?[:=\/]?\s*([3-9][.,]?\d00)(?!\d)/gi)) {
+        const before = text.slice(0, m.index);
+        const after = text.slice((m.index ?? 0) + m[0].length);
+        // "DoorDim/5500": DIM dính liền chữ trước = ghi trong tiêu đề riêng của cột đó, không phải câu chung của khối
+        const glued = /\p{L}$/u.test(before);
+        if (!glued) mentioned = true;
+        if (/hoặc\s*$/i.test(before) || /^\s*>/.test(after)) continue;
+        const divisor = Number(m[1].replace(/[.,]/g, ''));
+        if (glued) {
+          const set = columnSets.get(Number(col)) ?? new Set<number>();
+          set.add(divisor);
+          columnSets.set(Number(col), set);
+          continue;
+        }
+        found.add(divisor);
+        if (/cước\s*$/i.test(before)) freight.add(divisor);
+      }
+    }
+  }
+  const pool = freight.size > 0 ? freight : found;
+  const columnOnly = new Map<number, number>();
+  columnSets.forEach((set, c) => {
+    if (set.size === 1) columnOnly.set(c, Array.from(set)[0]);
+  });
+  return { value: pool.size === 1 ? [...pool][0] : undefined, mentioned, columnOnly };
+}
+
+/**
+ * Cột có tiêu đề "LÔ HÀNG >71KG+" dùng chung mức cân của bảng bên trái.
+ * Chỉ lấy các mức đúng ngưỡng ghi trong tiêu đề; ô ở mức thấp hơn để đối soát báo "chưa đọc".
+ */
+export function extractHeavyLotColumns(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  items: ExtractedExcelItem[],
+): ExtractedExcelItem[] {
+  const out: ExtractedExcelItem[] = [];
+  const usedCols = new Set(items.map((i) => i.colIndex));
+  const rowNums = Object.keys(grid).map(Number).sort((a, b) => a - b);
+  for (const headerRow of rowNums) {
+    for (const [colKey, cell] of Object.entries(grid[headerRow])) {
+      const col = Number(colKey);
+      const header = (cell.val || '').replace(/\s+/g, ' ').trim();
+      const threshold = header.match(/LÔ\s*HÀNG\s*>\s*(\d+)\s*KG/i);
+      if (!threshold || header.length > 70 || usedCols.has(col)) continue;
+      const minKg = Number(threshold[1]);
+      const label = (grid[headerRow - 1]?.[col]?.val || '').replace(/\s+/g, ' ').trim();
+      for (const template of items) {
+        if (template.weightFrom < minKg || out.some((o) => o.colIndex === col && o.rowIndex === template.rowIndex)) continue;
+        const rateCell = grid[template.rowIndex]?.[col];
+        const rate = parseCellNumericRate(rateCell?.val || '', false);
+        if (!rateCell || rate === null) continue;
+        const name = [label, header].filter(Boolean).join(' · ');
+        const letter = indexToCol(col);
+        out.push({
+          ...template,
+          serviceCode: `${template.partnerId}_MZ_LOTLON_${template.sheetIndex}_${letter}`,
+          serviceName: `${template.partnerName} · ${template.sheetName} (${name})`.slice(0, 120),
+          regionCode: 'MULTI_ZONE',
+          destZone: name.slice(0, 65),
+          minBillableWeight: minKg,
+          rateUnit: 'PER_KG',
+          baseRate: Math.round(rate),
+          cellAddress: rateCell.ref,
+          colIndex: col,
+          rawValue: rateCell.val,
+          footnote: `Ô ${rateCell.ref} · Sheet ${template.sheetName} · chỉ áp cho lô từ ${minKg}kg`,
+        });
+      }
+    }
+  }
+  return out;
+}

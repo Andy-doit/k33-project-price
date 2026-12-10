@@ -1,0 +1,295 @@
+import { Controller, Patch, Put, Post, Get, Param, Body } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
+import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean } from 'class-validator';
+import { TierAmountEdits } from '@domain/rule-tiers';
+import { CandidateService } from './candidate.service';
+
+export class EditItemDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  base_rate?: number;
+
+  @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
+  @IsOptional()
+  @IsIn(['INCLUDED', 'EXCL', 'UNKNOWN'])
+  fuel_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  fuel_rate_percent?: number;
+
+  @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
+  @IsOptional()
+  @IsIn(['INCLUDED', 'EXCL', 'UNKNOWN'])
+  vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  vat_rate_percent?: number | null;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  editor_name?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
+export class ApproveBatchDto {
+  @ApiProperty({ default: 'Ops Manager' })
+  @IsOptional()
+  @IsString()
+  reviewer_name?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+  @ApiProperty({ required: false, enum: ['REPLACE_ALL', 'KEEP_OLD'], default: 'REPLACE_ALL' })
+  @IsOptional()
+  @IsIn(['REPLACE_ALL', 'KEEP_OLD'])
+  replace_mode?: 'REPLACE_ALL' | 'KEEP_OLD';
+
+  @ApiProperty({ required: false, example: '2026-12-01' })
+  @IsOptional()
+  @IsString()
+  effective_from?: string;
+
+  @ApiProperty({ required: false, example: '2026-12-31' })
+  @IsOptional()
+  @IsString()
+  effective_to?: string;
+}
+
+export class BulkEditItemsDto {
+  @ApiProperty({ type: [String], required: false })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  item_ids?: string[];
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  sheet_name?: string;
+
+  @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
+  @IsOptional()
+  @IsIn(['INCLUDED', 'EXCL', 'UNKNOWN'])
+  fuel_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  fuel_rate_percent?: number;
+
+  @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
+  @IsOptional()
+  @IsIn(['INCLUDED', 'EXCL', 'UNKNOWN'])
+  vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  vat_rate_percent?: number | null;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  editor_name?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class ReviewSurchargeRuleDto {
+  @ApiProperty({ enum: ['APPROVED', 'HOLD', 'PENDING_REVIEW', 'NEED_REVIEW'] })
+  @IsIn(['APPROVED', 'HOLD', 'PENDING_REVIEW', 'NEED_REVIEW'])
+  rule_status: 'APPROVED' | 'HOLD' | 'PENDING_REVIEW' | 'NEED_REVIEW';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  surcharge_amount?: number;
+
+  @ApiProperty({ required: false, enum: ['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PERCENT', 'NOTE_ONLY'] })
+  @IsOptional()
+  @IsIn(['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PERCENT', 'NOTE_ONLY'])
+  surcharge_unit?: string;
+
+  @ApiProperty({ required: false, enum: ['VND', 'USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD'] })
+  @IsOptional()
+  @IsIn(['VND', 'USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD'])
+  currency?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  min_surcharge_amount?: number;
+
+  @ApiProperty({ required: false, description: 'Sửa số tiền từng bậc của phụ phí nhiều bậc' })
+  @IsOptional()
+  @IsObject()
+  tier_amounts?: TierAmountEdits;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  reviewer_name?: string;
+}
+
+export class BulkReviewSurchargeRulesDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  rule_ids: string[];
+
+  @ApiProperty({ enum: ['APPROVED', 'HOLD'] })
+  @IsIn(['APPROVED', 'HOLD'])
+  rule_status: 'APPROVED' | 'HOLD';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  reviewer_name?: string;
+}
+
+export class FindingReviewDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  keys: string[];
+
+  @ApiProperty()
+  @IsBoolean()
+  done: boolean;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  reviewer_name?: string;
+}
+
+@ApiTags('Module M01: Ingestion Pipeline & Ops Review Gate')
+@Controller('api/v1/intake')
+export class CandidateController {
+  constructor(private candidateService: CandidateService) {}
+
+  @Patch('items/:id')
+  @ApiOperation({ summary: 'Chỉnh sửa nhanh một ô cước Candidate (Inline Edit & Audit Log)' })
+  async updateItem(@Param('id') id: string, @Body() dto: EditItemDto) {
+    return this.candidateService.updateItem(id, dto);
+  }
+
+  @Patch('batches/:batchId/items/bulk')
+  @ApiOperation({ summary: 'Cập nhật hàng loạt trạng thái PPXD / VAT cho nhiều dòng cước hoặc cả Sheet' })
+  async bulkUpdateItems(@Param('batchId') batchId: string, @Body() dto: BulkEditItemsDto) {
+    return this.candidateService.bulkUpdateItems(
+      batchId,
+      dto.item_ids || [],
+      dto.fuel_status,
+      dto.editor_name,
+      dto.notes,
+      dto.sheet_name,
+      dto.fuel_rate_percent,
+      dto.vat_status,
+      dto.vat_rate_percent,
+    );
+  }
+
+  @Put('batches/:batchId/finding-reviews')
+  @ApiOperation({ summary: 'Đánh dấu / hoàn tác cảnh báo đã kiểm' })
+  async setFindingReviews(@Param('batchId') batchId: string, @Body() dto: FindingReviewDto) {
+    return this.candidateService.setFindingReviews(batchId, dto.keys, dto.done, dto.reviewer_name);
+  }
+
+  @Patch('batches/:batchId/surcharges/bulk')
+  @ApiOperation({ summary: 'Duyệt hoặc giữ nhiều phụ phí / quy tắc một lần' })
+  async bulkReviewSurchargeRules(
+    @Param('batchId') batchId: string,
+    @Body() dto: BulkReviewSurchargeRulesDto,
+  ) {
+    return this.candidateService.bulkReviewSurchargeRules(batchId, dto.rule_ids, dto.rule_status, dto.reviewer_name);
+  }
+
+  @Patch('surcharges/:ruleId')
+  @ApiOperation({ summary: 'Xác minh / Tạm giữ (APPROVED / HOLD) phụ phí bắt buộc & quy tắc mới tại M01' })
+  async reviewSurchargeRule(
+    @Param('ruleId') ruleId: string,
+    @Body() dto: ReviewSurchargeRuleDto,
+  ) {
+    return this.candidateService.reviewSurchargeRule(ruleId, dto);
+  }
+
+  @Get('items/:id/logs')
+  @ApiOperation({ summary: 'Xem lịch sử chỉnh sửa (Audit Log) của một ô cước Candidate' })
+  async getItemLogs(@Param('id') id: string) {
+    return this.candidateService.getItemEditLogs(id);
+  }
+
+  @Post('batches/:id/approve')
+  @ApiOperation({ summary: 'Bước 1 (B02 §3): Chốt duyệt dữ liệu (PENDING_REVIEW -> APPROVED, khóa sửa, chưa lên P0)' })
+  async approveBatch(@Param('id') id: string, @Body() dto: ApproveBatchDto) {
+    return this.candidateService.approveBatch(
+      id,
+      dto?.reviewer_name,
+      dto?.replace_mode,
+      dto?.effective_from,
+      dto?.effective_to,
+    );
+  }
+
+  @Post('batches/:id/activate')
+  @ApiOperation({ summary: 'Bước 2 (B02 §3 · DA-CP03/Q08): Kích hoạt bảng giá đã duyệt vào Kho P0 chính thức (APPROVED -> ACTIVE)' })
+  async activateBatch(@Param('id') id: string, @Body() dto: ApproveBatchDto) {
+    return this.candidateService.activateBatch(
+      id,
+      dto?.reviewer_name,
+      dto?.replace_mode,
+      dto?.effective_from,
+      dto?.effective_to,
+    );
+  }
+
+  @Post('batches/:id/reject')
+  @ApiOperation({ summary: 'Từ chối / Hủy đợt bóc tách lỗi khỏi quy trình nạp P0' })
+  async rejectBatch(@Param('id') id: string, @Body() dto: ApproveBatchDto) {
+    return this.candidateService.rejectBatch(id, dto?.reviewer_name);
+  }
+
+  @Post('batches/:id/clone-revision')
+  @ApiOperation({ summary: 'Tạo bản nháp chỉnh sửa (v+1) từ một đợt bảng giá đã duyệt để bổ sung PPXD/sửa giá' })
+  async cloneRevision(@Param('id') id: string) {
+    return this.candidateService.cloneRevision(id);
+  }
+}

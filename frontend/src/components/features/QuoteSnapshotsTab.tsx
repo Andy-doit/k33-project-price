@@ -1,0 +1,244 @@
+'use client';
+
+import { Button, Input, Modal, ModalTitle } from '@/components/ui';
+import { Table } from '@radix-ui/themes';
+import React, { useState, useEffect } from 'react';
+import { Search, Printer, Eye, X } from 'lucide-react';
+import { useQuoteSnapshots } from '@/hooks/usePricingQueries';
+import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
+import { formatRegionName } from '@/lib/labels';
+import { formatAmount } from '@/lib/money';
+import type { QuoteSnapshotItem } from '@/types/pricing';
+
+interface QuoteSnapshotsTabProps {
+  initialSnapshotCode?: string;
+  onConsumedInitialCode?: () => void;
+}
+
+export function QuoteSnapshotsTab({
+  initialSnapshotCode,
+  onConsumedInitialCode,
+}: QuoteSnapshotsTabProps = {}) {
+  const [search, setSearch] = useState<string>('');
+  const [debounced, setDebounced] = useState<string>('');
+  const [activeSnap, setActiveSnap] = useState<QuoteSnapshotItem | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (!activeSnap) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveSnap(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeSnap]);
+
+  const { data: snapshots = [], isLoading, isError, error, refetch } = useQuoteSnapshots(debounced);
+
+  useEffect(() => {
+    if (!initialSnapshotCode || snapshots.length === 0) return;
+    const found = snapshots.find((s) => s.snapshot_code === initialSnapshotCode);
+    if (found) {
+      setActiveSnap(found);
+      onConsumedInitialCode?.();
+    }
+  }, [initialSnapshotCode, snapshots, onConsumedInitialCode]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden print:hidden">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-slate-600">
+            Mỗi lần tính giá ở mục <strong>Tính giá nhanh</strong> đều được lưu bản chụp bất biến để đối chiếu về sau.
+          </div>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
+            <Input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm mã QT-..., dịch vụ, tuyến..."
+              className="pl-8 w-64"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto max-h-[540px]" aria-busy={isLoading}>
+          <Table.Root size="1" variant="surface">
+            <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
+              <Table.Row>
+                <Table.ColumnHeaderCell scope="col">Mã Báo Giá</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col">Tuyến & Dịch Vụ</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col" className="text-center">Cân Tính Cước</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col" className="text-right">Tổng Báo Giá</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col" className="text-center">Trạng Thái</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col">Thời Gian Lưu</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col" className="text-right">Thao Tác</Table.ColumnHeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body className="divide-y divide-slate-100">
+              {isError ? (
+                <QueryErrorRow
+                  colSpan={7}
+                  message={error instanceof Error ? error.message : undefined}
+                  onRetry={() => void refetch()}
+                />
+              ) : isLoading ? (
+                <TableSkeletonRows columns={7} rows={6} />
+              ) : snapshots.length === 0 ? (
+                <Table.Row>
+                  <Table.Cell colSpan={7} className="text-center text-slate-400 italic">
+                    Chưa có báo giá nào được lưu. Hãy thực hiện tính giá ở mục Tính giá nhanh.
+                  </Table.Cell>
+                </Table.Row>
+              ) : (
+                snapshots.map((s) => (
+                  <Table.Row key={s.id} className="hover:bg-slate-50">
+                    <Table.Cell className="font-bold text-blue-700 whitespace-nowrap tabular-nums">
+                      {s.snapshot_code}
+                      {s.is_preview && (
+                        <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                          NHÁP
+                        </span>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div className="font-semibold text-slate-800">{s.service_code}</div>
+                      <div className="text-[11px] text-slate-500">{formatRegionName(s.region)}</div>
+                    </Table.Cell>
+                    <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
+                      {s.chargeable_weight_kg} kg
+                    </Table.Cell>
+                    <Table.Cell className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      {s.is_quotable && s.level3_final !== null
+                        ? formatAmount(s.level3_final, s.currency)
+                        : 'Tạm khóa'}
+                    </Table.Cell>
+                    <Table.Cell className="text-center whitespace-nowrap">
+                      {s.is_preview ? (
+                        <span className="text-[11px] font-bold text-red-700">Không gửi khách</span>
+                      ) : s.is_quotable ? (
+                        <span className="text-[11px] font-medium text-emerald-700">Hợp lệ</span>
+                      ) : (
+                        <div className="mx-auto max-w-[220px] whitespace-normal">
+                          <span className="text-[11px] font-medium text-rose-700">Tạm khóa</span>
+                          <div className="text-[10px] text-slate-500">
+                            {s.unquotable_reason ?? 'Bản lưu cũ không ghi lý do'}
+                          </div>
+                        </div>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
+                      {s.created_at}
+                    </Table.Cell>
+                    <Table.Cell className="text-right whitespace-nowrap">
+                      <Button variant="secondary" size="1"
+                        type="button"
+                        onClick={() => setActiveSnap(s)}
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Xem &amp; In PDF
+                      </Button>
+                    </Table.Cell>
+                  </Table.Row>
+                ))
+              )}
+            </Table.Body>
+          </Table.Root>
+        </div>
+      </div>
+
+      {/* Printable Snapshot Modal */}
+      {activeSnap && (
+        <Modal onClose={() => setActiveSnap(null)} className="print-sheet max-w-2xl space-y-5">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div>
+                <div className="text-xs font-bold text-blue-700 uppercase">K33 Express &amp; Logistics</div>
+                <ModalTitle id="snap-print-title" className="text-lg font-bold text-slate-900 mt-0.5">
+                  {activeSnap.is_preview ? 'BẢN TÍNH THỬ NỘI BỘ' : 'PHIẾU BÁO GIÁ VẬN CHUYỂN QUỐC TẾ'}
+                </ModalTitle>
+                {activeSnap.is_preview && (
+                  <div role="alert" className="mt-1 text-sm font-extrabold uppercase text-red-700">
+                    Nháp từ bảng giá chưa duyệt — không gửi khách
+                  </div>
+                )}
+                <div className="text-xs text-slate-500 mt-1 tabular-nums">
+                  Mã phiếu: <strong>{activeSnap.snapshot_code}</strong> · Ngày lập: {activeSnap.created_at}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 print:hidden">
+                <Button variant="dark"
+                  type="button"
+                  onClick={handlePrint}
+                >
+                  <Printer className="w-4 h-4" /> In / Xuất PDF
+                </Button>
+                <Button variant="icon"
+                  type="button"
+                  onClick={() => setActiveSnap(null)}
+                  aria-label="Đóng"
+                >
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+              <div>
+                <div className="text-slate-500">Tuyến</div>
+                <div className="font-bold text-slate-900 mt-0.5">{formatRegionName(activeSnap.region)}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Dịch vụ</div>
+                <div className="font-bold text-slate-900 mt-0.5">
+                  {activeSnap.customer_view?.service_name ?? 'Chuyển phát quốc tế'}
+                  {activeSnap.customer_view?.delivery_time ? ` · ${activeSnap.customer_view.delivery_time}` : ''}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500">Cân tính cước</div>
+                <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
+                  {activeSnap.chargeable_weight_kg} kg
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-500">Tổng cước</div>
+                <div className="font-bold text-emerald-700 mt-0.5 tabular-nums">
+                  {activeSnap.is_quotable && activeSnap.level3_final !== null
+                    ? formatAmount(activeSnap.level3_final, activeSnap.currency)
+                    : 'Tạm khóa'}
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
+              <div className="bg-slate-50 px-3 py-2 font-bold text-slate-700 border-b border-slate-200">
+                Chi tiết khoản mục
+              </div>
+              <div className="divide-y divide-slate-100">
+                {(activeSnap.customer_view?.lines ?? []).map((line, i) => (
+                  <div key={i} className="px-3 py-2 flex items-center justify-between gap-3">
+                    <div className="font-medium text-slate-800">{line.label}</div>
+                    <div className="font-bold text-slate-900 tabular-nums">
+                      {line.amount === null ? (
+                        <span className="font-medium text-slate-500">{line.note ?? '—'}</span>
+                      ) : (
+                        formatAmount(line.amount, activeSnap.currency)
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Modal>
+      )}
+    </div>
+  );
+}

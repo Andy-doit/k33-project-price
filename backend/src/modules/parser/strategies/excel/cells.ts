@@ -1,0 +1,165 @@
+
+
+export function colToIndex(col: string): number {
+  let idx = 0;
+  for (let i = 0; i < col.length; i++) {
+    idx = idx * 26 + (col.charCodeAt(i) - 64);
+  }
+  return idx;
+}
+
+export function indexToCol(idx: number): string {
+  let col = '';
+  let n = idx;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    col = String.fromCharCode(65 + rem) + col;
+    n = Math.floor((n - 1) / 26);
+  }
+  return col || 'A';
+}
+
+export function parseCellRef(ref: string): { row: number; col: number } | null {
+  const m = ref.match(/^([A-Z]+)(\d+)$/);
+  if (!m) return null;
+  return { col: colToIndex(m[1]), row: parseInt(m[2], 10) };
+}
+
+export function parseCellNumericRate(rawVal: string, allowSmallCurrency: boolean): number | null {
+  return parseCellRateDetailed(rawVal, allowSmallCurrency)?.value ?? null;
+}
+
+export function parseCellRateDetailed(
+  rawVal: string,
+  allowSmallCurrency: boolean,
+): { value: number; explicitPerKg: boolean } | null {
+  const rawTrimmed = (rawVal || '').trim();
+  if (!rawTrimmed) return null;
+  const firstLine = rawTrimmed.split(/\r?\n/)[0].trim();
+  const trimmed =
+    rawTrimmed.includes('\n') && /^\d[\d.,\s]*\/\s*(?:1\s*)?(?:kg|cbm)\b/i.test(firstLine)
+      ? firstLine
+      : rawTrimmed;
+  if (/^(?:OFF|-+|CHECK\s*CASE(?:\s*BY\s*CASE)?|N\/A)$/i.test(trimmed)) return null;
+
+  const explicitPerKg = /\/\s*(?:1\s*)?kg\b/i.test(trimmed);
+  const hasExplicitCurrency = /[$€£]|\b(?:USD|EUR|AUD|CAD|NZD|GBP|SGD)\b/i.test(trimmed);
+  const cleaned = trimmed
+    .replace(/\/\s*(?:1\s*)?(?:kg|cbm|m3|kiện|kien|bill|lô|lo)\b/gi, '')
+    .replace(/[$€£]|USD|EUR|AUD|CAD|NZD|GBP|SGD|VNĐ|VND|Đ/gi, '')
+    .replace(/\s+/g, '')
+    .trim();
+
+  if (!/^-?\d[\d.,]*$/.test(cleaned)) return null;
+
+  let normalized = cleaned;
+  // Distinguish thousand comma ("10,000", "1,250,589") vs decimal comma ("0,5", "13,25")
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+    normalized = cleaned.replace(/,/g, '');
+  } else if (/^\d+,\d{1,2}$/.test(cleaned) && !cleaned.includes('.')) {
+    normalized = cleaned.replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(cleaned)) {
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  } else {
+    normalized = cleaned.replace(/,/g, '');
+  }
+
+  const num = parseFloat(normalized);
+  if (isNaN(num)) return null;
+
+  const minFloor = allowSmallCurrency || hasExplicitCurrency ? 0.5 : 1000;
+  if (num < minFloor || num > 50000000) return null;
+  return { value: num, explicitPerKg };
+}
+
+export function detectCurrencyToken(upperText: string): string | null {
+  if (/\bEUR\b|\bEURO\b|€/.test(upperText)) return 'EUR';
+  if (/\bNZD\b/.test(upperText)) return 'NZD';
+  if (/\bAUD\b/.test(upperText)) return 'AUD';
+  if (/\bCAD\b/.test(upperText)) return 'CAD';
+  if (/\bGBP\b|£/.test(upperText)) return 'GBP';
+  if (/\bSGD\b/.test(upperText)) return 'SGD';
+  if (/\bUSD\b|\$/.test(upperText)) return 'USD';
+  return null;
+}
+
+export function parseWeightToken(val: string): { from: number; to: number; unitHint?: 'KG' | 'CBM' } | null {
+  const clean = val.normalize('NFC').replace(/\s+/g, '').toUpperCase();
+
+  // Pure number (0.5, 1, 2.5, 30) or explicit KG ("2000KG")
+  if (/^\d+([.,]\d+)?$/.test(clean)) {
+    const n = parseFloat(clean.replace(',', '.'));
+    if (n >= 0.1 && n <= 1000) return { from: n, to: n, unitHint: 'KG' };
+    return null;
+  }
+  if (/^\d+([.,]\d+)?KG$/.test(clean)) {
+    const n = parseFloat(clean.replace('KG', '').replace(',', '.'));
+    if (n >= 0.1 && n <= 50000) return { from: n, to: n, unitHint: 'KG' };
+    return null;
+  }
+
+  // CBM Ranges & Open-ended ("0.5 - 5 CBM", "5.5 - 10 CBM", "10.5CBM >", ">10CBM")
+  const cbmRangeMatch = clean.match(/^(\d+(?:[.,]\d+)?)(?:CBM)?[-–](\d+(?:[.,]\d+)?)CBM$/);
+  if (cbmRangeMatch) {
+    const from = parseFloat(cbmRangeMatch[1].replace(',', '.'));
+    const to = parseFloat(cbmRangeMatch[2].replace(',', '.'));
+    if (from > 0 && to >= from) return { from, to, unitHint: 'CBM' };
+  }
+  const cbmOpenMatch = clean.match(/^(?:>=|>|TỪ)?(\d+(?:[.,]\d+)?)CBM(?:\+|>=|>)?$/);
+  if (cbmOpenMatch && (clean.endsWith('CBM') === false || /^[>=T]/.test(clean))) {
+    const from = parseFloat(cbmOpenMatch[1].replace(',', '.'));
+    if (from > 0 && from <= 5000) return { from, to: 9999, unitHint: 'CBM' };
+  }
+
+  // Range (21-45KG, 21KG-49KG, 100KG-299KG, 0.5-2KG)
+  const rangeMatch = clean.match(/^>?(\d+(?:[.,]\d+)?)(?:KG)?[-–](\d+(?:[.,]\d+)?)(?:KG)?$/);
+  if (rangeMatch) {
+    const from = parseFloat(rangeMatch[1].replace(',', '.'));
+    const to = parseFloat(rangeMatch[2].replace(',', '.'));
+    if (from > 0 && to >= from) return { from, to, unitHint: 'KG' };
+  }
+
+  // Plus / From / Greater than (22KG+, 100+, >21KG, TỪ 30KG, TỪ 2000KG, FROM 30KG)
+  const plusMatch = clean.match(
+    /^(TỪ|TRÊN|FROM|ABOVE|>=|>|<|DƯỚI)?(\d+(?:[.,]\d+)?)(?:KG)?(\+)?$/i,
+  );
+  if (plusMatch && (plusMatch[1] || plusMatch[3] || clean.includes('KG'))) {
+    const prefix = (plusMatch[1] || '').toUpperCase();
+    const from = parseFloat(plusMatch[2].replace(',', '.'));
+    if (prefix === '<' || prefix === 'DƯỚI') {
+      if (from > 0 && from <= 50000) return { from: 0.1, to: from, unitHint: 'KG' };
+    } else if (from > 0 && from <= 50000) {
+      return { from, to: 9999, unitHint: 'KG' };
+    }
+  }
+
+  return null;
+}
+
+export function detectRegion(sUpper: string, hUpper: string): string {
+  const combined = `${sUpper} ${hUpper}`.replace(/[_-]+/g, ' ');
+  if (/\bUS\b|\bUSA\b|UNITED STATES|CALIFORNIA|ALASKA|HAWAII/.test(combined)) return 'USA';
+  if (/\b(?:AU|AUS|TOLL|AUPOST)\b|AUSTRALIA|SYDNEY|MELBOURNE|BRISBANE|(?:^|\s)ÚC(?:\s|$)/.test(combined)) {
+    return 'AU';
+  }
+  if (/\bCA\b|CANADA/.test(combined)) return 'CANADA';
+  if (/\bUK\b|UNITED KINGDOM/.test(combined)) return 'UK';
+  if (/\bEU\b|EUROPE/.test(combined)) return 'EU';
+  if (/\bNZ\b|\bNZL\b|NEW ZEALAND/.test(combined)) return 'NZ';
+  if (/ZONE\s*\d+|VÙNG\s*\d+/.test(combined)) return 'MULTI_ZONE';
+  return 'MULTI_ZONE';
+}
+
+export function isContactOrBannerNoise(val: string): boolean {
+  const clean = val.trim();
+  return (
+    /^(đc|địa chỉ|addr|dt|đt|tel|hotline|email|e-mail|web|website|http|saigon postel|sglobal|logistics worldwide|=dispimg|\*?\s*note:|\*\*\s*chưa bao gồm|trung tâm gửi hàng)/i.test(
+      clean,
+    ) ||
+    /^giá\s+(cước|dhl|ups|fedex)/i.test(clean) ||
+    /\bmiễn phí\b.*\b(vsvx|dân cư)\b/i.test(clean) ||
+    // dòng liên hệ như "FULL CONT LH : 0966.89.29.49" không phải tên cột giá
+    /\bLH\s*:/i.test(clean) ||
+    /\b0\d{2,3}[.\s]\d{2,3}[.\s]\d{2,4}\b/.test(clean)
+  );
+}

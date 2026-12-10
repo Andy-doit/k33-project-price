@@ -1,0 +1,23 @@
+# Khoá AI và cấu hình máy
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+*.tsbuildinfo
+
+# Dữ liệu thật: DB, file gốc, bảng giá nhà cung cấp. Không đưa lên git.
+data/
+storage/
+tn/
+*.db
+*.db.*
+*.xlsx
+*.xls
+
+# Tệp tạm của công cụ trong VS Code
+.github/modernize/

@@ -1,0 +1,309 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:../../data/k33_pricing.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model SourceReceipt {
+  id             String         @id
+  receiptCode    String         @map("receipt_code")
+  partnerId      String         @map("partner_id")
+  partnerName    String         @map("partner_name")
+  channel        String
+  receivedAt     String         @map("received_at")
+  senderIdentity String?        @map("sender_identity")
+  sourceFilename String         @map("source_filename")
+  fileSha256     String         @map("file_sha256")
+  fileSizeBytes  Int            @map("file_size_bytes")
+  intakeStatus   String         @map("intake_status")
+  notes          String?
+  createdAt      String?        @default("CURRENT_TIMESTAMP") @map("created_at")
+  artifacts      RawArtifact[]
+  batches        CandidateBatch[]
+  surcharges     SurchargeRule[]
+  countryZones   CountryZoneMapping[]
+
+  @@map("source_receipts")
+  @@index([partnerId])
+  @@index([fileSha256])
+}
+
+model RawArtifact {
+  id                String        @id
+  receiptId         String        @map("receipt_id")
+  storageUri        String        @map("storage_uri")
+  mimeType          String        @map("mime_type")
+  totalSheets       Int           @map("total_sheets")
+  sheetCatalogJson  String        @map("sheet_catalog_json")
+  isImmutable       Int?          @default(1) @map("is_immutable")
+  createdAt         String?       @default("CURRENT_TIMESTAMP") @map("created_at")
+  receipt           SourceReceipt @relation(fields: [receiptId], references: [id])
+
+  @@map("raw_artifacts")
+  @@index([receiptId])
+}
+
+model CandidateBatch {
+  id                  String          @id
+  receiptId           String          @map("receipt_id")
+  batchCode           String          @unique @map("batch_code")
+  versionNumber       Int             @default(1) @map("version_number")
+  supersededByBatchId String?         @map("superseded_by_batch_id")
+  parserVersion       String          @map("parser_version")
+  totalRowsExtracted Int?            @default(0) @map("total_rows_extracted")
+  validRowsCount     Int?            @default(0) @map("valid_rows_count")
+  warningRowsCount   Int?            @default(0) @map("warning_rows_count")
+  errorRowsCount     Int?            @default(0) @map("error_rows_count")
+  batchStatus        String?         @default("PENDING_REVIEW") @map("batch_status")
+  effectiveFrom      String?         @map("effective_from")
+  effectiveTo        String?         @map("effective_to")
+  reviewedBy         String?         @map("reviewed_by")
+  reviewedAt         String?         @map("reviewed_at")
+  p0HandoffId        String?         @map("p0_handoff_id")
+  createdAt          String?         @default("CURRENT_TIMESTAMP") @map("created_at")
+  receipt            SourceReceipt   @relation(fields: [receiptId], references: [id])
+  items              CandidateItem[]
+
+  @@map("candidate_batches")
+  @@index([batchStatus])
+  @@index([receiptId])
+}
+
+model CandidateItem {
+  id                   String         @id
+  batchId              String         @map("batch_id")
+  rowSequence          Int            @map("row_sequence")
+  partnerId            String         @map("partner_id")
+  carrierCode          String?        @map("carrier_code")
+  serviceCode          String         @map("service_code")
+  serviceName          String         @map("service_name")
+  serviceType          String         @map("service_type")
+  regionCode           String         @map("region_code")
+  destZone             String         @map("dest_zone")
+  weightFrom           Float          @map("weight_from")
+  weightTo             Float          @map("weight_to")
+  weightStep           Float?         @default(0.5) @map("weight_step")
+  minBillableWeight    Float?         @map("min_billable_weight")
+  rateUnit             String?        @default("PER_SHIPMENT") @map("rate_unit")
+  currency             String?        @default("VND")
+  baseRate             Float          @map("base_rate")
+  fuelStatus           String         @map("fuel_status")
+  fuelRatePercent      Float?         @map("fuel_rate_percent")
+  vatStatus            String?        @default("EXCL") @map("vat_status")
+  vatRatePercent       Float?         @default(8.0) @map("vat_rate_percent")
+  dimDivisor           Int?           @default(5000) @map("dim_divisor")
+  baselineAllinRate    Float?         @map("baseline_allin_rate")
+  sourceSheetIndex     Int            @map("source_sheet_index")
+  sourceSheetName      String         @map("source_sheet_name")
+  sourceCellAddress    String         @map("source_cell_address")
+  sourceRowIndex       Int            @map("source_row_index")
+  sourceColIndex       Int            @map("source_col_index")
+  rawTextValue         String?        @map("raw_text_value")
+  footnoteText         String?        @map("footnote_text")
+  ruleCheckStatus      String?        @default("VALID") @map("rule_check_status")
+  ruleViolationReasons String?        @map("rule_violation_reasons")
+  createdAt            String?        @default("CURRENT_TIMESTAMP") @map("created_at")
+  provenanceType       String?        @default("EXCEL_CELL") @map("provenance_type")
+  sourceBoundingBox    String?        @map("source_bounding_box")
+  batch                CandidateBatch @relation(fields: [batchId], references: [id])
+  editLogs             CandidateEditLog[]
+
+  @@map("candidate_items")
+  @@index([batchId])
+  @@index([partnerId, regionCode, serviceCode, weightFrom])
+}
+
+model CandidateEditLog {
+  id        String        @id
+  itemId    String        @map("item_id")
+  batchId   String        @map("batch_id")
+  editedBy  String        @map("edited_by")
+  fieldName String        @map("field_name")
+  oldValue  String?       @map("old_value")
+  newValue  String?       @map("new_value")
+  reason    String?
+  editedAt  String        @map("edited_at")
+  item      CandidateItem @relation(fields: [itemId], references: [id])
+
+  @@map("candidate_edit_logs")
+  @@index([itemId])
+  @@index([batchId])
+}
+
+model SurchargeRule {
+  id                  String         @id
+  receiptId           String?        @map("receipt_id")
+  partnerId           String         @map("partner_id")
+  accountCode         String?        @map("account_code")
+  serviceCode         String?        @map("service_code")
+  ruleCategory        String         @map("rule_category")
+  chargeScope         String         @default("SHIPMENT_CONDITIONAL") @map("charge_scope")
+  targetRegion        String         @map("target_region")
+  commodityCode       String?        @map("commodity_code")
+  commodityNameVi     String?        @map("commodity_name_vi")
+  surchargeAmount     Float          @map("surcharge_amount")
+  surchargeUnit       String         @map("surcharge_unit")
+  currency            String         @default("VND")
+  minSurchargeAmount  Float?         @map("min_surcharge_amount")
+  tiersJson           String?        @map("tiers_json")
+  zipcodePattern      String?        @map("zipcode_pattern")
+  zoneType            String?        @map("zone_type")
+  combinationMode     String         @default("UNRESOLVED") @map("combination_mode")
+  ruleStatus          String         @default("ACTIVE") @map("rule_status")
+  version             Int            @default(1)
+  supersededById      String?        @map("superseded_by_id")
+  effectiveFrom       String?        @map("effective_from")
+  effectiveTo         String?        @map("effective_to")
+  confirmationChannel String?        @map("confirmation_channel")
+  confirmationRef     String?        @map("confirmation_ref")
+  evidenceNotes       String?        @map("evidence_notes")
+  verifiedBy          String?        @map("verified_by")
+  verifiedAt          String?        @map("verified_at")
+  activatedBy         String?        @map("activated_by")
+  activatedAt         String?        @map("activated_at")
+  sourceSheetName     String?        @map("source_sheet_name")
+  sourceRowIndex      Int?           @map("source_row_index")
+  notes               String?
+  createdAt           String?        @default("CURRENT_TIMESTAMP") @map("created_at")
+  receipt             SourceReceipt? @relation(fields: [receiptId], references: [id])
+
+  @@map("surcharge_rules")
+  @@index([receiptId])
+  @@index([partnerId, ruleCategory, chargeScope])
+  @@index([partnerId, ruleCategory, ruleStatus])
+}
+
+model CountryZoneMapping {
+  id              String        @id
+  receiptId       String        @map("receipt_id")
+  partnerId       String        @map("partner_id")
+  carrierCode     String        @map("carrier_code")
+  serviceName     String?       @map("service_name")
+  countryName     String        @map("country_name")
+  countryCode     String?       @map("country_code")
+  zoneCode        String        @map("zone_code")
+  sourceSheetName String        @map("source_sheet_name")
+  sourceRowIndex  Int           @map("source_row_index")
+  createdAt       String?       @default("CURRENT_TIMESTAMP") @map("created_at")
+  receipt         SourceReceipt @relation(fields: [receiptId], references: [id])
+
+  @@map("country_zone_mappings")
+  @@index([receiptId])
+  @@index([partnerId, carrierCode, countryName])
+}
+
+model QuoteSnapshot {
+  id                String  @id
+  snapshotCode      String  @unique @map("snapshot_code")
+  partnerId         String  @map("partner_id")
+  serviceCode       String  @map("service_code")
+  region            String
+  actualWeightKg    Float   @map("actual_weight_kg")
+  chargeableWeightKg Float  @map("chargeable_weight_kg")
+  level1RawRate     Float   @map("level1_raw_rate")
+  level2Baseline    Float?  @map("level2_baseline")
+  level3Final       Float?  @map("level3_final")
+  isQuotable        Int     @map("is_quotable")
+  p0HandoffId       String? @map("p0_handoff_id")
+  requestPayload    String  @map("request_payload")
+  breakdownJson     String  @map("breakdown_json")
+  createdAt         String  @map("created_at")
+
+  @@map("quote_snapshots")
+  @@index([serviceCode, createdAt])
+}
+
+model PartnerSkill {
+  id                     String  @id
+  partnerId              String  @map("partner_id")
+  partnerName            String  @map("partner_name")
+  skillCode              String  @unique @map("skill_code")
+  version                Int     @default(1)
+  status                 String  @default("ACTIVE")
+  sourceBatchId          String? @map("source_batch_id")
+  sheetSignatureJson     String  @map("sheet_signature_json")
+  defaultsJson           String  @map("defaults_json")
+  sheetOverridesJson     String  @map("sheet_overrides_json")
+  surchargeTemplatesJson String  @map("surcharge_templates_json")
+  qaHistoryJson          String  @map("qa_history_json")
+  skillMarkdown          String  @map("skill_markdown")
+  appliedCount           Int     @default(0) @map("applied_count")
+  lastAppliedAt          String? @map("last_applied_at")
+  createdBy              String? @map("created_by")
+  createdAt              String  @map("created_at")
+  updatedAt              String  @map("updated_at")
+
+  @@map("partner_skills")
+  @@index([partnerId, status])
+}
+
+model GuidanceDocument {
+  id          String  @id
+  scope       String
+  partnerId   String? @map("partner_id")
+  partnerName String? @map("partner_name")
+  title       String
+  version     Int     @default(1)
+  status      String  @default("DRAFT")
+  content     String
+  brief       String
+  fileSha256  String  @map("file_sha256")
+  createdBy   String? @map("created_by")
+  createdAt   String  @map("created_at")
+  updatedAt   String  @map("updated_at")
+
+  @@map("guidance_documents")
+  @@unique([scope, partnerId, title, version])
+  @@index([status, scope, partnerId])
+}
+
+model ClarificationQuestion {
+  id                   String  @id
+  batchId              String  @map("batch_id")
+  questionKey          String  @map("question_key")
+  category             String
+  severity             String  @default("BLOCKER")
+  targetSheet          String? @map("target_sheet")
+  targetCellOrRef      String? @map("target_cell_or_ref")
+  relatedRuleId        String? @map("related_rule_id")
+  questionVi           String  @map("question_vi")
+  contextVi            String? @map("context_vi")
+  suggestedOptionsJson String  @map("suggested_options_json")
+  status               String  @default("OPEN")
+  answerRaw            String? @map("answer_raw")
+  answerPayloadJson    String? @map("answer_payload_json")
+  answeredBy           String? @map("answered_by")
+  answeredAt           String? @map("answered_at")
+  saveToSkill          Int     @default(1) @map("save_to_skill")
+  createdAt            String  @map("created_at")
+
+  @@unique([batchId, questionKey])
+  @@map("clarification_questions")
+  @@index([batchId, status])
+}
+
+model FxRateConfig {
+  id        String  @id
+  currency  String  @unique
+  rateToVnd Float   @map("rate_to_vnd")
+  isActive  Int     @default(1) @map("is_active")
+  updatedBy String? @map("updated_by")
+  updatedAt String? @map("updated_at")
+
+  @@map("fx_rate_configs")
+}
+
+/// Cảnh báo người kiểm đã xác nhận là đúng. Xóa dòng = hoàn tác.
+model FindingReview {
+  id         String  @id
+  batchId    String  @map("batch_id")
+  findingKey String  @map("finding_key")
+  reviewedBy String? @map("reviewed_by")
+  reviewedAt String  @map("reviewed_at")
+
+  @@unique([batchId, findingKey])
+  @@map("finding_reviews")
+}

@@ -1,0 +1,512 @@
+import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
+import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation } from '@/hooks/usePricingQueries';
+import { useState, useRef, useEffect } from 'react';
+import { Button } from '@/components/ui';
+import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
+import { type RuleEdits } from '../PolicyRuleActions';
+import { PAGE_LIMIT } from './constants';
+
+export interface IntakeGateTabProps {
+  selectedBatchId: string;
+  onSelectBatch: (id: string) => void;
+  onOpenUpload: () => void;
+  onOpenAiConfig: () => void;
+  onNotify: (notice: ToastNotice) => void;
+  onOpenRates: () => void;
+  onOpenQuote: () => void;
+}
+
+export function useIntakeGate({
+  selectedBatchId,
+  onSelectBatch,
+  onOpenUpload,
+  onOpenAiConfig,
+  onNotify,
+  onOpenRates,
+  onOpenQuote,
+}: IntakeGateTabProps) {
+  const { data: batches = [] } = useBatches();
+  const { data: aiConfig } = useAiConfig();
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [selectedSheet, setSelectedSheet] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'matrix' | 'list'>('matrix');
+  const pickedAllSheets = useRef(false);
+  const [showDiff, setShowDiff] = useState<boolean>(false);
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [pageIndex, setPageIndex] = useState<number>(0);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showAiInsightsInspector, setShowAiInsightsInspector] = useState<boolean>(false);
+  /** Ở bước xem giá, mỗi lúc chỉ hiện một thứ. */
+  const [reviewView, setReviewView] = useState<'prices' | 'check' | 'fees'>('prices');
+  const [focusCell, setFocusCell] = useState<string | null>(null);
+  useEffect(() => {
+    setReviewView('prices');
+    setFocusCell(null);
+  }, [selectedBatchId]);
+  const [policySheetFilter, setPolicySheetFilter] = useState<string>('');
+  const [policyCatFilter, setPolicyCatFilter] = useState<string>('');
+  const [policySearch, setPolicySearch] = useState<string>('');
+  const [policyOnlyNeedReview, setPolicyOnlyNeedReview] = useState(false);
+  const [isBulkReviewing, setIsBulkReviewing] = useState(false);
+  const [step, setStep] = useState<'tasks' | 'review' | 'apply'>('review');
+  const stepSetFor = useRef<string>('');
+  const generateSkillMutation = useGeneratePartnerSkillMutation();
+  const [replaceMode, setReplaceMode] = useState<ReplaceMode>('REPLACE_ALL');
+  const [effectiveFrom, setEffectiveFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [effectiveTo, setEffectiveTo] = useState<string>('');
+  const [confirmAction, setConfirmAction] = useState<'APPROVE' | 'ACTIVATE' | 'REJECT' | null>(null);
+
+  const [editingItem, setEditingItem] = useState<CandidateItem | null>(null);
+  const [editRate, setEditRate] = useState<string>('');
+  const [editFuel, setEditFuel] = useState<string>('INCLUDED');
+  const [editFuelPercent, setEditFuelPercent] = useState<string>('');
+  const [editVat, setEditVat] = useState<string>('UNKNOWN');
+  const [editVatPercent, setEditVatPercent] = useState<string>('');
+  const [bulkFuelPercent, setBulkFuelPercent] = useState<string>('18');
+  const [bulkVatPercent, setBulkVatPercent] = useState<string>('8');
+  const [editNotes, setEditNotes] = useState<string>('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [inspectingItem, setInspectingItem] = useState<CandidateItem | null>(null);
+  const [auditItemId, setAuditItemId] = useState<string | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+
+  const closeModals = () => {
+    setEditingItem(null);
+    setInspectingItem(null);
+    setAuditItemId(null);
+    lastTriggerRef.current?.focus();
+    lastTriggerRef.current = null;
+  };
+
+  const jumpToPolicySheet = (sheetName: string) => {
+    setStep('review');
+    setPolicySheetFilter(sheetName);
+    setPolicyCatFilter('');
+    setReviewView('fees');
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    if (!selectedBatchId && batches.length > 0) {
+      const preferred = batches.find((b) => b.batch_status === 'PENDING_REVIEW') || batches[0];
+      onSelectBatch(preferred.id);
+    }
+  }, [batches, selectedBatchId, onSelectBatch]);
+
+  useEffect(() => {
+    setPageIndex(0);
+    setConfirmAction(null);
+    setSelectedIds([]);
+  }, [selectedBatchId, statusFilter, debouncedSearch, selectedSheet]);
+
+  useEffect(() => {
+    setSelectedSheet('');
+  }, [selectedBatchId]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (editingItem || inspectingItem || auditItemId)) {
+        closeModals();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingItem, inspectingItem, auditItemId]);
+
+  const currentBatch = batches.find((b) => b.id === selectedBatchId);
+  const isBatchLocked = currentBatch ? currentBatch.batch_status !== 'PENDING_REVIEW' : false;
+
+  useEffect(() => {
+    if (currentBatch?.effective_from) {
+      setEffectiveFrom(currentBatch.effective_from);
+    } else {
+      setEffectiveFrom(new Date().toISOString().slice(0, 10));
+    }
+    setEffectiveTo(currentBatch?.effective_to || '');
+  }, [currentBatch?.id, currentBatch?.effective_from, currentBatch?.effective_to]);
+
+  const { data: batchSheets = [] } = useBatchSheets(selectedBatchId);
+  // Mở sẵn sheet đầu tiên: xem từng sheet dạng bảng ngắn gọn thay vì cuộn một danh sách dài
+  useEffect(() => {
+    if (batchSheets.length > 0 && selectedSheet === '' && !pickedAllSheets.current) setSelectedSheet(batchSheets[0].sheetName);
+  }, [batchSheets, selectedSheet]);
+  const { data: batchSummary } = useBatchSummary(selectedBatchId);
+  const { data: diffData } = useBatchDiff(selectedBatchId, showDiff);
+
+  const {
+    data: itemsResponse,
+    isLoading: isLoadingItems,
+    isError: isItemsError,
+    error: itemsError,
+    refetch: refetchItems,
+  } = useBatchItems(
+    selectedBatchId,
+    statusFilter,
+    debouncedSearch,
+    selectedSheet,
+    pageIndex * PAGE_LIMIT,
+    PAGE_LIMIT,
+  );
+  const [toolsOpen, setToolsOpen] = useState<boolean>(false);
+  const viewActions = (
+    <div className="flex items-center gap-2">
+      <Button variant={showDiff ? 'primary' : 'secondary'} type="button" aria-pressed={showDiff} onClick={() => setShowDiff((v) => !v)}>
+        So với bản cũ
+      </Button>
+      <Button variant="secondary" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
+        Tìm &amp; công cụ {toolsOpen ? '▴' : '▾'}
+      </Button>
+    </div>
+  );
+  const showMatrix = viewMode === 'matrix' && selectedSheet !== '';
+  const { data: matrixItems = [], isLoading: isLoadingMatrix } = useAllSheetItems(
+    selectedBatchId,
+    selectedSheet,
+    showMatrix && step !== 'apply',
+  );
+  const { data: sheetHeaders } = useSheetHeaders(selectedBatchId, selectedSheet, showMatrix && step !== 'apply');
+  const { data: itemLogs = [], isLoading: isLoadingLogs } = useItemLogs(auditItemId);
+
+  const editMutation = useEditItemMutation();
+  const bulkMutation = useBulkEditItemsMutation();
+  const reviewRuleMutation = useReviewSurchargeRuleMutation();
+  const { data: clarificationData } = useBatchClarifications(selectedBatchId);
+  const requiredQuestionCount = clarificationData?.summary.blocker_open ?? 0;
+  const rulesToCheckCount = (batchSummary?.mandatory_surcharges || []).filter(
+    (r) => r.rule_status === 'NEED_REVIEW',
+  ).length;
+
+  const requiredCount = requiredQuestionCount + rulesToCheckCount;
+  const mustConfirmCount = (batchSummary?.validator_findings ?? []).filter((f) => f.must_confirm && !f.reviewed).length;
+
+  useEffect(() => {
+    if (!currentBatch || !batchSummary || clarificationData?.batch_id !== currentBatch.id) return;
+    if (stepSetFor.current === currentBatch.id) return;
+    stepSetFor.current = currentBatch.id;
+    setStep(currentBatch.batch_status === 'PENDING_REVIEW' && requiredCount > 0 ? 'tasks' : 'review');
+  }, [currentBatch, batchSummary, clarificationData, requiredCount]);
+
+  // Bảng đã khóa thì không còn "việc cần làm"; còn việc thì chưa sang "áp dụng" được
+  const activeStep =
+    step === 'tasks' && isBatchLocked ? 'review' : step === 'apply' && !isBatchLocked && requiredCount > 0 ? 'tasks' : step;
+  const approveMutation = useApproveBatchMutation();
+  const activateMutation = useActivateBatchMutation();
+  const rejectMutation = useRejectBatchMutation();
+  const cloneMutation = useCloneRevisionMutation();
+  const reparseMutation = useReparseBatchMutation();
+
+  const handleReparseBatch = async () => {
+    if (!selectedBatchId) return;
+    if (
+      currentBatch?.batch_status === 'PENDING_REVIEW' &&
+      !window.confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?')
+    ) {
+      return;
+    }
+    try {
+      const res = await reparseMutation.mutateAsync(selectedBatchId);
+      onNotify({
+        type: res.ingestionMode === 'AI_UNAVAILABLE' ? 'error' : 'success',
+        message: res.message,
+      });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Không thể đọc lại file: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
+      });
+    }
+  };
+
+  const handleCloneRevision = async () => {
+    if (!selectedBatchId) return;
+    try {
+      const res = await cloneMutation.mutateAsync(selectedBatchId);
+      onSelectBatch(res.id);
+      onNotify({ type: 'success', message: res.message });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Không thể tạo bản chỉnh sửa: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
+      });
+    }
+  };
+
+  const candidateItems = itemsResponse?.items || [];
+  const totalItems = itemsResponse?.total || 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_LIMIT));
+
+  const allOnPageSelected =
+    candidateItems.length > 0 && candidateItems.every((it) => selectedIds.includes(it.id));
+
+  const toggleSelectAllPage = () => {
+    setSelectedIds(allOnPageSelected ? [] : candidateItems.map((it) => it.id));
+  };
+
+  const toggleRow = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkUpdate = async (
+    fuelStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
+    targetSheet?: string,
+    fuelRatePercent?: number,
+    vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
+    vatRatePercent?: number | null,
+  ) => {
+    if (!selectedBatchId) return;
+    if (!targetSheet && selectedIds.length === 0) return;
+    try {
+      const res = await bulkMutation.mutateAsync({
+        batchId: selectedBatchId,
+        itemIds: targetSheet ? undefined : selectedIds,
+        sheetName: targetSheet,
+        fuelStatus,
+        fuelRatePercent,
+        vatStatus,
+        vatRatePercent,
+      });
+      setSelectedIds([]);
+      const parts: string[] = [];
+      if (fuelStatus) {
+        parts.push(
+          `PPXD "${formatFuelStatus(fuelStatus)}"${fuelRatePercent ? ` (+${fuelRatePercent}%)` : ''}`,
+        );
+      }
+      if (vatStatus) {
+        parts.push(
+          `VAT "${formatVatStatus(vatStatus)}"${
+            vatRatePercent !== undefined && vatRatePercent !== null ? ` (${vatRatePercent}%)` : ''
+          }`,
+        );
+      }
+      onNotify({
+        type: 'success',
+        message: `Đã cập nhật hàng loạt ${res.updatedCount} dòng: ${parts.join(' · ')}.`,
+      });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Lỗi cập nhật hàng loạt: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+    }
+  };
+
+  const handleReviewRule = async (
+    ruleId: string,
+    ruleStatus: 'APPROVED' | 'HOLD' | 'PENDING_REVIEW' | 'NEED_REVIEW',
+    edits?: RuleEdits,
+  ): Promise<boolean> => {
+    if (!selectedBatchId) return false;
+    try {
+      const res = await reviewRuleMutation.mutateAsync({
+        ruleId,
+        batchId: selectedBatchId,
+        rule_status: ruleStatus,
+        ...edits,
+      });
+      onNotify({ type: 'success', message: res.message });
+      return true;
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Không thể cập nhật quy tắc: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+      return false;
+    }
+  };
+
+  const handleBulkReview = async (ruleIds: string[], ruleStatus: 'APPROVED' | 'HOLD', sheetName: string) => {
+    if (!selectedBatchId || ruleIds.length === 0) return;
+    const action = ruleStatus === 'APPROVED' ? 'DUYỆT' : 'GIỮ LẠI (HOLD)';
+    if (!window.confirm(`${action} ${ruleIds.length} khoản cần kiểm của sheet "${sheetName}"? Hãy chắc bạn đã đọc hết các dòng đang hiện.`)) {
+      return;
+    }
+    setIsBulkReviewing(true);
+    let done = 0;
+    try {
+      for (const ruleId of ruleIds) {
+        await reviewRuleMutation.mutateAsync({ ruleId, batchId: selectedBatchId, rule_status: ruleStatus });
+        done += 1;
+      }
+      onNotify({ type: 'success', message: `Đã cập nhật ${done} khoản.` });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Dừng sau ${done}/${ruleIds.length} khoản: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+    } finally {
+      setIsBulkReviewing(false);
+    }
+  };
+
+  const reviewMutation = useFindingReviewMutation();
+  const handleReview = async (keys: string[], done: boolean) => {
+    try {
+      await reviewMutation.mutateAsync({ batchId: selectedBatchId, keys, done });
+    } catch (err) {
+      onNotify({ type: 'error', message: `Chưa lưu được: ${err instanceof Error ? err.message : 'Không xác định'}` });
+    }
+  };
+
+  const openEdit = (it: CandidateItem) => {
+    setEditingItem(it);
+    setEditRate(String(it.base_rate));
+    setEditFuel(it.fuel_status);
+    setEditFuelPercent(
+      it.fuel_rate_percent !== null && it.fuel_rate_percent !== undefined ? String(it.fuel_rate_percent) : '',
+    );
+    setEditVat(it.vat_status || 'UNKNOWN');
+    setEditVatPercent(
+      it.vat_rate_percent !== null && it.vat_rate_percent !== undefined ? String(it.vat_rate_percent) : '',
+    );
+    setEditNotes(it.footnote_text || '');
+    setEditError(null);
+  };
+
+  /** "Sửa giá" ở danh sách cần kiểm: tải giá của sheet đó rồi mở đúng ô. */
+  const [pendingEdit, setPendingEdit] = useState<{ sheet: string; cell: string } | null>(null);
+  const { data: editSheetItems } = useAllSheetItems(selectedBatchId, pendingEdit?.sheet ?? '', Boolean(pendingEdit));
+  useEffect(() => {
+    if (!pendingEdit || !editSheetItems) return;
+    if (editSheetItems.length > 0 && editSheetItems[0].source_sheet_name !== pendingEdit.sheet) return;
+    const item = editSheetItems.find((i) => i.source_cell_address === pendingEdit.cell);
+    setPendingEdit(null);
+    if (item) openEdit(item);
+    else onNotify({ type: 'info', message: `Ô ${pendingEdit.cell} không có giá nào để sửa.` });
+    // openEdit và onNotify tạo mới mỗi lần vẽ; chỉ cần chạy khi có yêu cầu hoặc dữ liệu
+  }, [pendingEdit, editSheetItems]);
+
+  const handleSaveEdit = async () => {
+    if (!editingItem) return;
+    const parsedRate = parseFloat(editRate);
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      setEditError('Cước gốc phải là số dương lớn hơn 0.');
+      return;
+    }
+    const parsedPct = editFuelPercent.trim() ? parseFloat(editFuelPercent) : undefined;
+    const parsedVatPct =
+      editVat === 'EXCL'
+        ? editVatPercent.trim()
+          ? parseFloat(editVatPercent)
+          : null
+        : null;
+    setEditError(null);
+    try {
+      await editMutation.mutateAsync({
+        id: editingItem.id,
+        base_rate: parsedRate,
+        fuel_status: editFuel,
+        fuel_rate_percent: parsedPct,
+        vat_status: editVat as 'INCLUDED' | 'EXCL' | 'UNKNOWN',
+        vat_rate_percent: Number.isFinite(parsedVatPct as number) ? parsedVatPct : null,
+        notes: editNotes,
+      });
+      closeModals();
+      onNotify({ type: 'success', message: 'Đã lưu chỉnh sửa và ghi nhận lịch sử.' });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Lỗi cập nhật: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+    }
+  };
+
+  const handleApproveBatch = async (): Promise<boolean> => {
+    if (!selectedBatchId) return false;
+    try {
+      const res = await approveMutation.mutateAsync({
+        batchId: selectedBatchId,
+        replaceMode,
+        effectiveFrom: effectiveFrom || undefined,
+        effectiveTo: effectiveTo || undefined,
+      });
+      setConfirmAction(null);
+      onNotify({ type: 'success', message: res.handoff_message });
+      generateSkillMutation.mutate(
+        { batchId: selectedBatchId },
+        { onError: () => onNotify({ type: 'info', message: 'Đã duyệt, nhưng chưa ghi nhớ được cách đọc cho lần sau.' }) },
+      );
+      return true;
+    } catch (err) {
+      setConfirmAction(null);
+      onNotify({
+        type: 'error',
+        message: `Không thể phê duyệt: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+      return false;
+    }
+  };
+
+  const handleActivateBatch = async () => {
+    if (!selectedBatchId) return;
+    try {
+      const res = await activateMutation.mutateAsync({
+        batchId: selectedBatchId,
+        replaceMode,
+        effectiveFrom: effectiveFrom || undefined,
+        effectiveTo: effectiveTo || undefined,
+      });
+      setConfirmAction(null);
+      onNotify({ type: 'success', message: res.handoff_message });
+    } catch (err) {
+      setConfirmAction(null);
+      onNotify({
+        type: 'error',
+        message: `Không thể áp dụng bảng giá: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+    }
+  };
+
+  const handleRejectBatch = async () => {
+    if (!selectedBatchId) return;
+    try {
+      const res = await rejectMutation.mutateAsync(selectedBatchId);
+      setConfirmAction(null);
+      onNotify({ type: 'info', message: res.message });
+    } catch (err) {
+      setConfirmAction(null);
+      onNotify({
+        type: 'error',
+        message: `Lỗi hủy bảng giá: ${err instanceof Error ? err.message : 'Không xác định'}`,
+      });
+    }
+  };
+
+  /** Bước xem giá nằm gọn trong một màn hình: chỉ phần nội dung cuộn. */
+  const fitScreen = activeStep === 'review' && (showMatrix || reviewView !== 'prices');
+  const fitTasks = activeStep === 'tasks';
+
+  return {
+    fitScreen, fitTasks,
+    selectedBatchId, onSelectBatch, onOpenUpload, onOpenAiConfig, onNotify, onOpenRates, onOpenQuote,
+    batches, aiConfig, statusFilter, setStatusFilter, selectedSheet, setSelectedSheet, viewMode,
+    setViewMode, pickedAllSheets, showDiff, setShowDiff, searchTerm, setSearchTerm, debouncedSearch,
+    setDebouncedSearch, pageIndex, setPageIndex, selectedIds, setSelectedIds, showAiInsightsInspector,
+    setShowAiInsightsInspector, reviewView, setReviewView, focusCell, setFocusCell, policySheetFilter,
+    setPolicySheetFilter, policyCatFilter, setPolicyCatFilter, policySearch, setPolicySearch,
+    policyOnlyNeedReview, setPolicyOnlyNeedReview, isBulkReviewing, setIsBulkReviewing, step, setStep,
+    stepSetFor, generateSkillMutation, replaceMode, setReplaceMode, effectiveFrom, setEffectiveFrom,
+    effectiveTo, setEffectiveTo, confirmAction, setConfirmAction, editingItem, setEditingItem, editRate,
+    setEditRate, editFuel, setEditFuel, editFuelPercent, setEditFuelPercent, editVat, setEditVat,
+    editVatPercent, setEditVatPercent, bulkFuelPercent, setBulkFuelPercent, bulkVatPercent,
+    setBulkVatPercent, editNotes, setEditNotes, editError, setEditError, inspectingItem,
+    setInspectingItem, auditItemId, setAuditItemId, lastTriggerRef, closeModals, jumpToPolicySheet,
+    currentBatch, isBatchLocked, batchSheets, batchSummary, diffData, itemsResponse, isLoadingItems,
+    isItemsError, itemsError, refetchItems, toolsOpen, setToolsOpen, viewActions, showMatrix,
+    matrixItems, isLoadingMatrix, sheetHeaders, itemLogs, isLoadingLogs, editMutation, bulkMutation,
+    reviewRuleMutation, clarificationData, requiredQuestionCount, rulesToCheckCount, requiredCount,
+    mustConfirmCount, activeStep, approveMutation, activateMutation, rejectMutation, cloneMutation,
+    reparseMutation, handleReparseBatch, handleCloneRevision, candidateItems, totalItems, totalPages,
+    allOnPageSelected, toggleSelectAllPage, toggleRow, handleBulkUpdate, handleReviewRule,
+    handleBulkReview, reviewMutation, handleReview, openEdit, pendingEdit, setPendingEdit,
+    editSheetItems, handleSaveEdit, handleApproveBatch, handleActivateBatch, handleRejectBatch,
+  };
+}
+
+export type IntakeGateModel = ReturnType<typeof useIntakeGate>;

@@ -1,0 +1,1088 @@
+import { safeJsonParse } from './shared';
+import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
+import { SkillContext } from './context';
+import { NotFoundException } from '@nestjs/common';
+import { decodeParserMeta } from '@modules/intake/intake.service';
+import { FUEL_HOLD_VALUE } from '@domain/fuel-hold';
+import { isUnreviewedRule } from '@domain/rule-review';
+import { v4 as uuidv4 } from 'uuid';
+
+export function computeViolationReasons(
+  fuelStatus: string,
+  vatStatus: string,
+  fuelRatePercent?: number | null,
+  vatRatePercent?: number | null,
+): {
+  reasons: string[];
+  ruleCheckStatus: 'VALID' | 'WARNING';
+} {
+  const reasons: string[] = [];
+  if (fuelStatus === 'UNKNOWN') reasons.push('UNKNOWN_FUEL_SURCHARGE');
+  else if (fuelStatus === 'EXCL' && (fuelRatePercent === null || fuelRatePercent === undefined)) {
+    reasons.push('UNVERIFIED_FUEL_PERCENT');
+  }
+  if (vatStatus === 'UNKNOWN') reasons.push('UNKNOWN_VAT');
+  else if (vatStatus === 'EXCL' && (vatRatePercent === null || vatRatePercent === undefined)) {
+    reasons.push('UNVERIFIED_VAT_PERCENT');
+  }
+  return {
+    reasons,
+    ruleCheckStatus: reasons.length > 0 ? 'WARNING' : 'VALID',
+  };
+}
+
+export type TaxState = { status: 'INCLUDED' | 'EXCL'; ratePercent: number };
+
+/** Chỉ học từ câu người dùng đã trả lời, và chỉ khi dữ liệu của sheet vẫn đúng với câu trả lời đó. */
+export function learnedAnswer(
+  questions: Array<{ questionKey: string; answerPayloadJson: string | null }>,
+  category: 'FUEL' | 'VAT',
+  sheetName: string,
+  items: Array<{ fuelStatus: string; fuelRatePercent: number | null; vatStatus: string | null; vatRatePercent: number | null }>,
+): TaxState | null {
+  const question = questions.find((q) => q.questionKey === `SHEET_${category}:${sheetName}`);
+  if (!question) return null;
+  const payload = safeJsonParse<Record<string, unknown>>(question.answerPayloadJson, {});
+  const status = category === 'FUEL' ? payload.fuel_status : payload.vat_status;
+  if (status !== 'INCLUDED' && status !== 'EXCL') return null;
+  const rate = status === 'INCLUDED' ? 0 : category === 'FUEL' ? payload.fuel_rate_percent : payload.vat_rate_percent;
+  if (typeof rate !== 'number') return null;
+  const matches = items.every((item) => {
+    const itemStatus = category === 'FUEL' ? item.fuelStatus : item.vatStatus;
+    const itemRate = category === 'FUEL' ? item.fuelRatePercent : item.vatRatePercent;
+    return itemStatus === status && (status === 'INCLUDED' || itemRate === rate);
+  });
+  return matches ? { status, ratePercent: rate } : null;
+}
+
+export function unanimous(values: Array<{ status: SkillDefaults['fuelStatus']; ratePercent?: number | null }>) {
+  const [first] = values;
+  return first && values.every((v) => v.status === first.status && v.ratePercent === first.ratePercent) ? first : null;
+}
+
+export async function syncAndListClarifications(ctx: SkillContext, batchId: string) {
+  const batch = await ctx.prisma.candidateBatch.findUnique({
+    where: { id: batchId },
+    include: { receipt: true },
+  });
+  if (!batch) {
+    throw new NotFoundException('Không tìm thấy đợt bảng giá (CandidateBatch)!');
+  }
+
+  const [items, surcharges, activeFxRows] = await Promise.all([
+    ctx.prisma.candidateItem.findMany({
+      where: { batchId },
+      select: {
+        id: true,
+        sourceSheetName: true,
+        fuelStatus: true,
+        fuelRatePercent: true,
+        vatStatus: true,
+        vatRatePercent: true,
+        carrierCode: true,
+        currency: true,
+        ruleCheckStatus: true,
+        footnoteText: true,
+      },
+    }),
+    ctx.prisma.surchargeRule.findMany({
+      where: { receiptId: batch.receiptId },
+      orderBy: [{ ruleCategory: 'asc' }, { sourceSheetName: 'asc' }],
+    }),
+    ctx.prisma.fxRateConfig.findMany({
+      where: { isActive: 1 },
+      select: { currency: true },
+    }),
+  ]);
+  const configuredFxSet = new Set(activeFxRows.map((f) => f.currency.toUpperCase()));
+
+  const parserMeta = decodeParserMeta(batch.parserVersion) as ReturnType<typeof decodeParserMeta> & {
+    appliedSkillId?: string | null;
+    appliedSkillCode?: string | null;
+    appliedSkillSummary?: string | null;
+  };
+
+  const desiredQuestions: Array<{
+    questionKey: string;
+    category: string;
+    severity: 'BLOCKER' | 'RECOMMENDED' | 'INFO';
+    targetSheet: string | null;
+    targetCellOrRef: string | null;
+    relatedRuleId: string | null;
+    questionVi: string;
+    contextVi: string;
+    suggestedOptions: SuggestedOption[];
+    isResolvedNow: boolean;
+  }> = [];
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  // 1. Effective date check
+  desiredQuestions.push({
+    questionKey: 'BATCH_EFFECTIVE_FROM',
+    category: 'EFFECTIVE_DATE',
+    severity: 'BLOCKER',
+    targetSheet: null,
+    targetCellOrRef: 'Header / Metadata',
+    relatedRuleId: null,
+    questionVi: 'Bảng giá này bắt đầu có hiệu lực từ ngày nào?',
+    contextVi: batch.effectiveFrom
+      ? `Hệ thống trích được ngày hiệu lực: ${batch.effectiveFrom}`
+      : parserMeta.effectiveNote
+        ? `Chưa chắc ngày hiệu lực. Trong file thấy: ${parserMeta.effectiveNote}`
+        : 'Chưa phát hiện ngày hiệu lực rõ ràng trong file gốc.',
+    suggestedOptions: [
+      {
+        label: `Áp dụng từ hôm nay (${todayStr})`,
+        value: `DATE_${todayStr}`,
+        action: 'SET_EFFECTIVE_DATE',
+        payload: { effective_from: todayStr },
+      },
+      ...(batch.effectiveFrom
+        ? [
+            {
+              label: `Giữ ngày trích từ file (${batch.effectiveFrom})`,
+              value: `DATE_${batch.effectiveFrom}`,
+              action: 'SET_EFFECTIVE_DATE' as const,
+              payload: { effective_from: batch.effectiveFrom },
+            },
+          ]
+        : []),
+    ],
+    isResolvedNow: Boolean(batch.effectiveFrom && batch.effectiveFrom.trim().length >= 8),
+  });
+
+  // 2. Group items by sheet to ask FUEL and VAT questions cleanly per sheet
+  const aiInsightBySheet = new Map(
+    (parserMeta.aiInsights || []).map((ins) => [ins.sheet_name.trim().toLowerCase(), ins]),
+  );
+  const foreignCurrencies = new Set<string>();
+  const conflictSheets = new Map<string, string>();
+  const sheetStats = new Map<
+    string,
+    { total: number; unknownFuel: number; unknownVat: number; carrier: string | null }
+  >();
+  for (const item of items) {
+    if (item.currency && item.currency !== 'VND' && item.currency !== 'UNKNOWN') {
+      foreignCurrencies.add(item.currency);
+    }
+    const sheet = item.sourceSheetName || 'DEFAULT';
+    if (item.footnoteText && /\[CONFLICT_AI_(FUEL|VAT):[^\]]+\]/.test(item.footnoteText) && !conflictSheets.has(sheet)) {
+      const m = item.footnoteText.match(/\[CONFLICT_AI_(?:FUEL|VAT):[^\]]+\]/);
+      if (m) conflictSheets.set(sheet, m[0]);
+    }
+    const cur = sheetStats.get(sheet) || {
+      total: 0,
+      unknownFuel: 0,
+      unknownVat: 0,
+      carrier: item.carrierCode || null,
+    };
+    cur.total += 1;
+    const fuelMissing =
+      item.fuelStatus === 'UNKNOWN' ||
+      (item.fuelStatus === 'EXCL' &&
+        (item.fuelRatePercent === null || item.fuelRatePercent === undefined));
+    if (fuelMissing) cur.unknownFuel += 1;
+    const vatMissing =
+      item.vatStatus === 'UNKNOWN' ||
+      (item.vatStatus === 'EXCL' &&
+        (item.vatRatePercent === null || item.vatRatePercent === undefined));
+    if (vatMissing) cur.unknownVat += 1;
+    sheetStats.set(sheet, cur);
+  }
+
+  for (const rule of surcharges) {
+    if (rule.currency && rule.currency !== 'VND' && rule.currency !== 'UNKNOWN') {
+      foreignCurrencies.add(rule.currency);
+    }
+  }
+
+  for (const [conflictSheet, conflictDetail] of conflictSheets.entries()) {
+    desiredQuestions.push({
+      questionKey: `AI_CONFLICT:${conflictSheet}`,
+      category: 'AI_NOTE',
+      severity: 'BLOCKER',
+      targetSheet: conflictSheet,
+      targetCellOrRef: 'Code vs AI',
+      relatedRuleId: null,
+      questionVi: `Sheet "${conflictSheet}" có xung đột giữa Code và AI (${conflictDetail}). Bản nào chính xác?`,
+      contextVi: `Hệ thống phát hiện ghi chú mâu thuẫn trên cùng sheet "${conflictSheet}" — cần Ops chốt 1 phương án để không tính sai.`,
+      suggestedOptions: [
+        {
+          label: 'Giữ theo Code đã đọc (xác nhận đúng)',
+          value: 'CONFLICT_KEEP_CODE',
+          action: 'ACK_ALERT',
+          payload: { status: 'ANSWERED', note: `Ops chốt giữ theo Code (${conflictDetail})` },
+        },
+        {
+          label: 'Sẽ chỉnh lại % PPXD/VAT ở câu hỏi của sheet này',
+          value: 'CONFLICT_USE_AI',
+          action: 'ACK_ALERT',
+          payload: { status: 'ANSWERED', note: `Ops kiểm tra lại theo AI (${conflictDetail})` },
+        },
+      ],
+      isResolvedNow: false,
+    });
+  }
+
+  const missingFxCurrencies = Array.from(foreignCurrencies).filter((c) => !configuredFxSet.has(c));
+  if (missingFxCurrencies.length > 0) {
+    const currList = missingFxCurrencies.join(', ');
+    // Hệ thống không tự đề xuất tỷ giá: chỉ nhắc lại số file ghi, còn lại người nhập giá gõ vào
+    const fileRates = (parserMeta.fixedFxHints || [])
+      .filter((fx) => fx.inferredCurrency)
+      .map((fx) => `${fx.sheetName} ${fx.cellAddress}: ${fx.rateValue.toLocaleString('vi-VN')} đ/${fx.inferredCurrency}`);
+
+    const fxOptions: SuggestedOption[] = [
+      {
+        label: 'Giữ nguyên ngoại tệ — tự khóa báo giá tới khi Ops nhập tỷ giá sau',
+        value: 'FX_KEEP_FOREIGN',
+        action: 'ACK_ALERT',
+        payload: { status: 'ANSWERED', note: `Chưa cài tỷ giá ${currList} — khóa báo giá ngoại tệ cho tới khi cập nhật` },
+      },
+    ];
+
+    desiredQuestions.push({
+      questionKey: 'BATCH_FOREIGN_CURRENCY',
+      category: 'AI_NOTE',
+      severity: 'BLOCKER',
+      targetSheet: null,
+      targetCellOrRef: currList,
+      relatedRuleId: null,
+      questionVi: `Bảng giá dùng ngoại tệ (${currList}) nhưng chưa có tỷ giá quy đổi về VND. Ops chốt tỷ giá nào để tính All-In?`,
+      contextVi:
+        `Ngoại tệ ${currList} chưa có tỷ giá chung. Chưa nhập thì phí ngoại tệ liên quan không được quy đổi.` +
+        (fileRates.length > 0 ? ` File ghi (tự dùng khi báo giá đúng sheet đó): ${fileRates.join('; ')}.` : ''),
+      suggestedOptions: fxOptions,
+      isResolvedNow: false,
+    });
+  }
+
+  for (const [sheetName, stats] of sheetStats.entries()) {
+    const sheetAi = aiInsightBySheet.get(sheetName.trim().toLowerCase());
+    const aiNoteExtra = sheetAi?.ai_notes ? ` · AI ghi nhận: ${sheetAi.ai_notes}` : '';
+    const dimExtra = sheetAi?.dim_divisor_hint ? ` · DIM: ${sheetAi.dim_divisor_hint}` : '';
+    desiredQuestions.push({
+      questionKey: `SHEET_FUEL:${sheetName}`,
+      category: 'FUEL',
+      severity: 'BLOCKER',
+      targetSheet: sheetName,
+      targetCellOrRef: `${stats.total} dòng`,
+      relatedRuleId: null,
+      questionVi: `Sheet "${sheetName}" chưa rõ Phụ phí nhiên liệu (PPXD). Đã bao gồm hay thu thêm bao nhiêu %?`,
+      contextVi:
+        (stats.unknownFuel > 0
+          ? `Có ${stats.unknownFuel}/${stats.total} dòng trong sheet chưa xác định rõ trạng thái hoặc % PPXD.`
+          : `Tất cả ${stats.total} dòng trong sheet đã xác định PPXD.`) +
+        dimExtra +
+        aiNoteExtra,
+      suggestedOptions: [
+        {
+          label: 'Đã bao gồm PPXD (INCLUDED)',
+          value: 'FUEL_INCLUDED',
+          action: 'SET_FUEL',
+          payload: { fuel_status: 'INCLUDED', fuel_rate_percent: 0 },
+        },
+        {
+          label: 'Chưa gồm PPXD — 18%',
+          value: 'FUEL_EXCL_18',
+          action: 'SET_FUEL',
+          payload: { fuel_status: 'EXCL', fuel_rate_percent: 18 },
+        },
+        {
+          label: 'Chưa gồm PPXD — 22%',
+          value: 'FUEL_EXCL_22',
+          action: 'SET_FUEL',
+          payload: { fuel_status: 'EXCL', fuel_rate_percent: 22 },
+        },
+        {
+          label: 'Miễn PPXD (0%)',
+          value: 'FUEL_EXCL_0',
+          action: 'SET_FUEL',
+          payload: { fuel_status: 'EXCL', fuel_rate_percent: 0 },
+        },
+        {
+          label: 'Chưa biết — giữ khóa sheet này, không báo giá',
+          value: FUEL_HOLD_VALUE,
+          action: 'SET_FUEL',
+          payload: { fuel_status: 'UNKNOWN' },
+        },
+      ],
+      isResolvedNow: stats.unknownFuel === 0,
+    });
+
+    desiredQuestions.push({
+      questionKey: `SHEET_VAT:${sheetName}`,
+      category: 'VAT',
+      severity: 'BLOCKER',
+      targetSheet: sheetName,
+      targetCellOrRef: `${stats.total} dòng`,
+      relatedRuleId: null,
+      questionVi: `Sheet "${sheetName}" chưa rõ thuế VAT. Cước này đã gồm VAT hay cộng thêm bao nhiêu %?`,
+      contextVi:
+        stats.unknownVat > 0
+          ? `Có ${stats.unknownVat}/${stats.total} dòng trong sheet đang ở trạng thái VAT = UNKNOWN.`
+          : `Tất cả ${stats.total} dòng trong sheet đã xác định VAT.`,
+      suggestedOptions: [
+        {
+          label: 'Chưa gồm VAT — cộng 8%',
+          value: 'VAT_EXCL_8',
+          action: 'SET_VAT',
+          payload: { vat_status: 'EXCL', vat_rate_percent: 8 },
+        },
+        {
+          label: 'Chưa gồm VAT — cộng 10%',
+          value: 'VAT_EXCL_10',
+          action: 'SET_VAT',
+          payload: { vat_status: 'EXCL', vat_rate_percent: 10 },
+        },
+        {
+          label: 'Đã bao gồm VAT (INCLUDED)',
+          value: 'VAT_INCLUDED',
+          action: 'SET_VAT',
+          payload: { vat_status: 'INCLUDED', vat_rate_percent: 0 },
+        },
+        {
+          label: 'Không áp dụng VAT (0%)',
+          value: 'VAT_EXCL_0',
+          action: 'SET_VAT',
+          payload: { vat_status: 'EXCL', vat_rate_percent: 0 },
+        },
+      ],
+      isResolvedNow: stats.unknownVat === 0,
+    });
+  }
+
+  // 3. Surcharges with UNKNOWN_AMOUNT / 0 amount (group REMOTE_ZIPCODE by sheet+zoneType & UNSUPPORTED_RULE by sheet!)
+  const remoteZipGroups = new Map<
+    string,
+    {
+      sheet: string;
+      zoneType: string;
+      count: number;
+      allResolved: boolean;
+      sampleRuleId: string;
+      fees: Set<string>;
+      missingFee: number;
+    }
+  >();
+  const unsupportedGroups = new Map<
+    string,
+    { sheetName: string; count: number; hasBlocker: boolean; allResolved: boolean; sampleRuleId: string; labels: string[] }
+  >();
+
+  for (const rule of surcharges) {
+    if (rule.ruleCategory === 'REMOTE_ZIPCODE') {
+      const sheet = rule.sourceSheetName || 'DEFAULT';
+      const zoneType = rule.zoneType || 'REMOTE';
+      const groupKey = `${sheet}::${zoneType}`;
+      // Đọc được số tiền chưa phải là đã duyệt: phải có người chốt cả nhóm
+      const hasFee = rule.surchargeAmount > 0 && rule.surchargeUnit !== 'UNKNOWN_AMOUNT';
+      const isResolved = !isUnreviewedRule(rule) && (rule.ruleStatus === 'HOLD' || hasFee);
+      const fee = hasFee
+        ? `${rule.surchargeAmount.toLocaleString('vi-VN')} ${rule.currency || 'VND'}${rule.surchargeUnit === 'PER_KG' ? '/kg' : rule.surchargeUnit === 'PER_PACKAGE' ? '/kiện' : '/lô'}`
+        : null;
+      const cur = remoteZipGroups.get(groupKey);
+      if (!cur) {
+        remoteZipGroups.set(groupKey, {
+          sheet,
+          zoneType,
+          count: 1,
+          allResolved: isResolved,
+          sampleRuleId: rule.id,
+          fees: new Set(fee ? [fee] : []),
+          missingFee: fee ? 0 : 1,
+        });
+      } else {
+        cur.count += 1;
+        cur.allResolved = cur.allResolved && isResolved;
+        if (fee) cur.fees.add(fee);
+        else cur.missingFee += 1;
+      }
+      continue;
+    }
+
+    if (
+      rule.ruleCategory === 'COMMODITY' &&
+      (rule.currency || 'VND') === 'VND' &&
+      rule.surchargeUnit !== 'PERCENT' &&
+      rule.surchargeAmount > 0 &&
+      rule.surchargeAmount <= 10 &&
+      rule.ruleStatus === 'PENDING_REVIEW'
+    ) {
+      desiredQuestions.push({
+        questionKey: `SURCHARGE_AMOUNT:${rule.id}`,
+        category: 'SURCHARGE_AMOUNT',
+        severity: 'RECOMMENDED',
+        targetSheet: rule.sourceSheetName || null,
+        targetCellOrRef: rule.sourceRowIndex ? `Dòng ${rule.sourceRowIndex}` : null,
+        relatedRuleId: rule.id,
+        questionVi: `Phụ thu "${rule.commodityNameVi || rule.commodityCode}" đang đọc được là ${rule.surchargeAmount} đ (khả năng gõ thiếu "000" hoặc "tr" trong Excel: "${rule.notes || ''}"). Mức thu đúng là bao nhiêu?`,
+        contextVi: `Phát hiện số tiền VND bất thường (${rule.surchargeAmount} đ) ở sheet ${rule.sourceSheetName || 'N/A'} — nhập lại số tiền đúng (VD: 1000000) hoặc giữ (HOLD).`,
+        suggestedOptions: [
+          {
+            label: 'Giữ lại (HOLD) — không tự báo giá',
+            value: 'HOLD_RULE',
+            action: 'REVIEW_RULE',
+            payload: { decision: 'HOLD', reason: 'Số tiền gốc bất thường, giữ để Ops kiểm tra' },
+          },
+        ],
+        isResolvedNow: false,
+      });
+    }
+
+    if (
+      rule.ruleCategory !== 'UNSUPPORTED_RULE' &&
+      rule.ruleCategory !== 'CONDITION_NOTE' &&
+      rule.ruleCategory !== 'ZIP_ZONE_MAP' &&
+      rule.ruleCategory !== 'EXEMPTION' &&
+      rule.ruleCategory !== 'LIMIT' &&
+      (rule.surchargeAmount <= 0 || rule.surchargeUnit === 'UNKNOWN_AMOUNT')
+    ) {
+      const isManualCheck = rule.surchargeUnit === 'MANUAL_CHECK_CASE';
+      const isMandatory = rule.chargeScope === 'MANDATORY_BASELINE';
+      desiredQuestions.push({
+        questionKey: `SURCHARGE_AMOUNT:${rule.id}`,
+        category: 'SURCHARGE_AMOUNT',
+        severity: isMandatory ? 'BLOCKER' : 'RECOMMENDED',
+        targetSheet: rule.sourceSheetName || null,
+        targetCellOrRef: rule.sourceRowIndex ? `Dòng ${rule.sourceRowIndex}` : null,
+        relatedRuleId: rule.id,
+        questionVi: isManualCheck
+          ? `Phụ thu "${rule.commodityNameVi || rule.commodityCode}" (Sheet ${rule.sourceSheetName || 'N/A'}) đang ghi "Check Case" — cần Ops xác nhận mức phí hoặc giữ báo giá thủ công.`
+          : `Phụ phí "${rule.commodityNameVi || rule.ruleCategory}" (Sheet ${rule.sourceSheetName || 'N/A'}) chưa có đơn giá cụ thể. Mức thu là bao nhiêu?`,
+        contextVi: rule.evidenceNotes || `Trạng thái hiện tại: ${rule.ruleStatus}, đơn vị: ${rule.surchargeUnit}`,
+        suggestedOptions: isManualCheck
+          ? [
+              {
+                label: 'Giữ báo giá thủ công (HOLD / BLOCKED nếu khách chọn)',
+                value: 'HOLD_RULE',
+                action: 'SET_SURCHARGE_AMOUNT',
+                payload: { rule_status: 'HOLD' },
+              },
+            ]
+          : [
+              {
+                label: 'Giữ lại (HOLD) — không tự báo giá',
+                value: 'HOLD_RULE',
+                action: 'SET_SURCHARGE_AMOUNT',
+                payload: { rule_status: 'HOLD' },
+              },
+              {
+                label: '650.000đ / lô (PER_SHIPMENT)',
+                value: 'AMT_650000_SHIP',
+                action: 'SET_SURCHARGE_AMOUNT',
+                payload: { surcharge_amount: 650000, surcharge_unit: 'PER_SHIPMENT', rule_status: 'APPROVED' },
+              },
+              {
+                label: '25.000đ / kg (PER_KG)',
+                value: 'AMT_25000_KG',
+                action: 'SET_SURCHARGE_AMOUNT',
+                payload: { surcharge_amount: 25000, surcharge_unit: 'PER_KG', rule_status: 'APPROVED' },
+              },
+            ],
+        isResolvedNow: rule.ruleStatus === 'HOLD' || (rule.surchargeAmount > 0 && rule.surchargeUnit !== 'UNKNOWN_AMOUNT'),
+      });
+    }
+
+    if (rule.ruleCategory === 'UNSUPPORTED_RULE') {
+      const sKey = rule.sourceSheetName || 'DEFAULT';
+      const isResolved = rule.ruleStatus === 'APPROVED' || rule.ruleStatus === 'HOLD';
+      const label = (rule.commodityNameVi || 'Quy tắc đặc thù').trim();
+      const cur = unsupportedGroups.get(sKey);
+      if (!cur) {
+        unsupportedGroups.set(sKey, {
+          sheetName: sKey,
+          count: 1,
+          hasBlocker: rule.chargeScope === 'MANDATORY_BASELINE',
+          allResolved: isResolved,
+          sampleRuleId: rule.id,
+          labels: label ? [label] : [],
+        });
+      } else {
+        cur.count += 1;
+        cur.hasBlocker = cur.hasBlocker || rule.chargeScope === 'MANDATORY_BASELINE';
+        cur.allResolved = cur.allResolved && isResolved;
+        if (label && !cur.labels.includes(label) && cur.labels.length < 6) {
+          cur.labels.push(label);
+        }
+      }
+    }
+  }
+
+  for (const uGrp of unsupportedGroups.values()) {
+    const preview = uGrp.labels.slice(0, 4).join('; ');
+    desiredQuestions.push({
+      questionKey: `UNSUPPORTED_SHEET:${uGrp.sheetName}`,
+      category: 'UNSUPPORTED_RULE',
+      severity: uGrp.hasBlocker ? 'BLOCKER' : 'RECOMMENDED',
+      targetSheet: uGrp.sheetName,
+      targetCellOrRef: `${uGrp.count} quy tắc`,
+      relatedRuleId: uGrp.sampleRuleId,
+      questionVi:
+        uGrp.count === 1
+          ? `Quy tắc "${uGrp.labels[0] || 'Chưa hỗ trợ'}" (Sheet ${uGrp.sheetName}) chưa tự động tính được. Bạn xử lý thế nào?`
+          : `Sheet "${uGrp.sheetName}" có ${uGrp.count} quy tắc đặc thù chưa tự tính động (${preview}${uGrp.count > 4 ? '; ...' : ''}). Bạn chốt xử lý chung cho sheet này thế nào?`,
+      contextVi: `Gom toàn bộ ${uGrp.count} quy tắc/công thức đặc thù (CBM, Pallet, m3...) của sheet ${uGrp.sheetName} để Ops chốt 1 lần.`,
+      suggestedOptions: [
+        {
+          label: `Giữ (HOLD) toàn bộ ${uGrp.count} mục — xử lý tay khi báo giá`,
+          value: 'HOLD_UNSUPPORTED',
+          action: 'REVIEW_RULE',
+          payload: { rule_status: 'HOLD' },
+        },
+        {
+          label: `Đã nắm điều kiện — Xác nhận toàn bộ (APPROVED)`,
+          value: 'APPROVE_UNSUPPORTED',
+          action: 'REVIEW_RULE',
+          payload: { rule_status: 'APPROVED' },
+        },
+      ],
+      isResolvedNow: uGrp.allResolved,
+    });
+  }
+
+  for (const grp of remoteZipGroups.values()) {
+    if (!grp.allResolved) {
+      desiredQuestions.push({
+        questionKey: `REMOTE_ZIP_GROUP:${grp.sheet}:${grp.zoneType}`,
+        category: 'REMOTE_ZIP',
+        severity: 'BLOCKER',
+        targetSheet: grp.sheet,
+        targetCellOrRef: `${grp.count.toLocaleString('vi-VN')} mã ZIP`,
+        relatedRuleId: grp.sampleRuleId,
+        questionVi:
+          grp.fees.size === 0
+            ? `Danh mục vùng xa "${grp.zoneType}" (Sheet ${grp.sheet}, ${grp.count.toLocaleString('vi-VN')} mã ZIP) chưa có số tiền phụ phí. Mức thu là bao nhiêu?`
+            : `Vùng xa "${grp.zoneType}" (Sheet ${grp.sheet}, ${grp.count.toLocaleString('vi-VN')} mã ZIP): file ghi mức thu ${[...grp.fees].join('; ')}. Duyệt đúng số này chưa?`,
+        contextVi:
+          grp.fees.size > 0 && grp.missingFee > 0
+            ? `Có ${grp.missingFee.toLocaleString('vi-VN')} mã chưa đọc được số tiền nên chỉ giữ (HOLD) được cả nhóm.`
+            : `Áp dụng chung cho toàn bộ ${grp.count.toLocaleString('vi-VN')} mã ZIP vùng ${grp.zoneType} trên sheet ${grp.sheet}. Đối chiếu với file gốc trước khi duyệt.`,
+        suggestedOptions: [
+          {
+            label: 'Giữ lại (HOLD) — không tự báo giá vùng xa',
+            value: 'HOLD_RULE',
+            action: 'SET_SURCHARGE_AMOUNT',
+            payload: { rule_status: 'HOLD' },
+          },
+          ...(grp.fees.size === 0
+            ? [
+                {
+                  label: '650.000đ / lô (PER_SHIPMENT)',
+                  value: 'AMT_650000_SHIP',
+                  action: 'SET_SURCHARGE_AMOUNT' as const,
+                  payload: { surcharge_amount: 650000, surcharge_unit: 'PER_SHIPMENT', rule_status: 'APPROVED' },
+                },
+                {
+                  label: '25.000đ / kg (PER_KG)',
+                  value: 'AMT_25000_KG',
+                  action: 'SET_SURCHARGE_AMOUNT' as const,
+                  payload: { surcharge_amount: 25000, surcharge_unit: 'PER_KG', rule_status: 'APPROVED' },
+                },
+              ]
+            : grp.missingFee === 0
+              ? [
+                  {
+                    label: 'Đúng với file — duyệt cả nhóm',
+                    value: 'APPROVE_AS_READ',
+                    action: 'SET_SURCHARGE_AMOUNT' as const,
+                    payload: { rule_status: 'APPROVED' },
+                  },
+                ]
+              : []),
+        ],
+        isResolvedNow: grp.allResolved,
+      });
+    }
+  }
+
+  // 3b. Validator findings (Price drops, Weight gaps 20-21kg, VAT truncated, Ambiguous fixed FX 20.000Vnd, Stale dates)
+  if (Array.isArray(parserMeta.fixedFxHints)) {
+    for (const fx of parserMeta.fixedFxHints) {
+      if (!fx.inferredCurrency) {
+        desiredQuestions.push({
+          questionKey: `FIXED_FX:${fx.sheetName}:${fx.cellAddress}`,
+          category: 'AI_NOTE',
+          severity: 'RECOMMENDED',
+          targetSheet: fx.sheetName,
+          targetCellOrRef: fx.cellAddress,
+          relatedRuleId: null,
+          questionVi: `Tỷ giá cố định "${fx.rawText}" tại ${fx.sheetName} (${fx.cellAddress}) không ghi tên ngoại tệ — áp cho đồng nào (CAD hay USD)?`,
+          contextVi: `Hệ thống giữ nguyên phí ngoại tệ có điều kiện trong mục "Có thể phát sinh" cho tới khi MKLOG xác nhận đồng tiền áp tỷ giá ${fx.rateValue.toLocaleString('vi-VN')} đ.`,
+          suggestedOptions: [
+            {
+              label: `Áp cho CAD (1 CAD = ${fx.rateValue.toLocaleString('vi-VN')} đ)`,
+              value: `FX_CAD_${fx.rateValue}`,
+              action: 'SET_FX_RATES',
+              payload: { rates: { CAD: fx.rateValue } },
+            },
+            {
+              label: `Áp cho USD (1 USD = ${fx.rateValue.toLocaleString('vi-VN')} đ)`,
+              value: `FX_USD_${fx.rateValue}`,
+              action: 'SET_FX_RATES',
+              payload: { rates: { USD: fx.rateValue } },
+            },
+            {
+              label: 'Chờ MKLOG xác nhận — giữ nguyên ngoại tệ phát sinh',
+              value: 'FX_WAIT_MKLOG',
+              action: 'ACK_ALERT',
+              payload: { status: 'ANSWERED', note: `Chờ MKLOG xác nhận đồng tiền của ${fx.rawText}` },
+            },
+          ],
+          isResolvedNow: false,
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(parserMeta.validatorFindings)) {
+    const seenValKeys = new Set<string>();
+    for (const vf of parserMeta.validatorFindings) {
+      if (['MERGED_EMPTY', 'TEXT_RATE_NUMBER', 'FIXED_FX_AMBIGUOUS_CURRENCY'].includes(vf.code)) continue;
+      const vKey = `VAL:${vf.code}:${vf.sheetName}:${vf.cellAddress}`;
+      if (seenValKeys.has(vKey)) continue;
+      seenValKeys.add(vKey);
+      desiredQuestions.push({
+        questionKey: vKey,
+        category: 'AI_NOTE',
+        severity: vf.severity === 'BLOCKER' ? 'BLOCKER' : 'RECOMMENDED',
+        targetSheet: vf.sheetName,
+        targetCellOrRef: vf.cellAddress,
+        relatedRuleId: null,
+        questionVi: `[Validator] ${vf.titleVi}`,
+        contextVi: (() => {
+          if (vf.code !== 'DIM_DIVISOR_UNKNOWN' || !Array.isArray(parserMeta.aiInsights)) return vf.detailVi;
+          const hint = (parserMeta.aiInsights as Array<{ sheet_name: string; dim_divisor_hint?: string | null }>).find(
+            (a) => a.sheet_name === vf.sheetName,
+          )?.dim_divisor_hint;
+          return hint ? `${vf.detailVi} AI đọc thấy gợi ý: "${hint}" (chỉ là gợi ý, cần bạn xác nhận).` : vf.detailVi;
+        })(),
+        suggestedOptions:
+          vf.code === 'SINGLE_PRICE_CELL'
+            ? [
+                {
+                  label: 'Đúng là giá cước — giữ lại',
+                  value: 'ACK_VAL_OK',
+                  action: 'ACK_ALERT',
+                  payload: { status: 'ANSWERED', note: vf.titleVi },
+                },
+                {
+                  label: 'Không phải giá cước — bỏ khỏi bảng giá',
+                  value: 'DROP_PRICE_CELL',
+                  action: 'DROP_PRICE_CELL',
+                  payload: { sheet_name: vf.sheetName, cell_address: vf.cellAddress },
+                },
+              ]
+            : vf.code === 'DIM_DIVISOR_UNKNOWN'
+              ? [
+                  ...([4000, 5000, 5500, 6000] as const).map((divisor) => ({
+                    label: `Chia ${divisor}`,
+                    value: `DIM_${divisor}`,
+                    action: 'SET_SHEET_DIM' as const,
+                    payload: { sheet_name: vf.sheetName, dim_divisor: divisor },
+                  })),
+                  {
+                    label: 'Chưa rõ — giữ 5000 tạm thời, nhắc kiểm lại khi báo giá',
+                    value: 'ACK_VAL_OK',
+                    action: 'ACK_ALERT' as const,
+                    payload: { status: 'ANSWERED', note: `${vf.titleVi} (chưa xác định, tạm 5000)` },
+                  },
+                ]
+            : vf.code === 'MISSING_CURRENCY'
+              ? [
+                  ...(['USD', 'VND', 'EUR', 'AUD'] as const).map((currency) => ({
+                    label: `Các giá này ghi bằng ${currency}`,
+                    value: `CCY_${currency}`,
+                    action: 'SET_SHEET_CURRENCY' as const,
+                    payload: { sheet_name: vf.sheetName, currency },
+                  })),
+                  {
+                    label: 'Chưa rõ — giữ chặn báo giá cho tới khi biết đơn vị tiền',
+                    value: 'ACK_VAL_OK',
+                    action: 'ACK_ALERT' as const,
+                    payload: { status: 'ANSWERED', note: `${vf.titleVi} (chưa xác định tiền tệ)` },
+                  },
+                ]
+            : [
+                {
+                  label: 'Đã xác nhận / Ghi nhận cảnh báo này',
+                  value: 'ACK_VAL_OK',
+                  action: 'ACK_ALERT',
+                  payload: { status: 'ANSWERED', note: vf.titleVi },
+                },
+              ],
+        isResolvedNow: false,
+      });
+    }
+  }
+
+  // 4. AI missed_table_alert & policy/surcharge sheet notes
+  if (Array.isArray(parserMeta.aiInsights)) {
+    for (const ins of parserMeta.aiInsights) {
+      if (ins.missed_table_alert && ins.missed_table_alert.trim()) {
+        desiredQuestions.push({
+          questionKey: `AI_ALERT:${ins.sheet_name}`,
+          category: 'AI_NOTE',
+          severity: 'RECOMMENDED',
+          targetSheet: ins.sheet_name,
+          targetCellOrRef: 'AI Sheet Scan',
+          relatedRuleId: null,
+          questionVi: `AI phát hiện cảnh báo ở sheet "${ins.sheet_name}": ${ins.missed_table_alert}. Bạn xác nhận đã kiểm tra chưa?`,
+          contextVi: ins.ai_notes || 'Cảnh báo từ AI khi quét cấu trúc sheet.',
+          suggestedOptions: [
+            {
+              label: 'Đã kiểm tra xong — Bỏ qua cảnh báo',
+              value: 'ACK_OK',
+              action: 'ACK_ALERT',
+              payload: { status: 'ANSWERED', note: 'Ops đã kiểm tra sheet' },
+            },
+            {
+              label: 'Ghi chú cần rà lại sau',
+              value: 'ACK_SKIP',
+              action: 'ACK_ALERT',
+              payload: { status: 'SKIPPED', note: 'Tạm bỏ qua để rà lại sau' },
+            },
+          ],
+          isResolvedNow: false,
+        });
+      } else if (
+        (ins.sheet_role === 'GUIDE_OR_META' || ins.sheet_role === 'SURCHARGE_TABLE') &&
+        ins.ai_notes &&
+        ins.ai_notes.trim()
+      ) {
+        const rulesPreview =
+          Array.isArray(ins.extracted_rules) && ins.extracted_rules.length > 0
+            ? ` [Gồm ${ins.extracted_rules.length} mục: ${ins.extracted_rules
+                .slice(0, 4)
+                .map((r) => r.name_vi)
+                .join('; ')}]`
+            : '';
+        desiredQuestions.push({
+          questionKey: `AI_POLICY:${ins.sheet_name}`,
+          category: 'AI_NOTE',
+          severity: 'RECOMMENDED',
+          targetSheet: ins.sheet_name,
+          targetCellOrRef: ins.sheet_role,
+          relatedRuleId: null,
+          questionVi: `AI đọc được quy tắc ở sheet "${ins.sheet_name}": ${ins.ai_notes}${rulesPreview}. Bạn xác nhận áp dụng quy tắc này nhé?`,
+          contextVi: `Trích từ phân tích AI (${ins.sheet_role}${ins.vat_status !== 'UNKNOWN' ? ` · VAT: ${ins.vat_status}${ins.vat_percent ? ` ${ins.vat_percent}%` : ''}` : ''}).`,
+          suggestedOptions: [
+            {
+              label: 'Xác nhận đã nắm quy tắc này',
+              value: 'ACK_POLICY_OK',
+              action: 'ACK_ALERT',
+              payload: { status: 'ANSWERED', note: `${ins.ai_notes}${rulesPreview}`.slice(0, 180) },
+            },
+          ],
+          isResolvedNow: false,
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(parserMeta.aiFailedSheets) && parserMeta.aiFailedSheets.length > 0) {
+    desiredQuestions.push({
+      questionKey: 'AI_PARTIAL_SCAN',
+      category: 'AI_NOTE',
+      severity: 'RECOMMENDED',
+      targetSheet: null,
+      targetCellOrRef: `${parserMeta.aiFailedSheets.length} sheet`,
+      relatedRuleId: null,
+      questionVi: `AI chưa đọc xong ${parserMeta.aiFailedSheets.length} sheet (${parserMeta.aiFailedSheets.join(', ')}) do nghẽn API tạm thời. Bạn muốn bấm "Đọc lại từ RAW" hay đã kiểm tra thủ công các sheet này?`,
+      contextVi: 'Cảnh báo an toàn: đảm bảo không bỏ sót ghi chú/phụ phí ở các sheet chưa quét hết.',
+      suggestedOptions: [
+        {
+          label: 'Đã kiểm tra thủ công các sheet này',
+          value: 'ACK_PARTIAL_OK',
+          action: 'ACK_ALERT',
+          payload: { status: 'ANSWERED', note: `Ops đã kiểm tra: ${parserMeta.aiFailedSheets.join(', ')}` },
+        },
+      ],
+      isResolvedNow: false,
+    });
+  }
+
+  // Đối soát: mỗi sheet còn ô trông như giá chưa được đọc phải được xác nhận
+  for (const { kind, sheetName, count, sample: cells } of parserMeta.unreadCells || []) {
+    const isText = kind === 'TEXT';
+    const isReadback = kind === 'READBACK';
+    const sample = cells.map((c) => `${c.cellAddress}=${c.value}`).join(isText ? '\n' : ', ');
+    desiredQuestions.push({
+      questionKey: `${isText ? 'UNREAD_TEXT' : isReadback ? 'READBACK_MISMATCH' : 'UNREAD_CELLS'}:${sheetName}`,
+      category: 'AI_NOTE',
+      severity: 'BLOCKER',
+      targetSheet: sheetName,
+      targetCellOrRef: cells[0]?.cellAddress || null,
+      relatedRuleId: null,
+      questionVi: isReadback
+        ? `Sheet "${sheetName}" có ${count} ô giá lưu khác với file gốc. Đã đối chiếu file gốc chưa?`
+        : isText
+        ? `Sheet "${sheetName}" còn ${count} câu có số tiền chưa thành phụ phí. Đã đối chiếu file gốc chưa?`
+        : `Sheet "${sheetName}" còn ${count} ô số chưa được đọc vào bảng giá. Đã đối chiếu file gốc chưa?`,
+      contextVi: `${sample}${count > cells.length ? `, … và ${count - cells.length} mục khác` : ''}`,
+      suggestedOptions: [
+        {
+          label: isReadback
+            ? 'Đã đối chiếu: giá đã lưu là đúng'
+            : isText
+            ? 'Đã đối chiếu: các câu này không cần đưa vào tính giá'
+            : 'Đã đối chiếu: các ô này không phải giá cần lấy',
+          value: 'ACK_UNREAD_OK',
+          action: 'ACK_ALERT',
+          payload: { status: 'ANSWERED', note: `Người duyệt xác nhận bỏ qua ${count} ${isText ? 'câu' : 'ô'}` },
+        },
+      ],
+      isResolvedNow: false,
+    });
+  }
+
+  // 5. Cross-sheet deep business audit questions generated by AI (suppress redundant FX/Remote duplicates; attach real SET_VAT when actionable)
+  if (Array.isArray(parserMeta.aiAuditQuestions)) {
+    const sheetNamesSet = new Set(Array.from(sheetStats.keys()).map((s) => s.trim().toLowerCase()));
+    for (const aq of parserMeta.aiAuditQuestions) {
+      if (aq.focus === 'FX_RATE' && missingFxCurrencies.length > 0) continue;
+      if (/remote|vsvx|das/i.test(`${aq.audit_key} ${aq.question_vi}`) && remoteZipGroups.size > 0) continue;
+      const singleTargetSheet =
+        aq.target_sheet && sheetNamesSet.has(aq.target_sheet.trim().toLowerCase()) ? aq.target_sheet : null;
+
+      desiredQuestions.push({
+        questionKey: `AI_AUDIT:${aq.audit_key}`,
+        category: 'AI_NOTE',
+        // Câu AI tự đặt đổi theo lần chạy nên không được chặn duyệt
+        severity: 'RECOMMENDED',
+        targetSheet: aq.target_sheet || null,
+        targetCellOrRef: aq.focus,
+        relatedRuleId: null,
+        questionVi: aq.question_vi,
+        contextVi: `${aq.context_vi}${aq.source_quote ? ` (Bằng chứng: "${aq.source_quote}")` : ''}`.trim(),
+        suggestedOptions: aq.quick_options.map((opt): SuggestedOption => {
+          const optText = `${opt.label} ${opt.note}`.toLowerCase();
+          if (
+            aq.focus === 'VAT_EXCEPTION' &&
+            singleTargetSheet &&
+            /chưa.*vat|sửa.*chưa\s*vat|tính thêm vat/i.test(optText) &&
+            !/giữ nguyên|bao gồm/i.test(opt.label.toLowerCase())
+          ) {
+            const pctM = optText.match(/(\d+)\s*%/);
+            return {
+              label: opt.label,
+              value: opt.value,
+              action: 'SET_VAT',
+              payload: { vat_status: 'EXCL', vat_rate_percent: pctM ? parseInt(pctM[1], 10) : 8 },
+            };
+          }
+          if (
+            aq.focus === 'VAT_EXCEPTION' &&
+            singleTargetSheet &&
+            /giữ nguyên.*gồm vat|đã bao gồm vat|included/i.test(optText)
+          ) {
+            return {
+              label: opt.label,
+              value: opt.value,
+              action: 'SET_VAT',
+              payload: { vat_status: 'INCLUDED', vat_rate_percent: 0 },
+            };
+          }
+          return {
+            label: opt.label,
+            value: opt.value,
+            action: 'ACK_ALERT',
+            payload: { status: 'ANSWERED', note: opt.note },
+          };
+        }),
+        isResolvedNow: false,
+      });
+    }
+  }
+
+  // Deduplicate desiredQuestions by questionKey and upsert safely (prevents concurrent race condition)
+  const dedupedMap = new Map<string, (typeof desiredQuestions)[number]>();
+  for (const q of desiredQuestions) {
+    if (!dedupedMap.has(q.questionKey)) {
+      dedupedMap.set(q.questionKey, q);
+    }
+  }
+
+  // Clean up legacy per-row REMOTE_ZIP and fragmented per-row UNSUPPORTED_RULE questions
+  await ctx.prisma.clarificationQuestion.deleteMany({
+    where: {
+      batchId,
+      OR: [
+        { category: 'REMOTE_ZIP', questionKey: { startsWith: 'SURCHARGE_AMOUNT:' } },
+        { category: 'UNSUPPORTED_RULE', questionKey: { startsWith: 'UNSUPPORTED_RULE:' } },
+      ],
+    },
+  });
+
+  const existingRows = await ctx.prisma.clarificationQuestion.findMany({
+    where: { batchId },
+  });
+  const existingByKey = new Map(existingRows.map((r) => [r.questionKey, r]));
+  const nowIso = new Date().toISOString();
+
+  const toCreate: Array<{
+    id: string;
+    batchId: string;
+    questionKey: string;
+    category: string;
+    severity: string;
+    targetSheet: string | null;
+    targetCellOrRef: string | null;
+    relatedRuleId: string | null;
+    questionVi: string;
+    contextVi: string | null;
+    suggestedOptionsJson: string;
+    status: string;
+    answerRaw: string | null;
+    answeredBy: string | null;
+    answeredAt: string | null;
+    saveToSkill: number;
+    createdAt: string;
+  }> = [];
+
+  const toUpdateIds: Array<{
+    id: string;
+    severity: string;
+    questionVi: string;
+    contextVi: string | null;
+    suggestedOptionsJson: string;
+    status: string;
+    answerRaw: string | null;
+    answeredAt: string | null;
+  }> = [];
+
+  for (const q of dedupedMap.values()) {
+    const existing = existingByKey.get(q.questionKey);
+    if (!existing) {
+      toCreate.push({
+        id: uuidv4(),
+        batchId,
+        questionKey: q.questionKey,
+        category: q.category,
+        severity: q.severity,
+        targetSheet: q.targetSheet,
+        targetCellOrRef: q.targetCellOrRef,
+        relatedRuleId: q.relatedRuleId,
+        questionVi: q.questionVi,
+        contextVi: q.contextVi,
+        suggestedOptionsJson: JSON.stringify(q.suggestedOptions),
+        status: q.isResolvedNow ? 'ANSWERED' : 'OPEN',
+        answerRaw: q.isResolvedNow ? 'Đã xác định sẵn từ file gốc' : null,
+        answeredBy: q.isResolvedNow ? 'SYSTEM_EXTRACTOR' : null,
+        answeredAt: q.isResolvedNow ? nowIso : null,
+        saveToSkill: 1,
+        createdAt: nowIso,
+      });
+    } else {
+      // Nhóm vùng xa còn dòng chưa ai duyệt thì phải mở lại, kể cả câu đã từng đóng
+      const reopen = q.category === 'REMOTE_ZIP' && !q.isResolvedNow;
+      const nextStatus =
+        existing.status === 'OPEN' && q.isResolvedNow ? 'ANSWERED' : reopen ? 'OPEN' : existing.status;
+      const nextAnswerRaw =
+        existing.status === 'OPEN' && q.isResolvedNow
+          ? 'Đã xử lý trực tiếp trên bảng kiểm duyệt'
+          : existing.answerRaw;
+      const nextAnsweredAt =
+        existing.status === 'OPEN' && q.isResolvedNow ? nowIso : existing.answeredAt;
+      const nextOptsJson = JSON.stringify(q.suggestedOptions);
+
+      if (
+        existing.status !== nextStatus ||
+        existing.questionVi !== q.questionVi ||
+        existing.suggestedOptionsJson !== nextOptsJson
+      ) {
+        toUpdateIds.push({
+          id: existing.id,
+          severity: q.severity,
+          questionVi: q.questionVi,
+          contextVi: q.contextVi,
+          suggestedOptionsJson: nextOptsJson,
+          status: nextStatus,
+          answerRaw: nextAnswerRaw,
+          answeredAt: nextAnsweredAt,
+        });
+      }
+    }
+  }
+
+  if (toCreate.length > 0) {
+    await ctx.prisma.clarificationQuestion.createMany({ data: toCreate });
+  }
+  if (toUpdateIds.length > 0) {
+    await ctx.prisma.$transaction(
+      toUpdateIds.map((u) =>
+        ctx.prisma.clarificationQuestion.update({
+          where: { id: u.id },
+          data: {
+            severity: u.severity,
+            questionVi: u.questionVi,
+            contextVi: u.contextVi,
+            suggestedOptionsJson: u.suggestedOptionsJson,
+            status: u.status,
+            answerRaw: u.answerRaw,
+            answeredAt: u.answeredAt,
+          },
+        }),
+      ),
+    );
+  }
+
+  const finalRows = await ctx.prisma.clarificationQuestion.findMany({
+    where: { batchId },
+    orderBy: [{ severity: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  const questions: ClarificationQuestionDto[] = finalRows.map((r) => ({
+    id: r.id,
+    batch_id: r.batchId,
+    question_key: r.questionKey,
+    category: r.category,
+    severity: (r.severity as ClarificationQuestionDto['severity']) || 'RECOMMENDED',
+    target_sheet: r.targetSheet,
+    target_cell_or_ref: r.targetCellOrRef,
+    related_rule_id: r.relatedRuleId,
+    question_vi: r.questionVi,
+    context_vi: r.contextVi,
+    suggested_options: safeJsonParse<SuggestedOption[]>(r.suggestedOptionsJson, []),
+    status: (r.status as ClarificationQuestionDto['status']) || 'OPEN',
+    answer_raw: r.answerRaw,
+    answer_payload: safeJsonParse<Record<string, unknown> | null>(r.answerPayloadJson, null),
+    answered_by: r.answeredBy,
+    answered_at: r.answeredAt,
+    save_to_skill: r.saveToSkill === 1,
+  }));
+
+  const openCount = questions.filter((q) => q.status === 'OPEN').length;
+  const blockerOpenCount = questions.filter(
+    (q) => q.status === 'OPEN' && q.severity === 'BLOCKER',
+  ).length;
+  const answeredCount = questions.filter((q) => q.status === 'ANSWERED').length;
+  const autoResolvedCount = questions.filter(
+    (q) => q.status === 'AUTO_RESOLVED_BY_SKILL',
+  ).length;
+
+  return {
+    batch_id: batch.id,
+    batch_code: batch.batchCode,
+    batch_status: batch.batchStatus,
+    partner_id: batch.receipt.partnerId,
+    partner_name: batch.receipt.partnerName,
+    applied_skill: parserMeta.appliedSkillCode
+      ? {
+          skill_id: parserMeta.appliedSkillId || null,
+          skill_code: parserMeta.appliedSkillCode,
+          summary: parserMeta.appliedSkillSummary || null,
+        }
+      : null,
+    summary: {
+      total: questions.length,
+      open: openCount,
+      blocker_open: blockerOpenCount,
+      answered: answeredCount,
+      auto_resolved: autoResolvedCount,
+      ready_to_approve: blockerOpenCount === 0,
+    },
+    questions,
+  };
+}

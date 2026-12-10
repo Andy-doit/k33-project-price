@@ -1,0 +1,909 @@
+'use client';
+
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { fetchApi } from '@/lib/api-client';
+import type {
+  ReadinessResponse,
+  AiConfigStatus,
+  AiProviderId,
+  BatchItem,
+  BatchItemsResponse,
+  CandidateItem,
+  BatchSheetSummary,
+  BatchSummaryResponse,
+  BatchDiffResponse,
+  CandidateEditLog,
+  UploadResponse,
+  ImportModelOption,
+  RateItem,
+  ActiveMandatoryFeeItem,
+  RegionsServicesResponse,
+  QuoteResult,
+  CompareQuotesResponse,
+  QuoteSnapshotItem,
+  FuelSurchargeRuleItem,
+  SheetPreviewResponse,
+  CountryZoneItem,
+  CommodityRuleItem,
+  FxRateConfigItem,
+  ExcelNoteItem,
+  SmartQueryResponse,
+  ReplaceMode,
+  BatchClarificationsResponse,
+  PartnerSkillItem,
+} from '@/types/pricing';
+
+export const pricingKeys = {
+  readiness: ['readiness'] as const,
+  aiConfig: ['ai-config'] as const,
+  batches: ['batches'] as const,
+  batchSheets: (batchId: string) => ['batch-sheets', batchId] as const,
+  batchSummary: (batchId: string) => ['batch-summary', batchId] as const,
+  batchClarifications: (batchId: string) => ['batch-clarifications', batchId] as const,
+  skills: (partnerId = '') => ['partner-skills', partnerId] as const,
+  batchDiff: (batchId: string) => ['batch-diff', batchId] as const,
+  batchItems: (batchId: string, filter: string, search: string, sheetName: string, offset: number, limit: number) =>
+    ['batch-items', batchId, filter, search, sheetName, offset, limit] as const,
+  itemLogs: (itemId: string) => ['item-logs', itemId] as const,
+  rates: (region: string) => ['rates', region] as const,
+  mandatoryFees: ['mandatory-fees'] as const,
+  regionServices: ['region-services'] as const,
+  zones: (country: string, carrier: string) => ['zones', country, carrier] as const,
+};
+
+export function useReadiness() {
+  return useQuery({
+    queryKey: pricingKeys.readiness,
+    queryFn: ({ signal }) => fetchApi<ReadinessResponse>('/api/v1/health/readiness', { signal }),
+    retry: 1,
+  });
+}
+
+export function useAiConfig() {
+  return useQuery({
+    queryKey: pricingKeys.aiConfig,
+    queryFn: ({ signal }) => fetchApi<AiConfigStatus>('/api/v1/system/ai-config', { signal }),
+    retry: 1,
+  });
+}
+
+export function useAiModels(provider: AiProviderId, enabled: boolean) {
+  return useQuery({
+    queryKey: [...pricingKeys.aiConfig, 'models', provider],
+    queryFn: ({ signal }) => fetchApi<string[]>(`/api/v1/system/ai-config/models?provider=${provider}`, { signal }),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: 0,
+  });
+}
+
+export function useSaveAiKeyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { provider: AiProviderId; apiKey?: string; model?: string; validateConnection: boolean }) =>
+      fetchApi<AiConfigStatus>('/api/v1/system/ai-config', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+    },
+  });
+}
+
+export function useTestAiConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      fetchApi<AiConfigStatus>('/api/v1/system/ai-config/test', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+    },
+  });
+}
+
+export function useClearAiKeyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: AiProviderId) =>
+      fetchApi<AiConfigStatus>(`/api/v1/system/ai-config?provider=${provider}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+    },
+  });
+}
+
+export function useReparseBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (batchId: string) =>
+      fetchApi<UploadResponse>(`/api/v1/intake/batches/${batchId}/reparse`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: (_d, batchId) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+    },
+  });
+}
+
+export function useBatches() {
+  return useQuery({
+    queryKey: pricingKeys.batches,
+    queryFn: ({ signal }) => fetchApi<BatchItem[]>('/api/v1/intake/batches', { signal }),
+  });
+}
+
+export function useBatchSheets(batchId: string) {
+  return useQuery({
+    queryKey: pricingKeys.batchSheets(batchId),
+    queryFn: ({ signal }) =>
+      fetchApi<BatchSheetSummary[]>(`/api/v1/intake/batches/${batchId}/sheets`, { signal }),
+    enabled: Boolean(batchId),
+  });
+}
+
+export function useBatchSummary(batchId: string) {
+  return useQuery({
+    queryKey: pricingKeys.batchSummary(batchId),
+    queryFn: ({ signal }) =>
+      fetchApi<BatchSummaryResponse>(`/api/v1/intake/batches/${batchId}/summary`, { signal }),
+    enabled: Boolean(batchId),
+  });
+}
+
+export function useBatchDiff(batchId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: pricingKeys.batchDiff(batchId),
+    queryFn: ({ signal }) =>
+      fetchApi<BatchDiffResponse>(`/api/v1/intake/batches/${batchId}/diff`, { signal }),
+    enabled: Boolean(batchId) && enabled,
+  });
+}
+
+export function useBatchItems(
+  batchId: string,
+  statusFilter: string,
+  search: string,
+  sheetName: string,
+  offset: number,
+  limit = 50,
+) {
+  return useQuery({
+    queryKey: pricingKeys.batchItems(batchId, statusFilter, search, sheetName, offset, limit),
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        status_filter: statusFilter,
+        limit: String(limit),
+        offset: String(offset),
+      });
+      if (search.trim()) params.set('search', search.trim());
+      if (sheetName.trim()) params.set('sheet_name', sheetName.trim());
+      return fetchApi<BatchItemsResponse>(
+        `/api/v1/intake/batches/${batchId}/items?${params.toString()}`,
+        { signal },
+      );
+    },
+    enabled: Boolean(batchId),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useItemLogs(itemId: string | null) {
+  return useQuery({
+    queryKey: pricingKeys.itemLogs(itemId || ''),
+    queryFn: ({ signal }) =>
+      fetchApi<CandidateEditLog[]>(`/api/v1/intake/items/${itemId}/logs`, { signal }),
+    enabled: Boolean(itemId),
+  });
+}
+
+/** Toàn bộ dòng giá của một sheet (gom nhiều trang) để dựng bảng dạng Excel. Key bắt đầu bằng 'batch-items' nên tự làm mới khi sửa. */
+export function useAllSheetItems(batchId: string, sheetName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['batch-items', 'all-in-sheet', batchId, sheetName] as const,
+    queryFn: async ({ signal }) => {
+      const out: CandidateItem[] = [];
+      const pageSize = 200;
+      for (let offset = 0; offset < 20000; offset += pageSize) {
+        const params = new URLSearchParams({
+          status_filter: 'ALL',
+          limit: String(pageSize),
+          offset: String(offset),
+          sheet_name: sheetName,
+        });
+        const page = await fetchApi<BatchItemsResponse>(
+          `/api/v1/intake/batches/${batchId}/items?${params.toString()}`,
+          { signal },
+        );
+        out.push(...page.items);
+        if (page.items.length < pageSize || out.length >= page.total) break;
+      }
+      return out;
+    },
+    enabled: enabled && Boolean(batchId) && Boolean(sheetName),
+  });
+}
+
+export function useSheetPreview(
+  batchId: string,
+  sheet: string,
+  cell: string,
+  row: number,
+  col: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['sheet-preview', batchId, sheet, cell, row, col] as const,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        sheet,
+        cell,
+        row: String(row),
+        col: String(col),
+      });
+      return fetchApi<SheetPreviewResponse>(
+        `/api/v1/intake/batches/${batchId}/sheet-preview?${params.toString()}`,
+        { signal },
+      );
+    },
+    enabled: enabled && Boolean(batchId),
+  });
+}
+
+export function useRates(region: string, enabled: boolean) {
+  return useQuery({
+    queryKey: pricingKeys.rates(region),
+    queryFn: ({ signal }) =>
+      fetchApi<RateItem[]>(`/api/v1/rates?region=${encodeURIComponent(region)}&max_weight=10000`, { signal }),
+    enabled,
+  });
+}
+
+export function useActiveMandatoryFees(enabled: boolean) {
+  return useQuery({
+    queryKey: pricingKeys.mandatoryFees,
+    queryFn: ({ signal }) => fetchApi<ActiveMandatoryFeeItem[]>('/api/v1/rates/mandatory-fees', { signal }),
+    enabled,
+  });
+}
+
+export function useCommodities(draftBatchId = '') {
+  return useQuery({
+    queryKey: ['commodities', draftBatchId] as const,
+    queryFn: ({ signal }) =>
+      fetchApi<CommodityRuleItem[]>(
+        `/api/v1/catalog/surcharges/commodities${draftBatchId ? `?batch_id=${encodeURIComponent(draftBatchId)}` : ''}`,
+        { signal },
+      ),
+  });
+}
+
+export function useFxRates() {
+  return useQuery({
+    queryKey: ['fx-rates'] as const,
+    queryFn: ({ signal }) => fetchApi<FxRateConfigItem[]>('/api/v1/catalog/fx-rates', { signal }),
+  });
+}
+
+export function useUpsertFxRateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { currency: string; rate_to_vnd: number; actor_name?: string }) =>
+      fetchApi<FxRateConfigItem>(`/api/v1/catalog/fx-rates/${encodeURIComponent(payload.currency)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ rate_to_vnd: payload.rate_to_vnd, actor_name: payload.actor_name }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['fx-rates'] });
+    },
+  });
+}
+
+export function useExcelNotes(partnerId?: string, sheetName?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['excel-notes', partnerId || '', sheetName || ''] as const,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (partnerId?.trim()) params.set('partner_id', partnerId.trim());
+      if (sheetName?.trim()) params.set('sheet_name', sheetName.trim());
+      return fetchApi<ExcelNoteItem[]>(`/api/v1/catalog/excel-notes?${params.toString()}`, { signal });
+    },
+    enabled,
+  });
+}
+
+export function useRegionServices(draftBatchId = '') {
+  return useQuery({
+    queryKey: [...pricingKeys.regionServices, draftBatchId],
+    queryFn: ({ signal }) =>
+      fetchApi<RegionsServicesResponse>(
+        `/api/v1/rates/regions${draftBatchId ? `?batch_id=${encodeURIComponent(draftBatchId)}` : ''}`,
+        { signal },
+      ),
+  });
+}
+
+export function useCountryZones(country: string, carrier: string, enabled: boolean) {
+  return useQuery({
+    queryKey: pricingKeys.zones(country, carrier),
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (country.trim()) params.set('country', country.trim());
+      if (carrier && carrier !== 'ALL') params.set('carrier', carrier);
+      return fetchApi<CountryZoneItem[]>(`/api/v1/catalog/zones?${params.toString()}`, { signal });
+    },
+    enabled,
+  });
+}
+
+export function useImportModels() {
+  return useQuery({
+    queryKey: ['import-models'],
+    queryFn: () => fetchApi<ImportModelOption[]>('/api/v1/system/ai-config/import-models'),
+  });
+}
+
+export function useUploadFileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, partnerId, model }: { file: File; partnerId: string; model?: string }) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return fetchApi<UploadResponse>(
+        `/api/v1/intake/upload?partner_id=${encodeURIComponent(partnerId)}&filename=${encodeURIComponent(file.name)}${model ? `&model=${encodeURIComponent(model)}` : ''}`,
+        { method: 'POST', body: formData },
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+    },
+  });
+}
+
+export function useFindingReviewMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, keys, done }: { batchId: string; keys: string[]; done: boolean }) =>
+      fetchApi<{ updated: number; done: boolean }>(`/api/v1/intake/batches/${batchId}/finding-reviews`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys, done }),
+      }),
+    onSuccess: (_res, { batchId }) =>
+      queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(batchId) }),
+  });
+}
+
+export function useEditItemMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      base_rate,
+      fuel_status,
+      fuel_rate_percent,
+      vat_status,
+      vat_rate_percent,
+      notes,
+    }: {
+      id: string;
+      base_rate: number;
+      fuel_status: string;
+      fuel_rate_percent?: number;
+      vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+      vat_rate_percent?: number | null;
+      notes: string;
+    }) =>
+      fetchApi<{ status: string }>(`/api/v1/intake/items/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          base_rate,
+          fuel_status,
+          fuel_rate_percent,
+          vat_status,
+          vat_rate_percent,
+          notes,
+          editor_name: 'Ops Reviewer K33',
+        }),
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-summary'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.itemLogs(variables.id) });
+    },
+  });
+}
+
+export function useBulkEditItemsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      itemIds,
+      sheetName,
+      fuelStatus,
+      fuelRatePercent,
+      vatStatus,
+      vatRatePercent,
+    }: {
+      batchId: string;
+      itemIds?: string[];
+      sheetName?: string;
+      fuelStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+      fuelRatePercent?: number;
+      vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+      vatRatePercent?: number | null;
+    }) =>
+      fetchApi<{ status: string; updatedCount: number }>(
+        `/api/v1/intake/batches/${batchId}/items/bulk`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            item_ids: itemIds,
+            sheet_name: sheetName,
+            fuel_status: fuelStatus,
+            fuel_rate_percent: fuelRatePercent,
+            vat_status: vatStatus,
+            vat_rate_percent: vatRatePercent,
+            editor_name: 'Ops Reviewer K33',
+          }),
+        },
+      ),
+    onSuccess: (_d, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+    },
+  });
+}
+
+export function useReviewSurchargeRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ruleId,
+      rule_status,
+      surcharge_amount,
+      surcharge_unit,
+      currency,
+      min_surcharge_amount,
+      tier_amounts,
+      notes,
+    }: {
+      ruleId: string;
+      batchId: string;
+      rule_status: 'APPROVED' | 'HOLD' | 'PENDING_REVIEW' | 'NEED_REVIEW';
+      surcharge_amount?: number;
+      surcharge_unit?: string;
+      currency?: string;
+      min_surcharge_amount?: number;
+      tier_amounts?: Record<string, number | number[] | undefined>;
+      notes?: string;
+    }) =>
+      fetchApi<{ status: string; message: string; rule_status: string }>(
+        `/api/v1/intake/surcharges/${ruleId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            rule_status,
+            surcharge_amount,
+            surcharge_unit,
+            currency,
+            min_surcharge_amount,
+            tier_amounts,
+            notes,
+            reviewer_name: 'Ops Reviewer K33',
+          }),
+        },
+      ),
+    onSuccess: (_d, vars) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
+    },
+  });
+}
+
+export function useBulkReviewRulesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, rule_ids, rule_status }: { batchId: string; rule_ids: string[]; rule_status: 'APPROVED' | 'HOLD' }) =>
+      fetchApi<{ updated: number; skipped: Array<{ id: string; name: string; reason: string }> }>(
+        `/api/v1/intake/batches/${batchId}/surcharges/bulk`,
+        { method: 'PATCH', body: JSON.stringify({ rule_ids, rule_status, reviewer_name: 'Ops Reviewer K33' }) },
+      ),
+    onSuccess: (_d, vars) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
+    },
+  });
+}
+
+export function useApproveBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      replaceMode,
+      effectiveFrom,
+      effectiveTo,
+    }: {
+      batchId: string;
+      replaceMode: ReplaceMode;
+      effectiveFrom?: string;
+      effectiveTo?: string;
+    }) =>
+      fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reviewer_name: 'Trưởng phòng Ops K33',
+          replace_mode: replaceMode,
+          effective_from: effectiveFrom || undefined,
+          effective_to: effectiveTo || undefined,
+        }),
+      }),
+    onSuccess: (_d, vars) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+    },
+  });
+}
+
+export function useActivateBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      replaceMode,
+      effectiveFrom,
+      effectiveTo,
+    }: {
+      batchId: string;
+      replaceMode: ReplaceMode;
+      effectiveFrom?: string;
+      effectiveTo?: string;
+    }) =>
+      fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/activate`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reviewer_name: 'Trưởng phòng Ops K33',
+          replace_mode: replaceMode,
+          effective_from: effectiveFrom || undefined,
+          effective_to: effectiveTo || undefined,
+        }),
+      }),
+    onSuccess: (_d, vars) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['rates'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.regionServices });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+    },
+  });
+}
+
+export function useCloneRevisionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (batchId: string) =>
+      fetchApi<{ id: string; batch_code: string; version_number: number; message: string }>(
+        `/api/v1/intake/batches/${batchId}/clone-revision`,
+        { method: 'POST' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+    },
+  });
+}
+
+export function useRejectBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (batchId: string) =>
+      fetchApi<{ message: string }>(`/api/v1/intake/batches/${batchId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reviewer_name: 'Trưởng phòng Ops K33' }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+    },
+  });
+}
+
+export function useSimulateQuoteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      service_code: string;
+      region: string;
+      weight_kg: number;
+      length_cm?: number;
+      width_cm?: number;
+      height_cm?: number;
+      commodity_code?: string;
+      item_count?: number;
+      package_count?: number;
+      destination_zip?: string;
+      require_vat: boolean;
+      ship_date?: string;
+      country?: string;
+      batch_id?: string;
+      cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
+      markup_percent?: number;
+    }) =>
+      fetchApi<QuoteResult>('/api/v1/quotes/simulate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['quote-snapshots'] });
+    },
+  });
+}
+
+export function useSmartQueryQuotesMutation() {
+  return useMutation({
+    mutationFn: (payload: {
+      query: string;
+      weight_kg?: number;
+      require_vat?: boolean;
+      markup_percent?: number;
+      ship_date?: string;
+    }) =>
+      fetchApi<SmartQueryResponse>('/api/v1/quotes/smart-query', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  });
+}
+
+export function useQuoteSnapshots(search: string) {
+  return useQuery({
+    queryKey: ['quote-snapshots', search] as const,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      return fetchApi<QuoteSnapshotItem[]>(`/api/v1/quotes/snapshots?${params.toString()}`, { signal });
+    },
+  });
+}
+
+export function useCompareQuotesMutation() {
+  return useMutation({
+    mutationFn: (payload: {
+      region: string;
+      country?: string;
+      weight_kg: number;
+      length_cm?: number;
+      width_cm?: number;
+      height_cm?: number;
+      commodity_code?: string;
+      item_count?: number;
+      package_count?: number;
+      destination_zip?: string;
+      require_vat: boolean;
+      ship_date?: string;
+      batch_id?: string;
+      cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
+      markup_percent?: number;
+    }) =>
+      fetchApi<CompareQuotesResponse>('/api/v1/quotes/compare', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  });
+}
+
+
+export function useFuelSurcharges(partnerId = '') {
+  return useQuery({
+    queryKey: ['fuel-surcharges', partnerId] as const,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (partnerId.trim()) params.set('partner_id', partnerId.trim());
+      return fetchApi<FuelSurchargeRuleItem[]>(
+        `/api/v1/catalog/surcharges/fuel?${params.toString()}`,
+        { signal },
+      );
+    },
+  });
+}
+
+export function useCreateFuelSurchargeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      partner_id: string;
+      account_code?: string;
+      service_code?: string;
+      target_region: string;
+      surcharge_amount: number;
+      combination_mode: 'UNRESOLVED' | 'OVERRIDE' | 'ADDITIVE' | 'EXCLUSIVE';
+      effective_from?: string;
+      effective_to?: string;
+      confirmation_channel: 'FILE' | 'EMAIL' | 'ZALO' | 'NOTICE';
+      confirmation_ref: string;
+      evidence_notes?: string;
+    }) =>
+      fetchApi<{ id: string; version: number; rule_status: string; message: string }>(
+        '/api/v1/catalog/surcharges/fuel',
+        { method: 'POST', body: JSON.stringify(payload) },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fuel-surcharges'] });
+    },
+  });
+}
+
+export function useFuelSurchargeActionMutation(action: 'approve' | 'activate' | 'hold') {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<{ id: string; rule_status: string; message: string }>(
+        `/api/v1/catalog/surcharges/fuel/${id}/${action}`,
+        { method: 'POST', body: JSON.stringify({}) },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['fuel-surcharges'] });
+    },
+  });
+}
+
+export function useBatchClarifications(batchId: string) {
+  return useQuery({
+    queryKey: pricingKeys.batchClarifications(batchId),
+    queryFn: ({ signal }) =>
+      fetchApi<BatchClarificationsResponse>(`/api/v1/intake/batches/${batchId}/clarifications`, {
+        signal,
+      }),
+    enabled: Boolean(batchId),
+  });
+}
+
+export interface AnswerPreview {
+  preview: true;
+  preview_token: string;
+  summary_vi: string;
+  action: string;
+  scope_sheet: string | null;
+}
+
+export function useAnswerClarificationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      batchId,
+      questionId,
+      selected_option_value,
+      free_text_answer,
+      save_to_skill = true,
+      apply_to_all_same_category = false,
+      payload,
+      preview,
+      preview_token,
+    }: {
+      batchId: string;
+      questionId: string;
+      selected_option_value?: string;
+      free_text_answer?: string;
+      payload?: Record<string, unknown>;
+      save_to_skill?: boolean;
+      apply_to_all_same_category?: boolean;
+      /** true: chỉ xem hệ thống hiểu câu gõ tay thế nào, chưa ghi */
+      preview?: boolean;
+      preview_token?: string;
+    }) =>
+      fetchApi<BatchClarificationsResponse & Partial<AnswerPreview>>(
+        `/api/v1/intake/batches/${batchId}/clarifications/${questionId}/answer`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            selected_option_value,
+            free_text_answer,
+            payload,
+            save_to_skill,
+            apply_to_all_same_category,
+            editor_name: 'Ops Reviewer K33',
+            preview,
+            preview_token,
+          }),
+        },
+      ),
+    onSuccess: (_d, vars) => {
+      if (vars.preview) return; // xem trước chưa ghi gì nên không cần tải lại
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+      void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+    },
+  });
+}
+
+export function useGeneratePartnerSkillMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, created_by = 'Ops Manager' }: { batchId: string; created_by?: string }) =>
+      fetchApi<PartnerSkillItem>(`/api/v1/intake/batches/${batchId}/clarifications/generate-skill`, {
+        method: 'POST',
+        body: JSON.stringify({ created_by }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.skills() });
+    },
+  });
+}
+
+export function usePartnerSkills(partnerId = '') {
+  return useQuery({
+    queryKey: pricingKeys.skills(partnerId),
+    queryFn: ({ signal }) =>
+      fetchApi<PartnerSkillItem[]>(
+        `/api/v1/skills${partnerId ? `?partner_id=${encodeURIComponent(partnerId)}` : ''}`,
+        { signal },
+      ),
+  });
+}
+
+export function useUpdateSkillStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ skillId, status }: { skillId: string; status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED' }) =>
+      fetchApi<PartnerSkillItem>(`/api/v1/skills/${skillId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.skills() });
+    },
+  });
+}
+
+export function useDeleteSkillMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (skillId: string) =>
+      fetchApi<{ deleted: boolean; id: string }>(`/api/v1/skills/${skillId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.skills() });
+    },
+  });
+}
+
+/** Chữ tiêu đề gốc phía trên từng cột giá của một sheet (để cột hiện đúng nghĩa như trong file Excel). */
+export function useSheetHeaders(batchId: string, sheetName: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sheet-headers', batchId, sheetName] as const,
+    queryFn: ({ signal }) =>
+      fetchApi<{ sheet_name: string; columns: Record<string, string[]> }>(
+        `/api/v1/intake/batches/${batchId}/sheet-headers?sheet=${encodeURIComponent(sheetName)}`,
+        { signal },
+      ),
+    enabled: enabled && Boolean(batchId) && Boolean(sheetName),
+    staleTime: 5 * 60 * 1000,
+  });
+}

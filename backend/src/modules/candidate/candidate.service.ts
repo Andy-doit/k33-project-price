@@ -1,0 +1,1162 @@
+import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
+import { decodeParserMeta } from '@modules/intake/intake.service';
+import { loadPriceChanges } from './price-change';
+import { isUnreviewedRule, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
+import { heldFuelSheets } from '@domain/fuel-hold';
+import { applyTierAmounts, hasPricedTiers, TierAmountEdits } from '@domain/rule-tiers';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  UnprocessableEntityException,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '@infrastructure/prisma/prisma.service';
+import { v4 as uuidv4 } from 'uuid';
+
+export interface EditCandidateItemInput {
+  base_rate?: number;
+  fuel_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+  fuel_rate_percent?: number;
+  vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+  vat_rate_percent?: number | null;
+  notes?: string;
+  editor_name?: string;
+  reason?: string;
+}
+
+export interface ReviewSurchargeRuleInput {
+  rule_status: 'APPROVED' | 'HOLD' | 'PENDING_REVIEW' | 'NEED_REVIEW';
+  surcharge_amount?: number;
+  surcharge_unit?: string;
+  currency?: string;
+  min_surcharge_amount?: number;
+  tier_amounts?: TierAmountEdits;
+  notes?: string;
+  reviewer_name?: string;
+}
+
+/** Nhân bản không được biến khoản đang giữ / chưa kiểm thành khoản sẽ tự duyệt theo batch. */
+function carriedRuleStatus(rule: {
+  ruleStatus: string;
+  ruleCategory: string;
+  verifiedBy: string | null;
+  surchargeAmount: number;
+  tiersJson?: string | null;
+}): string {
+  if (rule.ruleStatus === 'HOLD') return 'HOLD';
+  if (rule.ruleCategory === 'UNSUPPORTED_RULE' || isUnreviewedRule(rule)) {
+    return 'NEED_REVIEW';
+  }
+  // Khoản người đã duyệt thì giữ nguyên chữ ký duyệt; dòng thuần thông tin chờ duyệt theo batch
+  return rule.verifiedBy ? 'APPROVED' : 'PENDING_REVIEW';
+}
+
+function computeBaselineAllin(
+  baseRate: number,
+  fuelStatus: string,
+  fuelRatePercent?: number | null,
+): number | null {
+  if (fuelStatus === 'UNKNOWN') return null;
+  if (fuelStatus === 'EXCL' && fuelRatePercent && fuelRatePercent > 0) {
+    return Math.round(baseRate * (1 + fuelRatePercent / 100));
+  }
+  return baseRate;
+}
+
+@Injectable()
+export class CandidateService {
+  constructor(private prisma: PrismaService) {}
+
+  /**
+   * Inline edit a candidate item inside an ACID transaction:
+   * - Blocks edits if batch is already APPROVED or REJECTED.
+   * - Writes immutable audit log entries to `candidate_edit_logs` for each changed field.
+   * - Recalculates batch valid/warning/error counters.
+   */
+  public async updateItem(id: string, dto: EditCandidateItemInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.candidateItem.findUnique({
+        where: { id },
+        include: { batch: true },
+      });
+
+      if (!item) {
+        throw new NotFoundException('Không tìm thấy dòng cước candidate!');
+      }
+
+      if (item.batch.batchStatus !== 'PENDING_REVIEW') {
+        throw new ConflictException(
+          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${item.batch.batchStatus}.`,
+        );
+      }
+
+      const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      const editor = dto.editor_name || 'Ops Reviewer';
+      const logs: Array<{
+        id: string;
+        itemId: string;
+        batchId: string;
+        editedBy: string;
+        fieldName: string;
+        oldValue: string | null;
+        newValue: string | null;
+        reason: string | null;
+        editedAt: string;
+      }> = [];
+
+      const dataToUpdate: Record<string, unknown> = {};
+
+      if (dto.base_rate !== undefined && dto.base_rate !== item.baseRate) {
+        dataToUpdate.baseRate = dto.base_rate;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'base_rate',
+          oldValue: String(item.baseRate),
+          newValue: String(dto.base_rate),
+          reason: dto.reason || 'Ops Inline Edit',
+          editedAt: nowIso,
+        });
+      }
+
+      const effectiveFuelStatus = dto.fuel_status ?? item.fuelStatus;
+      const effectiveBaseRate = dto.base_rate !== undefined ? dto.base_rate : item.baseRate;
+      const effectiveFuelPercent =
+        dto.fuel_rate_percent !== undefined ? dto.fuel_rate_percent : item.fuelRatePercent;
+      const effectiveVatStatus = dto.vat_status ?? (item.vatStatus || 'UNKNOWN');
+
+      if (dto.fuel_status !== undefined && dto.fuel_status !== item.fuelStatus) {
+        dataToUpdate.fuelStatus = dto.fuel_status;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'fuel_status',
+          oldValue: item.fuelStatus,
+          newValue: dto.fuel_status,
+          reason: dto.reason || 'Ops Inline Edit',
+          editedAt: nowIso,
+        });
+      }
+
+      if (dto.fuel_rate_percent !== undefined && dto.fuel_rate_percent !== item.fuelRatePercent) {
+        dataToUpdate.fuelRatePercent = dto.fuel_rate_percent;
+      }
+
+      if (dto.vat_status !== undefined && dto.vat_status !== (item.vatStatus || 'UNKNOWN')) {
+        dataToUpdate.vatStatus = dto.vat_status;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'vat_status',
+          oldValue: item.vatStatus || 'UNKNOWN',
+          newValue: dto.vat_status,
+          reason: dto.reason || 'Ops VAT Verification',
+          editedAt: nowIso,
+        });
+      }
+
+      if (dto.vat_rate_percent !== undefined && dto.vat_rate_percent !== item.vatRatePercent) {
+        dataToUpdate.vatRatePercent = dto.vat_rate_percent;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'vat_rate_percent',
+          oldValue: item.vatRatePercent !== null && item.vatRatePercent !== undefined ? String(item.vatRatePercent) : null,
+          newValue: dto.vat_rate_percent !== null ? String(dto.vat_rate_percent) : null,
+          reason: dto.reason || 'Ops VAT Verification',
+          editedAt: nowIso,
+        });
+      } else if (dto.vat_status === 'INCLUDED' || dto.vat_status === 'UNKNOWN') {
+        dataToUpdate.vatRatePercent = null;
+      }
+
+      const reasons: string[] = [];
+      if (effectiveFuelStatus === 'UNKNOWN') reasons.push('UNKNOWN_FUEL_SURCHARGE');
+      if (effectiveVatStatus === 'UNKNOWN') reasons.push('UNKNOWN_VAT');
+
+      if (reasons.length > 0) {
+        dataToUpdate.ruleCheckStatus = 'WARNING';
+        dataToUpdate.ruleViolationReasons = JSON.stringify(reasons);
+      } else {
+        dataToUpdate.ruleCheckStatus = 'VALID';
+        dataToUpdate.ruleViolationReasons = '[]';
+      }
+      dataToUpdate.baselineAllinRate = computeBaselineAllin(
+        effectiveBaseRate,
+        effectiveFuelStatus,
+        effectiveFuelPercent,
+      );
+
+      if (dto.notes !== undefined && dto.notes !== item.footnoteText) {
+        dataToUpdate.footnoteText = dto.notes;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'footnote_text',
+          oldValue: item.footnoteText,
+          newValue: dto.notes,
+          reason: dto.reason || 'Ops Inline Edit',
+          editedAt: nowIso,
+        });
+      }
+
+      await tx.candidateItem.update({
+        where: { id },
+        data: dataToUpdate,
+      });
+
+      if (logs.length > 0) {
+        await tx.candidateEditLog.createMany({ data: logs });
+      }
+
+      // Recalculate batch counters
+      const [validCount, warningCount, errorCount] = await Promise.all([
+        tx.candidateItem.count({ where: { batchId: item.batchId, ruleCheckStatus: 'VALID' } }),
+        tx.candidateItem.count({ where: { batchId: item.batchId, ruleCheckStatus: 'WARNING' } }),
+        tx.candidateItem.count({ where: { batchId: item.batchId, ruleCheckStatus: 'ERROR' } }),
+      ]);
+
+      await tx.candidateBatch.update({
+        where: { id: item.batchId },
+        data: {
+          validRowsCount: validCount,
+          warningRowsCount: warningCount,
+          errorRowsCount: errorCount,
+        },
+      });
+
+      return { status: 'UPDATED', itemId: id, loggedChanges: logs.length };
+    });
+  }
+
+  /**
+   * Bulk update fuel_status, vat_status / vat_rate_percent, or notes across selected items or an entire sheet in one ACID transaction.
+   */
+  public async bulkUpdateItems(
+    batchId: string,
+    itemIds: string[],
+    fuelStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
+    editorName?: string,
+    notes?: string,
+    sheetName?: string,
+    fuelRatePercent?: number,
+    vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
+    vatRatePercent?: number | null,
+  ) {
+    if ((!itemIds || itemIds.length === 0) && !sheetName?.trim()) {
+      return { status: 'UPDATED', updatedCount: 0 };
+    }
+    if (!fuelStatus && !vatStatus) {
+      throw new BadRequestException('Cần chọn ít nhất trạng thái PPXD hoặc VAT để cập nhật hàng loạt.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({ where: { id: batchId } });
+      if (!batch) {
+        throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+      }
+      if (batch.batchStatus !== 'PENDING_REVIEW') {
+        throw new ConflictException(
+          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${batch.batchStatus}.`,
+        );
+      }
+
+      const whereTarget: Record<string, unknown> = { batchId };
+      if (sheetName?.trim()) {
+        whereTarget.sourceSheetName = sheetName.trim();
+      } else {
+        whereTarget.id = { in: itemIds };
+      }
+
+      const items = await tx.candidateItem.findMany({ where: whereTarget });
+
+      const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      const editor = editorName || 'Ops Reviewer';
+      const logs: Array<{
+        id: string;
+        itemId: string;
+        batchId: string;
+        editedBy: string;
+        fieldName: string;
+        oldValue: string | null;
+        newValue: string | null;
+        reason: string | null;
+        editedAt: string;
+      }> = [];
+
+      for (const item of items) {
+        const nextFuel = fuelStatus ?? (item.fuelStatus as 'INCLUDED' | 'EXCL' | 'UNKNOWN');
+        const nextVat = vatStatus ?? ((item.vatStatus || 'UNKNOWN') as 'INCLUDED' | 'EXCL' | 'UNKNOWN');
+
+        if (fuelStatus && item.fuelStatus !== fuelStatus) {
+          logs.push({
+            id: uuidv4(),
+            itemId: item.id,
+            batchId,
+            editedBy: editor,
+            fieldName: 'fuel_status',
+            oldValue: item.fuelStatus,
+            newValue: fuelStatus,
+            reason: 'Ops Bulk Edit',
+            editedAt: nowIso,
+          });
+        }
+        if (vatStatus && (item.vatStatus || 'UNKNOWN') !== vatStatus) {
+          logs.push({
+            id: uuidv4(),
+            itemId: item.id,
+            batchId,
+            editedBy: editor,
+            fieldName: 'vat_status',
+            oldValue: item.vatStatus || 'UNKNOWN',
+            newValue: vatStatus,
+            reason: 'Ops Bulk VAT Verification',
+            editedAt: nowIso,
+          });
+        }
+
+        const reasons: string[] = [];
+        if (nextFuel === 'UNKNOWN') reasons.push('UNKNOWN_FUEL_SURCHARGE');
+        if (nextVat === 'UNKNOWN') reasons.push('UNKNOWN_VAT');
+        const ruleStatus = reasons.length > 0 ? 'WARNING' : 'VALID';
+        const effectivePct = fuelRatePercent !== undefined ? fuelRatePercent : item.fuelRatePercent;
+        const baseline = computeBaselineAllin(item.baseRate, nextFuel, effectivePct);
+
+        let nextVatPct = item.vatRatePercent;
+        if (vatRatePercent !== undefined) {
+          nextVatPct = vatRatePercent;
+        } else if (vatStatus === 'INCLUDED' || vatStatus === 'UNKNOWN') {
+          nextVatPct = null;
+        }
+
+        await tx.candidateItem.update({
+          where: { id: item.id },
+          data: {
+            ...(fuelStatus ? { fuelStatus } : {}),
+            ...(fuelRatePercent !== undefined ? { fuelRatePercent } : {}),
+            ...(vatStatus ? { vatStatus, vatRatePercent: nextVatPct } : {}),
+            ruleCheckStatus: ruleStatus,
+            ruleViolationReasons: JSON.stringify(reasons),
+            baselineAllinRate: baseline,
+            ...(notes !== undefined ? { footnoteText: notes } : {}),
+          },
+        });
+      }
+
+      if (logs.length > 0) {
+        await tx.candidateEditLog.createMany({ data: logs });
+      }
+
+      const [validCount, warningCount, errorCount] = await Promise.all([
+        tx.candidateItem.count({ where: { batchId, ruleCheckStatus: 'VALID' } }),
+        tx.candidateItem.count({ where: { batchId, ruleCheckStatus: 'WARNING' } }),
+        tx.candidateItem.count({ where: { batchId, ruleCheckStatus: 'ERROR' } }),
+      ]);
+
+      await tx.candidateBatch.update({
+        where: { id: batchId },
+        data: {
+          validRowsCount: validCount,
+          warningRowsCount: warningCount,
+          errorRowsCount: errorCount,
+        },
+      });
+
+      return { status: 'UPDATED', updatedCount: items.length, loggedChanges: logs.length };
+    });
+  }
+
+  /**
+   * Step 1 of P0 Lifecycle (B02 §3 · DA-CP03/Q08 §7.2–7.3):
+   * Approve candidate data (`PENDING_REVIEW` -> `APPROVED`).
+   * Data becomes frozen/verified ONLY — NOT yet active in P0 or Sales quotation!
+   */
+  public async approveBatch(
+    id: string,
+    reviewerName?: string,
+    _replaceMode: 'REPLACE_ALL' | 'KEEP_OLD' = 'REPLACE_ALL',
+    effectiveFromInput?: string,
+    effectiveToInput?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({
+        where: { id },
+        include: { receipt: true },
+      });
+      if (!batch) {
+        throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+      }
+
+      if (batch.batchStatus !== 'PENDING_REVIEW') {
+        throw new ConflictException(
+          `Đợt bóc tách đang ở trạng thái ${batch.batchStatus}, không thể phê duyệt lại.`,
+        );
+      }
+
+      if ((batch.totalRowsExtracted || 0) === 0) {
+        throw new BadRequestException(
+          'Đợt bóc tách chưa có dòng cước nào để chốt duyệt.',
+        );
+      }
+
+      const errorCount = await tx.candidateItem.count({
+        where: { batchId: id, ruleCheckStatus: 'ERROR' },
+      });
+
+      if (errorCount > 0) {
+        throw new UnprocessableEntityException(
+          `Còn ${errorCount} dòng cước ở trạng thái ERROR. Vui lòng sửa trước khi chốt duyệt dữ liệu.`,
+        );
+      }
+
+      const heldSheets = heldFuelSheets(
+        await tx.clarificationQuestion.findMany({ where: { batchId: id, category: 'FUEL' } }),
+      );
+      const unverifiedCount = await tx.candidateItem.count({
+        where: {
+          batchId: id,
+          OR: [
+            { fuelStatus: 'UNKNOWN', sourceSheetName: { notIn: heldSheets } },
+            { fuelStatus: 'EXCL', fuelRatePercent: null },
+            { vatStatus: 'UNKNOWN' },
+            { vatStatus: 'EXCL', vatRatePercent: null },
+          ],
+        },
+      });
+
+      const countUnreviewed = (ruleCategory: { equals?: string; not?: string }) =>
+        batch.receiptId
+          ? tx.surchargeRule.count({
+              where: { receiptId: batch.receiptId, ruleCategory, OR: UNREVIEWED_RULE_FILTERS },
+            })
+          : 0;
+      const unreviewedZips = await countUnreviewed({ equals: 'REMOTE_ZIPCODE' });
+      if (unreviewedZips > 0) {
+        throw new UnprocessableEntityException(
+          `Còn ${unreviewedZips} mã vùng xa chưa ai duyệt mức thu. Trả lời câu hỏi "Vùng xa" trong danh sách việc (duyệt cả nhóm hoặc HOLD) rồi chốt.`,
+        );
+      }
+      const unreviewedRules = await countUnreviewed({ not: 'REMOTE_ZIPCODE' });
+      if (unreviewedRules > 0) {
+        throw new UnprocessableEntityException(
+          `Còn ${unreviewedRules} phụ phí/quy tắc cần kiểm. Mỗi khoản phải được "Duyệt" hoặc "HOLD" trước khi chốt duyệt.`,
+        );
+      }
+
+      const openBlockers = await tx.clarificationQuestion.count({
+        where: { batchId: id, severity: 'BLOCKER', status: 'OPEN' },
+      });
+      if (openBlockers > 0) {
+        throw new UnprocessableEntityException(
+          `Còn ${openBlockers} câu hỏi bắt buộc chưa trả lời. Vui lòng trả lời trước khi chốt duyệt.`,
+        );
+      }
+
+      if (unverifiedCount > 0) {
+        throw new UnprocessableEntityException(
+          `Còn ${unverifiedCount} dòng chưa xác minh đủ PPXD hoặc tỷ lệ % VAT (RV-02). Vui lòng trả lời câu hỏi AI để bổ sung trước khi duyệt!`,
+        );
+      }
+
+      const findings = [
+        ...(decodeParserMeta(batch.parserVersion).validatorFindings ?? []),
+        ...(await loadPriceChanges(tx, id)),
+      ].filter(mustConfirm);
+      if (findings.length > 0) {
+        const reviewed = new Set(
+          (await tx.findingReview.findMany({ where: { batchId: id } })).map((r) => r.findingKey),
+        );
+        const answered = new Set(
+          (
+            await tx.clarificationQuestion.findMany({
+              where: { batchId: id, status: { not: 'OPEN' } },
+              select: { questionKey: true },
+            })
+          ).map((q) => q.questionKey),
+        );
+        const left = findings.filter((f) => !reviewed.has(findingKey(f)) && !answered.has(findingQuestionKey(f)));
+        if (left.length > 0) {
+          throw new UnprocessableEntityException(
+            `Còn ${left.length} chỗ phải xử lý hoặc giá bất thường chưa xác nhận. Mở "Cần kiểm tra" ở bước 2, xem rồi bấm "Đúng rồi" hoặc trả lời ở bước 1.`,
+          );
+        }
+      }
+
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
+      const effectiveTo = effectiveToInput?.trim() || batch.effectiveTo || null;
+
+      if (effectiveTo && effectiveTo < effectiveFrom) {
+        throw new BadRequestException('Ngày hết hạn phải lớn hơn hoặc bằng ngày bắt đầu hiệu lực.');
+      }
+
+      const reviewedAt = now.toISOString().replace('T', ' ').slice(0, 19);
+      const reviewer = reviewerName || 'Ops Manager';
+
+      await tx.candidateBatch.update({
+        where: { id },
+        data: {
+          batchStatus: 'APPROVED',
+          effectiveFrom,
+          effectiveTo,
+          reviewedBy: reviewer,
+          reviewedAt,
+        },
+      });
+
+      if (batch.receiptId) {
+        await tx.surchargeRule.updateMany({
+          where: {
+            receiptId: batch.receiptId,
+            ruleStatus: 'PENDING_REVIEW',
+          },
+          // Còn lại chỉ là dòng thuần thông tin: kích hoạt được nhưng không ghi tên người duyệt
+          data: { ruleStatus: 'APPROVED' },
+        });
+        await tx.surchargeRule.updateMany({
+          where: { receiptId: batch.receiptId, ruleStatus: 'APPROVED' },
+          data: { effectiveFrom, effectiveTo },
+        });
+      }
+
+      return {
+        status: 'APPROVED',
+        batch_id: id,
+        version_number: batch.versionNumber,
+        effective_from: effectiveFrom,
+        effective_to: effectiveTo,
+        p0_version_id: null,
+        superseded_batches_count: 0,
+        reviewed_by: reviewer,
+        reviewed_at: reviewedAt,
+        handoff_message: `Đợt v${batch.versionNumber} đã được Phê duyệt dữ liệu (APPROVED · Đã khóa sửa, CHƯA kích hoạt vào Kho P0). Bấm "Áp dụng bảng giá" để đưa vào sử dụng.`,
+      };
+    });
+  }
+
+  /**
+   * Step 2 of P0 Lifecycle (B02 §3 · DA-CP03/Q08 §7.2–7.3):
+   * Activate an APPROVED (or SCHEDULED) batch into live P0 storage (`ACTIVE`),
+   * superseding prior ACTIVE batches of the same partner when `REPLACE_ALL`.
+   */
+  public async activateBatch(
+    id: string,
+    activatorName?: string,
+    replaceMode: 'REPLACE_ALL' | 'KEEP_OLD' = 'REPLACE_ALL',
+    effectiveFromInput?: string,
+    effectiveToInput?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({
+        where: { id },
+        include: { receipt: true },
+      });
+      if (!batch) {
+        throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+      }
+
+      if (!['APPROVED', 'SCHEDULED'].includes(batch.batchStatus || '')) {
+        if (batch.batchStatus === 'PENDING_REVIEW') {
+          throw new ConflictException(
+            'Chưa thể kích hoạt: đợt bóc tách phải được Phê duyệt dữ liệu (APPROVED) trước khi kích hoạt vào Kho P0.',
+          );
+        }
+        if (batch.batchStatus === 'ACTIVE') {
+          throw new ConflictException('Đợt bảng giá này đã được kích hoạt (ACTIVE) trên Kho P0.');
+        }
+        throw new ConflictException(
+          `Không thể kích hoạt đợt đang ở trạng thái ${batch.batchStatus}.`,
+        );
+      }
+
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
+      const effectiveTo =
+        effectiveToInput !== undefined
+          ? effectiveToInput?.trim() || null
+          : batch.effectiveTo || null;
+
+      if (effectiveTo && effectiveTo < effectiveFrom) {
+        throw new BadRequestException('Ngày hết hạn phải lớn hơn hoặc bằng ngày bắt đầu hiệu lực.');
+      }
+
+      const isScheduledFuture = effectiveFrom > today;
+      const targetStatus = isScheduledFuture ? 'SCHEDULED' : 'ACTIVE';
+      const activatedAt = now.toISOString().replace('T', ' ').slice(0, 19);
+      const activator = activatorName || 'Ops Manager';
+      const p0VersionId = isScheduledFuture
+        ? null
+        : `P0-VER-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
+
+      let supersededCount = 0;
+      let scheduledCutoverCount = 0;
+
+      if (replaceMode === 'REPLACE_ALL' && batch.receipt?.partnerId) {
+        if (isScheduledFuture) {
+          const dt = new Date(`${effectiveFrom}T00:00:00Z`);
+          dt.setUTCDate(dt.getUTCDate() - 1);
+          const dayBefore = dt.toISOString().slice(0, 10);
+
+          const res = await tx.candidateBatch.updateMany({
+            where: {
+              id: { not: id },
+              batchStatus: 'ACTIVE',
+              receipt: { partnerId: batch.receipt.partnerId },
+              OR: [{ effectiveTo: null }, { effectiveTo: { gt: dayBefore } }],
+            },
+            data: { effectiveTo: dayBefore },
+          });
+          scheduledCutoverCount = res.count;
+        } else {
+          const res = await tx.candidateBatch.updateMany({
+            where: {
+              id: { not: id },
+              batchStatus: 'ACTIVE',
+              receipt: { partnerId: batch.receipt.partnerId },
+            },
+            data: {
+              batchStatus: 'SUPERSEDED',
+              supersededByBatchId: id,
+              effectiveTo: today,
+            },
+          });
+          supersededCount = res.count;
+        }
+      }
+
+      await tx.candidateBatch.update({
+        where: { id },
+        data: {
+          batchStatus: targetStatus,
+          effectiveFrom,
+          effectiveTo,
+          ...(p0VersionId ? { p0HandoffId: p0VersionId } : {}),
+        },
+      });
+
+      if (!isScheduledFuture && batch.receiptId) {
+        if (replaceMode === 'REPLACE_ALL' && batch.receipt?.partnerId) {
+          await tx.surchargeRule.updateMany({
+            where: {
+              partnerId: batch.receipt.partnerId,
+              ruleCategory: {
+                in: [
+                  'MANDATORY_FEE',
+                  'COMMODITY',
+                  'IMPORT_SURCHARGE',
+                  'CONDITION_NOTE',
+                  'UNSUPPORTED_RULE',
+                  'REMOTE_ZIPCODE',
+                  'ZIP_ZONE_MAP',
+                  'EXEMPTION',
+                  'LIMIT',
+                ],
+              },
+              ruleStatus: 'ACTIVE',
+              receiptId: { not: batch.receiptId },
+            },
+            data: {
+              ruleStatus: 'SUPERSEDED',
+              effectiveTo: today,
+            },
+          });
+        }
+
+        // Only promote verified APPROVED rules to ACTIVE — HOLD & NEED_REVIEW remain isolated
+        await tx.surchargeRule.updateMany({
+          where: {
+            receiptId: batch.receiptId,
+            ruleStatus: 'APPROVED',
+          },
+          data: {
+            ruleStatus: 'ACTIVE',
+            activatedBy: activator,
+            activatedAt,
+            effectiveFrom,
+            effectiveTo,
+          },
+        });
+      }
+
+      let extraMsg = '';
+      if (isScheduledFuture) {
+        extraMsg = ` Ngày hiệu lực ${effectiveFrom} ở tương lai nên được xếp lịch SCHEDULED (chưa áp dụng hôm nay; ${scheduledCutoverCount} bản cũ được gắn ngày kết thúc).`;
+      } else if (supersededCount > 0) {
+        extraMsg = ` Đã thay thế ${supersededCount} bản ACTIVE trước đó của ${batch.receipt.partnerName} sang SUPERSEDED.`;
+      }
+
+      return {
+        status: targetStatus,
+        batch_id: id,
+        version_number: batch.versionNumber,
+        effective_from: effectiveFrom,
+        effective_to: effectiveTo,
+        p0_version_id: p0VersionId,
+        superseded_batches_count: supersededCount,
+        activated_by: activator,
+        activated_at: activatedAt,
+        handoff_message: isScheduledFuture
+          ? `Đã xếp lịch hiệu lực v${batch.versionNumber} (${effectiveFrom})!${extraMsg}`
+          : `Đã kích hoạt v${batch.versionNumber} vào Kho P0 chính thức (ACTIVE · ${p0VersionId})!${extraMsg}`,
+      };
+    });
+  }
+
+  /**
+   * Reject an invalid/junk batch in PENDING_REVIEW state.
+   */
+  public async rejectBatch(id: string, reviewerName?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({ where: { id } });
+      if (!batch) {
+        throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+      }
+
+      if (!['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(batch.batchStatus || '')) {
+        throw new ConflictException(
+          `Đợt bóc tách đang ở trạng thái ${batch.batchStatus}, không thể từ chối.`,
+        );
+      }
+
+      const reviewedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      const reviewer = reviewerName || 'Ops Manager';
+
+      await tx.candidateBatch.update({
+        where: { id },
+        data: {
+          batchStatus: 'REJECTED',
+          reviewedBy: reviewer,
+          reviewedAt,
+        },
+      });
+
+      return {
+        status: 'REJECTED',
+        batch_id: id,
+        reviewed_by: reviewer,
+        reviewed_at: reviewedAt,
+        message: 'Đợt bóc tách đã bị từ chối và cách ly khỏi Kho P0.',
+      };
+    });
+  }
+
+  public async getItemEditLogs(itemId: string) {
+    return this.prisma.candidateEditLog.findMany({
+      where: { itemId },
+      orderBy: { editedAt: 'desc' },
+    });
+  }
+
+  /** Đánh dấu "đã kiểm, đúng rồi" (done) hoặc hoàn tác. Chỉ trên bản đang mở, chỉ với cảnh báo có thật của bản đó. */
+  public async setFindingReviews(batchId: string, keys: string[], done: boolean, reviewer?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({ where: { id: batchId } });
+      if (!batch) throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+      if (batch.batchStatus !== 'PENDING_REVIEW') {
+        throw new ConflictException('Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó.');
+      }
+      const known = new Set(
+        [...(decodeParserMeta(batch.parserVersion).validatorFindings ?? []), ...(await loadPriceChanges(tx, batchId))].map(findingKey),
+      );
+      const unique = Array.from(new Set(keys));
+      if (unique.some((key) => !known.has(key))) {
+        throw new BadRequestException('Có cảnh báo không thuộc bảng giá này. Hãy tải lại trang.');
+      }
+      await tx.findingReview.deleteMany({ where: { batchId, findingKey: { in: unique } } });
+      if (done) {
+        const reviewedAt = new Date().toISOString();
+        await tx.findingReview.createMany({
+          data: unique.map((key) => ({
+            id: uuidv4(),
+            batchId,
+            findingKey: key,
+            reviewedBy: reviewer || 'Ops',
+            reviewedAt,
+          })),
+        });
+      }
+      return { updated: unique.length, done };
+    });
+  }
+
+  /**
+   * Clone an existing batch (e.g., APPROVED or SUPERSEDED) into a new PENDING_REVIEW revision
+   * so Ops can fill missing PPXD % or fix rows without re-uploading the Excel file.
+   */
+  public async cloneRevision(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const source = await tx.candidateBatch.findUnique({
+        where: { id },
+        include: {
+          receipt: {
+            include: {
+              artifacts: true,
+              surcharges: true,
+              countryZones: true,
+            },
+          },
+          items: { orderBy: { rowSequence: 'asc' } },
+        },
+      });
+      if (!source || !source.receipt) {
+        throw new NotFoundException('Không tìm thấy đợt bóc tách nguồn!');
+      }
+
+      const agg = await tx.candidateBatch.aggregate({
+        where: {
+          receipt: {
+            partnerId: source.receipt.partnerId,
+            sourceFilename: source.receipt.sourceFilename,
+          },
+        },
+        _max: { versionNumber: true },
+      });
+      const nextVersion = Math.max(agg._max.versionNumber ?? 1, source.versionNumber ?? 1) + 1;
+      const newBatchId = uuidv4();
+      const newReceiptId = uuidv4();
+      const suffix = uuidv4().slice(0, 6).toUpperCase();
+      const newBatchCode = `${source.batchCode.split('-REV')[0]}-REV${nextVersion}-${suffix}`;
+      const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+      await tx.sourceReceipt.create({
+        data: {
+          id: newReceiptId,
+          receiptCode: `${source.receipt.receiptCode}-REV${nextVersion}-${suffix}`,
+          partnerId: source.receipt.partnerId,
+          partnerName: source.receipt.partnerName,
+          channel: source.receipt.channel,
+          receivedAt: nowIso,
+          senderIdentity: source.receipt.senderIdentity,
+          sourceFilename: source.receipt.sourceFilename,
+          fileSha256: `${source.receipt.fileSha256}-rev${nextVersion}-${suffix}`,
+          fileSizeBytes: source.receipt.fileSizeBytes,
+          intakeStatus: source.receipt.intakeStatus,
+          notes: `Nhân bản từ ${source.batchCode} (v${nextVersion})`,
+          createdAt: nowIso,
+        },
+      });
+
+      if (source.receipt.artifacts.length > 0) {
+        await tx.rawArtifact.createMany({
+          data: source.receipt.artifacts.map((art) => ({
+            id: uuidv4(),
+            receiptId: newReceiptId,
+            storageUri: art.storageUri,
+            mimeType: art.mimeType,
+            totalSheets: art.totalSheets,
+            sheetCatalogJson: art.sheetCatalogJson,
+            isImmutable: art.isImmutable,
+            createdAt: nowIso,
+          })),
+        });
+      }
+
+      const ruleIdMap = new Map(source.receipt.surcharges.map((s) => [s.id, uuidv4()]));
+      if (source.receipt.surcharges.length > 0) {
+        const surchargeRows = source.receipt.surcharges.map((s) => ({
+          id: ruleIdMap.get(s.id)!,
+          receiptId: newReceiptId,
+          partnerId: s.partnerId,
+          accountCode: s.accountCode,
+          serviceCode: s.serviceCode,
+          ruleCategory: s.ruleCategory,
+          chargeScope: s.chargeScope,
+          targetRegion: s.targetRegion,
+          commodityCode: s.commodityCode,
+          commodityNameVi: s.commodityNameVi,
+          surchargeAmount: s.surchargeAmount,
+          surchargeUnit: s.surchargeUnit,
+          currency: s.currency || 'VND',
+          minSurchargeAmount: s.minSurchargeAmount,
+          tiersJson: s.tiersJson ?? null,
+          ruleStatus: carriedRuleStatus(s),
+          verifiedBy: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedBy : null,
+          verifiedAt: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedAt : null,
+          combinationMode: s.combinationMode,
+          effectiveFrom: s.effectiveFrom,
+          effectiveTo: s.effectiveTo,
+          confirmationChannel: s.confirmationChannel,
+          confirmationRef: s.confirmationRef,
+          evidenceNotes: s.evidenceNotes,
+          zipcodePattern: s.zipcodePattern,
+          zoneType: s.zoneType,
+          sourceSheetName: s.sourceSheetName,
+          sourceRowIndex: s.sourceRowIndex,
+          notes: s.notes,
+          createdAt: nowIso,
+        }));
+        for (let i = 0; i < surchargeRows.length; i += 5000) {
+          await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + 5000) });
+        }
+      }
+
+      if (source.receipt.countryZones.length > 0) {
+        await tx.countryZoneMapping.createMany({
+          data: source.receipt.countryZones.map((cz) => ({
+            id: uuidv4(),
+            receiptId: newReceiptId,
+            partnerId: cz.partnerId,
+            carrierCode: cz.carrierCode,
+            serviceName: cz.serviceName,
+            countryName: cz.countryName,
+            countryCode: cz.countryCode,
+            zoneCode: cz.zoneCode,
+            sourceSheetName: cz.sourceSheetName,
+            sourceRowIndex: cz.sourceRowIndex,
+            createdAt: nowIso,
+          })),
+        });
+      }
+
+      await tx.candidateBatch.create({
+        data: {
+          id: newBatchId,
+          receiptId: newReceiptId,
+          batchCode: newBatchCode,
+          versionNumber: nextVersion,
+          parserVersion: source.parserVersion,
+          totalRowsExtracted: source.totalRowsExtracted,
+          validRowsCount: source.validRowsCount,
+          warningRowsCount: source.warningRowsCount,
+          errorRowsCount: source.errorRowsCount,
+          batchStatus: 'PENDING_REVIEW',
+          effectiveFrom: source.effectiveFrom,
+          effectiveTo: source.effectiveTo,
+          createdAt: nowIso,
+        },
+      });
+
+      const reviews = await tx.findingReview.findMany({ where: { batchId: id } });
+      if (reviews.length > 0) {
+        await tx.findingReview.createMany({
+          data: reviews.map((r) => ({ ...r, id: uuidv4(), batchId: newBatchId })),
+        });
+      }
+
+      const questions = await tx.clarificationQuestion.findMany({ where: { batchId: id } });
+      if (questions.length > 0) {
+        await tx.clarificationQuestion.createMany({
+          data: questions.map((q) => {
+            const newRuleId = q.relatedRuleId ? ruleIdMap.get(q.relatedRuleId) : undefined;
+            return {
+              ...q,
+              id: uuidv4(),
+              batchId: newBatchId,
+              relatedRuleId: newRuleId ?? null,
+              questionKey:
+                q.relatedRuleId && newRuleId ? q.questionKey.split(q.relatedRuleId).join(newRuleId) : q.questionKey,
+            };
+          }),
+        });
+      }
+
+      if (source.items.length > 0) {
+        await tx.candidateItem.createMany({
+          data: source.items.map((it) => ({
+            id: uuidv4(),
+            batchId: newBatchId,
+            rowSequence: it.rowSequence,
+            partnerId: it.partnerId,
+            carrierCode: it.carrierCode,
+            serviceCode: it.serviceCode,
+            serviceName: it.serviceName,
+            serviceType: it.serviceType,
+            regionCode: it.regionCode,
+            destZone: it.destZone,
+            weightFrom: it.weightFrom,
+            weightTo: it.weightTo,
+            weightStep: it.weightStep,
+            minBillableWeight: it.minBillableWeight,
+            rateUnit: it.rateUnit,
+            currency: it.currency,
+            baseRate: it.baseRate,
+            fuelStatus: it.fuelStatus,
+            fuelRatePercent: it.fuelRatePercent,
+            vatStatus: it.vatStatus,
+            vatRatePercent: it.vatRatePercent,
+            dimDivisor: it.dimDivisor,
+            baselineAllinRate: it.baselineAllinRate,
+            sourceSheetIndex: it.sourceSheetIndex,
+            sourceSheetName: it.sourceSheetName,
+            sourceCellAddress: it.sourceCellAddress,
+            sourceRowIndex: it.sourceRowIndex,
+            sourceColIndex: it.sourceColIndex,
+            rawTextValue: it.rawTextValue,
+            footnoteText: it.footnoteText,
+            ruleCheckStatus: it.ruleCheckStatus,
+            ruleViolationReasons: it.ruleViolationReasons,
+            createdAt: nowIso,
+            provenanceType: it.provenanceType,
+            sourceBoundingBox: it.sourceBoundingBox,
+          })),
+        });
+      }
+
+      return {
+        id: newBatchId,
+        batch_code: newBatchCode,
+        version_number: nextVersion,
+        total_rows: source.items.length,
+        message: `Đã tạo Bản v${nextVersion} (Chờ duyệt) với ${source.items.length} dòng để chỉnh sửa PPXD.`,
+      };
+    }, { timeout: 30000 });
+  }
+
+  /**
+   * Duyệt hoặc giữ nhiều khoản một lần. Khoản không đủ điều kiện duyệt (chưa có công thức,
+   * không có số tiền) được bỏ qua và trả về kèm lý do, không bao giờ duyệt lặng lẽ.
+   */
+  public async bulkReviewSurchargeRules(
+    batchId: string,
+    ruleIds: string[],
+    ruleStatus: 'APPROVED' | 'HOLD',
+    reviewerName?: string,
+  ) {
+    const reviewer = reviewerName?.trim() || 'Ops Manager';
+    const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const ids = [...new Set(ruleIds)];
+
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.candidateBatch.findUnique({ where: { id: batchId } });
+      if (!batch) {
+        throw new NotFoundException('Không tìm thấy đợt bảng giá này.');
+      }
+      if (batch.batchStatus !== 'PENDING_REVIEW') {
+        throw new ConflictException(
+          'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.',
+        );
+      }
+      const rules = await tx.surchargeRule.findMany({
+        where: { id: { in: ids }, receiptId: batch.receiptId },
+      });
+      if (rules.length !== ids.length) {
+        throw new BadRequestException('Danh sách có khoản không thuộc bảng giá này. Hãy tải lại trang.');
+      }
+
+      const skipped: Array<{ id: string; name: string; reason: string }> = [];
+      const accepted: string[] = [];
+      for (const rule of rules) {
+        let reason = '';
+        if (ruleStatus === 'APPROVED') {
+          if (rule.ruleCategory === 'UNSUPPORTED_RULE') reason = 'chưa có công thức tự tính';
+          else if (!(rule.surchargeAmount > 0) && !hasPricedTiers(rule.tiersJson)) reason = 'không có số tiền';
+        }
+        if (reason) skipped.push({ id: rule.id, name: rule.commodityNameVi || rule.commodityCode || 'Quy tắc', reason });
+        else accepted.push(rule.id);
+      }
+      if (accepted.length > 0) {
+        await tx.surchargeRule.updateMany({
+          where: { id: { in: accepted } },
+          data: { ruleStatus, verifiedBy: reviewer, verifiedAt: nowIso },
+        });
+      }
+      return { status: 'UPDATED', updated: accepted.length, skipped };
+    });
+  }
+
+  /**
+   * Allow Ops/Pricing to explicitly review (APPROVE / HOLD / NEED_REVIEW) or update amount/note
+   * on extracted SurchargeRules (MANDATORY_FEE, CONDITION_NOTE, UNSUPPORTED_RULE, AI-extracted) inside M01.
+   */
+  public async reviewSurchargeRule(ruleId: string, dto: ReviewSurchargeRuleInput) {
+    const rule = await this.prisma.surchargeRule.findUnique({ where: { id: ruleId } });
+    if (!rule) {
+      throw new NotFoundException('Không tìm thấy quy tắc phụ phí / điều kiện này.');
+    }
+
+    if (rule.ruleCategory === 'UNSUPPORTED_RULE' && dto.rule_status === 'APPROVED') {
+      throw new ConflictException(
+        'Quy tắc đang gắn UNSUPPORTED_RULE chưa có công thức tự động, không thể đánh dấu APPROVED áp dụng thẳng (chỉ giữ NEED_REVIEW hoặc HOLD theo Q06).',
+      );
+    }
+
+    // Bảng đã chốt thì khóa: sửa ở đây sẽ không bao giờ lên ACTIVE
+    const batches = rule.receiptId
+      ? await this.prisma.candidateBatch.findMany({
+          where: { receiptId: rule.receiptId },
+          select: { batchStatus: true },
+        })
+      : [];
+    if (batches.length > 0 && !batches.some((b) => b.batchStatus === 'PENDING_REVIEW')) {
+      throw new ConflictException(
+        'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.',
+      );
+    }
+
+    let surchargeAmount = dto.surcharge_amount;
+    let tiersJson: string | undefined;
+    if (dto.tier_amounts) {
+      try {
+        const applied = applyTierAmounts(rule.tiersJson, dto.tier_amounts);
+        tiersJson = applied.tiersJson;
+        if (applied.representativeAmount !== null && hasPricedTiers(rule.tiersJson)) {
+          surchargeAmount = applied.representativeAmount;
+        }
+      } catch (error) {
+        throw new BadRequestException(error instanceof Error ? error.message : 'Dữ liệu bậc không hợp lệ.');
+      }
+    } else if (surchargeAmount !== undefined && hasPricedTiers(rule.tiersJson)) {
+      throw new BadRequestException(
+        'Phụ phí này tính theo nhiều bậc/khoảng giá: sửa một số đơn không có tác dụng. Hãy sửa số của từng bậc.',
+      );
+    }
+
+    const changes = [
+      surchargeAmount !== undefined && surchargeAmount !== rule.surchargeAmount
+        ? `số ${rule.surchargeAmount} → ${surchargeAmount}`
+        : null,
+      dto.surcharge_unit && dto.surcharge_unit !== rule.surchargeUnit
+        ? `đơn vị ${rule.surchargeUnit} → ${dto.surcharge_unit}`
+        : null,
+      dto.currency && dto.currency !== rule.currency ? `tiền tệ ${rule.currency} → ${dto.currency}` : null,
+      dto.min_surcharge_amount !== undefined && dto.min_surcharge_amount !== rule.minSurchargeAmount
+        ? `tối thiểu ${rule.minSurchargeAmount ?? 'trống'} → ${dto.min_surcharge_amount}`
+        : null,
+      tiersJson ? 'sửa số theo bậc' : null,
+    ].filter(Boolean);
+
+    const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const reviewer = dto.reviewer_name?.trim() || 'Ops Manager';
+
+    const updated = await this.prisma.surchargeRule.update({
+      where: { id: ruleId },
+      data: {
+        ruleStatus: dto.rule_status,
+        ...(surchargeAmount !== undefined ? { surchargeAmount } : {}),
+        ...(dto.surcharge_unit ? { surchargeUnit: dto.surcharge_unit } : {}),
+        ...(dto.currency ? { currency: dto.currency } : {}),
+        ...(dto.min_surcharge_amount !== undefined ? { minSurchargeAmount: dto.min_surcharge_amount } : {}),
+        ...(tiersJson ? { tiersJson } : {}),
+        ...(changes.length > 0
+          ? { evidenceNotes: `${rule.evidenceNotes || ''} [${reviewer} ${nowIso}: ${changes.join('; ')}]`.trim() }
+          : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        verifiedBy: reviewer,
+        verifiedAt: nowIso,
+      },
+    });
+
+    return {
+      status: 'UPDATED',
+      id: updated.id,
+      rule_status: updated.ruleStatus,
+      surcharge_amount: updated.surchargeAmount,
+      verified_by: reviewer,
+      verified_at: nowIso,
+      message: `Đã cập nhật trạng thái quy tắc "${updated.commodityNameVi || updated.commodityCode}" sang ${updated.ruleStatus}.`,
+    };
+  }
+}

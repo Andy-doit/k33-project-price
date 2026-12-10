@@ -1,0 +1,256 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+
+const root = path.resolve(__dirname, '../..');
+require('ts-node').register({ project: path.join(root, 'tsconfig.json'), transpileOnly: true });
+require('tsconfig-paths').register({ baseUrl: root, paths: {
+  '@domain/*': ['src/domain/*'], '@modules/*': ['src/modules/*'],
+  '@infrastructure/*': ['src/infrastructure/*'],
+} });
+const { DomainPricingEngine, buildRemoteZipLookupKeys } = require('../../src/domain/pricing-engine.service');
+const { PrismaService } = require('../../src/infrastructure/prisma/prisma.service');
+const { CandidateService } = require('../../src/modules/candidate/candidate.service');
+const { QuoteService } = require('../../src/modules/quote/quote.service');
+const { IntakeService } = require('../../src/modules/intake/intake.service');
+const { ParserDispatcher } = require('../../src/modules/parser/parser.dispatcher');
+const { AiVisionParserStrategy } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+const { ExcelParserStrategy } = require('../../src/modules/parser/strategies/excel-parser.strategy');
+const AdmZip = require('adm-zip');
+const engine = new DomainPricingEngine();
+
+function rate(overrides = {}) {
+  return { id: randomUUID(), batchId: 'batch', receiptId: 'receipt', rowSequence: 1,
+    partnerId: 'SPT', carrierCode: 'DHL', serviceCode: 'TEST', serviceName: 'TEST',
+    serviceType: 'FLAT', regionCode: 'USA', destZone: 'USA', weightFrom: 0.5,
+    weightTo: 30, weightStep: 0.5, rateUnit: 'PER_SHIPMENT', currency: 'VND',
+    baseRate: 100000, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED', dimDivisor: 5000,
+    provenance: { type: 'EXCEL_CELL', fileName: 'test.xlsx', sheetName: 'TEST', cellAddress: 'B2' },
+    ruleCheckStatus: 'VALID', ruleViolationReasons: [], ...overrides };
+}
+function calculate({ rates = [rate()], request = {}, fees = [], commodities = [], remote = [], options = {} } = {}) {
+  return engine.calculateQuote({ serviceCode: 'TEST', region: 'USA', weightKg: 1,
+    requireVat: false, ...request }, rates, commodities, new Map(remote.map((r, i) => [String(i), r])), fees, options);
+}
+function fee(overrides = {}) {
+  return { commodityCode: 'SECURITY', commodityNameVi: 'Security', targetRegion: 'ALL',
+    surchargeAmount: 20000, surchargeUnit: 'PER_SHIPMENT', ...overrides };
+}
+
+for (const unit of ['UNKNOWN_AMOUNT', 'NOTE_ONLY']) {
+  test(`RV-02 blocks mandatory ${unit}`, () => {
+    const r = calculate({ fees: [fee({ surchargeUnit: unit, surchargeAmount: 0 })] });
+    assert.equal(r.isQuotable, false);
+    assert.equal(r.level3FinalAllin, undefined);
+    assert(r.breakdown.some((b) => b.status === 'UNKNOWN' && b.code.includes('SECURITY')));
+  });
+}
+test('VAT EXCL without percentage never guesses 8%', () => {
+  const r = calculate({ rates: [rate({ vatStatus: 'EXCL', vatRatePercent: null })], request: { requireVat: true } });
+  assert.equal(r.isQuotable, false);
+  assert(r.breakdown.some((b) => b.code === 'TAX_VAT' && b.status === 'UNKNOWN'));
+});
+test('UNKNOWN VAT cannot produce final ALL-IN even without invoice', () => {
+  assert.equal(calculate({ rates: [rate({ vatStatus: 'UNKNOWN', vatRatePercent: null })] }).isQuotable, false);
+});
+// Engine trả kết quả BLOCKED có cấu trúc (không ném lỗi): phải không ra tiền và không báo giá được
+function assertWeightBlocked(r) {
+  assert.equal(r.isQuotable, false);
+  assert.equal(r.quoteStatus, 'BLOCKED');
+  assert.equal(r.level1RawRate, 0);
+  assert.equal(r.level3FinalAllin, undefined);
+  assert(r.breakdown.some((x) => x.code === 'WEIGHT_GAP' && x.status === 'UNKNOWN'));
+}
+test('weight above table maximum is rejected', () => {
+  assertWeightBlocked(calculate({ request: { weightKg: 50 } }));
+});
+test('PER_KG gap is rejected rather than borrowing next bracket', () => {
+  assertWeightBlocked(calculate({ rates: [rate({ rateUnit: 'PER_KG', weightFrom: 30 })] }));
+});
+test('minimum billable weight applies before rounding', () => {
+  const r = calculate({ rates: [rate({ rateUnit: 'PER_KG', weightFrom: 100, weightTo: 299,
+    minBillableWeight: 100, baseRate: 85000 })], request: { weightKg: 80 } });
+  assert.equal(r.chargeableWeightKg, 100);
+  assert.equal(r.level1RawRate, 8500000);
+});
+test('rounded PER_KG weight selects the new bracket', () => {
+  const r = calculate({ rates: [rate({ rateUnit: 'PER_KG', weightFrom: 30, weightTo: 99.99, baseRate: 10, currency: 'EUR' }),
+    rate({ rateUnit: 'PER_KG', weightFrom: 100, weightTo: 200, baseRate: 8, currency: 'EUR' })], request: { weightKg: 99.9 } });
+  assert.equal(r.chargeableWeightKg, 100);
+  assert.equal(r.level1RawRate, 800);
+});
+test('foreign-currency precision retained and mixed VND fee blocked', () => {
+  const rates = [rate({ rateUnit: 'PER_KG', baseRate: 3.5, currency: 'EUR' })];
+  assert.equal(calculate({ rates, request: { weightKg: 3.5 } }).level1RawRate, 12.25);
+  assert.equal(calculate({ rates, fees: [fee()] }).isQuotable, false);
+});
+test('commodity cannot fall back to another partner, sheet or receipt', () => {
+  for (const mismatch of [{ partnerId: 'OTHER' }, { sourceSheetName: 'OTHER' }, { receiptId: 'OTHER' }, { serviceCode: 'OTHER' }]) {
+    const r = calculate({ request: { commodityCode: 'SPECIAL' }, commodities: [{
+      ...fee(), partnerId: 'SPT', commodityCode: 'SPECIAL', ...mismatch,
+    }] });
+    assert.equal(r.isQuotable, false, JSON.stringify(mismatch));
+  }
+});
+test('commodity minimum charge is retained', () => {
+  const r = calculate({ request: { commodityCode: 'SPECIAL' }, commodities: [{ ...fee(), partnerId: 'SPT',
+    commodityCode: 'SPECIAL', surchargeAmount: 25000, surchargeUnit: 'PER_KG', minSurchargeAmount: 200000 }] });
+  assert.equal(r.level3FinalAllin, 300000);
+});
+test('RV-06 conflicting peak rules block rather than choosing first', () => {
+  const r = calculate({ request: { countryHint: 'USA' }, fees: [fee({ commodityCode: 'DHL_PEAK_AMERICAS', targetRegion: 'AMERICAS' }),
+    fee({ commodityCode: 'DHL_PEAK_AMERICAS', targetRegion: 'AMERICAS', surchargeAmount: 40000 })] });
+  assert.equal(r.isQuotable, false);
+});
+test('postal normalization preserves full country-specific prefixes', () => {
+  assert(buildRemoteZipLookupKeys('AB361AA', 'UK').includes('AB36'));
+  assert(buildRemoteZipLookupKeys('A0A0B1', 'CANADA').includes('A0A'));
+  assert(buildRemoteZipLookupKeys('01002-1234', 'USA').includes('01002'));
+  assert(!buildRemoteZipLookupKeys('AB36', 'UK').includes('0AB36'));
+});
+test('remote rows from another country cannot be applied', () => {
+  const r = calculate({ request: { destinationZip: '90001' }, remote: [{ partnerId: 'SPT', targetRegion: 'UK',
+    zipcode: '90001', zoneType: 'REMOTE', surchargeAmount: 500000 }], options: { partnerHasRemoteCatalog: false } });
+  assert.equal(r.isQuotable, false);
+  assert(!r.breakdown.some((b) => b.amount === 500000));
+});
+test('intake keeps every newly extracted rule pending or NEED_REVIEW', () => {
+  const intake = Object.create(IntakeService.prototype);
+  const rows = intake.buildSurchargeRows(['COMMODITY', 'REMOTE_ZIPCODE', 'MANDATORY_FEE', 'UNSUPPORTED_RULE'].map((ruleCategory) => ({
+    ...fee(), partnerId: 'SPT', ruleCategory, chargeScope: 'SHIPMENT_CONDITIONAL', sourceSheetName: 'TEST', sourceRowIndex: 4,
+  })), 'receipt', 'SPT');
+  assert(rows.every((r) => ['PENDING_REVIEW', 'NEED_REVIEW'].includes(r.ruleStatus)));
+});
+function workbook(sheetName, note, currency = '') {
+  const z = new AdmZip();
+  z.addFile('xl/workbook.xml', Buffer.from(`<workbook xmlns:r="r"><sheets><sheet name="${sheetName}" r:id="rId1"/></sheets></workbook>`));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Weight</t></is></c><c r="B1" t="inlineStr"><is><t>USA ${currency}</t></is></c></row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>${currency ? '3.5' : '200000'}</v></c></row>
+    <row r="3"><c r="A3"><v>2</v></c><c r="B3"><v>${currency ? '4.5' : '300000'}</v></c></row>
+    <row r="4"><c r="A4" t="inlineStr"><is><t>${note}</t></is></c></row></sheetData></worksheet>`));
+  return z.toBuffer();
+}
+test('import-tax inclusion does not imply fuel inclusion', () => {
+  const w = new ExcelParserStrategy().parseWorkbook(workbook('USA BAO THUẾ', 'Bao thuế nhập khẩu'), 'TEST', 'TEST');
+  assert.equal(w.items.length, 2);
+  assert(w.items.every((i) => i.fuelStatus === 'UNKNOWN'));
+});
+test('AUD currency is not misclassified by dollar token', () => {
+  const w = new ExcelParserStrategy().parseWorkbook(workbook('AU AIR', '', 'AUD $'), 'TEST', 'TEST');
+  assert(w.items.length > 0);
+  assert(w.items.every((i) => i.currency === 'AUD'));
+});
+for (const status of ['MISSING_KEY', 'AUTH_ERROR', 'QUOTA_EXCEEDED', 'TIMEOUT', 'UPSTREAM_ERROR']) {
+  test(`Zero Mock: PDF/image ${status} yields no fake rates`, async () => {
+    const gateway = { isConfigured: () => false, extractRateTableFromImage: async () => ({ status, rows: [] }) };
+    const dispatcher = new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway);
+    for (const [filename, mime] of [['test.pdf', 'application/pdf'], ['test.png', 'image/png']]) {
+      const out = await dispatcher.parseFileWithMetadata(Buffer.from('test'), filename, mime, 'TEST', 'TEST');
+      assert.equal(out.items.length, 0);
+      assert.equal(out.ingestionMode, 'AI_UNAVAILABLE');
+    }
+  });
+}
+test('DHL real workbook regression: 640 rates, 8 fees, 234 zones, unknown fuel/VAT', () => {
+  const tn = path.resolve(root, '../tn');
+  const filename = fs.readdirSync(tn).find((n) => n.startsWith('SPT_BGDL_'));
+  const w = new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, filename)), 'SPT EXPRESS', 'SPT');
+  const rows = w.items.filter((i) => i.sheetName === 'DHL - Duoi 31kg');
+  assert.equal(rows.length, 640);
+  assert.equal(w.surcharges.filter((i) => i.sourceSheetName === 'DHL - Duoi 31kg').length, 8);
+  assert.equal(w.countryZones.filter((i) => i.sourceSheetName === 'DHL - ZONE').length, 234);
+  assert(rows.every((r) => r.fuelStatus === 'UNKNOWN' && r.vatStatus === 'UNKNOWN'));
+});
+
+let temp, prisma, quote, candidate;
+before(async () => {
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-priority-'));
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace('file:../../data/k33_pricing.db', 'file:./test.db');
+  const schemaPath = path.join(temp, 'schema.prisma');
+  fs.writeFileSync(schemaPath, schema);
+  execFileSync(process.execPath, [path.join(root, 'node_modules/prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaPath], { stdio: 'pipe' });
+  prisma = new PrismaService({ datasources: { db: { url: `file:${path.join(temp, 'test.db').replace(/\\/g, '/')}` } } });
+  await prisma.$connect();
+  quote = new QuoteService(prisma, {});
+  candidate = new CandidateService(prisma);
+});
+after(async () => {
+  if (prisma) await prisma.$disconnect();
+  if (temp) fs.rmSync(temp, { recursive: true, force: true });
+});
+async function seed(overrides = {}) {
+  const id = randomUUID();
+  await prisma.sourceReceipt.create({ data: { id, receiptCode: id, partnerId: id, partnerName: 'TEST',
+    channel: 'TEST', receivedAt: '2026-12-05', sourceFilename: 'test.xlsx', fileSha256: id,
+    fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+  await prisma.candidateBatch.create({ data: { id, receiptId: id, batchCode: id, parserVersion: 'test',
+    batchStatus: 'ACTIVE', totalRowsExtracted: 1, effectiveFrom: '2026-01-01' } });
+  await prisma.candidateItem.create({ data: { id, batchId: id, rowSequence: 1, partnerId: id,
+    carrierCode: 'DHL', serviceCode: id, serviceName: 'TEST', serviceType: 'FLAT', regionCode: 'USA',
+    destZone: 'USA', weightFrom: 0.5, weightTo: 30, baseRate: 100000, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED',
+    sourceSheetIndex: 0, sourceSheetName: 'TEST', sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
+    ...overrides } });
+  return id;
+}
+async function addRule(id, overrides = {}) {
+  return prisma.surchargeRule.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    ruleCategory: 'MANDATORY_FEE', chargeScope: 'MANDATORY_BASELINE', targetRegion: 'ALL',
+    commodityCode: 'SECURITY', commodityNameVi: 'Security', surchargeAmount: 20000,
+    surchargeUnit: 'PER_SHIPMENT', ruleStatus: 'ACTIVE', sourceSheetName: 'TEST', ...overrides } });
+}
+test('SQLite: unreviewed source cannot feed active commodity fees', async () => {
+  const id = await seed();
+  const pending = await seed({ partnerId: id });
+  await prisma.sourceReceipt.update({ where: { id: pending }, data: { partnerId: id } });
+  await prisma.candidateBatch.update({ where: { id: pending }, data: { batchStatus: 'PENDING_REVIEW' } });
+  await addRule(pending, { partnerId: id, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'SPECIAL' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, commodityCode: 'SPECIAL', requireVat: false });
+  assert.equal(r.is_quotable, false);
+});
+test('SQLite: expired mandatory fee is never charged', async () => {
+  const id = await seed();
+  await addRule(id, { effectiveTo: '2025-12-31' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, requireVat: false, shipDate: '2026-12-05' });
+  assert.equal(r.level3_final_allin, 100000);
+});
+test('SQLite: NEED_REVIEW mandatory rule blocks all quote entry points', async () => {
+  const id = await seed();
+  await addRule(id, { ruleStatus: 'NEED_REVIEW' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, requireVat: false });
+  assert.equal(r.is_quotable, false);
+  const comparison = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false });
+  assert.equal(comparison.options.find((o) => o.service_code === id).is_quotable, false);
+});
+test('SQLite: UK-only remote catalog does not prove USA Metro', async () => {
+  const id = await seed();
+  await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', chargeScope: 'SHIPMENT_CONDITIONAL', targetRegion: 'UK',
+    zipcodePattern: 'AB36', sourceSheetName: 'UK_REMOTE' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, destinationZip: '90001', requireVat: false });
+  assert.equal(r.is_quotable, false);
+});
+test('SQLite: compact UK postcode finds prefix and blocks missing fee', async () => {
+  const id = await seed({ regionCode: 'UK' });
+  await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', chargeScope: 'SHIPMENT_CONDITIONAL', targetRegion: 'UK',
+    zipcodePattern: 'AB36', surchargeAmount: 0, surchargeUnit: 'UNKNOWN_AMOUNT', sourceSheetName: 'UK_REMOTE' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'UK', weightKg: 1, destinationZip: 'AB361AA', requireVat: false });
+  assert.equal(r.is_quotable, false);
+  assert(r.breakdown.some((b) => b.code.includes('REMOTE') && b.status === 'UNKNOWN'));
+});
+test('SQLite: approve is separate from activate and HOLD never activates', async () => {
+  const id = await seed();
+  await prisma.candidateBatch.update({ where: { id }, data: { batchStatus: 'PENDING_REVIEW' } });
+  const held = await addRule(id, { ruleStatus: 'HOLD' });
+  const pending = await addRule(id, { ruleStatus: 'PENDING_REVIEW', commodityCode: 'GREEN' });
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /cần kiểm/);
+  await candidate.reviewSurchargeRule(pending.id, { rule_status: 'APPROVED', reviewer_name: 'QA' });
+  assert.equal((await candidate.approveBatch(id, 'QA')).status, 'APPROVED');
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'APPROVED');
+  await candidate.activateBatch(id, 'QA');
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: held.id } })).ruleStatus, 'HOLD');
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'ACTIVE');
+});

@@ -1,0 +1,70 @@
+import { BadRequestException, Body, Controller, Delete, Get, Post, Put, Query } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import { AiGatewayService } from './ai-gateway.service';
+import { PROVIDER_IDS, type ProviderId } from './llm-providers';
+
+export class SaveAiConfigDto {
+  @IsOptional()
+  @IsIn(PROVIDER_IDS)
+  provider?: ProviderId;
+
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @IsOptional()
+  @IsString()
+  model?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  validateConnection?: boolean;
+}
+
+@ApiTags('Module M01: AI Gateway & Fallback Control (BE-31)')
+@Controller('api/v1/system/ai-config')
+export class AiGatewayController {
+  constructor(private readonly aiGateway: AiGatewayService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Xem nhà cung cấp AI đang dùng và trạng thái key (đã che)' })
+  getConfigStatus() {
+    return this.aiGateway.getStatus();
+  }
+
+  @Get('import-models')
+  @ApiOperation({ summary: 'Model được chọn khi nạp file, kèm giá USD / 1 triệu token' })
+  importModels() {
+    return this.aiGateway.importModels();
+  }
+
+  @Get('models')
+  @ApiOperation({ summary: 'Danh sách mô hình mà key đã lưu của một nhà cung cấp dùng được' })
+  listModels(@Query('provider') provider: string) {
+    return this.aiGateway.availableModels(this.parseProvider(provider));
+  }
+
+  @Put()
+  @ApiOperation({ summary: 'Lưu key/mô hình và chọn nhà cung cấp AI' })
+  saveConfig(@Body() dto: SaveAiConfigDto) {
+    return this.aiGateway.saveConfig(dto);
+  }
+
+  @Post('test')
+  @ApiOperation({ summary: 'Kiểm tra kết nối thực tế tới nhà cung cấp đang dùng' })
+  testConfig() {
+    return this.aiGateway.testConnection();
+  }
+
+  @Delete()
+  @ApiOperation({ summary: 'Gỡ API Key của một nhà cung cấp khỏi máy chủ' })
+  clearConfig(@Query('provider') provider?: string) {
+    return this.aiGateway.clearApiKey(provider ? this.parseProvider(provider) : undefined);
+  }
+
+  private parseProvider(value: string): ProviderId {
+    if (!PROVIDER_IDS.includes(value as ProviderId)) throw new BadRequestException('Nhà cung cấp AI không hợp lệ.');
+    return value as ProviderId;
+  }
+}

@@ -1,0 +1,1748 @@
+import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
+import { destinationMatch } from '@domain/destination';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '@infrastructure/prisma/prisma.service';
+import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
+import {
+  DomainPricingEngine,
+  buildRemoteZipLookupKeys,
+  resolvePostalRegion,
+} from '@domain/pricing-engine.service';
+import { v4 as uuidv4 } from 'uuid';
+import { decodeParserMeta } from '@modules/intake/intake.service';
+import { applySheetFixedFx } from '@domain/sheet-fx';
+import { buildCustomerView, isLocalDelivery } from './customer-view';
+import { compareOptions, topPerCurrency } from './option-order';
+import {
+  QuoteRequestModel,
+  CandidateItemModel,
+  SurchargeCommodityModel,
+  RemoteZipcodeModel,
+  MandatoryFeeModel,
+  CalculateQuoteOptions,
+  QuoteAssumption,
+  MayIncurFee,
+  CliffPolicy,
+} from '@domain/models';
+
+export interface ExcelNoteSummary {
+  category: string;
+  title: string;
+  amount: number | null;
+  unit: string;
+  source_sheet: string | null;
+  source_row: number | null;
+  notes: string;
+  is_ai_extracted: boolean;
+}
+
+/** Lý do khóa lúc lập báo giá; bản lưu cũ không có thì trả null, không suy đoán. */
+function storedUnquotableReason(requestPayload: string | null): string | null {
+  return (JSON.parse(requestPayload || '{}') as { unquotableReason?: string }).unquotableReason ?? null;
+}
+
+@Injectable()
+export class QuoteService {
+  private engine = new DomainPricingEngine();
+
+  constructor(
+    private prisma: PrismaService,
+    private aiGateway: AiGatewayService,
+  ) {}
+
+  private ruleEffectivity(targetDate: string) {
+    return {
+      AND: [
+        { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+        { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+        { OR: [{ receiptId: null }, { receipt: { batches: { some: {
+          batchStatus: 'ACTIVE',
+          AND: [
+            { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+            { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+          ],
+        } } } }] },
+      ],
+    };
+  }
+
+  private async applyActiveFuelRules(
+    rates: CandidateItemModel[],
+    targetDate: string,
+  ): Promise<CandidateItemModel[]> {
+    const activeFuelRules = await this.prisma.surchargeRule.findMany({
+      where: {
+        ruleCategory: 'FUEL_SURCHARGE',
+        ruleStatus: 'ACTIVE',
+        AND: [
+          { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+          { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+        ],
+      },
+    });
+    if (activeFuelRules.length === 0) return rates;
+
+    return rates.map((rate) => {
+      if (rate.fuelStatus === 'INCLUDED') return rate;
+
+      const matched = activeFuelRules.filter(
+        (rule) =>
+          rule.partnerId === rate.partnerId &&
+          (!rule.serviceCode || rule.serviceCode === rate.serviceCode) &&
+          (rule.targetRegion === 'ALL' || rule.targetRegion === rate.regionCode),
+      );
+
+      if (matched.length === 0) return rate;
+
+      if (matched.length === 1) {
+        return {
+          ...rate,
+          fuelStatus: 'EXCL',
+          fuelRatePercent: matched[0].surchargeAmount,
+        };
+      }
+
+      // Multiple rules matched: only combine if explicitly verified ADDITIVE; otherwise HOLD (UNKNOWN) per RV-06
+      const allAdditive = matched.every((m) => m.combinationMode === 'ADDITIVE');
+      if (allAdditive) {
+        const totalPct = matched.reduce((sum, m) => sum + m.surchargeAmount, 0);
+        return {
+          ...rate,
+          fuelStatus: 'EXCL',
+          fuelRatePercent: totalPct,
+        };
+      }
+
+      return {
+        ...rate,
+        fuelStatus: 'UNKNOWN',
+        fuelRatePercent: undefined,
+      };
+    });
+  }
+
+  /** Chỉ quy tắc người đã duyệt mới được hiện thành tiền hoặc được áp miễn trừ. */
+  private isReviewedRule(
+    rule: { ruleStatus: string | null; verifiedBy?: string | null },
+    isPreviewMode: boolean,
+  ): boolean {
+    if (rule.ruleStatus === 'ACTIVE') return true;
+    return isPreviewMode && rule.ruleStatus === 'APPROVED' && Boolean(rule.verifiedBy);
+  }
+
+  private async loadCoverage(batchIds: string[]): Promise<Map<string, CoverageContext>> {
+    const contexts = new Map<string, CoverageContext>();
+    for (const batchId of new Set(batchIds)) {
+      const batch = await this.prisma.candidateBatch.findUnique({
+        where: { id: batchId },
+        select: { receiptId: true, parserVersion: true },
+      });
+      if (!batch?.receiptId) continue;
+      const [heldRules, sheets, questions] = await Promise.all([
+        this.prisma.surchargeRule.findMany({
+          where: { receiptId: batch.receiptId, ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] } },
+          select: { sourceSheetName: true, commodityNameVi: true, ruleCategory: true, surchargeAmount: true, tiersJson: true },
+        }),
+        this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
+        this.prisma.clarificationQuestion.findMany({
+          where: { batchId, status: 'ANSWERED', questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:' } },
+          select: { targetSheet: true, answerPayloadJson: true },
+        }),
+      ]);
+      const meta = decodeParserMeta(batch.parserVersion);
+      const confirmed = new Set(
+        questions
+          .filter((q) => typeof (JSON.parse(q.answerPayloadJson || '{}') as { dim_divisor?: number }).dim_divisor === 'number')
+          .map((q) => q.targetSheet),
+      );
+      contexts.set(batchId, {
+        heldRules,
+        priceSheets: sheets.map((s) => s.sourceSheetName),
+        unread: meta.unreadCells ?? [],
+        dimUnknownSheets: (meta.validatorFindings ?? [])
+          .filter((f) => f.code === 'DIM_DIVISOR_UNKNOWN' && !confirmed.has(f.sheetName))
+          .map((f) => f.sheetName),
+      });
+    }
+    return contexts;
+  }
+
+  async simulateQuote(req: QuoteRequestModel & { markupPercent?: number }) {
+    const targetDate = req.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const markupPct = req.markupPercent && req.markupPercent > 0 ? req.markupPercent : 0;
+
+    // 1. Chỉ lấy bảng ACTIVE. Bảng chưa duyệt chỉ được dùng khi người dùng chủ động chọn (batchId).
+    const activeBatchFilter = {
+      batchStatus: 'ACTIVE',
+      AND: [
+        { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+        { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+      ],
+    };
+
+    const rawRates = await this.prisma.candidateItem.findMany({
+      where: {
+        serviceCode: req.serviceCode,
+        ruleCheckStatus: { not: 'ERROR' },
+        batch: req.batchId?.trim() ? { id: req.batchId.trim() } : activeBatchFilter,
+      },
+      include: {
+        batch: {
+          select: { p0HandoffId: true, versionNumber: true, parserVersion: true, receiptId: true, batchStatus: true },
+        },
+      },
+      orderBy: {
+        batch: { versionNumber: 'desc' },
+      },
+    });
+
+    if (rawRates.length === 0) {
+      throw new NotFoundException(
+        `Không có bảng cước đang áp dụng (ngày ${targetDate}) cho dịch vụ ${req.serviceCode}. Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.`,
+      );
+    }
+
+    const firstBatchId = rawRates[0].batchId;
+    const batchRowsOnly = rawRates.filter((r) => r.batchId === firstBatchId);
+    const p0HandoffId = batchRowsOnly[0].batch?.p0HandoffId || null;
+    const isOpsConfirmedBatch = batchRowsOnly[0].batch?.batchStatus === 'ACTIVE';
+    const isPreviewMode = !isOpsConfirmedBatch;
+    const targetReceiptId = batchRowsOnly[0].batch?.receiptId || undefined;
+    let rates: CandidateItemModel[] = batchRowsOnly.map((r) => this.mapRawCandidateItem(r));
+
+    const targetPartnerId = rates[0].partnerId;
+    let targetSheetName = rates[0].provenance.sheetName || '';
+
+    // 2. P0 Destination routing & gating (AIR US ZIP/CA routing, AIR ÚC TOLL/AUPOST ZIP_ZONE_MAP, UPS Country/OFF gates)
+    const destCtx = await this.resolveP0DestinationContext({
+      req,
+      rates,
+      batchId: firstBatchId,
+      receiptId: targetReceiptId,
+    });
+    const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode };
+    if (destCtx.switchedRates && destCtx.switchedRates.length > 0) {
+      rates = destCtx.switchedRates;
+      targetSheetName = rates[0].provenance.sheetName || targetSheetName;
+    }
+
+    // 3. Fetch commodities, mandatory fees, exemptions, conditional mayIncur, blocking HOLD/NEED_REVIEW rules
+    const allPartnerRules = await this.prisma.surchargeRule.findMany({
+      where: {
+        partnerId: targetPartnerId,
+        ruleCategory: {
+          in: ['COMMODITY', 'MANDATORY_FEE', 'IMPORT_SURCHARGE', 'CONDITION_NOTE', 'UNSUPPORTED_RULE', 'EXEMPTION', 'LIMIT'],
+        },
+        ...(targetReceiptId && isPreviewMode
+          ? {
+              receiptId: targetReceiptId,
+              ruleStatus: { in: ['ACTIVE', 'APPROVED', 'PENDING_REVIEW', 'HOLD', 'NEED_REVIEW'] },
+            }
+          : {
+              ruleStatus: { in: ['ACTIVE', 'HOLD', 'NEED_REVIEW', 'PENDING_REVIEW', 'APPROVED'] },
+              ...this.ruleEffectivity(targetDate),
+            }),
+      },
+      orderBy: [{ sourceRowIndex: 'asc' }, { commodityCode: 'asc' }],
+    });
+
+    const activeComms = allPartnerRules.filter(
+      (c) =>
+        (isPreviewMode
+          ? ['ACTIVE', 'APPROVED', 'PENDING_REVIEW', 'HOLD'].includes(c.ruleStatus || '')
+          : c.ruleStatus === 'ACTIVE') &&
+        (c.ruleCategory === 'COMMODITY' || c.ruleCategory === 'IMPORT_SURCHARGE'),
+    );
+    const commodities: SurchargeCommodityModel[] = activeComms.map((c) => ({
+      partnerId: c.partnerId,
+      receiptId: c.receiptId,
+      serviceCode: c.serviceCode,
+      targetRegion: c.targetRegion,
+      commodityCode: c.commodityCode || '',
+      commodityNameVi: c.commodityNameVi || '',
+      surchargeAmount: c.surchargeAmount,
+      surchargeUnit: (c.surchargeUnit as SurchargeCommodityModel['surchargeUnit']) || 'PER_KG',
+      currency: c.currency || 'VND',
+      minSurchargeAmount: c.minSurchargeAmount ?? null,
+      tiersJson: c.tiersJson ?? null,
+      sourceSheetName: c.sourceSheetName || undefined,
+      notes: c.notes || undefined,
+    }));
+
+    const mandatoryFees: MandatoryFeeModel[] = allPartnerRules
+      .filter((r) => r.ruleCategory === 'MANDATORY_FEE' && r.ruleStatus === 'ACTIVE')
+      .map((f) => ({
+        partnerId: f.partnerId,
+        receiptId: f.receiptId,
+        serviceCode: f.serviceCode,
+        ruleCategory: f.ruleCategory,
+        ruleStatus: f.ruleStatus,
+        combinationMode: f.combinationMode,
+        commodityCode: f.commodityCode || 'FEE',
+        commodityNameVi: f.commodityNameVi || f.commodityCode || 'Phụ phí bắt buộc',
+        targetRegion: f.targetRegion,
+        surchargeAmount: f.surchargeAmount,
+        surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
+        minSurchargeAmount: f.minSurchargeAmount ?? null,
+        sourceSheetName: f.sourceSheetName || undefined,
+        sourceRowIndex: f.sourceRowIndex || undefined,
+        notes: f.notes || undefined,
+      }));
+
+    // Collect Exemption flags (e.g. UPS B48: AHC, VSVX, RESIDENTIAL)
+    const exemptFlags: string[] = [];
+    for (const r of allPartnerRules) {
+      if (r.ruleCategory !== 'EXEMPTION' || !this.isReviewedRule(r, isPreviewMode)) continue;
+      if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
+      if (r.tiersJson) {
+        try {
+          const parsedEx = JSON.parse(r.tiersJson) as { exemptFlags?: string[] };
+          if (Array.isArray(parsedEx.exemptFlags)) {
+            for (const f of parsedEx.exemptFlags) {
+              if (!exemptFlags.includes(f)) exemptFlags.push(f);
+            }
+          }
+        } catch {
+          // Ignore malformed JSON
+        }
+      }
+    }
+
+    // Collect Conditional Fees ("Có thể phát sinh" — Principle 5: NEVER added into L3 all-in)
+    const conditionalMayIncur: MayIncurFee[] = [];
+    for (const r of allPartnerRules) {
+      if (!['CONDITION_NOTE', 'UNSUPPORTED_RULE', 'LIMIT'].includes(r.ruleCategory)) continue;
+      if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
+      if (r.surchargeAmount <= 0 && r.ruleCategory === 'LIMIT') continue;
+      const reviewed = this.isReviewedRule(r, isPreviewMode);
+      const baseName = r.commodityNameVi || r.commodityCode || 'Phụ phí có điều kiện';
+      conditionalMayIncur.push({
+        code: r.commodityCode || `COND_${r.sourceRowIndex || 0}`,
+        nameVi: reviewed ? baseName : `${baseName} (chưa duyệt)`,
+        amount: reviewed && r.surchargeAmount > 0 ? r.surchargeAmount : null,
+        currency: r.currency || 'VND',
+        unit: r.surchargeUnit || 'NOTE_ONLY',
+        sourceRef: r.sourceSheetName ? `Sheet ${r.sourceSheetName}${r.sourceRowIndex ? ` (R${r.sourceRowIndex})` : ''}` : 'Ghi chú đối tác',
+        notes: r.notes || undefined,
+      });
+    }
+
+    const blockingSheetRules: NonNullable<CalculateQuoteOptions['blockingSheetRules']> = allPartnerRules
+      .filter(
+        (r) =>
+          (r.ruleCategory === 'MANDATORY_FEE' && r.ruleStatus !== 'ACTIVE' && !isPreviewMode) ||
+          (r.ruleCategory === 'UNSUPPORTED_RULE' &&
+            (r.ruleStatus === 'NEED_REVIEW' || r.ruleStatus === 'HOLD') &&
+            r.chargeScope === 'MANDATORY_BASELINE'),
+      )
+      .map((r) => ({
+        partnerId: r.partnerId,
+        receiptId: r.receiptId,
+        serviceCode: r.serviceCode,
+        targetRegion: r.targetRegion,
+        ruleCategory: r.ruleCategory,
+        ruleStatus: r.ruleStatus,
+        commodityNameVi: r.commodityNameVi || r.commodityCode || 'Quy tắc chưa hỗ trợ',
+        sourceSheetName: r.sourceSheetName || undefined,
+        notes: r.notes || undefined,
+      }));
+
+    const excelNotes: ExcelNoteSummary[] = allPartnerRules
+      .filter(
+        (r) =>
+          !r.sourceSheetName ||
+          !targetSheetName ||
+          r.sourceSheetName.toLowerCase() === targetSheetName.toLowerCase(),
+      )
+      .map((r) => ({
+        category: r.ruleCategory,
+        title: r.commodityNameVi || r.commodityCode || 'Lưu ý',
+        amount: this.isReviewedRule(r, isPreviewMode) && r.surchargeAmount > 0 ? r.surchargeAmount : null,
+        unit: r.surchargeUnit,
+        source_sheet: r.sourceSheetName,
+        source_row: r.sourceRowIndex,
+        notes: r.notes || '',
+        is_ai_extracted: (r.notes || '').startsWith('[AI'),
+      }));
+
+    const batchParserRaw = batchRowsOnly[0].batch?.parserVersion;
+    if (batchParserRaw?.startsWith('{')) {
+      try {
+        const meta = JSON.parse(batchParserRaw) as {
+          aiInsights?: Array<{ sheet_name: string; dim_divisor_hint?: string | null; ai_notes?: string }>;
+          fixedFxHints?: Array<{ sheetName: string; cellAddress: string; rateValue: number; inferredCurrency: string | null; rawText: string }>;
+        };
+        const sheetInsight = (meta.aiInsights || []).find(
+          (ins) => ins.sheet_name.trim().toLowerCase() === targetSheetName.trim().toLowerCase(),
+        );
+        if (sheetInsight?.ai_notes) {
+          excelNotes.unshift({
+            category: 'AI_SHEET_NOTE',
+            title: `AI đọc Sheet ${sheetInsight.sheet_name}${sheetInsight.dim_divisor_hint ? ` (DIM ${sheetInsight.dim_divisor_hint})` : ''}`,
+            amount: null,
+            unit: 'NOTE_ONLY',
+            source_sheet: sheetInsight.sheet_name,
+            source_row: null,
+            notes: `[AI Rà Sheet] ${sheetInsight.ai_notes}`,
+            is_ai_extracted: true,
+          });
+        }
+        for (const fx of meta.fixedFxHints || []) {
+          if (fx.sheetName.trim().toLowerCase() === targetSheetName.trim().toLowerCase() && !fx.inferredCurrency) {
+            destCtx.assumptions.push({
+              code: 'AMBIGUOUS_FIXED_FX_RATE',
+              messageVi: `Sheet ${fx.sheetName} (${fx.cellAddress}) ghi "${fx.rawText}" không rõ đồng ngoại tệ; phí ngoại tệ giữ nguyên ở mục "Có thể phát sinh".`,
+              priceImpact: 'NEUTRAL',
+              sourceRef: `Ô ${fx.cellAddress} · Sheet ${fx.sheetName}`,
+            });
+          }
+        }
+      } catch {
+        // Ignore malformed metadata JSON
+      }
+    }
+
+    // 4. Remote Zipcodes Map scoped strictly to partner catalog
+    const { partnersWithCatalog, remoteZipcodes } = await this.loadRemoteZipContext(
+      req.destinationZip,
+      [targetPartnerId],
+      resolvePostalRegion(req.countryHint, rates[0].regionCode),
+      targetDate,
+      rates[0],
+      isPreviewMode,
+      targetReceiptId,
+    );
+
+    // 5. Resolve active FuelSurchargeRules, FX rates & calculate deterministic quote
+    const [resolvedRates, globalFxRates] = await Promise.all([
+      this.applyActiveFuelRules(rates, targetDate),
+      this.loadActiveFxRatesMap(),
+    ]);
+    const sheetFx = applySheetFixedFx(globalFxRates, batchParserRaw, targetSheetName);
+    const fxRates = sheetFx.rates;
+    destCtx.assumptions.push(...sheetFx.assumptions);
+    const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
+    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor) : null;
+    destCtx.assumptions.push(...(coverage?.assumptions ?? []));
+    const result = this.engine.calculateQuote(effectiveReq, resolvedRates, commodities, remoteZipcodes, mandatoryFees, {
+      partnerHasRemoteCatalog: partnersWithCatalog.has(targetPartnerId),
+      fxRates,
+      exemptFlags,
+      conditionalMayIncur,
+      isOpsConfirmedBatch,
+      preflightAssumptions: destCtx.assumptions,
+      preflightBlockReason: isLocalDelivery(rates[0].destZone)
+        ? 'Đây là phí giao nội địa ở nước đến (phụ phí), không phải cước vận chuyển nên không báo giá riêng được.'
+        : destCtx.blockReason || coverage?.blockReason || undefined,
+      skipRemoteZipCheck: destCtx.skipRemoteZipCheck,
+      blockingSheetRules,
+    });
+    const sellPrice =
+      result.isQuotable && result.level3FinalAllin !== undefined
+        ? result.currency === 'VND'
+          ? Math.round(result.level3FinalAllin * (1 + markupPct / 100))
+          : Math.round(result.level3FinalAllin * (1 + markupPct / 100) * 100) / 100
+        : null;
+
+    // 6. Persist immutable QuoteSnapshot
+    const now = new Date();
+    // Mã bắt đầu bằng NHAP- để dấu nháp đi theo bản lưu, danh sách và bản in
+    const snapshotCode = `${isPreviewMode ? 'NHAP-' : ''}QT-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}-${uuidv4().slice(0, 6).toUpperCase()}`;
+    await this.prisma.quoteSnapshot.create({
+      data: {
+        id: uuidv4(),
+        snapshotCode,
+        partnerId: result.partnerId,
+        serviceCode: result.serviceCode,
+        region: result.region,
+        actualWeightKg: result.weightKg,
+        chargeableWeightKg: result.chargeableWeightKg,
+        level1RawRate: result.level1RawRate,
+        level2Baseline: result.level2BaselineAllin ?? null,
+        level3Final: sellPrice ?? (result.level3FinalAllin ?? null),
+        isQuotable: result.isQuotable ? 1 : 0,
+        p0HandoffId,
+        requestPayload: JSON.stringify({
+          ...effectiveReq,
+          quoteCurrency: result.currency,
+          unquotableReason: result.isQuotable ? undefined : result.unquotableReason,
+        }),
+        breakdownJson: JSON.stringify(result.breakdown),
+        createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
+      },
+    });
+
+    return {
+      snapshot_code: snapshotCode,
+      p0_handoff_id: p0HandoffId,
+      is_preview_unconfirmed: isPreviewMode,
+      partner_id: result.partnerId,
+      partner_name: result.partnerName,
+      service_code: result.serviceCode,
+      service_name: result.serviceName,
+      region: result.region,
+      currency: result.currency,
+      weight_kg: result.weightKg,
+      dim_weight_kg: result.dimWeightKg,
+      chargeable_weight_kg: result.chargeableWeightKg,
+      level1_raw_rate: result.level1RawRate,
+      level2_baseline_allin: result.level2BaselineAllin,
+      level3_final_allin: result.level3FinalAllin,
+      markup_percent: markupPct,
+      sell_price: sellPrice,
+      fuel_status: result.fuelStatus,
+      quote_status: result.quoteStatus,
+      confidence: result.confidence,
+      is_quotable: result.isQuotable,
+      unquotable_reason: result.unquotableReason,
+      assumptions: result.assumptions.map((a) => ({
+        code: a.code,
+        message_vi: a.messageVi,
+        price_impact: a.priceImpact,
+        source_ref: a.sourceRef || null,
+      })),
+      may_incur: result.mayIncur.map((m) => ({
+        code: m.code,
+        name_vi: m.nameVi,
+        amount: m.amount,
+        currency: m.currency,
+        unit: m.unit,
+        source_ref: m.sourceRef,
+        notes: m.notes || null,
+      })),
+      breakdown: result.breakdown.map((b) => ({
+        code: b.code,
+        label_vi: b.labelVi,
+        amount: b.amount,
+        status: b.status,
+        confidence: b.confidence || result.confidence,
+        source_ref: b.sourceRef || null,
+        notes: b.notes,
+      })),
+      provenance: {
+        type: result.provenance.type,
+        sheet_name: result.provenance.sheetName,
+        cell_address: result.provenance.cellAddress,
+        row_index: result.provenance.rowIndex,
+        col_index: result.provenance.colIndex,
+        raw_value: result.provenance.rawValue,
+        footnote: result.provenance.footnote,
+      },
+      excel_notes: excelNotes,
+    };
+  }
+
+  private async resolveP0DestinationContext(input: {
+    req: QuoteRequestModel;
+    rates: CandidateItemModel[];
+    batchId: string;
+    receiptId?: string;
+  }): Promise<{
+    effectiveServiceCode: string;
+    switchedRates?: CandidateItemModel[];
+    assumptions: QuoteAssumption[];
+    blockReason?: string;
+    skipRemoteZipCheck?: boolean;
+  }> {
+    const { req, rates, batchId, receiptId } = input;
+    const assumptions: QuoteAssumption[] = [];
+    let effectiveServiceCode = req.serviceCode;
+    let switchedRates: CandidateItemModel[] | undefined;
+    let blockReason: string | undefined;
+    let skipRemoteZipCheck = false;
+
+    const first = rates[0];
+    const sheetUpper = (first.provenance.sheetName || '').toUpperCase().trim();
+    const destUpper = (first.destZone || '').toUpperCase();
+
+    // A. AIR US mandatory ZIP gate + California ZIP router (900-935 Cali vs 936-961 North CA assumption vs 962+ Outside Cali + Remote USA)
+    if (sheetUpper === 'AIR US') {
+      const zipRaw = (req.destinationZip || '').trim();
+      if (!zipRaw) {
+        blockReason =
+          'Chuyên tuyến AIR US (Cali / Ngoài Cali + Remote USA) bắt buộc nhập ZIP code đích để định tuyến đúng kênh và kiểm tra VSVX.';
+      } else {
+        const digits = zipRaw.replace(/\D/g, '');
+        const zip5 = digits.slice(0, 5).padStart(5, '0');
+        const zipInt = parseInt(zip5, 10);
+        const isUstChannel = /\bUST\b/i.test(destUpper) || /_C$|_D$/i.test(req.serviceCode);
+
+        if (isUstChannel && Number.isFinite(zipInt)) {
+          let desiredZoneMatcher: 'CALI' | 'OUTSIDE_CALI' = 'OUTSIDE_CALI';
+          if (zipInt >= 90000 && zipInt <= 93599) {
+            desiredZoneMatcher = 'CALI';
+          } else if (zipInt >= 93600 && zipInt <= 96199) {
+            desiredZoneMatcher = 'OUTSIDE_CALI';
+            assumptions.push({
+              code: 'CA_ZIP_NORTH_OUTSIDE_CALI',
+              messageVi: `ZIP ${zip5} thuộc Bắc California (936–961); bảng giá chỉ nêu Cali vs Ngoài Cali → tạm áp kênh Ngoài Cali (giá có thể thấp hơn nếu MKLOG tính toàn bang CA là Cali).`,
+              priceImpact: 'RAISES',
+              sourceRef: 'Sheet AIR US (C4/D4)',
+            });
+          } else {
+            desiredZoneMatcher = 'OUTSIDE_CALI';
+          }
+
+          const allAirUsItems = await this.prisma.candidateItem.findMany({
+            where: { batchId, sourceSheetName: first.provenance.sheetName },
+            include: { batch: { select: { receiptId: true } } },
+          });
+          const targetRow = allAirUsItems.find((it) => {
+            const dz = it.destZone.toUpperCase();
+            if (!/\bUST\b/i.test(dz)) return false;
+            return desiredZoneMatcher === 'CALI'
+              ? /\bCALI\b/i.test(dz) && !/NGOÀI\s*CALI/i.test(dz)
+              : /NGOÀI\s*CALI/i.test(dz);
+          });
+          if (targetRow && targetRow.serviceCode !== effectiveServiceCode) {
+            effectiveServiceCode = targetRow.serviceCode;
+            switchedRates = allAirUsItems
+              .filter((it) => it.serviceCode === targetRow.serviceCode)
+              .map((it) => this.mapRawCandidateItem(it));
+          }
+        }
+      }
+    }
+
+    // B. AIR ÚC Postcode -> TOLL / AUPOST ZIP_ZONE_MAP auto-routing
+    if (sheetUpper === 'AIR ÚC' && req.destinationZip?.trim() && receiptId) {
+      const zip4 = req.destinationZip.trim().replace(/\D/g, '').padStart(4, '0');
+      const firstColIdx = first.provenance.colIndex ?? 0;
+      const isOversize = /OVERSIZE|169000/i.test(destUpper) || firstColIdx >= 14;
+      if (!isOversize && zip4.length >= 4) {
+        const isAuspost = /AUSPOST|AUPOST/i.test(destUpper) || firstColIdx >= 9;
+        const mapSheetSub = isAuspost ? 'AUPOST' : 'TOLL';
+        const zipMatch = await this.prisma.surchargeRule.findFirst({
+          where: {
+            receiptId,
+            ruleCategory: { in: ['ZIP_ZONE_MAP', 'REMOTE_ZIPCODE'] },
+            targetRegion: 'AU',
+            zipcodePattern: zip4,
+            sourceSheetName: { contains: mapSheetSub },
+          },
+        });
+        if (zipMatch) {
+          const zt = (zipMatch.zoneType || '').toUpperCase();
+          if (zt === 'REMOTE_CHECK_CASE') {
+            blockReason = `Postcode ${zip4} trên kênh ${mapSheetSub} thuộc danh mục REMOTE CHECK CASE (${zipMatch.sourceSheetName}) — cần Ops kiểm tra giá trực tiếp với hãng.`;
+          } else {
+            const targetZoneLabel = zt === 'METRO' ? 'METRO' : zt.replace('_', ' ');
+            const allAirUc = await this.prisma.candidateItem.findMany({
+              where: { batchId, sourceSheetName: first.provenance.sheetName },
+              include: { batch: { select: { receiptId: true } } },
+            });
+            const targetCol = allAirUc.find((it) => {
+              const samePartner = isAuspost ? it.sourceColIndex >= 9 && it.sourceColIndex <= 13 : it.sourceColIndex <= 7;
+              return samePartner && it.destZone.toUpperCase().includes(targetZoneLabel);
+            });
+            if (targetCol) {
+              effectiveServiceCode = targetCol.serviceCode;
+              switchedRates = allAirUc
+                .filter((it) => it.serviceCode === targetCol.serviceCode)
+                .map((it) => this.mapRawCandidateItem(it));
+              skipRemoteZipCheck = true;
+            }
+          }
+        } else {
+          blockReason = `Postcode "${zip4}" chưa có trong danh mục ${mapSheetSub} của MKLOG (cần kiểm tra ngoại tuyến / Check Case với hãng).`;
+        }
+      }
+    }
+
+    // C. UPS Country Coverage Gate ("-" unserviced vs unrated Zone 3A)
+    if (sheetUpper === 'UPS' && req.countryHint?.trim() && receiptId) {
+      const cClean = req.countryHint.trim();
+      const matchedCz = await this.prisma.countryZoneMapping.findFirst({
+        where: {
+          receiptId,
+          sourceSheetName: 'UPS',
+          OR: [
+            { countryName: { contains: cClean } },
+            { countryCode: { equals: cClean.toUpperCase() } },
+          ],
+        },
+        orderBy: { sourceRowIndex: 'asc' },
+      });
+      if (matchedCz) {
+        if (matchedCz.zoneCode === 'NOT_SERVICED') {
+          blockReason = `Hãng UPS không phục vụ quốc gia "${matchedCz.countryName}" (ký hiệu "-" trên sheet UPS).`;
+        } else {
+          const zToken = matchedCz.zoneCode.toUpperCase();
+          const hasMatchingCol =
+            destUpper.includes(zToken) ||
+            (/\bUSA\b|UNITED STATES/i.test(cClean) && destUpper.includes('USA')) ||
+            (/CANADA/i.test(cClean) && destUpper.includes('CANADA'));
+          if (!hasMatchingCol) {
+            blockReason = `Quốc gia "${matchedCz.countryName}" thuộc ${matchedCz.zoneCode} trên bảng UPS, nhưng sheet UPS hiện chưa công bố cột giá cho ${matchedCz.zoneCode} (chỉ có USA, Zone 5, 6, 7).`;
+          }
+        }
+      }
+    }
+
+    return { effectiveServiceCode, switchedRates, assumptions, blockReason, skipRemoteZipCheck };
+  }
+
+  private mapRawCandidateItem(r: {
+    id: string;
+    batchId: string;
+    rowSequence: number;
+    partnerId: string;
+    carrierCode: string | null;
+    serviceCode: string;
+    serviceName: string;
+    serviceType: string;
+    regionCode: string;
+    destZone: string;
+    weightFrom: number;
+    weightTo: number;
+    weightStep: number | null;
+    minBillableWeight?: number | null;
+    rateUnit: string | null;
+    currency: string | null;
+    baseRate: number;
+    fuelStatus: string;
+    fuelRatePercent: number | null;
+    vatStatus: string | null;
+    vatRatePercent: number | null;
+    dimDivisor: number | null;
+    baselineAllinRate: number | null;
+    provenanceType: string | null;
+    sourceSheetName: string;
+    sourceCellAddress: string;
+    sourceRowIndex: number;
+    sourceColIndex: number;
+    rawTextValue: string | null;
+    footnoteText: string | null;
+    ruleCheckStatus: string | null;
+    ruleViolationReasons: string | null;
+    batch?: { receiptId: string };
+  }): CandidateItemModel {
+    return {
+      id: r.id,
+      batchId: r.batchId,
+      receiptId: r.batch?.receiptId,
+      rowSequence: r.rowSequence,
+      partnerId: r.partnerId,
+      carrierCode: r.carrierCode || undefined,
+      serviceCode: r.serviceCode,
+      serviceName: r.serviceName,
+      serviceType: r.serviceType,
+      regionCode: r.regionCode,
+      destZone: r.destZone,
+      weightFrom: r.weightFrom,
+      weightTo: r.weightTo,
+      weightStep: r.weightStep || 0.5,
+      minBillableWeight: r.minBillableWeight ?? null,
+      rateUnit: r.rateUnit || 'PER_SHIPMENT',
+      currency: r.currency || 'VND',
+      baseRate: r.baseRate,
+      fuelStatus: r.fuelStatus as CandidateItemModel['fuelStatus'],
+      fuelRatePercent: r.fuelRatePercent ?? undefined,
+      vatStatus: r.vatStatus || 'UNKNOWN',
+      vatRatePercent: r.vatRatePercent ?? null,
+      dimDivisor: r.dimDivisor || 5000,
+      baselineAllinRate: r.baselineAllinRate || undefined,
+      provenance: {
+        type: (r.provenanceType as CandidateItemModel['provenance']['type']) || 'EXCEL_CELL',
+        fileName: 'source_pricing.xlsx',
+        sheetName: r.sourceSheetName,
+        cellAddress: r.sourceCellAddress,
+        rowIndex: r.sourceRowIndex,
+        colIndex: r.sourceColIndex,
+        rawValue: r.rawTextValue || undefined,
+        footnote: r.footnoteText || undefined,
+      },
+      ruleCheckStatus: (r.ruleCheckStatus as CandidateItemModel['ruleCheckStatus']) || 'VALID',
+      ruleViolationReasons: r.ruleViolationReasons ? JSON.parse(r.ruleViolationReasons) : [],
+    };
+  }
+
+  private async loadRemoteZipContext(
+    destinationZip: string | undefined,
+    partnerIds: string[],
+    regionHint: string,
+    targetDate: string,
+    rate: CandidateItemModel,
+    isPreviewMode = false,
+    receiptId?: string,
+  ) {
+    const partnersWithCatalog = new Set<string>();
+    const remoteZipcodes = new Map<string, RemoteZipcodeModel>();
+
+    if (!destinationZip?.trim() || partnerIds.length === 0) {
+      return { partnersWithCatalog, remoteZipcodes };
+    }
+
+    const remoteScope: Record<string, unknown> = {
+      partnerId: { in: partnerIds },
+      ruleCategory: 'REMOTE_ZIPCODE',
+      ruleStatus: isPreviewMode ? { in: ['ACTIVE', 'APPROVED', 'PENDING_REVIEW'] } : 'ACTIVE',
+      targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
+      ...(isPreviewMode && receiptId
+        ? { receiptId }
+        : {
+            AND: [
+              ...this.ruleEffectivity(targetDate).AND,
+              { OR: [{ serviceCode: null }, { serviceCode: rate.serviceCode }] },
+              { OR: [{ receiptId: null }, { receiptId: rate.receiptId || '' }] },
+            ],
+          }),
+    };
+    const activeCatalogPartners = await this.prisma.surchargeRule.groupBy({
+      by: ['partnerId'],
+      where: remoteScope,
+    });
+    for (const row of activeCatalogPartners) {
+      partnersWithCatalog.add(row.partnerId);
+    }
+
+    const keys = buildRemoteZipLookupKeys(destinationZip, regionHint);
+    const matchedRows = await this.prisma.surchargeRule.findMany({
+      where: {
+        ...remoteScope,
+        OR: keys.map((k) => ({ zipcodePattern: k })),
+      },
+    });
+
+    for (const m of matchedRows) {
+      if (!m.zipcodePattern) continue;
+      const cleanPattern = m.zipcodePattern.trim().toUpperCase().replace(/\s+/g, '');
+      const entry: RemoteZipcodeModel = {
+        zipcode: m.zipcodePattern,
+        zoneType: m.zoneType || 'REMOTE',
+        surchargeAmount: m.surchargeAmount,
+        surchargeUnit: m.surchargeUnit,
+        currency: m.currency || 'VND',
+        partnerId: m.partnerId,
+        targetRegion: m.targetRegion,
+        receiptId: m.receiptId,
+        serviceCode: m.serviceCode,
+      };
+      remoteZipcodes.set(`${m.id}::${cleanPattern}`, entry);
+    }
+
+    return { partnersWithCatalog, remoteZipcodes };
+  }
+
+  private mapCountryInputToRegionCode(country?: string | null): string | null {
+    const u = (country || '').trim().toUpperCase();
+    if (!u) return null;
+    if (/^(US|USA|UNITED STATES|MỸ|HOA KỲ)(?:\b|$)/.test(u)) return 'USA';
+    if (/^(GB|UK|UNITED KINGDOM|ANH|ENGLAND)(?:\b|$)/.test(u)) return 'UK';
+    if (/^(AU|AUS|AUSTRALIA|ÚC)(?:\b|$)/.test(u)) return 'AU';
+    if (/^(CA|CAN|CANADA)(?:\b|$)/.test(u)) return 'CANADA';
+    if (/^(NZ|NZL|NEW ZEALAND)(?:\b|$)/.test(u)) return 'NZ';
+    if (/^(EU|EUROPE|GERMANY|FRANCE|ITALY|SPAIN|NETHERLANDS|BELGIUM|POLAND|AUSTRIA|SWEDEN|DENMARK|ĐỨC|PHÁP|Ý|TÂY BAN NHA|CHÂU ÂU)(?:\b|$)/.test(u)) {
+      return 'EU';
+    }
+    return 'OTHER_COUNTRY';
+  }
+
+  private async resolveCountryZones(country?: string | null, previewBatchId?: string) {
+    const clean = country?.trim() || '';
+    if (!clean) {
+      return {
+        countryTerms: [] as string[],
+        matchedZones: [] as string[],
+        carrierMatchedZones: new Map<string, Set<string>>(),
+        czHits: [] as Array<{
+          partnerId: string;
+          carrierCode: string;
+          serviceName: string | null;
+          countryName: string;
+          zoneCode: string;
+          sourceSheetName: string;
+        }>,
+      };
+    }
+
+    const upper = clean.toUpperCase();
+    let countryTerms = [clean];
+    if (upper === 'USA' || upper === 'US' || upper === 'UNITED STATES') {
+      countryTerms = ['USA', 'United States', 'U.S.A'];
+    } else if (upper === 'UK' || upper === 'UNITED KINGDOM') {
+      countryTerms = ['United Kingdom', 'UK', 'Great Britain', 'England'];
+    } else if (upper === 'AU' || upper === 'AUSTRALIA') {
+      countryTerms = ['Australia'];
+    } else if (upper === 'NZ' || upper === 'NEW ZEALAND') {
+      countryTerms = ['New Zealand'];
+    }
+
+    const batchFilter = previewBatchId ? { id: previewBatchId } : { batchStatus: 'ACTIVE' };
+
+    const czRows = await this.prisma.countryZoneMapping.findMany({
+      where: {
+        receipt: { batches: { some: batchFilter } },
+        OR: countryTerms.map((term) => ({ countryName: { contains: term } })),
+      },
+      take: 60,
+    });
+
+    const matchedZones = Array.from(
+      new Set(czRows.filter((z) => z.zoneCode !== 'NOT_SERVICED').map((z) => z.zoneCode.toUpperCase())),
+    );
+    const carrierMatchedZones = new Map<string, Set<string>>();
+    for (const z of czRows) {
+      if (z.zoneCode === 'NOT_SERVICED') continue;
+      const key = `${z.partnerId}:${z.carrierCode}`.toUpperCase();
+      if (!carrierMatchedZones.has(key)) carrierMatchedZones.set(key, new Set());
+      carrierMatchedZones.get(key)!.add(z.zoneCode.toUpperCase());
+
+      const carrierKey = `CARRIER:${z.carrierCode}`.toUpperCase();
+      if (!carrierMatchedZones.has(carrierKey)) carrierMatchedZones.set(carrierKey, new Set());
+      carrierMatchedZones.get(carrierKey)!.add(z.zoneCode.toUpperCase());
+    }
+
+    return {
+      countryTerms,
+      matchedZones,
+      carrierMatchedZones,
+      czHits: czRows.map((z) => ({
+        partnerId: z.partnerId,
+        carrierCode: z.carrierCode,
+        serviceName: z.serviceName,
+        countryName: z.countryName,
+        zoneCode: z.zoneCode,
+        sourceSheetName: z.sourceSheetName,
+      })),
+    };
+  }
+
+  private matchesExactToken(haystackUpper: string, needleUpper: string): boolean {
+    if (haystackUpper === needleUpper) return true;
+    const escaped = needleUpper.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![A-Z0-9])${escaped}(?![A-Z0-9])`).test(haystackUpper);
+  }
+
+  private shouldIncludeRateForCountry(
+    r: { partnerId: string; carrierCode: string | null; regionCode: string; destZone: string },
+    country: string | null | undefined,
+    regionHint: string | null | undefined,
+    countryTerms: string[],
+    carrierMatchedZones: Map<string, Set<string>>,
+  ): boolean {
+    if (!country) return true;
+    if (r.regionCode !== 'MULTI_ZONE') {
+      const expectedCountryRegion = this.mapCountryInputToRegionCode(country);
+      if (expectedCountryRegion === 'OTHER_COUNTRY') {
+        return false; // Never leak AU/US/EU rates into non-listed country queries like Japan!
+      }
+      if (expectedCountryRegion && r.regionCode !== expectedCountryRegion) {
+        if (!(expectedCountryRegion === 'UK' && r.regionCode === 'EU')) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    const destUpper = r.destZone.toUpperCase();
+    const partnerCarrierZones =
+      carrierMatchedZones.get(`${r.partnerId}:${r.carrierCode || ''}`.toUpperCase()) ||
+      carrierMatchedZones.get(`CARRIER:${r.carrierCode || ''}`.toUpperCase());
+
+    const directMatch =
+      countryTerms.some((t) => this.matchesExactToken(destUpper, t.toUpperCase())) ||
+      (regionHint ? destUpper === regionHint : false);
+
+    if (partnerCarrierZones && partnerCarrierZones.size > 0) {
+      const matchedZone = Array.from(partnerCarrierZones).some((z) =>
+        this.matchesExactToken(destUpper, z),
+      );
+      return matchedZone || directMatch;
+    }
+
+    return directMatch;
+  }
+
+  async compareQuotes(input: {
+    region: string;
+    country?: string;
+    weightKg: number;
+    lengthCm?: number;
+    widthCm?: number;
+    heightCm?: number;
+    commodityCode?: string;
+    itemCount?: number;
+    packageCount?: number;
+    destinationZip?: string;
+    requireVat?: boolean;
+    shipDate?: string;
+    batchId?: string;
+    cliffPolicy?: CliffPolicy;
+    markupPercent?: number;
+  }) {
+    const targetDate = input.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
+
+    const previewBatchId = input.batchId?.trim() || undefined;
+    const selectedBatch = previewBatchId
+      ? await this.prisma.candidateBatch.findUnique({ where: { id: previewBatchId }, select: { batchStatus: true } })
+      : null;
+    const isPreviewMode = Boolean(previewBatchId) && selectedBatch?.batchStatus !== 'ACTIVE';
+
+    // Optional country -> zone lookup for MULTI_ZONE matching + unserviced / missing zone reporting
+    const { countryTerms, matchedZones, carrierMatchedZones, czHits } =
+      await this.resolveCountryZones(input.country, previewBatchId);
+
+    const whereRates: Record<string, unknown> = {
+      ruleCheckStatus: { not: 'ERROR' },
+      batch: previewBatchId
+        ? { id: previewBatchId }
+        : {
+            batchStatus: 'ACTIVE',
+            AND: [
+              { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+              { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+            ],
+          },
+    };
+
+    if (input.region && input.region !== 'ALL') {
+      const targetRegions = input.region === 'UK' ? ['UK', 'EU'] : [input.region];
+      whereRates.regionCode =
+        matchedZones.length > 0
+          ? { in: [...targetRegions, 'MULTI_ZONE'] }
+          : { in: targetRegions };
+    }
+
+    const allRates = await this.prisma.candidateItem.findMany({
+      where: whereRates,
+      include: { batch: { select: { receiptId: true } } },
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
+    });
+    // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
+    const rawRates = allRates.filter(
+      (r) => !isLocalDelivery(r.destZone) && destinationMatch(input.country || '', r) !== 'OTHER_COUNTRY',
+    );
+
+    const ruleStatusFilter = isPreviewMode ? ['ACTIVE', 'APPROVED', 'PENDING_REVIEW'] : ['ACTIVE'];
+    const [rawComms, rawMandatory, rawBlocking, rawExemptions] = await Promise.all([
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ruleCategory: { in: ['COMMODITY', 'IMPORT_SURCHARGE'] },
+          ruleStatus: { in: isPreviewMode ? [...ruleStatusFilter, 'HOLD'] : ['ACTIVE'] },
+          ...(isPreviewMode ? {} : this.ruleEffectivity(targetDate)),
+        },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: { ruleCategory: 'MANDATORY_FEE', ruleStatus: 'ACTIVE', ...this.ruleEffectivity(targetDate) },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ...this.ruleEffectivity(targetDate),
+          OR: [
+            { ruleCategory: 'MANDATORY_FEE', ruleStatus: { in: ['HOLD', 'NEED_REVIEW', 'PENDING_REVIEW', 'APPROVED'] } },
+            {
+              ruleCategory: 'UNSUPPORTED_RULE',
+              ruleStatus: { in: ['NEED_REVIEW', 'HOLD'] },
+              chargeScope: 'MANDATORY_BASELINE',
+            },
+          ],
+        },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ruleCategory: 'EXEMPTION',
+          ruleStatus: { in: ruleStatusFilter },
+        },
+      }),
+    ]);
+
+    const commodities: SurchargeCommodityModel[] = rawComms.map((c) => ({
+      partnerId: c.partnerId,
+      receiptId: c.receiptId,
+      serviceCode: c.serviceCode,
+      targetRegion: c.targetRegion,
+      commodityCode: c.commodityCode || '',
+      commodityNameVi: c.commodityNameVi || '',
+      surchargeAmount: c.surchargeAmount,
+      surchargeUnit: (c.surchargeUnit as SurchargeCommodityModel['surchargeUnit']) || 'PER_KG',
+      currency: c.currency || 'VND',
+      minSurchargeAmount: c.minSurchargeAmount ?? null,
+      tiersJson: c.tiersJson ?? null,
+      sourceSheetName: c.sourceSheetName || undefined,
+      notes: c.notes || undefined,
+    }));
+
+    const mandatoryByPartner = new Map<string, MandatoryFeeModel[]>();
+    for (const f of rawMandatory) {
+      if (!mandatoryByPartner.has(f.partnerId)) mandatoryByPartner.set(f.partnerId, []);
+      mandatoryByPartner.get(f.partnerId)!.push({
+        partnerId: f.partnerId,
+        receiptId: f.receiptId,
+        serviceCode: f.serviceCode,
+        ruleCategory: f.ruleCategory,
+        ruleStatus: f.ruleStatus,
+        combinationMode: f.combinationMode,
+        commodityCode: f.commodityCode || 'FEE',
+        commodityNameVi: f.commodityNameVi || f.commodityCode || 'Phụ phí bắt buộc',
+        targetRegion: f.targetRegion,
+        surchargeAmount: f.surchargeAmount,
+        surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
+        minSurchargeAmount: f.minSurchargeAmount ?? null,
+        sourceSheetName: f.sourceSheetName || undefined,
+        sourceRowIndex: f.sourceRowIndex || undefined,
+        notes: f.notes || undefined,
+      });
+    }
+
+    const blockingByPartner = new Map<
+      string,
+      NonNullable<CalculateQuoteOptions['blockingSheetRules']>
+    >();
+    if (!isPreviewMode) {
+      for (const blk of rawBlocking) {
+        if (!blockingByPartner.has(blk.partnerId)) blockingByPartner.set(blk.partnerId, []);
+        blockingByPartner.get(blk.partnerId)!.push({
+          partnerId: blk.partnerId,
+          receiptId: blk.receiptId,
+          serviceCode: blk.serviceCode,
+          targetRegion: blk.targetRegion,
+          ruleCategory: blk.ruleCategory,
+          ruleStatus: blk.ruleStatus,
+          commodityNameVi: blk.commodityNameVi || blk.commodityCode || 'Quy tắc chưa hỗ trợ',
+          sourceSheetName: blk.sourceSheetName || undefined,
+          notes: blk.notes || undefined,
+        });
+      }
+    }
+
+    // Group rates by serviceCode
+    const allMapped: CandidateItemModel[] = [];
+    for (const r of rawRates) {
+      if (
+        !this.shouldIncludeRateForCountry(
+          r,
+          input.country,
+          input.region,
+          countryTerms,
+          carrierMatchedZones,
+        )
+      ) {
+        continue;
+      }
+      allMapped.push(this.mapRawCandidateItem(r));
+    }
+
+    const resolvedAll = await this.applyActiveFuelRules(allMapped, targetDate);
+    const byService = new Map<string, CandidateItemModel[]>();
+    for (const item of resolvedAll) {
+      if (!byService.has(item.serviceCode)) byService.set(item.serviceCode, []);
+      byService.get(item.serviceCode)!.push(item);
+    }
+
+    const comparisons = [];
+    const coverageByBatch = await this.loadCoverage([...byService.values()].map((r) => r[0].batchId));
+    const fxFor = await this.fxForServices(
+      [...byService.values()].map((r) => r[0].batchId),
+      await this.loadActiveFxRatesMap(),
+    );
+    for (const [svcCode, svcRates] of byService.entries()) {
+      try {
+        const sheetName = svcRates[0].provenance.sheetName || '';
+        const { partnersWithCatalog, remoteZipcodes } = await this.loadRemoteZipContext(
+          input.destinationZip, [svcRates[0].partnerId],
+          resolvePostalRegion(input.country, svcRates[0].regionCode), targetDate, svcRates[0],
+          isPreviewMode, svcRates[0].receiptId,
+        );
+        const exemptFlags: string[] = [];
+        for (const ex of rawExemptions) {
+          if (ex.partnerId !== svcRates[0].partnerId) continue;
+          if (!this.isReviewedRule(ex, isPreviewMode)) continue;
+          if (ex.sourceSheetName && sheetName && ex.sourceSheetName.toLowerCase() !== sheetName.toLowerCase()) continue;
+          if (ex.tiersJson) {
+            try {
+              const p = JSON.parse(ex.tiersJson) as { exemptFlags?: string[] };
+              if (Array.isArray(p.exemptFlags)) {
+                for (const fl of p.exemptFlags) if (!exemptFlags.includes(fl)) exemptFlags.push(fl);
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        const context = coverageByBatch.get(svcRates[0].batchId);
+        const coverage = context
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm }, svcRates[0].dimDivisor)
+          : null;
+        const res = this.engine.calculateQuote(
+          {
+            serviceCode: svcCode,
+            region: svcRates[0].regionCode,
+            countryHint: input.country,
+            weightKg: input.weightKg,
+            lengthCm: input.lengthCm,
+            widthCm: input.widthCm,
+            heightCm: input.heightCm,
+            commodityCode: input.commodityCode,
+            itemCount: input.itemCount,
+            packageCount: input.packageCount,
+            destinationZip: input.destinationZip,
+            requireVat: input.requireVat,
+            shipDate: targetDate,
+            cliffPolicy: input.cliffPolicy,
+          },
+          svcRates,
+          commodities,
+          remoteZipcodes,
+          mandatoryByPartner.get(svcRates[0].partnerId) || [],
+          {
+            partnerHasRemoteCatalog: partnersWithCatalog.has(svcRates[0].partnerId),
+            fxRates: fxFor(svcRates[0].batchId, svcRates[0].provenance.sheetName || ''),
+            exemptFlags,
+            isOpsConfirmedBatch: !isPreviewMode,
+            blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
+            preflightAssumptions: [
+              ...(coverage?.assumptions ?? []),
+              ...(destinationMatch(input.country || '', svcRates[0]) === 'UNCONFIRMED'
+                ? [{
+                    code: 'DESTINATION_UNCONFIRMED',
+                    messageVi: 'Chưa xác minh tuyến này có nhận hàng đi ' + (input.country || '') + '. Kiểm tra trước khi báo khách.',
+                    priceImpact: 'UNKNOWN' as const,
+                    sourceRef: 'Sheet ' + (svcRates[0].provenance.sheetName || ''),
+                  }]
+                : []),
+            ],
+            preflightBlockReason: coverage?.blockReason ?? undefined,
+          },
+        );
+        const costFinal = res.level3FinalAllin ?? null;
+        const sellPrice =
+          res.isQuotable && costFinal !== null
+            ? res.currency === 'VND'
+              ? Math.round(costFinal * (1 + markupPct / 100))
+              : Math.round(costFinal * (1 + markupPct / 100) * 100) / 100
+            : null;
+        comparisons.push({
+          partner_id: res.partnerId,
+          partner_name: res.partnerName,
+          service_code: res.serviceCode,
+          service_name: res.serviceName,
+          dest_zone: svcRates[0].destZone,
+          region: res.region,
+          currency: res.currency,
+          chargeable_weight_kg: res.chargeableWeightKg,
+          level1_raw_rate: res.level1RawRate,
+          level2_baseline_allin: res.level2BaselineAllin ?? null,
+          level3_final_allin: costFinal,
+          markup_percent: markupPct,
+          sell_price: sellPrice,
+          fuel_status: res.fuelStatus,
+          quote_status: res.quoteStatus,
+          confidence: res.confidence,
+          is_quotable: res.isQuotable,
+          unquotable_reason: res.unquotableReason || null,
+          assumptions: res.assumptions,
+          sheet_name: res.provenance.sheetName,
+          cell_address: res.provenance.cellAddress,
+        });
+      } catch {
+        // Skip unmatched service
+      }
+    }
+
+    // Also include explicit BLOCKED rows for country_zone hits that lack rate columns or are '-' NOT_SERVICED (e.g. Japan -> UPS Zone 3A)
+    const blockedCountryRoutes = [];
+    if (input.country && comparisons.length === 0 && czHits.length > 0) {
+      const seenBlk = new Set<string>();
+      for (const hit of czHits) {
+        const blkKey = `${hit.partnerId}::${hit.sourceSheetName}::${hit.zoneCode}`;
+        if (seenBlk.has(blkKey)) continue;
+        seenBlk.add(blkKey);
+        const reason =
+          hit.zoneCode === 'NOT_SERVICED'
+            ? `Hãng ${hit.partnerId} (${hit.sourceSheetName}) không phục vụ "${hit.countryName}" (ký hiệu "-").`
+            : `Quốc gia "${hit.countryName}" thuộc ${hit.zoneCode} trên sheet ${hit.sourceSheetName}, nhưng bảng giá chưa có cột cước cho ${hit.zoneCode}.`;
+        blockedCountryRoutes.push({
+          partner_id: hit.partnerId,
+          partner_name: hit.partnerId,
+          service_code: `${hit.partnerId}_${hit.sourceSheetName}_${hit.zoneCode}`,
+          service_name: `${hit.partnerId} · ${hit.sourceSheetName} (${hit.serviceName || hit.zoneCode})`,
+          dest_zone: hit.zoneCode,
+          region: 'MULTI_ZONE',
+          currency: 'VND',
+          chargeable_weight_kg: input.weightKg,
+          level1_raw_rate: 0,
+          level2_baseline_allin: null,
+          level3_final_allin: null,
+          markup_percent: markupPct,
+          sell_price: null,
+          fuel_status: 'UNKNOWN',
+          quote_status: 'BLOCKED',
+          confidence: 'FROM_FILE',
+          is_quotable: false,
+          unquotable_reason: reason,
+          assumptions: [],
+          sheet_name: hit.sourceSheetName,
+          cell_address: 'T..X',
+        });
+      }
+      comparisons.push(...blockedCountryRoutes);
+    }
+
+    // Sort: Quotable cheapest first, then unquotable
+    comparisons.sort(compareOptions);
+
+    return {
+      target_date: targetDate,
+      matched_zones: matchedZones,
+      markup_percent: markupPct,
+      total_options: comparisons.length,
+      options: comparisons,
+    };
+  }
+
+  /**
+   * Natural-language smart query strictly grounded in ACTIVE P0 rates (BE-32 / RV-02):
+   * AI parses user intent -> deterministic Code queries P0 & computes quotes (zero AI number guessing).
+   */
+  async smartQueryQuotes(input: {
+    query: string;
+    weightKg?: number;
+    requireVat?: boolean;
+    markupPercent?: number;
+    shipDate?: string;
+  }) {
+    const intent = await this.aiGateway.parseNaturalQuoteQuery(input.query);
+    const effectiveWeightKg = intent.weight_kg ?? input.weightKg ?? 2.0;
+    const targetDate = input.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
+
+    const { countryTerms, matchedZones, carrierMatchedZones } =
+      await this.resolveCountryZones(intent.country);
+
+    const whereRates: Record<string, unknown> = {
+      ruleCheckStatus: { not: 'ERROR' },
+      batch: {
+        batchStatus: 'ACTIVE',
+        AND: [
+          { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: targetDate } }] },
+          { OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }] },
+        ],
+      },
+    };
+
+    if (intent.carrier_filter) {
+      whereRates.carrierCode = intent.carrier_filter;
+    }
+
+    if (intent.region && intent.region !== 'ALL') {
+      const targetRegions =
+        intent.region === 'UK' ? ['UK', 'EU'] : [intent.region];
+      whereRates.regionCode =
+        matchedZones.length > 0 ? { in: [...targetRegions, 'MULTI_ZONE'] } : { in: targetRegions };
+    } else if (matchedZones.length > 0 && intent.country) {
+      whereRates.regionCode = { in: ['MULTI_ZONE', intent.country.toUpperCase()] };
+    }
+
+    const allRates = await this.prisma.candidateItem.findMany({
+      where: whereRates,
+      include: { batch: { select: { receiptId: true } } },
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
+    });
+    // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
+    const rawRates = allRates.filter(
+      (r) => !isLocalDelivery(r.destZone) && destinationMatch(intent.country || '', r) !== 'OTHER_COUNTRY',
+    );
+
+    const [rawComms, rawMandatory, rawBlocking, rawNotes] = await Promise.all([
+      this.prisma.surchargeRule.findMany({
+        where: { ruleCategory: { in: ['COMMODITY', 'IMPORT_SURCHARGE'] }, ruleStatus: 'ACTIVE', ...this.ruleEffectivity(targetDate) },
+      }),
+      this.prisma.surchargeRule.findMany({ where: { ruleCategory: 'MANDATORY_FEE', ruleStatus: 'ACTIVE', ...this.ruleEffectivity(targetDate) } }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ...this.ruleEffectivity(targetDate),
+          OR: [
+            { ruleCategory: 'MANDATORY_FEE', ruleStatus: { in: ['HOLD', 'NEED_REVIEW', 'PENDING_REVIEW', 'APPROVED'] } },
+            {
+              ruleCategory: 'UNSUPPORTED_RULE',
+              ruleStatus: { in: ['NEED_REVIEW', 'HOLD'] },
+              chargeScope: 'MANDATORY_BASELINE',
+            },
+          ],
+        },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ruleCategory: {
+            in: ['MANDATORY_FEE', 'COMMODITY', 'IMPORT_SURCHARGE', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'],
+          },
+          ruleStatus: { in: ['ACTIVE', 'HOLD', 'NEED_REVIEW', 'PENDING_REVIEW', 'APPROVED'] },
+        ...this.ruleEffectivity(targetDate),
+        },
+        take: 150,
+      }),
+    ]);
+
+    const commodities: SurchargeCommodityModel[] = rawComms.map((c) => ({
+      partnerId: c.partnerId,
+      receiptId: c.receiptId,
+      serviceCode: c.serviceCode,
+      targetRegion: c.targetRegion,
+      commodityCode: c.commodityCode || '',
+      commodityNameVi: c.commodityNameVi || '',
+      surchargeAmount: c.surchargeAmount,
+      surchargeUnit: (c.surchargeUnit as SurchargeCommodityModel['surchargeUnit']) || 'PER_KG',
+      currency: c.currency || 'VND',
+      minSurchargeAmount: c.minSurchargeAmount ?? null,
+      tiersJson: c.tiersJson ?? null,
+      sourceSheetName: c.sourceSheetName || undefined,
+      notes: c.notes || undefined,
+    }));
+
+    const mandatoryByPartner = new Map<string, MandatoryFeeModel[]>();
+    for (const f of rawMandatory) {
+      if (!mandatoryByPartner.has(f.partnerId)) mandatoryByPartner.set(f.partnerId, []);
+      mandatoryByPartner.get(f.partnerId)!.push({
+        partnerId: f.partnerId,
+        receiptId: f.receiptId,
+        serviceCode: f.serviceCode,
+        ruleCategory: f.ruleCategory,
+        ruleStatus: f.ruleStatus,
+        combinationMode: f.combinationMode,
+        commodityCode: f.commodityCode || 'FEE',
+        commodityNameVi: f.commodityNameVi || f.commodityCode || 'Phụ phí bắt buộc',
+        targetRegion: f.targetRegion,
+        surchargeAmount: f.surchargeAmount,
+        surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
+        minSurchargeAmount: f.minSurchargeAmount ?? null,
+        sourceSheetName: f.sourceSheetName || undefined,
+        sourceRowIndex: f.sourceRowIndex || undefined,
+        notes: f.notes || undefined,
+      });
+    }
+
+    const blockingByPartner = new Map<
+      string,
+      NonNullable<CalculateQuoteOptions['blockingSheetRules']>
+    >();
+    for (const blk of rawBlocking) {
+      if (!blockingByPartner.has(blk.partnerId)) blockingByPartner.set(blk.partnerId, []);
+      blockingByPartner.get(blk.partnerId)!.push({
+        partnerId: blk.partnerId,
+        receiptId: blk.receiptId,
+        serviceCode: blk.serviceCode,
+        targetRegion: blk.targetRegion,
+        ruleCategory: blk.ruleCategory,
+        ruleStatus: blk.ruleStatus,
+        commodityNameVi: blk.commodityNameVi || blk.commodityCode || 'Quy tắc chưa hỗ trợ',
+        sourceSheetName: blk.sourceSheetName || undefined,
+        notes: blk.notes || undefined,
+      });
+    }
+
+    const notesByPartner = new Map<string, ExcelNoteSummary[]>();
+    for (const n of rawNotes) {
+      if (!notesByPartner.has(n.partnerId)) notesByPartner.set(n.partnerId, []);
+      notesByPartner.get(n.partnerId)!.push({
+        category: n.ruleCategory,
+        title: n.commodityNameVi || n.commodityCode || 'Lưu ý',
+        amount: n.ruleStatus === 'ACTIVE' && n.surchargeAmount > 0 ? n.surchargeAmount : null,
+        unit: n.surchargeUnit,
+        source_sheet: n.sourceSheetName,
+        source_row: n.sourceRowIndex,
+        notes: n.notes || '',
+        is_ai_extracted: (n.notes || '').startsWith('[AI'),
+      });
+    }
+
+    const allMapped: CandidateItemModel[] = [];
+    for (const r of rawRates) {
+      if (
+        !this.shouldIncludeRateForCountry(
+          r,
+          intent.country,
+          intent.region,
+          countryTerms,
+          carrierMatchedZones,
+        )
+      ) {
+        continue;
+      }
+      if (intent.service_variant === 'DOC' && !/TÀI LIỆU|_DOC_/i.test(`${r.serviceName} ${r.serviceCode}`)) {
+        continue;
+      }
+      if (intent.service_variant === 'PKG' && !/HÀNG HÓA|_PKG_/i.test(`${r.serviceName} ${r.serviceCode}`)) {
+        continue;
+      }
+      allMapped.push(this.mapRawCandidateItem(r));
+    }
+
+    const resolvedAll = await this.applyActiveFuelRules(allMapped, targetDate);
+    const byService = new Map<string, CandidateItemModel[]>();
+    for (const item of resolvedAll) {
+      if (!byService.has(item.serviceCode)) byService.set(item.serviceCode, []);
+      byService.get(item.serviceCode)!.push(item);
+    }
+
+    const remoteZipcodes = new Map<string, RemoteZipcodeModel>();
+    const evaluated: Array<{
+      partner_id: string;
+      partner_name: string;
+      service_code: string;
+      service_name: string;
+      dest_zone: string;
+      region: string;
+      currency: string;
+      chargeable_weight_kg: number;
+      level1_raw_rate: number;
+      level2_baseline_allin: number | null;
+      level3_final_allin: number | null;
+      sell_price: number | null;
+      fuel_status: string;
+      is_quotable: boolean;
+      unquotable_reason: string | null;
+      sheet_name?: string;
+      cell_address?: string;
+      excel_notes: ExcelNoteSummary[];
+      warnings?: string[];
+    }> = [];
+
+    const coverageByBatch = await this.loadCoverage([...byService.values()].map((r) => r[0].batchId));
+    const fxFor = await this.fxForServices(
+      [...byService.values()].map((r) => r[0].batchId),
+      await this.loadActiveFxRatesMap(),
+    );
+    for (const [svcCode, svcRates] of byService.entries()) {
+      try {
+        const context = coverageByBatch.get(svcRates[0].batchId);
+        const coverage = context
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor)
+          : null;
+        const res = this.engine.calculateQuote(
+          {
+            serviceCode: svcCode,
+            region: svcRates[0].regionCode,
+            countryHint: intent.country || undefined,
+            weightKg: effectiveWeightKg,
+            requireVat: input.requireVat ?? true,
+            shipDate: targetDate,
+          },
+          svcRates,
+          commodities,
+          remoteZipcodes,
+          mandatoryByPartner.get(svcRates[0].partnerId) || [],
+          {
+            fxRates: fxFor(svcRates[0].batchId, svcRates[0].provenance.sheetName || ''),
+            blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
+            preflightAssumptions: [
+              ...(coverage?.assumptions ?? []),
+              ...(destinationMatch(intent.country || '', svcRates[0]) === 'UNCONFIRMED'
+                ? [{
+                    code: 'DESTINATION_UNCONFIRMED',
+                    messageVi: 'Chưa xác minh tuyến này có nhận hàng đi ' + (intent.country || '') + '. Kiểm tra trước khi báo khách.',
+                    priceImpact: 'UNKNOWN' as const,
+                    sourceRef: 'Sheet ' + (svcRates[0].provenance.sheetName || ''),
+                  }]
+                : []),
+            ],
+            preflightBlockReason: coverage?.blockReason ?? undefined,
+          },
+        );
+        const costFinal = res.level3FinalAllin ?? null;
+        const sellPrice =
+          res.isQuotable && costFinal !== null
+            ? res.currency === 'VND'
+              ? Math.round(costFinal * (1 + markupPct / 100))
+              : Math.round(costFinal * (1 + markupPct / 100) * 100) / 100
+            : null;
+        const sheetName = res.provenance.sheetName || '';
+        const scopedNotes = (notesByPartner.get(res.partnerId) || [])
+          .filter((n) => !n.source_sheet || n.source_sheet.toLowerCase() === sheetName.toLowerCase())
+          .slice(0, 6);
+
+        evaluated.push({
+          partner_id: res.partnerId,
+          partner_name: res.partnerName,
+          service_code: res.serviceCode,
+          service_name: res.serviceName,
+          dest_zone: svcRates[0].destZone,
+          region: res.region,
+          currency: res.currency,
+          chargeable_weight_kg: res.chargeableWeightKg,
+          level1_raw_rate: res.level1RawRate,
+          level2_baseline_allin: res.level2BaselineAllin ?? null,
+          level3_final_allin: costFinal,
+          sell_price: sellPrice,
+          fuel_status: res.fuelStatus,
+          is_quotable: res.isQuotable,
+          unquotable_reason: res.unquotableReason || null,
+          sheet_name: res.provenance.sheetName,
+          cell_address: res.provenance.cellAddress,
+          excel_notes: scopedNotes,
+          warnings: res.assumptions
+            .filter((a) => a.code !== 'VAT_COMPANY_DEFAULT_SCOPE' && a.code !== 'VAT_TRUNCATED_NEU_LAY')
+            .map((a) => a.messageVi),
+        });
+      } catch {
+        // Skip unmatched service
+      }
+    }
+
+    // Sort quotable cheapest first, then unquotable cheapest raw rate
+    evaluated.sort(compareOptions);
+
+    const finalOptions = topPerCurrency(evaluated, intent.top_n, intent.group_by_partner);
+
+    return {
+      parsed_intent: {
+        ...intent,
+        effective_weight_kg: effectiveWeightKg,
+        matched_zones: matchedZones,
+      },
+      total_candidates: evaluated.length,
+      total_quotable: evaluated.filter((o) => o.is_quotable).length,
+      options: finalOptions,
+    };
+  }
+
+  async listSnapshots(search = '') {
+    const where: Record<string, unknown> = {};
+    if (search.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { snapshotCode: { contains: q } },
+        { serviceCode: { contains: q } },
+        { region: { contains: q } },
+        { partnerId: { contains: q } },
+      ];
+    }
+
+    const rows = await this.prisma.quoteSnapshot.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    const texts = await this.serviceTexts(rows.map((r) => r.serviceCode));
+    const currencies = await this.snapshotCurrencies(rows);
+
+    return rows.map((r) => ({
+      id: r.id,
+      snapshot_code: r.snapshotCode,
+      is_preview: r.snapshotCode.startsWith('NHAP-'),
+      partner_id: r.partnerId,
+      service_code: r.serviceCode,
+      region: r.region,
+      actual_weight_kg: r.actualWeightKg,
+      chargeable_weight_kg: r.chargeableWeightKg,
+      level1_raw_rate: r.level1RawRate,
+      level2_baseline: r.level2Baseline,
+      level3_final: r.level3Final,
+      is_quotable: r.isQuotable === 1,
+      p0_handoff_id: r.p0HandoffId,
+      currency: currencies.get(r.snapshotCode) ?? null,
+      unquotable_reason: storedUnquotableReason(r.requestPayload),
+      request_payload: JSON.parse(r.requestPayload || '{}'),
+      breakdown: JSON.parse(r.breakdownJson || '[]'),
+      customer_view: buildCustomerView({
+        total: r.level3Final,
+        breakdown: JSON.parse(r.breakdownJson || '[]'),
+        serviceTexts: texts.get(r.serviceCode) ?? [],
+        hiddenNames: [r.partnerId],
+      }),
+      created_at: r.createdAt,
+    }));
+  }
+
+  /**
+   * Loại tiền của từng bản lưu. Bản mới ghi sẵn trong request_payload; bản cũ suy từ bảng giá,
+   * và để null (không đoán) khi dịch vụ đó từng có hơn một loại tiền.
+   */
+  private async snapshotCurrencies(
+    rows: Array<{ snapshotCode: string; serviceCode: string; requestPayload: string | null }>,
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    const legacy: typeof rows = [];
+    for (const row of rows) {
+      const stored = (JSON.parse(row.requestPayload || '{}') as { quoteCurrency?: string }).quoteCurrency;
+      if (stored) result.set(row.snapshotCode, stored);
+      else legacy.push(row);
+    }
+    if (legacy.length === 0) return result;
+    const items = await this.prisma.candidateItem.findMany({
+      where: { serviceCode: { in: Array.from(new Set(legacy.map((r) => r.serviceCode))) } },
+      distinct: ['serviceCode', 'currency'],
+      select: { serviceCode: true, currency: true },
+    });
+    for (const row of legacy) {
+      const found = new Set(items.filter((i) => i.serviceCode === row.serviceCode).map((i) => i.currency || 'VND'));
+      if (found.size === 1) result.set(row.snapshotCode, [...found][0]);
+    }
+    return result;
+  }
+
+  /** Chữ mô tả dịch vụ trong bảng giá, dùng để nhận tên hãng và thời gian giao cho phiếu khách. */
+  private async serviceTexts(codes: string[]): Promise<Map<string, string[]>> {
+    const items = await this.prisma.candidateItem.findMany({
+      where: { serviceCode: { in: Array.from(new Set(codes)) } },
+      distinct: ['serviceCode'],
+      select: { serviceCode: true, carrierCode: true, destZone: true, sourceSheetName: true },
+    });
+    return new Map(
+      items.map((i) => [i.serviceCode, [i.destZone, i.sourceSheetName, i.carrierCode].filter((t): t is string => Boolean(t))]),
+    );
+  }
+
+  async getSnapshotByCode(code: string) {
+    const r = await this.prisma.quoteSnapshot.findUnique({
+      where: { snapshotCode: code },
+    });
+    if (!r) {
+      throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
+    }
+    return {
+      id: r.id,
+      snapshot_code: r.snapshotCode,
+      is_preview: r.snapshotCode.startsWith('NHAP-'),
+      partner_id: r.partnerId,
+      service_code: r.serviceCode,
+      region: r.region,
+      actual_weight_kg: r.actualWeightKg,
+      chargeable_weight_kg: r.chargeableWeightKg,
+      level1_raw_rate: r.level1RawRate,
+      level2_baseline: r.level2Baseline,
+      level3_final: r.level3Final,
+      is_quotable: r.isQuotable === 1,
+      p0_handoff_id: r.p0HandoffId,
+      currency: (await this.snapshotCurrencies([r])).get(r.snapshotCode) ?? null,
+      unquotable_reason: storedUnquotableReason(r.requestPayload),
+      request_payload: JSON.parse(r.requestPayload || '{}'),
+      breakdown: JSON.parse(r.breakdownJson || '[]'),
+      customer_view: buildCustomerView({
+        total: r.level3Final,
+        breakdown: JSON.parse(r.breakdownJson || '[]'),
+        serviceTexts: (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
+        hiddenNames: [r.partnerId],
+      }),
+      created_at: r.createdAt,
+    };
+  }
+
+  /** Tỷ giá cho từng dịch vụ khi so nhiều bảng: ưu tiên số ghi trên sheet của chính bảng đó. */
+  private async fxForServices(
+    batchIds: string[],
+    base: Record<string, number>,
+  ): Promise<(batchId: string, sheetName: string) => Record<string, number>> {
+    const batches = await this.prisma.candidateBatch.findMany({
+      where: { id: { in: [...new Set(batchIds)] } },
+      select: { id: true, parserVersion: true },
+    });
+    const metaById = new Map(batches.map((b) => [b.id, b.parserVersion]));
+    return (batchId, sheetName) => applySheetFixedFx(base, metaById.get(batchId), sheetName).rates;
+  }
+
+  private async loadActiveFxRatesMap(): Promise<Record<string, number>> {
+    const rows = await this.prisma.fxRateConfig.findMany({
+      where: { isActive: 1 },
+    });
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      if (r.currency && Number.isFinite(r.rateToVnd) && r.rateToVnd > 0) {
+        map[r.currency.toUpperCase()] = r.rateToVnd;
+      }
+    }
+    return map;
+  }
+}

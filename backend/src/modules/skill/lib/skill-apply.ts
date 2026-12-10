@@ -1,0 +1,149 @@
+import { SkillContext } from './context';
+import { FileParseOutput } from '@modules/parser/parser.dispatcher';
+import { SkillAutoApplyResult, SkillSheetOverride, SkillSurchargeTemplate } from '../skill.types';
+import { safeJsonParse, normalizeSheetKey } from './shared';
+import { remoteGroupKeys, remoteGroupId, ruleMemoryKey } from '../rule-memory';
+
+export async function findActiveSkillForPartner(ctx: SkillContext, partnerId: string) {
+  return ctx.prisma.partnerSkill.findFirst({
+    where: { partnerId, status: 'ACTIVE' },
+    orderBy: { version: 'desc' },
+  });
+}
+
+export async function applySkillToParsedData(ctx: SkillContext, 
+  skillId: string,
+  parseOutput: FileParseOutput,
+): Promise<SkillAutoApplyResult | null> {
+  const skill = await ctx.prisma.partnerSkill.findUnique({ where: { id: skillId } });
+  if (!skill || skill.status !== 'ACTIVE') return null;
+
+  const overrides = safeJsonParse<SkillSheetOverride[]>(skill.sheetOverridesJson, []);
+  const overrideMap = new Map(overrides.map((o) => [normalizeSheetKey(o.sheetName), o]));
+  const surchargeTemplates = safeJsonParse<SkillSurchargeTemplate[]>(
+    skill.surchargeTemplatesJson,
+    [],
+  );
+
+  let itemsAutoFilled = 0;
+  const autoResolvedMap = new Map<
+    string,
+    SkillAutoApplyResult['autoResolvedEntries'][number]
+  >();
+
+  for (const item of parseOutput.items) {
+    const sheetName = item.sourceSheetOrPage || 'DEFAULT';
+    const ov = overrideMap.get(normalizeSheetKey(sheetName));
+    // Chỉ dùng lại giá trị đã biết của đúng sheet này; sheet mới vẫn là "chưa rõ"
+    const targetFuel = ov?.fuelStatus;
+    const targetFuelPct = ov?.fuelRatePercent;
+    const targetVat = ov?.vatStatus;
+    const targetVatPct = ov?.vatRatePercent;
+
+    let touched = false;
+    const fuelNeedsFill =
+      item.fuelStatus === 'UNKNOWN' ||
+      (item.fuelStatus === 'EXCL' &&
+        (item.fuelRatePercent === null || item.fuelRatePercent === undefined));
+    if (fuelNeedsFill && targetFuel && targetFuel !== 'UNKNOWN') {
+      item.fuelStatus = targetFuel;
+      item.fuelRatePercent = targetFuel === 'INCLUDED' ? 0 : targetFuelPct;
+      touched = true;
+      autoResolvedMap.set(`SHEET_FUEL:${sheetName}`, {
+        questionKey: `SHEET_FUEL:${sheetName}`,
+        category: 'FUEL',
+        targetSheet: sheetName,
+        questionVi: `Sheet "${sheetName}" — PPXD`,
+        answerSummary: `Skill ${skill.skillCode} tự điền: ${targetFuel}${item.fuelRatePercent !== null && item.fuelRatePercent !== undefined ? ` (${item.fuelRatePercent}%)` : ''}`,
+        payload: { fuel_status: targetFuel, fuel_rate_percent: item.fuelRatePercent },
+      });
+    }
+
+    const vatNeedsFill =
+      item.vatStatus === 'UNKNOWN' ||
+      !item.vatStatus ||
+      (item.vatStatus === 'EXCL' &&
+        (item.vatRatePercent === null || item.vatRatePercent === undefined));
+    if (vatNeedsFill && targetVat && targetVat !== 'UNKNOWN') {
+      item.vatStatus = targetVat;
+      item.vatRatePercent = targetVat === 'INCLUDED' ? 0 : targetVatPct;
+      touched = true;
+      autoResolvedMap.set(`SHEET_VAT:${sheetName}`, {
+        questionKey: `SHEET_VAT:${sheetName}`,
+        category: 'VAT',
+        targetSheet: sheetName,
+        questionVi: `Sheet "${sheetName}" — VAT`,
+        answerSummary: `Skill ${skill.skillCode} tự điền: ${targetVat}${item.vatRatePercent !== null && item.vatRatePercent !== undefined ? ` (${item.vatRatePercent}%)` : ''}`,
+        payload: { vat_status: targetVat, vat_rate_percent: item.vatRatePercent },
+      });
+    }
+
+    if (touched) itemsAutoFilled += 1;
+  }
+
+  // Câu hỏi của file mới phải được trả lời lại: cùng tên không có nghĩa cùng nội dung.
+  let surchargesAutoFilled = 0;
+  // Tra bảng thay vì dò từng mẫu: file có hàng chục nghìn dòng mã vùng
+  const templateKey = (category: string, sheet: string, name: string) =>
+    [category, normalizeSheetKey(sheet), name.trim().toLowerCase()].join('|');
+  const templateByKey = new Map<string, SkillSurchargeTemplate>();
+  for (const t of surchargeTemplates) {
+    if (!t.sourceSheetName || !t.commodityNameVi) continue;
+    const key = templateKey(t.ruleCategory, t.sourceSheetName, t.commodityNameVi);
+    if (!templateByKey.has(key)) templateByKey.set(key, t);
+  }
+  // Cùng một khóa mà hai quyết định khác nhau thì không tự chọn
+  const decisions = new Map<string, SkillSurchargeTemplate | null>();
+  for (const t of surchargeTemplates) {
+    if (!t.sourceKey) continue;
+    const seen = decisions.get(t.sourceKey);
+    if (seen === undefined) decisions.set(t.sourceKey, t);
+    else if (seen && (seen.ruleStatus === 'HOLD') !== (t.ruleStatus === 'HOLD')) decisions.set(t.sourceKey, null);
+  }
+  const remoteKeys = remoteGroupKeys(parseOutput.surcharges);
+  let decisionsReused = 0;
+  for (const sur of parseOutput.surcharges) {
+    const key = sur.ruleCategory === 'REMOTE_ZIPCODE' ? remoteKeys.get(remoteGroupId(sur))?.key : ruleMemoryKey(sur);
+    const decided = key ? decisions.get(key) : undefined;
+    if (decided) {
+      const ruleStatus = decided.ruleStatus === 'HOLD' ? 'HOLD' : 'APPROVED';
+      // Quy tắc chưa có công thức thì không bao giờ được tự áp dụng
+      if (ruleStatus === 'HOLD' || sur.ruleCategory !== 'UNSUPPORTED_RULE') {
+        sur.carriedDecision = { ruleStatus, verifiedBy: `${decided.verifiedBy} · theo ${skill.skillCode}` };
+        if (sur.ruleCategory !== 'REMOTE_ZIPCODE') {
+          sur.notes = `${sur.notes || ''} [Áp từ ${skill.skillCode}: câu và số tiền giữ nguyên, lần trước ${ruleStatus === 'HOLD' ? 'giữ' : 'đã duyệt'}]`.trim();
+        }
+        decisionsReused += 1;
+        continue;
+      }
+    }
+    const matched =
+      sur.sourceSheetName && sur.commodityNameVi
+        ? templateByKey.get(templateKey(sur.ruleCategory, sur.sourceSheetName, sur.commodityNameVi))
+        : undefined;
+    if (!matched) continue;
+    // Trùng tên nhưng nội dung đã khác: chỉ gợi ý, người duyệt phải xem lại
+    sur.notes = `${sur.notes || ''} [Lần trước: ${matched.surchargeAmount} ${matched.surchargeUnit} · ${matched.ruleStatus}]`.trim();
+    surchargesAutoFilled += 1;
+  }
+
+  const nowIso = new Date().toISOString();
+  await ctx.prisma.partnerSkill.update({
+    where: { id: skill.id },
+    data: {
+      appliedCount: { increment: 1 },
+      lastAppliedAt: nowIso,
+    },
+  });
+
+  const autoResolvedEntries = Array.from(autoResolvedMap.values());
+  return {
+    skillId: skill.id,
+    skillCode: skill.skillCode,
+    version: skill.version,
+    itemsAutoFilled,
+    surchargesAutoFilled,
+    autoResolvedEntries,
+    summaryVi: `Đã áp dụng ${skill.skillCode}: tự điền ${itemsAutoFilled} dòng cước; ${surchargesAutoFilled} phụ phí có gợi ý từ lần trước, vẫn phải duyệt; ${decisionsReused} khoản giữ nguyên nội dung nên áp lại quyết định cũ.`,
+  };
+}

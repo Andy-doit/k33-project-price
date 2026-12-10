@@ -1,0 +1,174 @@
+import { Controller, Get, Post, Put, Param, Query, Body } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn } from 'class-validator';
+import { CatalogService } from './catalog.service';
+
+export class CreateFuelSurchargeDto {
+  @ApiProperty({ example: 'NAM_DE' })
+  @IsString()
+  @IsNotEmpty()
+  partner_id: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  account_code?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  service_code?: string;
+
+  @ApiProperty({ example: 'ALL' })
+  @IsString()
+  @IsNotEmpty()
+  target_region: string;
+
+  @ApiProperty({ example: 18 })
+  @IsNumber()
+  @Min(0)
+  surcharge_amount: number;
+
+  @ApiProperty({ required: false, enum: ['UNRESOLVED', 'OVERRIDE', 'ADDITIVE', 'EXCLUSIVE'] })
+  @IsOptional()
+  @IsIn(['UNRESOLVED', 'OVERRIDE', 'ADDITIVE', 'EXCLUSIVE'])
+  combination_mode?: 'UNRESOLVED' | 'OVERRIDE' | 'ADDITIVE' | 'EXCLUSIVE';
+
+  @ApiProperty({ required: false, example: '2026-12-01' })
+  @IsOptional()
+  @IsString()
+  effective_from?: string;
+
+  @ApiProperty({ required: false, example: '2026-12-31' })
+  @IsOptional()
+  @IsString()
+  effective_to?: string;
+
+  @ApiProperty({ enum: ['FILE', 'EMAIL', 'ZALO', 'NOTICE'] })
+  @IsIn(['FILE', 'EMAIL', 'ZALO', 'NOTICE'])
+  confirmation_channel: 'FILE' | 'EMAIL' | 'ZALO' | 'NOTICE';
+
+  @ApiProperty({ example: 'Zalo Ms. Lan 30/11 - PPXD thang 12 = 18%' })
+  @IsString()
+  @IsNotEmpty()
+  confirmation_ref: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  evidence_notes?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  verified_by?: string;
+}
+
+export class FuelActionDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  actor_name?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  supersede_rule_id?: string;
+}
+
+@ApiTags('Module M01: Danh Mục & Bản Đồ Bảng Giá')
+@Controller('api/v1/catalog')
+export class CatalogController {
+  constructor(private catalogService: CatalogService) {}
+
+  @Get('sheets')
+  @ApiOperation({ summary: 'Lấy toàn bộ danh mục sheets từ các file đối tác' })
+  async getSheets() {
+    return this.catalogService.getSheets();
+  }
+
+  @Get('partners')
+  @ApiOperation({ summary: 'Lấy danh sách các đối tác vận chuyển' })
+  async getPartners() {
+    return this.catalogService.getPartners();
+  }
+
+  @Get('surcharges/commodities')
+  @ApiOperation({ summary: 'Lấy danh mục phụ thu hàng hóa đặc biệt' })
+  async getCommodities(@Query('batch_id') batchId?: string) {
+    return this.catalogService.getCommodities(batchId);
+  }
+
+  @Get('excel-notes')
+  @ApiOperation({ summary: 'Lấy toàn bộ lưu ý mặt hàng, phụ phí bắt buộc & nhận xét AI đọc từ Excel gốc' })
+  @ApiQuery({ name: 'partner_id', required: false })
+  @ApiQuery({ name: 'sheet_name', required: false })
+  async getExcelNotes(
+    @Query('partner_id') partnerId?: string,
+    @Query('sheet_name') sheetName?: string,
+  ) {
+    return this.catalogService.getExcelNotes(partnerId, sheetName);
+  }
+
+  @Get('surcharges/fuel')
+  @ApiOperation({ summary: 'Lấy danh sách quy tắc PPXD (kèm phiên bản, phạm vi và bằng chứng)' })
+  async getFuelSurcharges(@Query('partner_id') partnerId?: string) {
+    return this.catalogService.getFuelSurcharges(partnerId);
+  }
+
+  @Post('surcharges/fuel')
+  @ApiOperation({ summary: 'Tạo quy tắc PPXD mới ở trạng thái PENDING_REVIEW (chưa kích hoạt)' })
+  async createFuelSurcharge(@Body() dto: CreateFuelSurchargeDto) {
+    return this.catalogService.createFuelSurcharge(dto);
+  }
+
+  @Post('surcharges/fuel/:id/approve')
+  @ApiOperation({ summary: 'Phê duyệt dữ liệu quy tắc PPXD (PENDING_REVIEW -> APPROVED, chưa ACTIVE)' })
+  async approveFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
+    return this.catalogService.approveFuelSurcharge(id, dto?.actor_name);
+  }
+
+  @Post('surcharges/fuel/:id/activate')
+  @ApiOperation({ summary: 'Kích hoạt quy tắc PPXD đã duyệt (APPROVED -> ACTIVE)' })
+  async activateFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
+    return this.catalogService.activateFuelSurcharge(id, dto?.actor_name, dto?.supersede_rule_id);
+  }
+
+  @Post('surcharges/fuel/:id/hold')
+  @ApiOperation({ summary: 'Đưa quy tắc PPXD vào trạng thái HOLD để rà soát lại phạm vi' })
+  async holdFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
+    return this.catalogService.holdFuelSurcharge(id, dto?.actor_name);
+  }
+
+  @Get('zones')
+  @ApiOperation({ summary: 'Tra cứu bản đồ Quốc gia -> Zone (DHL/UPS/FedEx)' })
+  @ApiQuery({ name: 'country', required: false })
+  @ApiQuery({ name: 'carrier', required: false })
+  async getCountryZones(
+    @Query('country') country?: string,
+    @Query('carrier') carrier?: string,
+  ) {
+    return this.catalogService.getCountryZones(country, carrier);
+  }
+
+  @Get('zipcodes/:zipcode')
+  @ApiOperation({ summary: 'Kiểm tra mã bưu chính vùng sâu vùng xa (Remote/DAS)' })
+  async checkZipcode(@Param('zipcode') zipcode: string) {
+    return this.catalogService.checkZipcode(zipcode);
+  }
+
+  @Get('fx-rates')
+  @ApiOperation({ summary: 'Lấy bảng tỷ giá quy đổi ngoại tệ nội bộ K33' })
+  async getFxRates() {
+    return this.catalogService.getFxRates();
+  }
+
+  @Put('fx-rates/:currency')
+  @ApiOperation({ summary: 'Cập nhật tỷ giá quy đổi sang VND cho một ngoại tệ' })
+  async upsertFxRate(
+    @Param('currency') currency: string,
+    @Body() dto: { rate_to_vnd: number; actor_name?: string },
+  ) {
+    return this.catalogService.upsertFxRate(currency, Number(dto?.rate_to_vnd), dto?.actor_name);
+  }
+}

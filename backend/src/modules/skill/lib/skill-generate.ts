@@ -1,0 +1,308 @@
+import { SkillContext } from './context';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { safeJsonParse, mapSkillToDto } from './shared';
+import { SkillSheetOverride, SkillDefaults, SkillSurchargeTemplate, SuggestedOption, SkillQaEntry } from '../skill.types';
+import { learnedAnswer, unanimous } from './clarification-sync';
+import { remoteGroupKeys, ruleMemoryKey } from '../rule-memory';
+import { answerMemoryKey } from '../answer-memory';
+import { v4 as uuidv4 } from 'uuid';
+
+export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: string, createdBy = 'Ops Manager') {
+  const batch = await ctx.prisma.candidateBatch.findUnique({
+    where: { id: batchId },
+    include: { receipt: true },
+  });
+  if (!batch) {
+    throw new NotFoundException('Không tìm thấy đợt bảng giá!');
+  }
+
+  const [items, surcharges, questions, artifacts, simOnlyCount] = await Promise.all([
+    ctx.prisma.candidateItem.findMany({ where: { batchId } }),
+    ctx.prisma.surchargeRule.findMany({ where: { receiptId: batch.receiptId } }),
+    ctx.prisma.clarificationQuestion.findMany({
+      where: {
+        batchId,
+        saveToSkill: 1,
+        // "Đọc sẵn từ file" không phải đáp án của người: lần sau đọc lại từ file mới
+        answeredBy: { notIn: ['SIMULATION_TEST', 'SYSTEM_EXTRACTOR'] },
+        status: { in: ['ANSWERED', 'AUTO_RESOLVED_BY_SKILL'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+    ctx.prisma.rawArtifact.findMany({ where: { receiptId: batch.receiptId } }),
+    ctx.prisma.clarificationQuestion.count({
+      where: { batchId, saveToSkill: 0, status: 'ANSWERED' },
+    }),
+  ]);
+
+  const hasOpsConfirmedQa = questions.some(
+    (q) => q.answeredBy && q.answeredBy !== 'SYSTEM_EXTRACTOR' && q.answeredBy !== 'SIMULATION_TEST',
+  );
+  if (simOnlyCount > 0 && !hasOpsConfirmedQa && batch.batchStatus === 'PENDING_REVIEW') {
+    throw new BadRequestException(
+      'Đáp án giả lập/kiểm thử (is_simulation=true) không được phép lưu vào Skill dùng cho lần sau — cần Ops xác nhận thật (OPS_CONFIRMED).',
+    );
+  }
+
+  const sheetSignature = new Set<string>();
+  for (const art of artifacts) {
+    const cat = safeJsonParse<Array<{ sheetName?: string }>>(art.sheetCatalogJson, []);
+    for (const entry of cat) {
+      if (entry.sheetName) sheetSignature.add(entry.sheetName.trim());
+    }
+  }
+  for (const item of items) {
+    if (item.sourceSheetName) sheetSignature.add(item.sourceSheetName.trim());
+  }
+
+  // Build per-sheet overrides from actual resolved items
+  const bySheet = new Map<string, typeof items>();
+  for (const item of items) {
+    const list = bySheet.get(item.sourceSheetName) || [];
+    list.push(item);
+    bySheet.set(item.sourceSheetName, list);
+  }
+
+  const sheetOverrides: SkillSheetOverride[] = [];
+  for (const [sheetName, sheetItems] of bySheet.entries()) {
+    const fuel = learnedAnswer(questions, 'FUEL', sheetName, sheetItems);
+    const vat = learnedAnswer(questions, 'VAT', sheetName, sheetItems);
+    sheetOverrides.push({
+      sheetName,
+      carrierCode: sheetItems[0].carrierCode || null,
+      fuelStatus: fuel?.status ?? 'UNKNOWN',
+      fuelRatePercent: fuel?.ratePercent ?? null,
+      vatStatus: vat?.status ?? 'UNKNOWN',
+      vatRatePercent: vat?.ratePercent ?? null,
+    });
+  }
+
+  // Chỉ coi là mặc định khi mọi sheet giống nhau; khác nhau thì để "chưa rõ"
+  const fuelDefault = unanimous(sheetOverrides.map((o) => ({ status: o.fuelStatus, ratePercent: o.fuelRatePercent })));
+  const vatDefault = unanimous(sheetOverrides.map((o) => ({ status: o.vatStatus, ratePercent: o.vatRatePercent })));
+  const defaults: SkillDefaults = {
+    vatStatus: vatDefault?.status ?? 'UNKNOWN',
+    vatRatePercent: vatDefault?.ratePercent ?? null,
+    fuelStatus: fuelDefault?.status ?? 'UNKNOWN',
+    fuelRatePercent: fuelDefault?.ratePercent ?? null,
+    currency: items[0]?.currency || 'VND',
+    dimDivisor: items[0]?.dimDivisor || 5000,
+  };
+
+  // Chỉ nhớ khoản do người thật chốt; tên người gốc được giữ qua các lần áp lại
+  const humanDecided = (s: { verifiedBy: string | null; ruleStatus: string }) =>
+    Boolean(s.verifiedBy) && s.verifiedBy !== 'SIMULATION_TEST' && ['APPROVED', 'ACTIVE', 'HOLD'].includes(s.ruleStatus);
+  const memoryOf = (s: { verifiedBy: string | null }, key: string | null) =>
+    key ? { sourceKey: key, verifiedBy: (s.verifiedBy || '').split(' · theo ')[0] } : {};
+
+  const remoteTemplates: SkillSurchargeTemplate[] = [];
+  for (const group of remoteGroupKeys(surcharges).values()) {
+    const [first] = group.rules;
+    if (!group.rules.every((r) => humanDecided(r) && r.ruleStatus === first.ruleStatus)) continue;
+    remoteTemplates.push({
+      ruleCategory: first.ruleCategory,
+      chargeScope: first.chargeScope,
+      targetRegion: first.targetRegion,
+      commodityCode: null,
+      commodityNameVi: `Vùng xa ${first.zoneType || 'REMOTE'} (${group.rules.length} mã)`,
+      surchargeAmount: first.surchargeAmount,
+      surchargeUnit: first.surchargeUnit,
+      ruleStatus: first.ruleStatus,
+      sourceSheetName: first.sourceSheetName,
+      ...memoryOf(first, group.key),
+    });
+  }
+
+  const surchargeTemplates: SkillSurchargeTemplate[] = surcharges
+    // Bảng mã ZIP không phải kiến thức dùng lại; khoản chưa người nào chốt thì không học
+    .filter(
+      (s) =>
+        s.ruleCategory !== 'ZIP_ZONE_MAP' &&
+        s.ruleCategory !== 'REMOTE_ZIPCODE' &&
+        humanDecided(s),
+    )
+    .map((s): SkillSurchargeTemplate => ({
+      ruleCategory: s.ruleCategory,
+      chargeScope: s.chargeScope,
+      targetRegion: s.targetRegion,
+      commodityCode: s.commodityCode,
+      commodityNameVi: s.commodityNameVi,
+      surchargeAmount: s.surchargeAmount,
+      surchargeUnit: s.surchargeUnit,
+      ruleStatus: s.ruleStatus,
+      sourceSheetName: s.sourceSheetName,
+      ...memoryOf(s, ruleMemoryKey(s)),
+    }))
+    .concat(remoteTemplates);
+
+  const remembered = (q: (typeof questions)[number]) => {
+    const options = safeJsonParse<SuggestedOption[]>(q.suggestedOptionsJson, []);
+    const chosen = options.find((o) => o.label === q.answerRaw);
+    const memoryKey = chosen ? answerMemoryKey(q, chosen.value) : null;
+    return chosen && memoryKey
+      ? { memoryKey, optionLabel: chosen.label, answeredBy: (q.answeredBy || '').split(' · theo ')[0] }
+      : {};
+  };
+  const qaHistory: SkillQaEntry[] = questions.map((q) => ({
+    ...remembered(q),
+    questionKey: q.questionKey,
+    category: q.category,
+    targetSheet: q.targetSheet,
+    questionVi: q.questionVi,
+    answerRaw: q.answerRaw,
+    answeredAt: q.answeredAt,
+  }));
+
+  const partnerId = batch.receipt.partnerId;
+  const partnerName = batch.receipt.partnerName;
+  const existingLatest = await ctx.prisma.partnerSkill.findFirst({
+    where: { partnerId },
+    orderBy: { version: 'desc' },
+  });
+  const nextVersion = existingLatest ? existingLatest.version + 1 : 1;
+  const skillCode = `SKILL_${partnerId.replace(/[^A-Z0-9_]/gi, '_').toUpperCase()}_V${nextVersion}`;
+  const nowIso = new Date().toISOString();
+
+  const markdown = renderSkillMarkdown(ctx, {
+    skillCode,
+    version: nextVersion,
+    partnerId,
+    partnerName,
+    sourceFilename: batch.receipt.sourceFilename,
+    batchCode: batch.batchCode,
+    sheetSignature: Array.from(sheetSignature),
+    defaults,
+    sheetOverrides,
+    surchargeTemplates,
+    qaHistory,
+    createdBy,
+    createdAt: nowIso,
+  });
+
+  // Luôn tạo ở dạng Nháp: chỉ tự điền cho file sau khi người dùng bấm "Kích hoạt"
+  const created = await ctx.prisma.partnerSkill.create({
+    data: {
+      id: uuidv4(),
+      partnerId,
+      partnerName,
+      skillCode,
+      version: nextVersion,
+      status: 'DRAFT',
+      sourceBatchId: batchId,
+      sheetSignatureJson: JSON.stringify(Array.from(sheetSignature)),
+      defaultsJson: JSON.stringify(defaults),
+      sheetOverridesJson: JSON.stringify(sheetOverrides),
+      surchargeTemplatesJson: JSON.stringify(surchargeTemplates),
+      qaHistoryJson: JSON.stringify(qaHistory),
+      skillMarkdown: markdown,
+      appliedCount: 0,
+      createdBy,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  });
+
+  return mapSkillToDto(ctx, created);
+}
+
+export function buildAnswerScope(ctx: SkillContext, 
+  batchId: string,
+  targetSheet: string | null,
+  applyToAll: boolean,
+  missing: Array<Record<string, unknown>>,
+) {
+  if (!applyToAll && targetSheet) return { batchId, sourceSheetName: targetSheet };
+  return {
+    batchId,
+    OR: [...(targetSheet ? [{ sourceSheetName: targetSheet }] : []), ...missing],
+  };
+}
+
+export function inferActionFromCategory(ctx: SkillContext, category: string): string {
+  switch (category) {
+    case 'EFFECTIVE_DATE':
+      return 'SET_EFFECTIVE_DATE';
+    case 'FUEL':
+      return 'SET_FUEL';
+    case 'VAT':
+      return 'SET_VAT';
+    case 'SURCHARGE_AMOUNT':
+    case 'REMOTE_ZIP':
+      return 'SET_SURCHARGE_AMOUNT';
+    case 'FOREIGN_CURRENCY':
+      return 'SET_FX_RATES';
+    case 'UNSUPPORTED_RULE':
+      return 'REVIEW_RULE';
+    default:
+      return 'ACK_ALERT';
+  }
+}
+
+export function renderSkillMarkdown(ctx: SkillContext, params: {
+  skillCode: string;
+  version: number;
+  partnerId: string;
+  partnerName: string;
+  sourceFilename: string;
+  batchCode: string;
+  sheetSignature: string[];
+  defaults: SkillDefaults;
+  sheetOverrides: SkillSheetOverride[];
+  surchargeTemplates: SkillSurchargeTemplate[];
+  qaHistory: SkillQaEntry[];
+  createdBy: string;
+  createdAt: string;
+}): string {
+  const lines: string[] = [
+    '---',
+    `name: ${params.skillCode.toLowerCase()}`,
+    `partner_id: ${params.partnerId}`,
+    `partner_name: "${params.partnerName}"`,
+    `version: ${params.version}`,
+    `source_batch: ${params.batchCode}`,
+    `created_by: "${params.createdBy}"`,
+    `created_at: ${params.createdAt}`,
+    '---',
+    '',
+    `# Bộ Skill Đọc & Chuẩn Hóa Bảng Giá: ${params.partnerName} (${params.skillCode})`,
+    '',
+    `> Sinh tự động từ file mẫu \`${params.sourceFilename}\` (Đợt \`${params.batchCode}\`).`,
+    '',
+    '## 1. Dấu hiệu nhận diện Sheet',
+    params.sheetSignature.length > 0
+      ? params.sheetSignature.map((s) => `- \`${s}\``).join('\n')
+      : '- *(Chưa có danh sách sheet)*',
+    '',
+    '## 2. Quy tắc mặc định toàn bảng giá',
+    `- **PPXD (Fuel):** \`${params.defaults.fuelStatus}\`${params.defaults.fuelRatePercent !== null ? ` (${params.defaults.fuelRatePercent}%)` : ''}`,
+    `- **VAT:** \`${params.defaults.vatStatus}\`${params.defaults.vatRatePercent !== null ? ` (${params.defaults.vatRatePercent}%)` : ''}`,
+    `- **Tiền tệ mặc định:** \`${params.defaults.currency}\``,
+    `- **DIM Divisor:** \`${params.defaults.dimDivisor}\``,
+    '',
+    '## 3. Quy tắc riêng từng Sheet',
+    '| Sheet | Hãng | PPXD | VAT |',
+    '|---|---|---|---|',
+    ...params.sheetOverrides.map(
+      (o) =>
+        `| ${o.sheetName} | ${o.carrierCode || '-'} | ${o.fuelStatus}${o.fuelRatePercent !== null ? ` (${o.fuelRatePercent}%)` : ''} | ${o.vatStatus}${o.vatRatePercent !== null ? ` (${o.vatRatePercent}%)` : ''} |`,
+    ),
+    '',
+    '## 4. Phụ phí & Quy tắc đã xác nhận',
+    ...(params.surchargeTemplates.length > 0
+      ? params.surchargeTemplates.map(
+          (s) =>
+            `- **[${s.ruleCategory}]** ${s.commodityNameVi || s.commodityCode || s.targetRegion}: \`${s.surchargeAmount.toLocaleString('vi-VN')} ${s.surchargeUnit}\` (${s.ruleStatus}) — Sheet \`${s.sourceSheetName || 'N/A'}\``,
+        )
+      : ['- *(Không có phụ phí đặc thù)*']),
+    '',
+    '## 5. Lịch sử Hỏi-Đáp đã đóng gói (Q&A Memory)',
+    ...(params.qaHistory.length > 0
+      ? params.qaHistory.map(
+          (q) =>
+            `- **${q.category}**${q.targetSheet ? ` (\`${q.targetSheet}\`)` : ''}: ${q.questionVi}\n  - **Trả lời đã chốt:** ${q.answerRaw || 'N/A'}`,
+        )
+      : ['- *(Chưa có câu hỏi Q&A nào được lưu)*']),
+    '',
+  ];
+  return lines.join('\n');
+}

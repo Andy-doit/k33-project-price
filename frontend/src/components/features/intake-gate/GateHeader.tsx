@@ -1,0 +1,221 @@
+import { Select, Button } from '@/components/ui';
+import { formatBatchStatus, formatIngestionMode } from '@/lib/labels';
+import { Tabs } from '@radix-ui/themes';
+import { AlertTriangle, KeyRound, RefreshCw, Cpu } from 'lucide-react';
+import { IntakeTaskBoard } from '@/components/features/IntakeTaskBoard';
+import type { IntakeGateModel } from './useIntakeGate';
+
+export function GateHeader({ model }: { model: IntakeGateModel }) {
+  const {
+    selectedBatchId, onSelectBatch, onOpenAiConfig, onNotify, batches, aiConfig, setStep, stepSetFor,
+    currentBatch, isBatchLocked, batchSummary, reviewRuleMutation, requiredCount, mustConfirmCount,
+    activeStep, rejectMutation, cloneMutation, reparseMutation, handleReparseBatch, handleCloneRevision,
+    handleReviewRule, handleRejectBatch,
+  } = model;
+  return (
+    <>
+      {currentBatch && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Select
+              aria-label="Chọn bảng giá"
+              value={selectedBatchId}
+              onChange={(e) => onSelectBatch(e.target.value)}
+              className="max-w-md"
+            >
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.partner_name} · bản {b.version_number ?? 1} · {formatBatchStatus(b.batch_status)}
+                </option>
+              ))}
+            </Select>
+
+            {currentBatch.batch_status === 'ACTIVE' && (
+              <div className="mr-auto flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  title={`Mã áp dụng: ${currentBatch.p0_handoff_id || 'P0'}`}
+                  className="rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-900"
+                >
+                  Chỉ xem
+                </span>
+                {mustConfirmCount > 0 && (
+                  <span title="Xem ở tab Cần kiểm tra" className="rounded-md bg-amber-50 px-2 py-1 text-amber-950">
+                    <strong>{mustConfirmCount}</strong> chỗ chưa xác nhận
+                  </span>
+                )}
+                <Button variant="dark" size="1"
+                  type="button"
+                  disabled={cloneMutation.isPending}
+                  onClick={() => void handleCloneRevision()}
+                >
+                  {cloneMutation.isPending ? 'Đang tạo bản nháp...' : `Tạo bản chỉnh sửa (v${(currentBatch.version_number ?? 1) + 1})`}
+                </Button>
+              </div>
+            )}
+
+            <Tabs.Root
+              value={activeStep}
+              onValueChange={(next) => {
+                // Người dùng đã tự chọn bước thì dữ liệu tải xong không được đổi lại
+                stepSetFor.current = currentBatch.id;
+                if (next === 'tasks' && !isBatchLocked) setStep('tasks');
+                if (next === 'review') setStep('review');
+                if (next === 'apply' && (isBatchLocked || requiredCount === 0)) setStep('apply');
+              }}
+            >
+              <Tabs.List aria-label="Các bước xử lý bảng giá">
+              <Tabs.Trigger value="tasks" disabled={isBatchLocked}>
+                1. Trả lời câu hỏi{!isBatchLocked && requiredCount > 0 ? ` (${requiredCount})` : ''}
+              </Tabs.Trigger>
+              <Tabs.Trigger value="review">2. Xem giá</Tabs.Trigger>
+              <Tabs.Trigger value="apply" disabled={!isBatchLocked && requiredCount > 0}>
+                3. Đưa vào dùng
+              </Tabs.Trigger>
+            </Tabs.List>
+            </Tabs.Root>
+          </div>
+        )}
+        {currentBatch && batchSummary?.reader_outdated && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            <strong>Bản này được đọc bằng bộ đọc cũ.</strong> Giá và phụ phí có thể khác kết quả đúng.{' '}
+            {isBatchLocked ? 'Bấm "Tạo bản chỉnh sửa" rồi "Đọc lại file".' : 'Ở bước 1 bấm "Đọc lại file" (các câu đã trả lời sẽ bị xóa).'}
+          </p>
+        )}
+        {currentBatch && !isBatchLocked && requiredCount > 0 && activeStep === 'review' && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
+            <p className="text-sm text-amber-950">
+              <strong>Còn {requiredCount} việc phải làm</strong> trước khi dùng bảng giá này để báo giá.
+            </p>
+            <Button variant="primary"
+              type="button"
+              onClick={() => setStep('tasks')}
+            >
+              Làm ngay →
+            </Button>
+          </div>
+        )}
+
+        {/* AI Unavailable Alert (Image/PDF failed without key — Zero Mock) */}
+        {currentBatch && currentBatch.batch_status === 'AI_UNAVAILABLE' && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 bg-rose-50 border border-rose-300 px-4 py-3 rounded-lg text-xs text-rose-950"
+          >
+            <div className="space-y-1 max-w-2xl">
+              <div className="font-bold flex items-center gap-1.5 text-rose-800">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Chưa đọc được file ảnh/PDF vì thiếu hoặc lỗi AI</span>
+              </div>
+              <p className="text-[11px] text-rose-900">
+                {currentBatch.ai_warning ||
+                  'File gốc đã được lưu bất biến an toàn (0 dòng giả được sinh). Hãy cấp AI Key rồi bấm "Cho AI đọc lại".'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button variant="softDanger"
+                type="button"
+                onClick={onOpenAiConfig}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Cấp / Sửa AI Key
+              </Button>
+              <Button variant="danger"
+                type="button"
+                disabled={reparseMutation.isPending}
+                onClick={() => void handleReparseBatch()}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${reparseMutation.isPending ? 'animate-spin' : ''}`} />
+                {reparseMutation.isPending ? 'Đang gọi AI...' : 'Cho AI đọc lại'}
+              </Button>
+              <Button variant="secondary"
+                type="button"
+                disabled={rejectMutation.isPending}
+                onClick={() => void handleRejectBatch()}
+              >
+                Hủy đợt này
+              </Button>
+            </div>
+            {reparseMutation.isPending && (
+              <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-medium text-amber-900">
+                AI đang quét tuần tự từng sheet (~15–30 giây), vui lòng giữ màn hình...
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Rule-Only Missing Key Warning */}
+        {currentBatch &&
+          currentBatch.batch_status === 'PENDING_REVIEW' &&
+          currentBatch.ingestion_mode === 'RULE_ONLY_NO_AI' &&
+          currentBatch.ai_status === 'MISSING_KEY' && (
+            <div
+              role="status"
+              className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg border text-xs ${
+                currentBatch.ai_status === 'MISSING_KEY'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : 'bg-blue-50/70 border-blue-200 text-slate-800'
+              }`}
+            >
+              <div className="flex items-start gap-2 max-w-3xl">
+                {currentBatch.ai_status === 'MISSING_KEY' ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                ) : (
+                  <Cpu className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                )}
+                <div className="text-[11px] leading-relaxed">
+                  <strong className="text-xs">
+                    {currentBatch.ai_status === 'MISSING_KEY'
+                      ? 'Cảnh báo: Hệ thống tự làm bằng Quy tắc (Thiếu AI hỗ trợ đọc ghi chú)'
+                      : `Chế độ bóc tách: ${formatIngestionMode(currentBatch.ingestion_mode)}`}
+                  </strong>
+                  {' — '}
+                  <span>
+                    {currentBatch.ai_warning ||
+                      'Bảng này được bóc tách bằng bộ Quy tắc chuẩn; Ops vui lòng đối chiếu lại ghi chú chân bảng.'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {!aiConfig?.configured && (
+                  <Button variant="warn" size="1"
+                    type="button"
+                    onClick={onOpenAiConfig}
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    Cấp AI Key
+                  </Button>
+                )}
+                <Button variant="secondary" size="1"
+                  type="button"
+                  disabled={reparseMutation.isPending}
+                  onClick={() => void handleReparseBatch()}
+                >
+                  <RefreshCw className={`w-3 h-3 ${reparseMutation.isPending ? 'animate-spin' : ''}`} />
+                  Đọc lại file
+                </Button>
+              </div>
+            </div>
+          )}
+
+        {activeStep === 'tasks' && currentBatch && batchSummary && batchSummary.variant_breakdown.length > 0 && (
+          <IntakeTaskBoard
+            key={currentBatch.id}
+            batchId={currentBatch.id}
+            rules={batchSummary.mandatory_surcharges}
+            rulePending={reviewRuleMutation.isPending}
+            onReviewRule={handleReviewRule}
+            onContinue={() => setStep('review')}
+            onReparse={() => void handleReparseBatch()}
+            isReparsing={reparseMutation.isPending}
+            onNotify={onNotify}
+          />
+        )}
+
+        {activeStep === 'review' && (batchSummary?.guidance_used?.length || 0) > 0 && (
+          <p className="text-[11px] text-slate-600">
+            AI đã tham khảo hướng dẫn:{' '}
+            {batchSummary!.guidance_used!.map((g) => `${g.title} (bản ${g.version})`).join(', ')}
+          </p>
+        )}
+    </>
+  );
+}

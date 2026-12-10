@@ -1,0 +1,120 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '@infrastructure/prisma/prisma.service';
+import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
+import { syncAndListClarifications } from './lib/clarification-sync';
+import { AnswerPreview, SkillContext } from './lib/context';
+import { answerClarification, replayAnswers, recordAutoResolvedQuestions } from './lib/clarification-answer';
+import { generatePartnerSkillFromBatch } from './lib/skill-generate';
+import { findActiveSkillForPartner, applySkillToParsedData } from './lib/skill-apply';
+import { FileParseOutput } from '@modules/parser/parser.dispatcher';
+import { SkillAutoApplyResult, PartnerSkillDto } from './skill.types';
+import { mapSkillToDto } from './lib/shared';
+
+@Injectable()
+export class SkillService {
+  private readonly logger = new Logger(SkillService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly aiGateway: AiGatewayService,
+  ) {}
+
+  public syncAndListClarifications(batchId: string) {
+    return syncAndListClarifications(this.context(), batchId);
+  }
+
+  /** Cách hiểu câu gõ tay đã cho người dùng xem, giữ ít phút để lần "Ghi" dùng đúng nó. */
+  private readonly previews = new Map<string, AnswerPreview>();
+
+  public answerClarification(
+    batchId: string,
+    questionId: string,
+    dto: {
+      selected_option_value?: string;
+      free_text_answer?: string;
+      payload?: Record<string, unknown>;
+      save_to_skill?: boolean;
+      is_simulation?: boolean;
+      apply_to_all_same_category?: boolean;
+      editor_name?: string;
+      /** true: chỉ cho xem hệ thống hiểu câu gõ tay thế nào, chưa ghi gì */
+      preview?: boolean;
+      /** mã của lần xem trước; dùng đúng cách hiểu đã cho người dùng xem, không hỏi AI lần nữa */
+      preview_token?: string;
+    },
+  ) {
+    return answerClarification(this.context(), batchId, questionId, dto);
+  }
+
+  public generatePartnerSkillFromBatch(batchId: string, createdBy = 'Ops Manager') {
+    return generatePartnerSkillFromBatch(this.context(), batchId, createdBy);
+  }
+
+  public findActiveSkillForPartner(partnerId: string) {
+    return findActiveSkillForPartner(this.context(), partnerId);
+  }
+
+  public applySkillToParsedData(
+    skillId: string,
+    parseOutput: FileParseOutput,
+  ): Promise<SkillAutoApplyResult | null> {
+    return applySkillToParsedData(this.context(), skillId, parseOutput);
+  }
+
+  public replayAnswers(batchId: string, skillId: string): Promise<number> {
+    return replayAnswers(this.context(), batchId, skillId);
+  }
+
+  public recordAutoResolvedQuestions(
+    batchId: string,
+    entries: SkillAutoApplyResult['autoResolvedEntries'],
+  ) {
+    return recordAutoResolvedQuestions(this.context(), batchId, entries);
+  }
+
+  public async listSkills(partnerId?: string): Promise<PartnerSkillDto[]> {
+    const rows = await this.prisma.partnerSkill.findMany({
+      where: partnerId ? { partnerId } : undefined,
+      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+    });
+    return rows.map((r) => mapSkillToDto(this.context(), r));
+  }
+
+  public async getSkill(skillId: string): Promise<PartnerSkillDto> {
+    const row = await this.prisma.partnerSkill.findUnique({ where: { id: skillId } });
+    if (!row) throw new NotFoundException('Không tìm thấy bộ Skill đại lý!');
+    return mapSkillToDto(this.context(), row);
+  }
+
+  public async updateSkillStatus(skillId: string, status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED') {
+    const row = await this.prisma.partnerSkill.findUnique({ where: { id: skillId } });
+    if (!row) throw new NotFoundException('Không tìm thấy bộ Skill đại lý!');
+    const nowIso = new Date().toISOString();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (status === 'ACTIVE') {
+        await tx.partnerSkill.updateMany({
+          where: { partnerId: row.partnerId, status: 'ACTIVE', id: { not: skillId } },
+          data: { status: 'ARCHIVED', updatedAt: nowIso },
+        });
+      }
+      return tx.partnerSkill.update({
+        where: { id: skillId },
+        data: { status, updatedAt: nowIso },
+      });
+    });
+
+    return mapSkillToDto(this.context(), updated);
+  }
+
+  public async deleteSkill(skillId: string) {
+    const row = await this.prisma.partnerSkill.findUnique({ where: { id: skillId } });
+    if (!row) throw new NotFoundException('Không tìm thấy bộ Skill đại lý!');
+    await this.prisma.partnerSkill.delete({ where: { id: skillId } });
+    return { deleted: true, id: skillId };
+  }
+
+  private context(): SkillContext {
+    return { prisma: this.prisma, aiGateway: this.aiGateway, logger: this.logger, previews: this.previews };
+  }
+}

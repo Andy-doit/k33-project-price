@@ -1,0 +1,178 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  Res,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
+import {
+  IsOptional,
+  IsString,
+  IsBoolean,
+  IsIn,
+  IsObject,
+} from 'class-validator';
+import { Response } from 'express';
+import { SkillService } from './skill.service';
+
+export class AnswerClarificationDto {
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  selected_option_value?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  free_text_answer?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsObject()
+  payload?: Record<string, unknown>;
+
+  @ApiProperty({ required: false, default: true })
+  @IsOptional()
+  @IsBoolean()
+  save_to_skill?: boolean;
+
+  @ApiProperty({ required: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  is_simulation?: boolean;
+
+  @ApiProperty({ required: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  apply_to_all_same_category?: boolean;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  editor_name?: string;
+
+  @ApiProperty({ required: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  preview?: boolean;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  preview_token?: string;
+}
+
+export class GenerateSkillDto {
+  @ApiProperty({ required: false, default: 'Ops Manager' })
+  @IsOptional()
+  @IsString()
+  created_by?: string;
+}
+
+export class UpdateSkillStatusDto {
+  @ApiProperty({ enum: ['ACTIVE', 'DRAFT', 'ARCHIVED'] })
+  @IsIn(['ACTIVE', 'DRAFT', 'ARCHIVED'])
+  status!: 'ACTIVE' | 'DRAFT' | 'ARCHIVED';
+}
+
+@ApiTags('Module M01-Skill: AI Clarification Checklist & Partner Skills')
+@Controller('api/v1')
+export class SkillController {
+  constructor(private readonly skillService: SkillService) {}
+
+  @Get('intake/batches/:batchId/clarifications')
+  @ApiOperation({ summary: 'Lấy bảng câu hỏi Checklist các phần còn thiếu của đợt bảng giá' })
+  async getClarifications(@Param('batchId') batchId: string) {
+    return this.skillService.syncAndListClarifications(batchId);
+  }
+
+  @Post('intake/batches/:batchId/clarifications/:questionId/answer')
+  @ApiOperation({ summary: 'Trả lời câu hỏi thiếu thông tin & tự động cập nhật dữ liệu Candidate' })
+  async answerClarification(
+    @Param('batchId') batchId: string,
+    @Param('questionId') questionId: string,
+    @Body() body: AnswerClarificationDto,
+  ) {
+    return this.skillService.answerClarification(batchId, questionId, body);
+  }
+
+  @Post('intake/batches/:batchId/clarifications/generate-skill')
+  @ApiOperation({ summary: 'Đóng gói các câu trả lời & cấu trúc bảng giá thành 1 bộ PartnerSkill' })
+  async generateSkill(
+    @Param('batchId') batchId: string,
+    @Body() body: GenerateSkillDto,
+  ) {
+    return this.skillService.generatePartnerSkillFromBatch(batchId, body.created_by || 'Ops Manager');
+  }
+
+  @Get('skills')
+  @ApiOperation({ summary: 'Danh sách các bộ Skill đại lý đã học' })
+  @ApiQuery({ name: 'partner_id', required: false })
+  async listSkills(@Query('partner_id') partnerId?: string) {
+    return this.skillService.listSkills(partnerId);
+  }
+
+  @Get('skills/:skillId')
+  @ApiOperation({ summary: 'Xem chi tiết 1 bộ Skill đại lý' })
+  async getSkill(@Param('skillId') skillId: string) {
+    return this.skillService.getSkill(skillId);
+  }
+
+  @Get('skills/:skillId/export')
+  @ApiOperation({ summary: 'Xuất bộ Skill ra file Markdown (.md) hoặc JSON (.json) để kiểm tra' })
+  @ApiQuery({ name: 'format', required: false, enum: ['md', 'json'] })
+  async exportSkill(
+    @Param('skillId') skillId: string,
+    @Query('format') format: string = 'md',
+    @Res() res: Response,
+  ) {
+    const skill = await this.skillService.getSkill(skillId);
+    const fmt = format.toLowerCase() === 'json' ? 'json' : 'md';
+    const safeName = skill.skill_code.replace(/[^A-Z0-9_-]/gi, '_');
+
+    if (fmt === 'json') {
+      const jsonPayload = {
+        skill_code: skill.skill_code,
+        version: skill.version,
+        partner_id: skill.partner_id,
+        partner_name: skill.partner_name,
+        status: skill.status,
+        sheet_signature: skill.sheet_signature,
+        defaults: skill.defaults,
+        sheet_overrides: skill.sheet_overrides,
+        surcharge_templates: skill.surcharge_templates,
+        qa_history: skill.qa_history,
+        created_by: skill.created_by,
+        created_at: skill.created_at,
+      };
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}.json"`);
+      res.send(JSON.stringify(jsonPayload, null, 2));
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.md"`);
+    res.send(skill.skill_markdown);
+  }
+
+  @Patch('skills/:skillId')
+  @ApiOperation({ summary: 'Cập nhật trạng thái ACTIVE / DRAFT / ARCHIVED cho bộ Skill' })
+  async updateSkillStatus(
+    @Param('skillId') skillId: string,
+    @Body() body: UpdateSkillStatusDto,
+  ) {
+    return this.skillService.updateSkillStatus(skillId, body.status);
+  }
+
+  @Delete('skills/:skillId')
+  @ApiOperation({ summary: 'Xóa bộ Skill đại lý' })
+  async deleteSkill(@Param('skillId') skillId: string) {
+    return this.skillService.deleteSkill(skillId);
+  }
+}
