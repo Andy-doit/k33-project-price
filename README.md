@@ -40,6 +40,17 @@ cd backend && npm test      # cần tn/
 cd frontend && npm test     # không cần file mẫu
 ```
 
+## Sao lưu và kiểm giá
+
+Chạy trong `backend`:
+
+```bash
+npm run db:restore -- <file>   # tắt máy chủ trước; không kèm tên thì liệt kê bản sao lưu
+npm run samples:make           # tạo data/bao-gia-mau/mau.csv để đánh dấu ca đúng
+npm run samples:check          # tính lại các ca đã đánh dấu
+```
+
+
 ## Không đưa lên git
 
 `.env` (khoá AI), `data/` (DB và bản sao lưu), `storage/` (file gốc đã nạp), `tn/`, mọi file Excel.

@@ -25,11 +25,12 @@ Nguyên tắc gốc: **không chắc thì khoá hoặc hỏi người, không ba
 ## 3. Vòng đời một bảng giá
 
 ```
-Tải file → PENDING_REVIEW → (trả lời câu hỏi, duyệt phụ phí) → APPROVED → (áp dụng) → ACTIVE
+Tải file → INGESTING → PENDING_REVIEW → (trả lời câu hỏi, duyệt phụ phí) → APPROVED → (áp dụng) → ACTIVE
 ```
 
 | Trạng thái | Ý nghĩa | Dùng để báo giá? |
 |---|---|---|
+| `INGESTING` | Đang ghi, hoặc lần nạp bị đứt giữa chừng. Nạp lại hay bấm đọc lại sẽ làm lại từ file gốc | Không |
 | `AI_UNAVAILABLE` | PDF hoặc ảnh mà không gọi được AI | Không |
 | `PENDING_REVIEW` | Đang chờ người kiểm, còn sửa được | Chỉ khi người dùng chủ động chọn, báo giá mang mã `NHAP-` |
 | `APPROVED` / `SCHEDULED` | Đã chốt, khoá sửa, chưa dùng | Không |
@@ -41,7 +42,13 @@ Bảng đã khoá muốn sửa thì "Tạo bản chỉnh sửa" (clone sang batc
 
 ## 4. Chuyện gì xảy ra khi tải một file Excel
 
-Điểm vào: `IntakeService.processUpload` (`backend/src/modules/intake/intake.service.ts`).
+Giao diện gọi `POST /api/v1/intake/uploads`: file vào hàng đợi (`intake/upload-queue.service.ts`) rồi đọc **lần lượt từng file**, vì SQLite chỉ cho một người ghi.
+
+- File chờ đọc nằm trong `storage/raw/_queue/`, nên máy chủ khởi động lại sẽ đọc tiếp.
+- Lỗi máy thử thêm một lần; lỗi do file (sai định dạng, không nhận ra nhà cung cấp) báo ngay.
+- Danh sách tiến độ nằm trong bộ nhớ, khởi động lại thì mất các dòng đã xong.
+
+Việc đọc nằm ở `IntakeService.processUpload` (`backend/src/modules/intake/intake.service.ts`). Hai lượt nạp cùng một nội dung cùng lúc dùng chung một lượt đọc.
 
 1. **Nhận diện nhà cung cấp** theo tham số, tên file, rồi nội dung. Không nhận ra thì từ chối, không gộp vào mã chung.
 2. **Chống nạp trùng** bằng SHA-256. File gốc lưu ở `storage/raw/` và không bao giờ sửa.
@@ -49,8 +56,15 @@ Bảng đã khoá muốn sửa thì "Tạo bản chỉnh sửa" (clone sang batc
 4. **AI rà thêm** (nếu có khoá): hiểu cấu trúc sheet và ghi chú. Kết quả AI về PPXD/VAT chỉ được nhận khi câu trích dẫn thật sự có trong file (`verify-ai-quote.ts`). Phụ phí chỉ AI thấy được để ở `HOLD`, hiện là gợi ý, không cộng vào giá.
 5. **Kiểm tra** (`parser/validators/rate-table.validator.ts`).
 6. **Áp skill đại lý** đang `ACTIVE`: chỉ áp khi nội dung trong file trùng nguyên văn với cái đã duyệt.
-7. **Ghi DB**: batch, items, surcharge rules, country zones.
+7. **Ghi DB** trong một giao dịch (`writeParsed`, dùng chung cho nạp mới và đọc lại): batch, items, surcharge rules, country zones. Batch ở `INGESTING` cho tới khi bước 8 xong.
 8. **Lập câu hỏi** (`skill/lib/clarification-sync.ts`). Danh sách việc bắt buộc do code lập, nên chạy lại cho kết quả giống nhau dù AI trả lời khác.
+
+Những cách trình bày bộ đọc hiểu được, ngoài bảng cân–vùng thông thường:
+
+- Dòng "từ N kg trở lên, giá trên kg" → đơn giá mỗi kg.
+- Bảng "0,5kg đầu / mỗi 0,5kg tiếp theo" → đơn vị `PER_STEP` (`excel/step-table.ts`).
+- Công thức quy đổi viết ra, ví dụ "D×R×C/4000" → hệ số chia.
+- Khối "phụ thu chi HQ / an ninh" → phụ thu mặt hàng (`excel/commodity-block.ts`).
 
 CSV đọc bằng code. **PDF và ảnh thì khác: AI đọc cả con số**, nên người duyệt phải soi kỹ hơn.
 
@@ -64,6 +78,8 @@ Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều
 - dòng chưa rõ PPXD hoặc VAT (trừ sheet đã được chọn "giữ lại" PPXD);
 - cảnh báo bắt buộc xác nhận chưa được bấm "Đúng rồi", gồm cả **giá thay đổi so với bản trước**.
 
+Mỗi sheet còn ô số hoặc câu có tiền chưa đọc sinh một câu hỏi `BLOCKER`. Câu hỏi VAT/PPXD có thể trả lời gộp một câu cho nhiều sheet; hệ thống tách ra và cho xem trước (`skill/lib/tax-sentence.ts`). Câu từng trả lời cho cùng nhà cung cấp và sheet chỉ được gợi ý, không tự áp.
+
 Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`); chế độ `REPLACE_ALL` sẽ thay bảng đang dùng của cùng nhà cung cấp.
 
 ## 6. Tính báo giá
@@ -71,13 +87,18 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`); ch�
 `QuoteService.simulateQuote` chọn dữ liệu, `DomainPricingEngine` (`backend/src/domain/pricing-engine.service.ts`) tính.
 
 1. Chỉ lấy batch `ACTIVE` còn hiệu lực ở ngày gửi.
-2. Cân tính cước = max(cân thật, cân thể tích theo hệ số chia của dòng giá).
+2. Cân tính cước = max(cân thật, cân thể tích theo hệ số chia của dòng giá). Kích thước nhập cho **mỗi kiện**, nhân với số kiện.
+   - Vượt giới hạn cân do code đọc từ file thì khoá giá; giới hạn do AI ghi chú, giới hạn cm, hoặc có phụ thu quá mức thì chỉ cảnh báo (`domain/file-limits.ts`).
 3. Ba mức giá:
    - **Mức 1:** cước gốc trong file.
    - **Mức 2:** cộng PPXD.
    - **Mức 3:** cộng phụ phí và VAT, ra giá vốn đầy đủ. Markup (nếu có) cộng sau để ra giá bán.
 4. Thiếu thứ bắt buộc (PPXD, tỷ giá, vùng, mã bưu chính không hợp lệ, dữ liệu chưa đọc...) thì trả **"không báo giá được" kèm lý do**, không trả số.
 5. Mỗi lần tính lưu một `QuoteSnapshot` không sửa được.
+
+**Gửi cho khách** (`frontend/src/lib/export-gate.ts`): phiếu nháp hoặc đang khoá thì không in được; thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá tạm tính". Đây là chặn ở giao diện, máy chủ chưa chặn.
+
+**So sánh giá** hiện hai bảng top 4 đường bay và đường biển (`lib/top-options.ts`): mỗi dịch vụ một dòng, gom các vùng giá lại. Việc gom dựa trên chữ trong file nên đôi khi một dịch vụ vẫn tách hai dòng. Ô hỏi bằng câu tự nhiên chưa dùng cách gom này.
 
 ## 7. Quy tắc không được phá
 
@@ -99,6 +120,8 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`); ch�
 | Thêm câu hỏi cho người kiểm | `skill/lib/clarification-sync.ts` |
 | Xử lý câu trả lời | `skill/lib/clarification-answer.ts` |
 | Skill đại lý | `skill/lib/skill-generate.ts`, `skill-apply.ts`, `rule-memory.ts`, `answer-memory.ts` |
+| Hàng đợi nạp file | `intake/upload-queue.service.ts`, `components/features/UploadJobList.tsx` |
+| Sao lưu, khôi phục | `infrastructure/backup/db-backup.ts`, `scripts/restore-backup.js` |
 | Công thức tính giá | `backend/src/domain/pricing-engine.service.ts` |
 | Gọi AI, cache, chọn model | `backend/src/infrastructure/ai-gateway/` |
 | Màn duyệt | `frontend/src/components/features/IntakeGateTab.tsx` và `intake-gate/` (state ở `useIntakeGate.tsx`) |
@@ -110,9 +133,23 @@ Thêm một nhà cung cấp mới: thử tải file lên trước. Hiện tên v
 ## 9. Hạn chế đã biết
 
 - Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai.
-- Bộ đọc Excel được chỉnh theo 4 file mẫu. File bố cục lạ có thể đọc sót.
+- Bộ đọc Excel được chỉnh theo 6 file của 4 nhà cung cấp. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất khắc phục: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
+- Nạp liền 6 file mẫu (không AI) mất khoảng 33 giây nhưng bộ nhớ lên tới khoảng 1,5 GB.
+- Đọc file chạy chung tiến trình với API.
 - Bảng vùng sâu vùng xa dạng dải mã bưu chính của một nhà cung cấp chưa tính được (cần thêm bảng dữ liệu).
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi nhà cung cấp mới báo giá được.
 - `clarification-sync.ts` còn một hàm khoảng 1.000 dòng; `quote.service.ts`, `ai-gateway.service.ts`, `intake.service.ts` còn lớn.
 - Test giao diện mới phủ khoá an toàn và chữ gửi khách.
-- DB là SQLite một máy. Backend tự sao lưu lúc khởi động vào `data/backups/` (10 bản).
+- DB là SQLite một máy. `schema.prisma` **ghi cứng đường dẫn database thật**: test cần `db push` phải dùng bản schema tạm (xem `test/integration/db-backup.test.js`), đặt `DATABASE_URL` không có tác dụng.
+
+## 10. Vận hành
+
+- **Sao lưu:** lúc khởi động và mỗi 6 giờ khi dữ liệu đổi, vào `data/backups/`, giữ 10 bản.
+- **Khôi phục:** tắt máy chủ, trong `backend` chạy `npm run db:restore -- <tên file>`. Không kèm tên thì liệt kê các bản.
+- **Báo giá mẫu:** `npm run samples:make` tạo `data/bao-gia-mau/mau.csv`; người phụ trách đánh dấu ca đúng; `npm run samples:check` tính lại và báo ca lệch (chạy trên bản sao DB). Mới kiểm cân tính cước và cước gốc.
+
+## 11. Việc tiếp theo
+
+- Chờ file của nhà cung cấp mới để thử: nạp **trước khi sửa code**, rồi ghi lại đọc được gì, sót gì.
+- Duyệt bản thiết kế cấu hình đọc theo nhà cung cấp.
+- Duyệt ít nhất 2 bảng giá thật để chạy thử top 4; đánh dấu bộ báo giá mẫu.

@@ -53,6 +53,7 @@ Chỉ `ai-gateway` được gọi ra ngoài. Nội dung file chỉ gửi đi khi
 sequenceDiagram
   actor U as Người nhập giá
   participant FE as Frontend
+  participant Q as UploadQueue
   participant I as IntakeService
   participant P as ParserDispatcher
   participant AI as AI gateway
@@ -60,10 +61,12 @@ sequenceDiagram
   participant DB
 
   U->>FE: Chọn file, nhà cung cấp, model
-  FE->>I: POST /api/v1/intake/upload
+  FE->>Q: POST /api/v1/intake/uploads
+  Q-->>FE: Mã việc (FE hỏi tiến độ qua GET uploads)
+  Q->>I: processUpload, mỗi lúc một file
   I->>I: Nhận diện nhà cung cấp, tính SHA-256
   alt File đã nạp
-    I-->>FE: Trả batch cũ (isDuplicate)
+    I-->>Q: Trả batch cũ (isDuplicate)
   else File mới
     I->>I: Lưu file gốc
     I->>P: parseFileWithMetadata
@@ -73,9 +76,11 @@ sequenceDiagram
     P->>P: Chỉ nhận câu trích có thật trong file, rồi kiểm tra
     P-->>I: items, surcharges, findings
     I->>S: Áp skill đại lý đang ACTIVE
-    I->>DB: Lưu batch PENDING_REVIEW
-    I->>S: Lập câu hỏi, phát lại câu đã trả lời
-    I-->>FE: batchId
+    I->>DB: Một giao dịch: batch INGESTING, giá, phụ phí, vùng
+    I->>S: Lập câu hỏi
+    I->>DB: Chuyển PENDING_REVIEW
+    I->>S: Phát lại câu đã trả lời
+    I-->>Q: batchId
   end
 ```
 
@@ -83,8 +88,10 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-  [*] --> PENDING_REVIEW: đọc được
-  [*] --> AI_UNAVAILABLE: PDF/ảnh không có AI
+  [*] --> INGESTING: bắt đầu ghi
+  INGESTING --> PENDING_REVIEW: đã có câu hỏi
+  INGESTING --> AI_UNAVAILABLE: PDF/ảnh không có AI
+  INGESTING --> INGESTING: bị đứt, đọc lại
   AI_UNAVAILABLE --> PENDING_REVIEW: đọc lại
   AI_UNAVAILABLE --> REJECTED
   PENDING_REVIEW --> APPROVED: approve (qua mọi điều kiện)
@@ -134,7 +141,7 @@ Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs`.
 
 | Nhóm | Đường dẫn |
 |---|---|
-| Nạp và xem | `/api/v1/intake/upload`, `/intake/batches/...` |
+| Nạp và xem | `/api/v1/intake/uploads` (nạp nền, tiến độ), `/intake/upload` (nạp chờ kết quả), `/intake/batches/...` |
 | Sửa, duyệt | `/intake/items/:id`, `/intake/batches/:id/approve`, `activate`, `reject`, `clone-revision` |
 | Câu hỏi, skill | `/intake/batches/:id/clarifications`, `/api/v1/skills` |
 | Báo giá | `/api/v1/quotes/simulate`, `smart-query`, `compare`, `snapshots` |
@@ -150,3 +157,5 @@ Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs`.
 | Cache câu trả lời AI theo nội dung | Chạy lại không tốn tiền, kết quả giống |
 | Skill chỉ áp khi nguyên văn trùng | File đổi một chữ cũng phải được hỏi lại |
 | Duyệt và áp dụng tách hai bước | Chốt dữ liệu không đồng nghĩa đem bán |
+| Một đường ghi, trong một giao dịch | Bảng ghi dở có thể thiếu phụ phí và làm báo giá thấp |
+| Đọc file tuần tự qua hàng đợi | SQLite chỉ cho một người ghi |
