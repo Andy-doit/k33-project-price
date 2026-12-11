@@ -9,6 +9,7 @@ import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableS
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { QuoteSnapshotItem } from '@/types/pricing';
+import { estimateNote, exportBlockReason, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
 
 interface QuoteSnapshotsTabProps {
   initialSnapshotCode?: string;
@@ -177,6 +178,7 @@ export function QuoteSnapshotsTab({
                 <Button variant="dark"
                   type="button"
                   onClick={handlePrint}
+                  disabled={exportBlockReason(activeSnap) !== null}
                 >
                   <Printer className="w-4 h-4" /> In / Xuất PDF
                 </Button>
@@ -189,6 +191,15 @@ export function QuoteSnapshotsTab({
                 </Button>
               </div>
             </div>
+
+            {exportBlockReason(activeSnap) && (
+              <p className="text-xs font-semibold text-rose-700 print:hidden">{exportBlockReason(activeSnap)}</p>
+            )}
+            {!exportBlockReason(activeSnap) && missingForFinalPrice(exportInputOf(activeSnap.request_payload)).length > 0 && (
+              <p className="text-sm font-bold text-amber-800">
+                {estimateNote(missingForFinalPrice(exportInputOf(activeSnap.request_payload)))}
+              </p>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200">
               <div>

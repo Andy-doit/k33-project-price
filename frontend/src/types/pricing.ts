@@ -576,6 +576,8 @@ export interface QuoteSnapshotItem {
   is_quotable: boolean;
   p0_handoff_id: string | null;
   breakdown: QuoteBreakdownItem[];
+  /** Thông tin người dùng đã nhập khi tính giá. */
+  request_payload?: Record<string, unknown>;
   /** Nội dung được phép gửi khách (máy chủ dựng, không có tên đại lý hay mã nội bộ). */
   customer_view?: {
     service_name: string;

@@ -14,6 +14,7 @@ import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import { publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
+import { estimateNote, missingForFinalPrice } from '@/lib/export-gate';
 
 interface CompareQuotesTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -101,6 +102,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
       ? formatAmount(customerPrice, opt.currency)
       : 'Liên hệ';
     const mayLackFees = (opt.assumptions ?? []).some((a) => MISSING_COST_CODES.includes(a.code));
+    // Màn so sánh không nhập kích thước nên giá copy từ đây luôn là tạm tính
+    const missing = missingForFinalPrice({ country, destinationZip });
     const msg = [
       `[K33 EXPRESS — BÁO GIÁ VẬN CHUYỂN]`,
       `• Dịch vụ: ${publicServiceName([opt.dest_zone, opt.sheet_name, opt.service_name])}`,
@@ -108,7 +111,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
       `• Trọng lượng tính cước: ${opt.chargeable_weight_kg} kg`,
       country.trim() ? `• Quốc gia nhận: ${country.trim()}` : null,
       destinationZip.trim() ? `• Mã bưu chính: ${destinationZip.trim()}` : null,
-      `• Tổng cước${mayLackFees ? '' : ' ALL-IN'} (${requireVat ? 'Đã gồm VAT' : 'Chưa VAT'}): ${finalPrice}`,
+      `• Tổng cước (${requireVat ? 'Đã gồm VAT' : 'Chưa VAT'}): ${finalPrice}`,
+      `• ${estimateNote(missing)}`,
       mayLackFees ? '• Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có)' : null,
     ]
       .filter(Boolean)
