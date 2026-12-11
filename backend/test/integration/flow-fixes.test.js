@@ -36,7 +36,7 @@ after(async () => {
 
 const parse = (prefix) => {
   const tn = path.resolve(root, '../tn');
-  const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx'));
+  const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx') && !n.includes('CHUYENTUYEN'));
   return new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, file)), prefix, prefix);
 };
 
@@ -66,6 +66,119 @@ test('một ngày duy nhất ghi trên sheet cước vẫn được tự nhận'
   const result = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
   assert(result.items.length > 0);
   assert.equal(result.effectiveFromHint, '2026-03-05');
+});
+
+test('bảng "TÊN MẶT HÀNG | ĐƠN GIÁ PHỤ THU" là phụ thu chờ duyệt, không phải giá cước', () => {
+  const AdmZip = require('adm-zip');
+  const z = new AdmZip();
+  const text = (ref, value) => `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="PHỤ THU" r:id="rId1"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1">${text('B1', 'TÊN MẶT HÀNG')}${text('C1', 'ĐƠN GIÁ PHỤ THU')}${text('D1', 'NOTE')}</row>
+    <row r="2"><c r="A2"><v>1</v></c>${text('B2', 'Hàng sách')}${text('C2', '15,000 VND / kg')}</row>
+    <row r="3"><c r="A3"><v>2</v></c>${text('B3', 'Đồng hồ')}${text('C3', '50.000VND / 1 cái')}</row></sheetData></worksheet>`));
+  const result = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
+  assert.equal(result.items.length, 0);
+  assert.deepEqual(
+    result.surcharges.map((r) => [r.ruleCategory, r.surchargeAmount, r.surchargeUnit, r.ruleStatusOverride]),
+    [['COMMODITY', 15000, 'PER_KG', 'NEED_REVIEW'], ['COMMODITY', 50000, 'PER_ITEM', 'NEED_REVIEW']],
+  );
+});
+
+function oneSheet(rows) {
+  const AdmZip = require('adm-zip');
+  const z = new AdmZip();
+  const xml = rows
+    .map((cells, i) => `<row r="${i + 1}">${cells
+      .map((v, c) => `<c r="${'ABC'[c]}${i + 1}" t="inlineStr"><is><t>${v}</t></is></c>`)
+      .join('')}</row>`)
+    .join('');
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="Nhật" r:id="rId1"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${xml}</sheetData></worksheet>`));
+  return new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
+}
+
+test('mức cân ghi "từ 5-10kg" được đọc, không bị bỏ', () => {
+  const result = oneSheet([
+    ['KHỐI LƯỢNG', 'ĐƠN GIÁ'],
+    ['1kg', '870.000đ /kiện'],
+    ['2kg', '499.000đ /kg'],
+    ['từ 5-10kg', '160.000đ /kg'],
+    ['từ 11-15kg', '147.000đ /kg'],
+  ]);
+  assert.deepEqual(
+    result.items.map((i) => [i.weightFrom, i.weightTo, i.baseRate]),
+    [[1, 1, 870000], [2, 2, 499000], [5, 10, 160000], [11, 15, 147000]],
+  );
+});
+
+test('ô giá kèm "/kg" mà không đọc được thì phải báo ra', () => {
+  const result = oneSheet([
+    ['KHỐI LƯỢNG', 'ĐƠN GIÁ'],
+    ['1kg', '870.000đ /kg'],
+    ['2kg', '499.000đ /kg'],
+    ['3kg', '390.000đ /kg'],
+    ['cỡ lớn', '160.000đ /kg'],
+  ]);
+  const unread = (result.unreadCells || []).flatMap((u) => u.sample.map((c) => c.cellAddress));
+  assert(unread.includes('B5'), JSON.stringify(result.unreadCells));
+});
+
+test('khối "Phụ thu chi HQ" dưới bảng giá: mỗi mặt hàng chờ người kiểm, "check case" không tự tính', () => {
+  const result = oneSheet([
+    ['KHỐI LƯỢNG', 'ĐƠN GIÁ'],
+    ['1kg', '870.000đ /kg'],
+    ['* Phụ thu chi HQ:'],
+    ['Yến thô', '300,000 VND/kg'],
+    ['Tượng nhỏ', '100,000 VND/ tượng'],
+    ['Thiết bị điện', 'Check case by case'],
+  ]);
+  const rules = result.surcharges.filter((r) => r.commodityCode?.startsWith('HQ_'));
+  assert.deepEqual(
+    rules.map((r) => [r.surchargeAmount, r.surchargeUnit, r.ruleStatusOverride]),
+    [[300000, 'PER_KG', 'NEED_REVIEW'], [100000, 'PER_ITEM', 'NEED_REVIEW'], [0, 'MANUAL_CHECK_CASE', 'HOLD']],
+  );
+});
+
+test('ô giá "/0,5KG" không đọc được thì phải báo ra', () => {
+  const result = oneSheet([
+    ['KHỐI LƯỢNG', 'ĐƠN GIÁ'],
+    ['1kg', '870.000đ /kg'],
+    ['0,5 KG ĐẦU', '750.000Đ/0,5KG'],
+  ]);
+  const unread = (result.unreadCells || []).flatMap((u) => u.sample.map((c) => c.cellAddress));
+  assert(unread.includes('B3'), JSON.stringify(result.unreadCells));
+});
+
+test('bảng "0,5kg đầu + mỗi 0,5kg tiếp theo": đọc đúng ô và báo giá cộng dồn', () => {
+  const result = oneSheet([
+    ['NOTE', 'HÀNG THƯỜNG'],
+    ['0,5 KG ĐẦU', '750.000Đ/0,5KG'],
+    ['MỖI 0,5KG TIẾP THEO ( KHUNG TỪ 0,5KG ĐẾN 9,5KG )', '170.000Đ/0,5KG'],
+    ['KHUNG TỪ 10KG ĐẾN 20,5KG', '350.000Đ/KG'],
+    ['KHUNG TỪ 21KG TRỞ LÊN +', '271.000Đ/KG'],
+  ]);
+  assert.deepEqual(
+    result.items.map((i) => [i.weightFrom, i.weightTo, i.rateUnit, i.baseRate]),
+    [[0.5, 0.5, 'PER_SHIPMENT', 750000], [1, 9.5, 'PER_STEP', 170000], [10, 20.5, 'PER_KG', 350000], [21, 99999, 'PER_KG', 271000]],
+  );
+  const rates = result.items.map((i) => ({
+    ...i, id: i.cellAddress, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED',
+    provenance: { type: 'EXCEL_CELL', sheetName: i.sheetName, cellAddress: i.cellAddress },
+  }));
+  const quote = (weightKg) => new (dist('domain/pricing-engine.service').DomainPricingEngine)().calculateQuote(
+    { serviceCode: rates[0].serviceCode, region: rates[0].regionCode, weightKg },
+    rates, [], new Map(),
+  ).level1RawRate;
+  assert.deepEqual([0.5, 1, 1.2, 9.5, 10].map(quote), [750000, 920000, 1090000, 3810000, 3500000]);
+});
+
+test('số tiền VND nhỏ bất thường bị gắn cảnh báo', () => {
+  const result = oneSheet([
+    ['TÊN MẶT HÀNG', 'ĐƠN GIÁ PHỤ THU'],
+    ['Hàng A', '120,00VNĐ/kg'],
+  ]);
+  assert.match(result.surcharges[0].notes, /quá nhỏ/);
 });
 
 async function seed(status = 'PENDING_REVIEW') {

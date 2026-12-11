@@ -347,6 +347,14 @@ export function useCountryZones(country: string, carrier: string, enabled: boole
   });
 }
 
+/** Nhà cung cấp có sẵn và nhà từng nạp file, mã đúng như lúc đọc file giá. */
+export function usePartners() {
+  return useQuery({
+    queryKey: ['partners'],
+    queryFn: () => fetchApi<Array<{ id: string; name: string }>>('/api/v1/guidance/partners'),
+  });
+}
+
 export function useImportModels() {
   return useQuery({
     queryKey: ['import-models'],
@@ -366,6 +374,7 @@ export function useUploadFileMutation() {
       );
     },
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['partners'] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
     },

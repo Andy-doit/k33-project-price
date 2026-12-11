@@ -15,8 +15,7 @@ import {
   IsString,
   IsBoolean,
   IsIn,
-  IsObject,
-} from 'class-validator';
+  IsObject, MaxLength } from 'class-validator';
 import { Response } from 'express';
 import { SkillService } from './skill.service';
 
@@ -67,6 +66,17 @@ export class AnswerClarificationDto {
   preview_token?: string;
 }
 
+export class TaxSentenceDto {
+  @ApiProperty({ enum: ['FUEL', 'VAT'] })
+  @IsIn(['FUEL', 'VAT'])
+  category: 'FUEL' | 'VAT';
+
+  @ApiProperty({ example: 'US 10%, còn lại 8%' })
+  @IsString()
+  @MaxLength(600)
+  text: string;
+}
+
 export class GenerateSkillDto {
   @ApiProperty({ required: false, default: 'Ops Manager' })
   @IsOptional()
@@ -89,6 +99,12 @@ export class SkillController {
   @ApiOperation({ summary: 'Lấy bảng câu hỏi Checklist các phần còn thiếu của đợt bảng giá' })
   async getClarifications(@Param('batchId') batchId: string) {
     return this.skillService.syncAndListClarifications(batchId);
+  }
+
+  @Post('intake/batches/:batchId/clarifications/tax-preview')
+  @ApiOperation({ summary: 'Tách một câu thành mức PPXD/VAT từng sheet (chỉ xem trước, không ghi)' })
+  splitTaxSentence(@Param('batchId') batchId: string, @Body() body: TaxSentenceDto) {
+    return this.skillService.splitTaxSentence(batchId, body.category, body.text);
   }
 
   @Post('intake/batches/:batchId/clarifications/:questionId/answer')

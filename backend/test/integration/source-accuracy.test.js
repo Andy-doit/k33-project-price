@@ -16,7 +16,7 @@ const { applySheetFixedFx } = dist('domain/sheet-fx');
 
 const tn = path.resolve(root, '../tn');
 const parse = (prefix) => {
-  const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx'));
+  const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx') && !n.includes('CHUYENTUYEN'));
   return new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, file)), prefix, prefix);
 };
 const kango = parse('KANGO');

@@ -1,0 +1,183 @@
+'use client';
+
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Button, Input, Select } from '@/components/ui';
+import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
+import { fetchApi } from '@/lib/api-client';
+import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
+
+export type TaxCategory = 'FUEL' | 'VAT';
+
+type Mode = '' | 'INCLUDED' | 'EXCL' | 'HOLD';
+interface Choice {
+  mode: Mode;
+  rate: string;
+}
+
+const NAME: Record<TaxCategory, string> = { FUEL: 'phụ phí xăng dầu', VAT: 'VAT' };
+
+/** Sheet file đã ghi "chưa gồm" thì chọn sẵn, chỉ còn thiếu mức. */
+const initial = (q: ClarificationQuestionItem): Choice => ({
+  mode: q.question_vi.includes('ghi giá chưa gồm') ? 'EXCL' : '',
+  rate: '',
+});
+
+const rateOf = (c: Choice) => Number(c.rate.replace(',', '.'));
+const isFilled = (c: Choice) =>
+  c.mode === 'INCLUDED' || c.mode === 'HOLD' || (c.mode === 'EXCL' && c.rate.trim() !== '' && rateOf(c) >= 0 && rateOf(c) <= 100);
+
+/** Một câu hỏi chung cho mọi sheet còn thiếu; mỗi sheet vẫn một mức riêng, chỉ ghi khi bấm Xác nhận. */
+export function TaxBatchPanel({
+  batchId,
+  category,
+  questions,
+  onNotify,
+}: {
+  batchId: string;
+  category: TaxCategory;
+  questions: ClarificationQuestionItem[];
+  onNotify: (notice: ToastNotice) => void;
+}) {
+  const answer = useAnswerClarificationMutation();
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const split = useMutation({
+    mutationFn: () =>
+      fetchApi<{ rows: Array<{ sheet: string; status: 'INCLUDED' | 'EXCL'; rate_percent: number }> }>(
+        `/api/v1/intake/batches/${batchId}/clarifications/tax-preview`,
+        { method: 'POST', body: JSON.stringify({ category, text }) },
+      ),
+  });
+
+  const choiceOf = (q: ClarificationQuestionItem) => choices[q.id] ?? initial(q);
+  const set = (q: ClarificationQuestionItem, next: Partial<Choice>) =>
+    setChoices((all) => ({ ...all, [q.id]: { ...(all[q.id] ?? initial(q)), ...next } }));
+  const ready = questions.filter((q) => isFilled(choiceOf(q)));
+
+  const read = async () => {
+    setError('');
+    try {
+      const { rows } = await split.mutateAsync();
+      for (const row of rows) {
+        const q = questions.find((item) => item.target_sheet === row.sheet);
+        if (q) set(q, { mode: row.status, rate: row.status === 'EXCL' ? String(row.rate_percent) : '' });
+      }
+      if (rows.length === 0) setError('Không thấy sheet và mức nào trong câu này. Hãy chọn trong bảng.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đọc được câu này.');
+    }
+  };
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    let done = 0;
+    const key = category === 'FUEL' ? 'fuel' : 'vat';
+    try {
+      for (const q of ready) {
+        const choice = choiceOf(q);
+        await answer.mutateAsync({
+          batchId,
+          questionId: q.id,
+          ...(choice.mode === 'HOLD'
+            ? { selected_option_value: 'FUEL_HOLD' }
+            : { payload: { [`${key}_status`]: choice.mode, [`${key}_rate_percent`]: choice.mode === 'EXCL' ? rateOf(choice) : 0 } }),
+        });
+        done += 1;
+      }
+      onNotify({ type: 'success', message: `Đã ghi ${NAME[category]} cho ${done} sheet.` });
+    } catch (err) {
+      setError(`Dừng sau ${done}/${ready.length} sheet: ${err instanceof Error ? err.message : 'không ghi được.'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="text-sm font-semibold text-slate-900">
+        {questions.length} sheet chưa có mức {NAME[category]}. Mỗi sheet là bao nhiêu?
+      </div>
+
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) void read();
+        }}
+      >
+        <Input
+          aria-label={`Gõ mức ${NAME[category]} cho nhiều sheet`}
+          className="min-w-[16rem] flex-1"
+          value={text}
+          maxLength={600}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Ví dụ: US 10%, AU 8%, còn lại đã gồm"
+        />
+        <Button variant="secondary" type="submit" disabled={!text.trim() || split.isPending}>
+          {split.isPending ? 'Đang đọc…' : 'Điền vào bảng'}
+        </Button>
+      </form>
+
+      <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {questions.map((q) => {
+          const choice = choiceOf(q);
+          const previous = q.suggested_options.find((o) => o.label.includes('giống lần trước'));
+          const sheet = q.target_sheet || '';
+          return (
+            <div key={q.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <span className="min-w-[9rem] flex-1 font-semibold text-slate-900">{sheet}</span>
+              <Select
+                aria-label={`Cách tính ${sheet}`}
+                value={choice.mode}
+                onChange={(e) => set(q, { mode: e.target.value as Mode })}
+              >
+                <option value="">Chưa chọn</option>
+                <option value="INCLUDED">Đã gồm trong giá</option>
+                <option value="EXCL">Cộng thêm %</option>
+                {category === 'FUEL' && <option value="HOLD">Chưa biết, giữ khóa</option>}
+              </Select>
+              <Input
+                aria-label={`Mức % ${sheet}`}
+                className="w-20"
+                inputMode="decimal"
+                disabled={choice.mode !== 'EXCL'}
+                value={choice.rate}
+                onChange={(e) => set(q, { rate: e.target.value })}
+                placeholder="%"
+              />
+              {previous && (
+                <Button
+                  variant="link"
+                  type="button"
+                  onClick={() => {
+                    const payload = previous.payload as Record<string, unknown>;
+                    const key = category === 'FUEL' ? 'fuel' : 'vat';
+                    set(q, { mode: payload[`${key}_status`] as Mode, rate: String(payload[`${key}_rate_percent`] ?? '') });
+                  }}
+                >
+                  Dùng {previous.label}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="success" type="button" disabled={ready.length === 0 || saving} onClick={() => void save()}>
+          {saving ? 'Đang ghi…' : `Xác nhận ${ready.length} sheet`}
+        </Button>
+        <span className="text-slate-500">Sheet để trống vẫn được hỏi tiếp.</span>
+        {error && (
+          <span role="alert" className="font-semibold text-rose-700">
+            {error}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

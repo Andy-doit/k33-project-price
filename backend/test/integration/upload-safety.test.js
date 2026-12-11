@@ -69,7 +69,7 @@ const parsed = new Map();
 function parseSample(prefix) {
   if (!parsed.has(prefix)) {
     const tn = path.resolve(root, '../tn');
-    const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx'));
+    const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx') && !n.includes('CHUYENTUYEN'));
     parsed.set(prefix, new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, file)), prefix, prefix));
   }
   return parsed.get(prefix);
@@ -901,4 +901,72 @@ test('"Đọc lại file" dùng đúng model đã chọn lúc nạp', async () =
   await intake.reparseBatch(uploaded.batchId);
   await intake.reparseBatch(uploaded.batchId);
   assert.deepEqual(choices, ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna']);
+});
+
+test('nhà cung cấp mới được thêm vào danh sách; chọn lại bằng mã vẫn giữ tên đã đặt', async () => {
+  const csv = (rate) => Buffer.from(`weight;rate;service\n1;${rate};Tuyến thử\n`);
+  const intake = intakeService();
+  await intake.processUpload(csv(125000), 'moi-1.csv', 'text/csv', 'Hàng Bay Nhanh');
+  const { GuidanceService } = require('../../src/modules/guidance/guidance.service');
+  const added = (await new GuidanceService(prisma, {}).partners()).find((p) => p.name === 'Hàng Bay Nhanh');
+  assert(added, 'chưa thấy nhà cung cấp mới trong danh sách');
+  await intake.processUpload(csv(130000), 'moi-2.csv', 'text/csv', added.id);
+  const receipts = await prisma.sourceReceipt.findMany({ where: { partnerId: added.id } });
+  assert.deepEqual(receipts.map((r) => r.partnerName), ['Hàng Bay Nhanh', 'Hàng Bay Nhanh']);
+});
+
+test('câu VAT nói đúng cái còn thiếu và gợi ý đáp án lần trước của đúng sheet, không tự áp', async () => {
+  const partnerId = randomUUID();
+  const seed = async (sheet) => {
+    const id = await seedBatch('PENDING_REVIEW');
+    await prisma.sourceReceipt.update({ where: { id }, data: { partnerId } });
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: sheet, vatStatus: 'EXCL', vatRatePercent: null } });
+    return id;
+  };
+  const vatOf = async (id, sheet) =>
+    (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key === `SHEET_VAT:${sheet}`);
+
+  const first = await seed('LOG_AU');
+  const asked = await vatOf(first, 'LOG_AU');
+  assert.match(asked.question_vi, /chưa gồm VAT nhưng không ghi mức/);
+  await answer(first, asked.id, 'VAT_EXCL_10');
+
+  const second = await seed('LOG_AU');
+  const again = await vatOf(second, 'LOG_AU');
+  assert.equal(again.status, 'OPEN');
+  assert.equal(again.suggested_options[0].value, 'VAT_EXCL_10');
+  assert.match(again.suggested_options[0].label, /giống lần trước: test\.xlsx/);
+  assert.equal((await prisma.candidateItem.findFirst({ where: { batchId: second } })).vatRatePercent, null);
+
+  const otherSheet = await vatOf(await seed('LOG_US'), 'LOG_US');
+  assert.doesNotMatch(otherSheet.suggested_options[0].label, /giống lần trước/);
+});
+
+test('tách câu nhiều sheet: bỏ sheet lạ và con số người dùng không gõ', () => {
+  const { keepTypedRates } = require('../../src/modules/skill/lib/tax-sentence');
+  const raw = { rows: [
+    { sheet: 'LOG_US', status: 'EXCL', rate_percent: 10 },
+    { sheet: 'LOG_AU', status: 'EXCL', rate_percent: 8 },
+    { sheet: 'KHONG_CO', status: 'EXCL', rate_percent: 10 },
+    { sheet: 'LOG_UK', status: 'INCLUDED' },
+  ] };
+  assert.deepEqual(keepTypedRates(raw, ['LOG_US', 'LOG_AU', 'LOG_UK'], 'US 10%, UK đã gồm'), [
+    { sheet: 'LOG_US', status: 'EXCL', rate_percent: 10 },
+    { sheet: 'LOG_UK', status: 'INCLUDED', rate_percent: 0 },
+  ]);
+});
+
+test('tỷ giá nhập ở file này thì file khác không hỏi lại', async () => {
+  const seed = async () => {
+    const id = await seedBatch('PENDING_REVIEW');
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { currency: 'NZD' } });
+    return id;
+  };
+  const fxOf = async (id) =>
+    (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key === 'BATCH_FOREIGN_CURRENCY');
+  const [first, second] = [await seed(), await seed()];
+  const asked = await fxOf(first);
+  assert.equal((await fxOf(second)).status, 'OPEN');
+  await skill.answerClarification(first, asked.id, { payload: { rates: { NZD: 15000 } }, editor_name: 'QA' });
+  assert.equal((await fxOf(second)).status, 'ANSWERED');
 });

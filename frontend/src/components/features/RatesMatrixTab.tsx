@@ -74,7 +74,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
         formatRegionName(r.region),
         r.dest_zone || r.service_name,
         String(r.weight_kg),
-        r.rate_unit === 'PER_KG' ? 'VND/kg' : 'Theo moc',
+        r.rate_unit === 'PER_KG' ? 'VND/kg' : r.rate_unit === 'PER_STEP' ? 'VND moi 0,5kg them' : 'Theo moc',
         String(base),
         formatFuelStatus(r.fuel_status),
         statusLabel,
@@ -223,7 +223,9 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
                       {r.rate_unit === 'PER_KG'
                         ? `${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}/kg`
-                        : 'Theo mốc'}
+                        : r.rate_unit === 'PER_STEP'
+                          ? 'mỗi 0,5 kg thêm'
+                          : 'Theo mốc'}
                     </span>
                   </Table.Cell>
                   <Table.Cell className="text-center whitespace-nowrap">

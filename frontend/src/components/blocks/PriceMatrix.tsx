@@ -67,6 +67,7 @@ function rowLabel(i: CandidateItem): { text: string; unclear: boolean } {
 }
 
 const SECTION_TITLE: Record<string, { title: string; hint: string }> = {
+  PER_STEP: { title: 'Cộng thêm mỗi 0,5 kg', hint: 'cộng vào giá 0,5 kg đầu cho từng nấc 0,5 kg tiếp theo' },
   PER_SHIPMENT: { title: 'Giá cả kiện', hint: 'trả một lần cho cả lô, tính theo mốc cân' },
   PER_KG: { title: 'Giá theo kg', hint: 'đơn giá một kg × số kg' },
   PER_CBM: { title: 'Giá theo khối (CBM)', hint: 'đơn giá một mét khối' },
@@ -231,7 +232,7 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
     }
     const cols = Array.from(colMap.values()).sort((a, b) => a.order - b.order || a.code.localeCompare(b.code));
     const allRows = Array.from(rowMap.values()).sort((a, b) => a.from - b.from);
-    const unitOrder = ['PER_SHIPMENT', 'PER_KG', 'PER_CBM'];
+    const unitOrder = ['PER_SHIPMENT', 'PER_STEP', 'PER_KG', 'PER_CBM'];
     const rank = (u: string) => {
       const k = unitOrder.indexOf(u);
       return k < 0 ? 99 : k;
@@ -471,7 +472,7 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
                       ]
                         .filter(Boolean)
                         .join('\n');
-                      const unitSuffix = item.rate_unit === 'PER_KG' ? ' /kg' : '';
+                      const unitSuffix = item.rate_unit === 'PER_KG' ? ' /kg' : item.rate_unit === 'PER_STEP' ? ' /0,5kg thêm' : '';
                       const diff = diffs?.[item.id];
                       return (
                         <td

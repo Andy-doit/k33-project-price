@@ -335,7 +335,7 @@ export async function answerClarification(ctx: SkillContext,
                 fuelStatus: nextFuel,
                 fuelRatePercent: nextFuelPct,
                 baselineAllinRate: nextBaseline,
-                ruleViolationReasons: reasons.length > 0 ? reasons.join(',') : null,
+                ruleViolationReasons: JSON.stringify(reasons),
                 ruleCheckStatus,
               },
             });
@@ -386,7 +386,7 @@ export async function answerClarification(ctx: SkillContext,
       }> = [];
       const groups = new Map<
         string,
-        { ids: string[]; ruleCheckStatus: 'VALID' | 'WARNING'; reasonsStr: string | null }
+        { ids: string[]; ruleCheckStatus: 'VALID' | 'WARNING'; reasonsStr: string }
       >();
       for (const item of targetItems) {
         const { reasons, ruleCheckStatus } = computeViolationReasons(
@@ -395,8 +395,8 @@ export async function answerClarification(ctx: SkillContext,
           item.fuelRatePercent,
           nextVatPct,
         );
-        const reasonsStr = reasons.length > 0 ? reasons.join(',') : null;
-        const gKey = `${ruleCheckStatus}::${reasonsStr ?? ''}`;
+        const reasonsStr = JSON.stringify(reasons);
+        const gKey = `${ruleCheckStatus}::${reasonsStr}`;
         const grp = groups.get(gKey) || { ids: [], ruleCheckStatus, reasonsStr };
         grp.ids.push(item.id);
         groups.set(gKey, grp);

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { AiRunReport } from '@/components/blocks/AiRunReport';
 import { RadioGroup } from '@radix-ui/themes';
-import { useAiConfig, useImportModels, useBatchClarifications, useBatchSummary, useUploadFileMutation } from '@/hooks/usePricingQueries';
+import { useAiConfig, useImportModels, usePartners, useBatchClarifications, useBatchSummary, useUploadFileMutation } from '@/hooks/usePricingQueries';
 import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice, UploadResponse } from '@/types/pricing';
 
@@ -39,6 +39,7 @@ export function UploadDrawer({
   const [showInlineAiForm, setShowInlineAiForm] = useState<boolean>(false);
   const [uploadResult, setUploadResult] = useState<UploadResponse | null>(null);
   const uploadMutation = useUploadFileMutation();
+  const { data: partners = [] } = usePartners();
   const [uploadError, setUploadError] = useState<string>('');
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const isUploading = uploadMutation.isPending;
@@ -223,11 +224,11 @@ export function UploadDrawer({
               className="w-full"
             >
               <option value="AUTO">Tự động nhận diện (theo tên file hoặc tiêu đề sheet)</option>
-              <option value="LOGASIA">LOGASIA LOGISTICS</option>
-              <option value="SPT">SPT EXPRESS</option>
-              <option value="NAM_DE">NAM ĐẾ LOGISTICS</option>
-              <option value="KANGO">KANGO LOGISTICS</option>
-              <option value="MKLOG">MKLOG LOGISTICS</option>
+              {partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
               <option value="NEW">Nhà cung cấp mới…</option>
             </Select>
             {uploadPartnerId === 'NEW' && (

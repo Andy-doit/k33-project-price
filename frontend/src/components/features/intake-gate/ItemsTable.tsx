@@ -208,6 +208,8 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
                         {item.rate_unit === 'PER_KG'
                           ? `${item.currency && item.currency !== 'VND' ? item.currency : 'đ'}/kg`
+                          : item.rate_unit === 'PER_STEP'
+                          ? 'mỗi 0,5 kg thêm'
                           : 'Theo mốc'}
                       </span>
                     </Table.Cell>

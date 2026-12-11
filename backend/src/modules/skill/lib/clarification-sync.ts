@@ -1,6 +1,7 @@
 import { safeJsonParse } from './shared';
 import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
 import { SkillContext } from './context';
+import { previousSheetAnswers, withPreviousAnswer } from './previous-answer';
 import { NotFoundException } from '@nestjs/common';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { FUEL_HOLD_VALUE } from '@domain/fuel-hold';
@@ -160,7 +161,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   const conflictSheets = new Map<string, string>();
   const sheetStats = new Map<
     string,
-    { total: number; unknownFuel: number; unknownVat: number; carrier: string | null }
+    { total: number; unknownFuel: number; unknownVat: number; fuelExcluded: number; vatExcluded: number; carrier: string | null }
   >();
   for (const item of items) {
     if (item.currency && item.currency !== 'VND' && item.currency !== 'UNKNOWN') {
@@ -175,6 +176,8 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       total: 0,
       unknownFuel: 0,
       unknownVat: 0,
+      fuelExcluded: 0,
+      vatExcluded: 0,
       carrier: item.carrierCode || null,
     };
     cur.total += 1;
@@ -183,11 +186,13 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       (item.fuelStatus === 'EXCL' &&
         (item.fuelRatePercent === null || item.fuelRatePercent === undefined));
     if (fuelMissing) cur.unknownFuel += 1;
+    if (fuelMissing && item.fuelStatus === 'EXCL') cur.fuelExcluded += 1;
     const vatMissing =
       item.vatStatus === 'UNKNOWN' ||
       (item.vatStatus === 'EXCL' &&
         (item.vatRatePercent === null || item.vatRatePercent === undefined));
     if (vatMissing) cur.unknownVat += 1;
+    if (vatMissing && item.vatStatus === 'EXCL') cur.vatExcluded += 1;
     sheetStats.set(sheet, cur);
   }
 
@@ -258,7 +263,12 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     });
   }
 
+  const previous = await previousSheetAnswers(ctx, batch.receipt?.partnerId || '', batchId);
+
   for (const [sheetName, stats] of sheetStats.entries()) {
+    // Đã đọc được "chưa gồm" thì chỉ còn thiếu mức %, không được hỏi như chưa đọc được gì
+    const onlyFuelRate = stats.unknownFuel > 0 && stats.fuelExcluded === stats.unknownFuel;
+    const onlyVatRate = stats.unknownVat > 0 && stats.vatExcluded === stats.unknownVat;
     const sheetAi = aiInsightBySheet.get(sheetName.trim().toLowerCase());
     const aiNoteExtra = sheetAi?.ai_notes ? ` · AI ghi nhận: ${sheetAi.ai_notes}` : '';
     const dimExtra = sheetAi?.dim_divisor_hint ? ` · DIM: ${sheetAi.dim_divisor_hint}` : '';
@@ -269,14 +279,18 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       targetSheet: sheetName,
       targetCellOrRef: `${stats.total} dòng`,
       relatedRuleId: null,
-      questionVi: `Sheet "${sheetName}" chưa rõ Phụ phí nhiên liệu (PPXD). Đã bao gồm hay thu thêm bao nhiêu %?`,
+      questionVi: onlyFuelRate
+        ? `Sheet "${sheetName}": file ghi giá chưa gồm PPXD nhưng không ghi mức. Thu thêm bao nhiêu %?`
+        : `Sheet "${sheetName}" chưa rõ Phụ phí nhiên liệu (PPXD). Đã bao gồm hay thu thêm bao nhiêu %?`,
       contextVi:
-        (stats.unknownFuel > 0
+        (onlyFuelRate
+          ? `Có ${stats.unknownFuel}/${stats.total} dòng ghi chưa gồm PPXD, còn thiếu mức %.`
+          : stats.unknownFuel > 0
           ? `Có ${stats.unknownFuel}/${stats.total} dòng trong sheet chưa xác định rõ trạng thái hoặc % PPXD.`
           : `Tất cả ${stats.total} dòng trong sheet đã xác định PPXD.`) +
         dimExtra +
         aiNoteExtra,
-      suggestedOptions: [
+      suggestedOptions: withPreviousAnswer('FUEL', [
         {
           label: 'Đã bao gồm PPXD (INCLUDED)',
           value: 'FUEL_INCLUDED',
@@ -307,7 +321,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           action: 'SET_FUEL',
           payload: { fuel_status: 'UNKNOWN' },
         },
-      ],
+      ], previous.get(`SHEET_FUEL:${sheetName}`), onlyFuelRate),
       isResolvedNow: stats.unknownFuel === 0,
     });
 
@@ -318,12 +332,16 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       targetSheet: sheetName,
       targetCellOrRef: `${stats.total} dòng`,
       relatedRuleId: null,
-      questionVi: `Sheet "${sheetName}" chưa rõ thuế VAT. Cước này đã gồm VAT hay cộng thêm bao nhiêu %?`,
+      questionVi: onlyVatRate
+        ? `Sheet "${sheetName}": file ghi giá chưa gồm VAT nhưng không ghi mức. Cộng thêm bao nhiêu %?`
+        : `Sheet "${sheetName}" chưa rõ thuế VAT. Cước này đã gồm VAT hay cộng thêm bao nhiêu %?`,
       contextVi:
-        stats.unknownVat > 0
+        onlyVatRate
+          ? `Có ${stats.unknownVat}/${stats.total} dòng ghi chưa gồm VAT, còn thiếu mức %.`
+          : stats.unknownVat > 0
           ? `Có ${stats.unknownVat}/${stats.total} dòng trong sheet đang ở trạng thái VAT = UNKNOWN.`
           : `Tất cả ${stats.total} dòng trong sheet đã xác định VAT.`,
-      suggestedOptions: [
+      suggestedOptions: withPreviousAnswer('VAT', [
         {
           label: 'Chưa gồm VAT — cộng 8%',
           value: 'VAT_EXCL_8',
@@ -348,7 +366,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           action: 'SET_VAT',
           payload: { vat_status: 'EXCL', vat_rate_percent: 0 },
         },
-      ],
+      ], previous.get(`SHEET_VAT:${sheetName}`), onlyVatRate),
       isResolvedNow: stats.unknownVat === 0,
     });
   }
@@ -1026,6 +1044,14 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         }),
       ),
     );
+  }
+
+  // Tỷ giá là cấu hình chung: đã nhập ở file khác thì file này không hỏi lại
+  if (missingFxCurrencies.length === 0) {
+    await ctx.prisma.clarificationQuestion.updateMany({
+      where: { batchId, questionKey: 'BATCH_FOREIGN_CURRENCY', status: 'OPEN' },
+      data: { status: 'ANSWERED', answerRaw: 'Đã có tỷ giá chung', answeredBy: 'SYSTEM_EXTRACTOR', answeredAt: nowIso },
+    });
   }
 
   const finalRows = await ctx.prisma.clarificationQuestion.findMany({

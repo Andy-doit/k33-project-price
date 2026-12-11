@@ -34,9 +34,12 @@ export interface UnreadCellInput {
   usedRows: Set<number>;
   /** Ô bộ đọc đã cố ý loại khỏi bảng giá: luôn báo, dù ghi kiểu chữ ("1.200.000/Kiện"). */
   suspectCells?: Set<string>;
+  /** Ô mức phí đã thành quy tắc phụ thu. */
+  ruleCells?: Set<string>;
 }
 
-const PLAIN_NUMBER = /^\s*(\d+(?:[.,]\d+)*)\s*(?:đ|vnđ|vnd|usd|\$)?\s*$/i;
+// "160.000đ /kg" cũng là ô giá: bỏ sót phải được báo như số trơn
+const PLAIN_NUMBER = /^\s*(\d+(?:[.,]\d+)*)\s*(?:đ|vnđ|vnd|usd|\$)?\s*(?:\/\s*(?:\d+(?:[.,]\d+)?\s*)?(?:kg|kiện|kien|cbm|lô|lo|bill))?\s*$/i;
 /** Từ mức này, một số đứng riêng trong ô được coi là có thể là tiền (VND). */
 const LOOKS_LIKE_MONEY = 10_000;
 /** Cột có từ chừng này ô đã đọc làm giá thì được coi là cột giá. */
@@ -93,7 +96,7 @@ export function findUncapturedMoneyText({ sheetName, grid, usedCells, rules }: U
     : null;
 }
 
-export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, suspectCells }: UnreadCellInput): UnreadSheet | null {
+export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, suspectCells, ruleCells }: UnreadCellInput): UnreadSheet | null {
   const priceColumns = new Map<number, { count: number; min: number }>();
   for (const rowKey of Object.keys(grid)) {
     for (const [colKey, cell] of Object.entries(grid[Number(rowKey)])) {
@@ -117,6 +120,7 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
         continue;
       }
       if (usedRows.has(row)) continue;
+      if (ruleCells?.has(cell.ref)) continue;
       const value = toNumber(cell.val);
       if (value === null || value <= 0) continue;
       const column = priceColumns.get(Number(colKey));

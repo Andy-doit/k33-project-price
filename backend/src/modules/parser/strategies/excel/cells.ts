@@ -112,7 +112,7 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
   }
 
   // Range (21-45KG, 21KG-49KG, 100KG-299KG, 0.5-2KG)
-  const rangeMatch = clean.match(/^>?(\d+(?:[.,]\d+)?)(?:KG)?[-–](\d+(?:[.,]\d+)?)(?:KG)?$/);
+  const rangeMatch = clean.match(/^(?:TỪ|FROM|>)?(\d+(?:[.,]\d+)?)(?:KG)?[-–](\d+(?:[.,]\d+)?)(?:KG)?$/);
   if (rangeMatch) {
     const from = parseFloat(rangeMatch[1].replace(',', '.'));
     const to = parseFloat(rangeMatch[2].replace(',', '.'));

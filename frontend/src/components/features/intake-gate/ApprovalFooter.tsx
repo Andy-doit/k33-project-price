@@ -4,6 +4,7 @@ import { formatBatchStatus } from '@/lib/labels';
 import { type ReplaceMode } from '@/types/pricing';
 import { PAGE_LIMIT } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
+import { ReplaceWarning } from './ReplaceWarning';
 
 export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
   const {
@@ -174,6 +175,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
               <option value="REPLACE_ALL">Thay thế bảng giá cũ</option>
               <option value="KEEP_OLD">Giữ song song bảng giá cũ</option>
             </Select>
+            {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
             {confirmAction === 'REJECT' ? (

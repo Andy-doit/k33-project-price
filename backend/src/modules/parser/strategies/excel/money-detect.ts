@@ -60,7 +60,10 @@ export function reviewIfUncertain(rule: ExtractedSurchargeRule, sourceText: stri
   const unitUnclear =
     rule.surchargeUnit === 'PER_SHIPMENT' &&
     /(?:mỗi|theo|trên)\s*(?:số\s*)?(?:kg|cái|chiếc|món|chai|hộp)(?![\p{L}])/iu.test(sourceText.normalize('NFC'));
+  const tooSmall =
+    rule.currency === 'VND' && rule.surchargeUnit !== 'PERCENT' && rule.surchargeAmount > 0 && rule.surchargeAmount < 1000;
   const reason =
+    (tooSmall ? 'số tiền VND quá nhỏ, nghi gõ thiếu số 0' : null) ??
     uncertainAmountReason(sourceText, rule.surchargeAmount, rule.surchargeUnit) ??
     (unitUnclear && rule.surchargeAmount > 0 ? 'đơn vị tính chưa rõ' : null);
   if (!reason) return rule;

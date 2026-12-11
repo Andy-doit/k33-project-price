@@ -6,7 +6,9 @@ import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react
 import { useAnswerClarificationMutation, useBatchClarifications } from '@/hooks/usePricingQueries';
 import { ANSWER_IN_STEP1 } from '@/components/features/FindingsPanel';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
+import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
 import { BulkRulePanel } from '@/components/features/BulkRulePanel';
+import { TaxBatchPanel, type TaxCategory } from '@/components/features/TaxBatchPanel';
 import { PolicyRuleActions, type RuleEdits } from '@/components/features/PolicyRuleActions';
 import type { BatchSummaryResponse, ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
 
@@ -14,7 +16,9 @@ type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
 type Task =
   | { key: string; kind: 'question'; group: string; title: string; question: ClarificationQuestionItem }
-  | { key: string; kind: 'rule'; group: string; title: string; rule: PolicyRule };
+  | { key: string; kind: 'rule'; group: string; title: string; rule: PolicyRule }
+  | { key: string; kind: 'remote'; group: string; title: string; questions: ClarificationQuestionItem[] }
+  | { key: string; kind: 'tax'; group: string; title: string; category: TaxCategory; questions: ClarificationQuestionItem[] };
 
 const CATEGORY_LABEL: Record<string, string> = {
   FUEL: 'Phụ phí nhiên liệu',
@@ -139,8 +143,23 @@ export function IntakeTaskBoard({
   const toCheck = rules.filter((r) => r.rule_status === 'NEED_REVIEW');
   const ruleIdsToCheck = new Set(toCheck.map((r) => r.id));
 
+  // Từ hai sheet thiếu cùng một mục trở lên thì hỏi chung một lần
+  const taxTasks = (['FUEL', 'VAT'] as const).flatMap((category): Task[] => {
+    const questions = blockers.filter((q) => q.category === category && q.question_key?.startsWith(`SHEET_${category}:`));
+    if (questions.length < 2) return [];
+    return [{ key: `tax:${category}`, kind: 'tax', group: CATEGORY_LABEL[category], title: `${questions.length} sheet chưa có mức`, category, questions }];
+  });
+  // Chỉ gộp nhóm đã đọc đủ số tiền; nhóm còn phải gõ số vẫn hỏi riêng
+  const readable = blockers.filter((q) => q.category === 'REMOTE_ZIP' && q.suggested_options.some((o) => o.value === 'APPROVE_AS_READ'));
+  const remoteTasks: Task[] = readable.length < 2
+    ? []
+    : [{ key: 'remote', kind: 'remote', group: 'Phí vùng xa theo mã ZIP', title: `${readable.length} nhóm cần đối chiếu`, questions: readable }];
+  const merged = new Set([...taxTasks, ...remoteTasks].flatMap((t) => (t.kind === 'tax' || t.kind === 'remote' ? t.questions.map((q) => q.id) : [])));
+
   const required: Task[] = [
-    ...blockers.map(questionTask),
+    ...taxTasks,
+    ...remoteTasks,
+    ...blockers.filter((q) => !merged.has(q.id)).map(questionTask),
     ...toCheck
       .filter((r) => !askedRuleIds.has(r.id))
       .map((r): Task => ({
@@ -158,7 +177,7 @@ export function IntakeTaskBoard({
 
   const everything = [...required, ...optional, ...done];
   // Việc vừa làm xong rời danh sách thì tự chuyển sang việc kế
-  const current = everything.find((t) => t.key === selectedKey && (t.kind === 'rule' || t.question.status === 'OPEN' || showDone))
+  const current = everything.find((t) => t.key === selectedKey && (t.kind !== 'question' || t.question.status === 'OPEN' || showDone))
     ?? required[0]
     ?? (showOptional ? optional[0] : undefined);
 
@@ -307,6 +326,10 @@ export function IntakeTaskBoard({
                 Xem lại giá →
               </Button>
             </div>
+          ) : current.kind === 'remote' ? (
+            <RemoteBatchPanel key={batchId} batchId={batchId} questions={current.questions} onNotify={onNotify} />
+          ) : current.kind === 'tax' ? (
+            <TaxBatchPanel key={`${batchId}:${current.category}`} batchId={batchId} category={current.category} questions={current.questions} onNotify={onNotify} />
           ) : current.kind === 'rule' ? (
             <div className="space-y-3">
               <div className="text-[11px] font-bold text-slate-500">

@@ -15,7 +15,7 @@ export interface ExtractedExcelItem {
   minBillableWeight?: number | null;
   /** Hệ số quy đổi thể tích ghi trong file cho đúng khối cột này; trống = file không ghi. */
   dimDivisor?: number;
-  rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM';
+  rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM' | 'PER_STEP';
   currency?: string;
   baseRate: number;
   fuelStatus: FuelStatus;

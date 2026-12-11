@@ -74,6 +74,20 @@ export function matchesRegionTarget(targetRegion: string | undefined, rateRegion
   return parts.includes((rateRegionCode || '').toUpperCase());
 }
 
+/** Dòng "0,5kg đầu" đứng ngay trước dòng "mỗi 0,5kg tiếp theo" của cùng dịch vụ. */
+function firstBandOf(step: CandidateItemModel, rates: CandidateItemModel[]): CandidateItemModel | undefined {
+  const size = step.weightStep || 0.5;
+  return rates.find((r) => r.rateUnit === 'PER_SHIPMENT' && Math.abs(r.weightTo + size - step.weightFrom) < 1e-9);
+}
+
+/** Dịch vụ mà file ghi rõ là không thu khoản phụ thu này. */
+function exemptService(rule: PricingRuleScope, rate: CandidateItemModel): string | undefined {
+  if (!rule.tiersJson?.includes('exemptServices')) return undefined;
+  const name = `${rate.serviceName} ${rate.destZone}`.toUpperCase();
+  const { exemptServices } = JSON.parse(rule.tiersJson) as { exemptServices?: string[] };
+  return exemptServices?.find((s) => name.includes(s));
+}
+
 export function matchesPricingRuleScope(rule: PricingRuleScope, rate: CandidateItemModel): boolean {
   if (rule.partnerId && rule.partnerId !== rate.partnerId) return false;
   if (rule.receiptId && rule.receiptId !== rate.receiptId) return false;
@@ -174,11 +188,13 @@ export class DomainPricingEngine {
     for (const candidate of kgRates) {
       const billable = Math.max(weightAndDim, candidate.minBillableWeight || 0);
       const step = candidate.weightStep && candidate.weightStep > 0 ? candidate.weightStep : 0.5;
-      const rounded = candidate.rateUnit === 'PER_KG'
+      // Dòng cộng dồn chỉ dùng được khi có giá phần đầu đi kèm
+      if (candidate.rateUnit === 'PER_STEP' && !firstBandOf(candidate, kgRates)) continue;
+      const rounded = candidate.rateUnit === 'PER_KG' || candidate.rateUnit === 'PER_STEP'
         ? Math.round(Math.ceil(billable / step) * step * 100) / 100
         : billable;
       if (rounded > candidate.weightTo) continue;
-      if (candidate.rateUnit === 'PER_KG' && rounded < candidate.weightFrom) continue;
+      if ((candidate.rateUnit === 'PER_KG' || candidate.rateUnit === 'PER_STEP') && rounded < candidate.weightFrom) continue;
       selectedRate = candidate;
       chargeableWeightKg = rounded;
       break;
@@ -249,14 +265,20 @@ export class DomainPricingEngine {
 
     // 2. Level 1: Raw Rate + Local Price Drop Floor (AIR EU F36) + Tier Cliff check (20->21kg)
     const isPerKg = selectedRate.rateUnit === 'PER_KG';
+    const stepFirst = selectedRate.rateUnit === 'PER_STEP' ? firstBandOf(selectedRate, kgRates) : undefined;
+    const stepCount = stepFirst
+      ? Math.round((chargeableWeightKg - stepFirst.weightTo) / (selectedRate.weightStep || 0.5))
+      : 0;
     let level1Raw = isPerKg
       ? roundMoney(selectedRate.baseRate * chargeableWeightKg, rateCurrency)
-      : roundMoney(selectedRate.baseRate, rateCurrency);
+      : roundMoney((stepFirst?.baseRate ?? 0) + selectedRate.baseRate * (stepFirst ? stepCount : 1), rateCurrency);
 
     const floorMatch = rateFootnote.match(/\[PRICE_FLOOR:(\d+(?:\.\d+)?)\|PREV:([A-Z0-9]+)\]/);
     const parsedFloorRate = floorMatch ? parseFloat(floorMatch[1]) : 0;
     let priceFloorAppliedNote = '';
-    if (!isPerKg) {
+    if (stepFirst) {
+      // Giá cộng dồn từ hai ô: không áp sàn hay so bậc cân
+    } else if (!isPerKg) {
       const lowerBandMax = kgRates
         .filter((r) => r.rateUnit === 'PER_SHIPMENT' && r.weightTo < selectedRate!.weightTo)
         .reduce((mx, r) => Math.max(mx, r.baseRate), 0);
@@ -310,7 +332,9 @@ export class DomainPricingEngine {
 
     breakdown.push({
       code: 'BASE_FREIGHT',
-      labelVi: isPerKg
+      labelVi: stepFirst
+        ? `Cước cơ bản (${formatMoney(stepFirst.baseRate, rateCurrency)} cho ${stepFirst.weightTo}kg đầu + ${stepCount} × ${formatMoney(selectedRate.baseRate, rateCurrency)} mỗi ${selectedRate.weightStep || 0.5}kg tiếp theo)`
+        : isPerKg
         ? `Cước cơ bản (${formatMoney(selectedRate.baseRate, rateCurrency)}/kg × ${chargeableWeightKg}kg)`
         : `Cước cơ bản chặng bay (${selectedRate.weightTo}kg)`,
       amount: level1Raw,
@@ -483,7 +507,18 @@ export class DomainPricingEngine {
       );
       const matchedCom = partnerComs.length === 1 ? partnerComs[0] : undefined;
 
-      if (matchedCom) {
+      const exempt = matchedCom ? exemptService(matchedCom, selectedRate) : undefined;
+      if (matchedCom && exempt) {
+        breakdown.push({
+          code: `SURCHARGE_${matchedCom.commodityCode}`,
+          labelVi: `Phụ thu mặt hàng: ${matchedCom.commodityNameVi}`,
+          amount: 0,
+          status: 'INCLUDED',
+          confidence: 'FROM_FILE',
+          sourceRef: `Sheet ${matchedCom.sourceSheetName || ''}`,
+          notes: `File ghi ${exempt} không phụ thu thêm phí HQ, an ninh`,
+        });
+      } else if (matchedCom) {
         const comCurrency = matchedCom.currency || 'VND';
         const comSourceRef = matchedCom.sourceSheetName
           ? `Sheet ${matchedCom.sourceSheetName}`

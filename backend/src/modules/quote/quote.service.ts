@@ -1,3 +1,4 @@
+import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch } from '@domain/destination';
 import { Injectable, NotFoundException } from '@nestjs/common';
@@ -753,7 +754,7 @@ export class QuoteService {
         footnote: r.footnoteText || undefined,
       },
       ruleCheckStatus: (r.ruleCheckStatus as CandidateItemModel['ruleCheckStatus']) || 'VALID',
-      ruleViolationReasons: r.ruleViolationReasons ? JSON.parse(r.ruleViolationReasons) : [],
+      ruleViolationReasons: parseViolationReasons(r.ruleViolationReasons),
     };
   }
 

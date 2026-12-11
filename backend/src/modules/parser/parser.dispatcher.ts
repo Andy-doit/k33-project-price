@@ -52,7 +52,7 @@ export interface StandardParsedItem {
   weightTo: number;
   minBillableWeight?: number | null;
   dimDivisor?: number;
-  rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM';
+  rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM' | 'PER_STEP';
   currency?: string;
   baseRate: number;
   fuelStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN';

@@ -1407,6 +1407,24 @@ Câu người dùng: "${cleanQ}"`;
     };
   }
 
+  /** Tách câu "US 10%, còn lại 8%" thành mức từng sheet. Trả null khi AI không trả lời được. */
+  public async splitSheetRates(category: 'FUEL' | 'VAT', sheets: string[], text: string): Promise<unknown> {
+    const name = category === 'FUEL' ? 'phụ phí xăng dầu (PPXD)' : 'thuế VAT';
+    const prompt = `Người nhập giá trả lời về ${name} cho nhiều sheet trong một câu. Tách câu đó theo từng sheet.
+Danh sách sheet (dùng đúng nguyên văn): ${JSON.stringify(sheets)}
+Câu trả lời: ${JSON.stringify(text.slice(0, 600))}
+Quy tắc: chỉ ghi sheet mà câu nói tới; "còn lại" hoặc "tất cả" mới được áp cho các sheet khác; không tự thêm số.
+Trả về JSON: {"rows":[{"sheet":"...","status":"INCLUDED"|"EXCL","rate_percent":number}]}
+status INCLUDED nghĩa là đã gồm trong giá; EXCL là cộng thêm rate_percent.`;
+    try {
+      const response = await this.ask(prompt, { json: true, timeoutMs: 20000 });
+      if (!response.ok || !response.text) return null;
+      return JSON.parse(response.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()) as unknown;
+    } catch {
+      return null;
+    }
+  }
+
   public async interpretClarificationAnswer(params: {
     category: string;
     questionVi: string;

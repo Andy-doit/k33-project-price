@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { syncAndListClarifications } from './lib/clarification-sync';
+import { splitTaxSentence, TaxCategory } from './lib/tax-sentence';
 import { AnswerPreview, SkillContext } from './lib/context';
 import { answerClarification, replayAnswers, recordAutoResolvedQuestions } from './lib/clarification-answer';
 import { generatePartnerSkillFromBatch } from './lib/skill-generate';
@@ -21,6 +22,10 @@ export class SkillService {
 
   public syncAndListClarifications(batchId: string) {
     return syncAndListClarifications(this.context(), batchId);
+  }
+
+  public splitTaxSentence(batchId: string, category: TaxCategory, text: string) {
+    return splitTaxSentence(this.context(), batchId, category, text);
   }
 
   /** Cách hiểu câu gõ tay đã cho người dùng xem, giữ ít phút để lần "Ghi" dùng đúng nó. */

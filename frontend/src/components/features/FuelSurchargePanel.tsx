@@ -5,6 +5,7 @@ import { Table } from '@radix-ui/themes';
 import React, { useState } from 'react';
 import { Plus, CheckCircle2, Play, PauseCircle } from 'lucide-react';
 import {
+  usePartners,
   useFuelSurcharges,
   useCreateFuelSurchargeMutation,
   useFuelSurchargeActionMutation,
@@ -27,6 +28,7 @@ export function FuelSurchargePanel() {
   const activateMutation = useFuelSurchargeActionMutation('activate');
   const holdMutation = useFuelSurchargeActionMutation('hold');
 
+  const { data: partners = [] } = usePartners();
   const [partnerId, setPartnerId] = useState<string>('');
   const [accountCode, setAccountCode] = useState<string>('');
   const [serviceCode, setServiceCode] = useState<string>('');
@@ -125,10 +127,11 @@ export function FuelSurchargePanel() {
               className="w-full"
             >
               <option value="">— Chọn đối tác —</option>
-              <option value="NAM_DE">NAM ĐẾ LOGISTICS</option>
-              <option value="KANGO">KANGO LOGISTICS</option>
-              <option value="LOGASIA">LOGASIA LOGISTICS</option>
-              <option value="SPT">SPT EXPRESS</option>
+              {partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
               <option value="GENERIC">ĐỐI TÁC CHUNG</option>
             </Select>
           </div>

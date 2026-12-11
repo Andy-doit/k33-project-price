@@ -3,6 +3,7 @@
 import { Button, Checkbox } from '@/components/ui';
 import { useState } from 'react';
 import { useBulkReviewRulesMutation } from '@/hooks/usePricingQueries';
+import { groupIdenticalRules, hasTiers, placesOf, sourceText } from '@/lib/group-rules';
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
@@ -11,7 +12,7 @@ const amountText = (rule: PolicyRule) => {
   const money = rule.surcharge_amount > 0
     ? `${rule.surcharge_amount.toLocaleString('vi-VN')} ${rule.currency || 'VND'} (${rule.surcharge_unit})`
     : 'không có số tiền';
-  return rule.tiers_json ? `${money}, có nhiều bậc: mở từng khoản để xem` : money;
+  return hasTiers(rule.tiers_json) ? `${money}, có nhiều bậc: mở từng khoản để xem` : money;
 };
 
 /** Duyệt / giữ nhiều khoản một lần. Không chọn sẵn khoản nào: người nhập giá phải tự đánh dấu. */
@@ -30,6 +31,11 @@ export function BulkRulePanel({
   const [skipped, setSkipped] = useState<Array<{ id: string; name: string; reason: string }>>([]);
 
   const all = groups.flatMap(([, rules]) => rules);
+  // Khoản giống hệt nhau ở nhiều sheet chỉ hiện một dòng, nằm trong nhóm xuất hiện đầu tiên
+  const merged = groupIdenticalRules(all);
+  const shown = groups
+    .map(([group, rules]): [string, PolicyRule[][]] => [group, merged.filter((same) => rules.includes(same[0]))])
+    .filter(([, entries]) => entries.length > 0);
   const chosen = all.filter((r) => picked.has(r.id)).map((r) => r.id);
 
   const setMany = (ids: string[], on: boolean) =>
@@ -50,7 +56,13 @@ export function BulkRulePanel({
     setError('');
     setSkipped([]);
     try {
-      const result = await bulk.mutateAsync({ batchId, rule_ids: chosen.slice(0, 500), rule_status: status });
+      const result = { updated: 0, skipped: [] as Array<{ id: string; name: string; reason: string }> };
+      // Máy chủ nhận tối đa 500 khoản mỗi lần
+      for (let from = 0; from < chosen.length; from += 500) {
+        const part = await bulk.mutateAsync({ batchId, rule_ids: chosen.slice(from, from + 500), rule_status: status });
+        result.updated += part.updated;
+        result.skipped.push(...part.skipped);
+      }
       setPicked(new Set());
       setSkipped(result.skipped);
       onNotify({
@@ -84,8 +96,8 @@ export function BulkRulePanel({
       )}
 
       <div className="max-h-[19rem] overflow-y-auto rounded-lg border border-slate-200">
-        {groups.map(([group, rules]) => {
-          const ids = rules.map((r) => r.id);
+        {shown.map(([group, entries]) => {
+          const ids = entries.flat().map((r) => r.id);
           return (
             <div key={group}>
               <label className="sticky top-0 flex items-center gap-2 border-b border-slate-200 bg-slate-100 px-3 py-1.5 font-bold">
@@ -95,28 +107,32 @@ export function BulkRulePanel({
                 />
                 {group}: chọn cả {ids.length} khoản
               </label>
-              {rules.map((rule) => (
-                <label key={rule.id} className="flex gap-2 border-b border-slate-100 px-3 py-2 hover:bg-slate-50">
-                  <Checkbox
-                    className="mt-0.5"
-                    checked={picked.has(rule.id)}
-                    onChange={(e) => setMany([rule.id], e.target.checked)}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-slate-900">
-                      {rule.commodity_name_vi || rule.commodity_code || 'Quy tắc'}
+              {entries.map((same) => {
+                const rule = same[0];
+                const sameIds = same.map((r) => r.id);
+                return (
+                  <label key={rule.id} className="flex gap-2 border-b border-slate-100 px-3 py-2 hover:bg-slate-50">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={sameIds.every((id) => picked.has(id))}
+                      onChange={(e) => setMany(sameIds, e.target.checked)}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-slate-900">
+                        {rule.commodity_name_vi || rule.commodity_code || 'Quy tắc'}
+                      </span>
+                      {rule.notes && (
+                        <span className="block whitespace-pre-wrap text-slate-600">{sourceText(rule)}</span>
+                      )}
+                      <span className="block text-[11px] text-slate-500">
+                        {same.length > 1 && <strong className="text-slate-800">Giống nhau ở {same.length} chỗ: </strong>}
+                        {placesOf(same)} · Số máy đọc được:{' '}
+                        <strong className="tabular-nums text-slate-800">{amountText(rule)}</strong>
+                      </span>
                     </span>
-                    {rule.notes && (
-                      <span className="block whitespace-pre-wrap text-slate-600">{rule.notes.replace(/ ?[[][A-Z_]+[]]/g, '')}</span>
-                    )}
-                    <span className="block text-[11px] text-slate-500">
-                      Sheet {rule.source_sheet_name || 'không rõ'}
-                      {rule.source_row_index ? `, dòng ${rule.source_row_index}` : ''} · Số máy đọc được:{' '}
-                      <strong className="tabular-nums text-slate-800">{amountText(rule)}</strong>
-                    </span>
-                  </span>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
           );
         })}
@@ -137,7 +153,6 @@ export function BulkRulePanel({
         >
           Giữ lại {chosen.length} khoản
         </Button>
-        {chosen.length > 500 && <span className="text-amber-800">Mỗi lần tối đa 500 khoản.</span>}
         {bulk.isPending && <span role="status">Đang cập nhật…</span>}
         {error && (
           <span role="alert" className="font-semibold text-rose-700">

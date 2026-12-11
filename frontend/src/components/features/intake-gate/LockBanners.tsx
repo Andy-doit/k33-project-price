@@ -3,6 +3,7 @@ import { Input, Select, Button } from '@/components/ui';
 import { type ReplaceMode } from '@/types/pricing';
 import { formatBatchStatus } from '@/lib/labels';
 import type { IntakeGateModel } from './useIntakeGate';
+import { ReplaceWarning } from './ReplaceWarning';
 
 export function LockBanners({ model }: { model: IntakeGateModel }) {
   const {
@@ -46,6 +47,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
                   <option value="KEEP_OLD">Giữ song song bản cũ</option>
                 </Select>
               </div>
+              {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
               {confirmAction === 'ACTIVATE' ? (
                 <div className="flex items-center gap-2 bg-white border border-blue-300 px-3 py-1.5 rounded-lg">
                   <span className="font-bold text-blue-900">Áp dụng bảng giá này?</span>

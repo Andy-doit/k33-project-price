@@ -1,3 +1,4 @@
+import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
@@ -152,6 +153,16 @@ export class IntakeService {
     const requestedCode = toPartnerCode(requested);
     let detectedPid = requestedCode || 'GENERIC';
     let detectedPname = partnerCatalog[detectedPid] || requested || 'ĐỐI TÁC VẬN CHUYỂN';
+
+    // Chọn lại nhà cung cấp đã thêm trước đó: giữ tên hiển thị đã đặt, không lấy mã làm tên
+    if (requestedCode && !partnerCatalog[requestedCode]) {
+      const earlier = await this.prisma.sourceReceipt.findFirst({
+        where: { partnerId: requestedCode },
+        orderBy: { receivedAt: 'asc' },
+        select: { partnerName: true },
+      });
+      if (earlier) detectedPname = earlier.partnerName;
+    }
 
     if (detectedPid === 'GENERIC') {
       const fnameUpper = filename.normalize('NFC').toUpperCase();
@@ -868,15 +879,7 @@ export class IntakeService {
     for (const r of warnReasons) {
       const entry = map.get(r.sourceSheetName || 'Sheet 1');
       if (!entry) continue;
-      let codes: string[] = [];
-      if (r.ruleViolationReasons) {
-        try {
-          const parsed: unknown = JSON.parse(r.ruleViolationReasons);
-          codes = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
-        } catch {
-          codes = [r.ruleViolationReasons];
-        }
-      }
+      const codes = parseViolationReasons(r.ruleViolationReasons);
       if (codes.some((c) => !sheetLevel.has(c))) entry.cellWarningCount += r._count._all;
     }
 

@@ -8,6 +8,8 @@ import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZon
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
+import { extractCommodityBlock } from './excel/commodity-block';
+import { extractStepTable } from './excel/step-table';
 import { extractRateTablesFromSheet } from './excel/rate-tables';
 import { readUkRemoteBlock } from './uk-remote-block';
 import { findUnreadPriceCells, findUncapturedMoneyText, findReadbackMismatches } from '../unread-cells';
@@ -365,7 +367,13 @@ export class ExcelParserStrategy {
         countryZones.push(...embeddedZones);
       }
 
-      const inlineRules = extractInlineFootnoteSurcharges(grid, sName, partnerId);
+      const blockRules = extractCommodityBlock(grid, sName, partnerId);
+      // Dòng đã thuộc khối phụ thu thì không đọc lại lần nữa như ghi chú lẻ
+      const blockRows = new Set(blockRules.map((r) => r.sourceRowIndex));
+      const inlineRules = [
+        ...extractInlineFootnoteSurcharges(grid, sName, partnerId).filter((r) => !blockRows.has(r.sourceRowIndex)),
+        ...blockRules,
+      ];
       const sheetDiag: { specialCellMarkers: SpecialCellMarker[]; mergedEmptyCells: string[]; rejectedCells: string[] } = {
         specialCellMarkers: [],
         mergedEmptyCells: [],
@@ -384,6 +392,10 @@ export class ExcelParserStrategy {
         verticalMergeChildGrid,
         sheetDiag,
       );
+
+      if (sheetItems.length === 0) {
+        sheetItems.push(...extractStepTable(grid, sName, sIdx, partnerId, partnerName));
+      }
 
       surcharges.push(...inlineRules);
       if (/\bUK\b/.test(sUpper)) {
@@ -456,6 +468,11 @@ export class ExcelParserStrategy {
         ]),
         suspectCells: new Set(
           [...rejectedRateCells].filter((k) => k.startsWith(`${sheetName}!`)).map((k) => k.slice(sheetName.length + 1)),
+        ),
+        ruleCells: new Set(
+          surcharges
+            .filter((r) => r.sourceSheetName === sheetName && r.commodityCode?.startsWith('HQ_'))
+            .flatMap((r) => r.notes?.match(/^Ô ([A-Z]+\d+):/)?.[1] ?? []),
         ),
         // Chỉ ở sheet phụ phí dạng bảng thì cả dòng mới thuộc về một khoản phí. Ở sheet cước,
         // ghi chú và bảng zone nằm cạnh bảng giá nên không được che cả dòng.

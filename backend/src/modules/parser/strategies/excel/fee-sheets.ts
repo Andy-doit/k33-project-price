@@ -1,10 +1,14 @@
 import { ExtractedSurchargeRule } from './types';
 import { analyzeMoneyText } from '../../money-text';
-import { detectSurchargeCurrency, findMinimumAmount, reviewIfUncertain, resolveMentionCurrency, detectUnitForAmount, parseSurchargeTiers } from './money-detect';
+import { detectSurchargeCurrency, findMinimumAmount, reviewIfUncertain, resolveMentionCurrency, detectUnitForAmount, parseSurchargeTiers, detectSurchargeUnit } from './money-detect';
 import { detectRegion } from './cells';
 import { readUkRemoteBlock } from '../uk-remote-block';
 
-/** Bảng "TÊN PHÍ | SỐ TIỀN PHÍ | ĐƠN VỊ | ĐIỀU KIỆN": mỗi dòng là một phí có điều kiện, chờ người kiểm. */
+/**
+ * Bảng phí, nhận theo tiêu đề cột chứ không theo tên sheet; mỗi dòng chờ người kiểm:
+ * "TÊN PHÍ | SỐ TIỀN | ĐƠN VỊ | ĐIỀU KIỆN" hoặc "TÊN MẶT HÀNG | ĐƠN GIÁ PHỤ THU | NOTE".
+ * Bỏ sót loại thứ hai thì số thứ tự bị đọc thành mức cân và tiền phụ thu thành giá cước.
+ */
 export function extractFeeScheduleSheet(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   sName: string,
@@ -18,14 +22,19 @@ export function extractFeeScheduleSheet(
     return hit ? Number(hit[0]) : undefined;
   };
 
-  const headerRow = rowNums.find(
-    (r) => findCol(r, /^TÊN\s*PHÍ/i) !== undefined && findCol(r, /^SỐ\s*TIỀN/i) !== undefined,
-  );
-  if (headerRow === undefined) return [];
-  const nameCol = findCol(headerRow, /^TÊN\s*PHÍ/i);
-  const amountCol = findCol(headerRow, /^SỐ\s*TIỀN/i);
+  const LAYOUTS = [
+    { name: /^TÊN\s*PHÍ/i, amount: /^SỐ\s*TIỀN/i, category: 'CONDITION_NOTE' as const },
+    { name: /^TÊN\s*MẶT\s*HÀNG/i, amount: /^ĐƠN\s*GIÁ\s*PHỤ\s*THU/i, category: 'COMMODITY' as const },
+  ];
+  const header = rowNums
+    .flatMap((row) => LAYOUTS.map((layout) => ({ row, layout })))
+    .find(({ row, layout }) => findCol(row, layout.name) !== undefined && findCol(row, layout.amount) !== undefined);
+  if (!header) return [];
+  const headerRow = header.row;
+  const nameCol = findCol(headerRow, header.layout.name);
+  const amountCol = findCol(headerRow, header.layout.amount);
   const unitCol = findCol(headerRow, /KIỆN|ĐƠN\s*VỊ/i);
-  const noteCol = findCol(headerRow, /ĐIỀU\s*KIỆN|THÔNG\s*TIN/i);
+  const noteCol = findCol(headerRow, /ĐIỀU\s*KIỆN|THÔNG\s*TIN|^NOTE$/i);
 
   const rules: ExtractedSurchargeRule[] = [];
   for (const r of rowNums.filter((n) => n > headerRow)) {
@@ -40,21 +49,29 @@ export function extractFeeScheduleSheet(
     const money = analyzeMoneyText(amountText).amounts;
     const amount = money[0]?.value ?? 0;
     const unitText = clean(r, unitCol);
-    rules.push({
+    // Không có cột đơn vị thì đơn vị nằm ngay trong ô tiền ("30.000/kg", "100k/cái")
+    const surchargeUnit =
+      unitCol !== undefined
+        ? /KIỆN/i.test(unitText) && !/LÔ/i.test(unitText) ? 'PER_ITEM' : 'PER_SHIPMENT'
+        : /\/\s*(?:1\s*)?kiện/i.test(amountText) && !/\/\s*(?:1\s*)?kg/i.test(amountText)
+          ? 'PER_ITEM'
+          : detectSurchargeUnit(amountText);
+    const rule: ExtractedSurchargeRule = {
       partnerId,
-      ruleCategory: 'CONDITION_NOTE',
+      ruleCategory: header.layout.category,
       chargeScope: 'SHIPMENT_CONDITIONAL',
       targetRegion: 'ALL',
       commodityCode: `FEE_TABLE_${r}`,
       commodityNameVi: name.slice(0, 80),
       surchargeAmount: amount,
-      surchargeUnit: /KIỆN/i.test(unitText) && !/LÔ/i.test(unitText) ? 'PER_ITEM' : 'PER_SHIPMENT',
+      surchargeUnit,
       currency: detectSurchargeCurrency(amountText),
       sourceSheetName: sName,
       sourceRowIndex: r,
       ruleStatusOverride: 'NEED_REVIEW',
-      notes: `Ô ${grid[r][amountCol!].ref}: ${amountText} · ${unitText} · ${condition}`.slice(0, 1500),
-    });
+      notes: `Ô ${grid[r][amountCol!].ref}: ${[amountText, unitText, condition].filter(Boolean).join(' · ')}`.slice(0, 1500),
+    };
+    rules.push(header.layout.category === 'COMMODITY' ? reviewIfUncertain(rule, amountText) : rule);
   }
   return rules;
 }

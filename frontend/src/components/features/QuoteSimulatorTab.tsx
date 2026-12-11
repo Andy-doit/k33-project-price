@@ -593,7 +593,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     return (
                       <option key={`${c.partner_id}_${c.commodity_code || idx}`} value={c.commodity_code || ''}>
                         [{c.partner_id}] {c.commodity_name_vi} (+{c.surcharge_amount.toLocaleString('vi-VN')}{curLabel}
-                        {c.surcharge_unit === 'PER_KG' ? '/kg' : ''})
+                        {c.surcharge_unit === 'PER_KG' ? '/kg' : ''}){c.source_sheet_name ? ` · ${c.source_sheet_name}` : ''}
                       </option>
                     );
                   })}

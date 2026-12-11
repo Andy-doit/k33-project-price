@@ -340,7 +340,7 @@ export function ProvenanceModal({
           <div>
             <div className="text-slate-500">Hệ thống đọc (Cước gốc)</div>
             <div className="font-bold text-blue-700 mt-0.5 tabular-nums">
-              {item.base_rate.toLocaleString('vi-VN')} đ ({item.rate_unit === 'PER_KG' ? 'đ/kg' : 'Theo mốc'})
+              {item.base_rate.toLocaleString('vi-VN')} đ ({item.rate_unit === 'PER_KG' ? 'đ/kg' : item.rate_unit === 'PER_STEP' ? 'mỗi 0,5 kg thêm' : 'Theo mốc'})
             </div>
           </div>
           <div>

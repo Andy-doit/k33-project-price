@@ -227,7 +227,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
               <option value="GENERAL">Hàng thường</option>
               {commoditiesList.map((c, idx) => (
                 <option key={`${c.partner_id}_${c.commodity_code || idx}`} value={c.commodity_code || ''}>
-                  {c.commodity_name_vi}
+                  {c.commodity_name_vi}{c.source_sheet_name ? ` · ${c.source_sheet_name}` : ''}
                 </option>
               ))}
             </Select>

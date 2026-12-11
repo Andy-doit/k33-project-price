@@ -1,6 +1,7 @@
 import { Layers, Search } from 'lucide-react';
 import { Button, Select, Checkbox, Input } from '@/components/ui';
 import { PolicyRuleActions } from '../PolicyRuleActions';
+import { hasTiers } from '@/lib/group-rules';
 import { RULE_STATUS_LABEL, RULE_CATEGORY_LABEL } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
 
@@ -245,7 +246,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                       {f.surcharge_unit === 'NOTE_ONLY' ? '' : f.surcharge_unit}
                                     </span>
                                   )}
-                                  {f.tiers_json && (
+                                  {hasTiers(f.tiers_json) && (
                                     <div className="text-[10px] text-emerald-700 font-semibold">
                                       Có nấc tự nhảy
                                     </div>

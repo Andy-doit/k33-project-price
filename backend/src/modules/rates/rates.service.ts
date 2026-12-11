@@ -1,3 +1,4 @@
+import { parseViolationReasons } from '@domain/violation-reasons';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 
@@ -75,7 +76,7 @@ export class RatesService {
         bounding_box: r.sourceBoundingBox ? JSON.parse(r.sourceBoundingBox) : null,
       },
       rule_check_status: r.ruleCheckStatus,
-      rule_violation_reasons: r.ruleViolationReasons ? JSON.parse(r.ruleViolationReasons) : [],
+      rule_violation_reasons: parseViolationReasons(r.ruleViolationReasons),
     }));
   }
 
