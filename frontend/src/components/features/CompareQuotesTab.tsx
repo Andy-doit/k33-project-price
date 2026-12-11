@@ -15,6 +15,7 @@ import { formatAmount } from '@/lib/money';
 import { publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { estimateNote, missingForFinalPrice } from '@/lib/export-gate';
+import { TopServices } from '@/components/features/TopServices';
 
 interface CompareQuotesTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -266,68 +267,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         )}
       </form>
 
-      {/* Best-Buy Horizontal Bar Chart (fe-viz: Top 6 quotable options, zero baseline, direct labels) */}
-      {result &&
-        (() => {
-          const priced = result.options.filter(
-            (o) => o.is_quotable && (o.sell_price ?? o.level3_final_allin) !== null,
-          );
-          // Không so tiền khác loại với nhau
-          const chartCurrency = priced.some((o) => o.currency === 'VND') ? 'VND' : priced[0]?.currency;
-          const quotable = priced.filter((o) => o.currency === chartCurrency).slice(0, 6);
-          if (quotable.length < 2) return null;
-          const prices = quotable.map((o) => o.sell_price ?? o.level3_final_allin ?? 0);
-          const minPrice = Math.min(...prices);
-          const maxPrice = Math.max(...prices);
-          const cheapest = quotable[0];
-          return (
-            <div
-              role="img"
-              aria-label={`Biểu đồ so sánh ${quotable.length} tuyến rẻ nhất đi ${country}. Rẻ nhất là ${cheapest.partner_name} (${cheapest.service_name}) với ${formatAmount(minPrice, chartCurrency)}.`}
-              className="bg-white rounded-lg border border-slate-200 p-4 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-slate-800">
-                  So Sánh Nhanh Top {quotable.length} Tuyến Rẻ Nhất (Giá Bán Khách)
-                </h3>
-                <span className="text-[11px] text-slate-500 tabular-nums">
-                  Đơn vị: {chartCurrency} · Chênh lệch tối đa:{' '}
-                  <strong>+{formatAmount(maxPrice - minPrice, chartCurrency)}</strong>
-                </span>
-              </div>
-              <div className="space-y-2">
-                {quotable.map((opt, idx) => {
-                  const price = opt.sell_price ?? opt.level3_final_allin ?? 0;
-                  const pct = maxPrice > 0 ? Math.max((price / maxPrice) * 100, 6) : 0;
-                  const isBest = idx === 0;
-                  return (
-                    <div key={`${opt.partner_id}-${opt.service_code}-${idx}`} className="grid grid-cols-12 items-center gap-2 text-[11px]">
-                      <div className="col-span-4 sm:col-span-3 truncate font-semibold text-slate-700" title={showInternal ? `${opt.partner_name} · ${opt.service_name}` : opt.dest_zone || opt.service_name}>
-                        {isBest && (
-                          <span className="inline-block mr-1 px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">
-                            Rẻ nhất
-                          </span>
-                        )}
-                        {showInternal ? `${opt.partner_name} · ` : ''}{opt.dest_zone || opt.service_name}
-                      </div>
-                      <div className="col-span-5 sm:col-span-6 bg-slate-100 rounded h-4 overflow-hidden">
-                        <div
-                          className={`h-full rounded transition-all ${
-                            isBest ? 'bg-emerald-600' : 'bg-slate-400'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <div className="col-span-3 text-right font-bold tabular-nums text-slate-900">
-                        {formatAmount(price, opt.currency)}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
+      {result && <TopServices options={result.options} destinationZip={destinationZip} showInternal={showInternal} />}
 
       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
         <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
