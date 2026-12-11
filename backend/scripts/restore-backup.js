@@ -1,0 +1,52 @@
+// Khôi phục database từ một bản sao lưu:  npm run db:restore -- <tên file trong data/backups>
+// Phải tắt máy chủ trước. Bản đang dùng được giữ lại để có thể quay về.
+const fs = require('node:fs');
+const path = require('node:path');
+const { PrismaClient } = require('@prisma/client');
+
+const dataDir = process.env.K33_DATA_DIR || path.resolve(__dirname, '../../data');
+const dbFile = path.join(dataDir, 'k33_pricing.db');
+const backupDir = path.join(dataDir, 'backups');
+const PORT = process.env.PORT || 3001;
+
+async function checkFile(file) {
+  // Mở file không phải database sẽ ném lỗi, database hỏng thì integrity_check khác "ok"
+  const db = new PrismaClient({ datasources: { db: { url: `file:${file.replace(/\\/g, '/')}` } } });
+  try {
+    const [row] = await db.$queryRawUnsafe('PRAGMA integrity_check');
+    if (Object.values(row)[0] !== 'ok') throw new Error('integrity_check không đạt');
+    return { batches: await db.candidateBatch.count(), prices: await db.candidateItem.count() };
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+const serverIsRunning = () =>
+  fetch(`http://127.0.0.1:${PORT}/api/v1/intake/uploads`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false);
+
+async function main() {
+  const name = process.argv[2];
+  const source = name && path.resolve(backupDir, name);
+  if (!source || !fs.existsSync(source)) {
+    const list = fs.existsSync(backupDir) ? fs.readdirSync(backupDir).filter((f) => f.endsWith('.db')).sort().reverse() : [];
+    throw new Error(`Chọn một bản sao lưu:\n  ${list.join('\n  ') || '(chưa có bản nào)'}`);
+  }
+  if (await serverIsRunning()) throw new Error('Máy chủ đang chạy. Tắt máy chủ rồi khôi phục.');
+  const found = await checkFile(source).catch(() => {
+    throw new Error(`File ${name} hỏng hoặc không phải database của hệ thống. Chưa thay đổi gì.`);
+  });
+
+  if (fs.existsSync(dbFile)) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    fs.copyFileSync(dbFile, path.join(backupDir, `k33_truoc_khi_khoi_phuc_${stamp}.db`));
+  }
+  // Nhật ký của bản cũ không được áp vào bản vừa khôi phục
+  for (const suffix of ['-journal', '-wal', '-shm']) fs.rmSync(dbFile + suffix, { force: true });
+  fs.copyFileSync(source, dbFile);
+  console.log(`Đã khôi phục từ ${name}: ${found.batches} bảng giá, ${found.prices} dòng cước.`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

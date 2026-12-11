@@ -19,6 +19,7 @@
     "test:guidance": "nest build && node --test test/integration/guidance.test.js test/integration/guidance-flow.test.js",
     "samples:make": "nest build && node scripts/sample-quotes.js make",
     "samples:check": "nest build && node scripts/sample-quotes.js check",
+    "db:restore": "node scripts/restore-backup.js",
     "db:push": "prisma db push"
   },
   "dependencies": {

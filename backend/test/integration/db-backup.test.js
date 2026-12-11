@@ -21,3 +21,34 @@ test('sao lưu khi DB đổi, giữ đúng số bản, không đụng bản đ�
   assert.deepEqual(fs.readdirSync(out).sort(), ['giu_tay.db', 'k33_auto_20260103-000000.db', 'k33_auto_20260104-000000.db']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('khôi phục lấy lại đúng dữ liệu, file hỏng thì không đụng tới bản đang dùng', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const root = path.resolve(__dirname, '../..');
+  // Mọi thứ nằm trong thư mục tạm: script được trỏ sang đó bằng K33_DATA_DIR
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-restore-'));
+  const db = path.join(dir, 'k33_pricing.db');
+  // schema.prisma ghi cứng đường dẫn database thật: phải dùng bản sao trỏ vào thư mục tạm
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8')
+    .replace(/url\s*=\s*"[^"]*"/, `url = "file:${db.replace(/\\/g, '/')}"`);
+  assert(!schema.includes('data/k33_pricing.db'));
+  const schemaPath = path.join(dir, 'schema.prisma');
+  fs.writeFileSync(schemaPath, schema);
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaPath],
+    { cwd: root, stdio: 'ignore' });
+  const good = fs.readFileSync(db);
+  backupDatabase(db, path.join(dir, 'backups'), 5, new Date(Date.UTC(2026, 0, 1)));
+
+  const restore = (name) => spawnSync(process.execPath, ['scripts/restore-backup.js', name],
+    { cwd: root, env: { ...process.env, K33_DATA_DIR: dir, PORT: '1' }, encoding: 'utf8' });
+  fs.writeFileSync(path.join(dir, 'backups', 'hong.db'), 'không phải database');
+  fs.writeFileSync(db, 'dữ liệu đã hỏng');
+  assert.equal(restore('hong.db').status, 1);
+  assert.equal(fs.readFileSync(db, 'utf8'), 'dữ liệu đã hỏng');
+
+  const done = restore('k33_auto_20260101-000000.db');
+  assert.equal(done.status, 0, done.stderr);
+  assert(fs.readFileSync(db).equals(good));
+  assert(fs.readdirSync(path.join(dir, 'backups')).some((f) => f.startsWith('k33_truoc_khi_khoi_phuc_')));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
