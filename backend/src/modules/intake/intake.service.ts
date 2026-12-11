@@ -21,7 +21,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { v4 as uuidv4 } from 'uuid';
 
 /** Đọc lúc chạy để test trỏ được sang thư mục tạm. */
-const storageDir = () => process.env.K33_STORAGE_DIR || path.resolve(__dirname, '..', '..', '..', '..', 'storage', 'raw');
+export const storageDir = () => process.env.K33_STORAGE_DIR || path.resolve(__dirname, '..', '..', '..', '..', 'storage', 'raw');
 
 export interface BatchParserMetadata {
   engine: string;
@@ -126,7 +126,19 @@ export class IntakeService {
     private guidanceService: GuidanceService,
   ) {}
 
-  public async processUpload(
+  /** File đang đọc, theo mã băm: hai lần nạp cùng lúc dùng chung một lượt đọc. */
+  private readonly inFlight = new Map<string, ReturnType<IntakeService['ingestFile']>>();
+
+  public processUpload(...args: Parameters<IntakeService['ingestFile']>) {
+    const key = crypto.createHash('sha256').update(args[0] ?? Buffer.alloc(0)).digest('hex');
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const started = this.ingestFile(...args).finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, started);
+    return started;
+  }
+
+  public async ingestFile(
     fileBuffer: Buffer,
     filename: string,
     mimeType: string,

@@ -14,11 +14,53 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags, ApiOperation, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { IntakeService, decodeParserMeta } from './intake.service';
 import { Request, Response } from 'express';
+import { UploadJob, UploadQueueService } from './upload-queue.service';
+
+const toJobView = (job: UploadJob) => ({
+  id: job.id,
+  filename: job.filename,
+  status: job.status,
+  created_at: job.createdAt,
+  started_at: job.startedAt,
+  finished_at: job.finishedAt,
+  error: job.error,
+  result: job.result,
+});
 
 @ApiTags('Module M01: Ingestion Pipeline & Ops Review Gate')
 @Controller('api/v1/intake')
 export class IntakeController {
-  constructor(private intakeService: IntakeService) {}
+  constructor(
+    private intakeService: IntakeService,
+    private uploadQueue: UploadQueueService,
+  ) {}
+
+  @Post('uploads')
+  @ApiOperation({ summary: 'Xếp file bảng giá vào hàng đợi đọc nền' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
+  queueUpload(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('partner_id') partnerId?: string,
+    @Query('model') model?: string,
+  ) {
+    if (!file?.buffer.length) throw new BadRequestException('Vui lòng chọn file tải lên!');
+    return toJobView(
+      this.uploadQueue.submit({
+        buffer: file.buffer,
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        partnerId,
+        model: model?.trim() || undefined,
+      }),
+    );
+  }
+
+  @Get('uploads')
+  @ApiOperation({ summary: 'Tiến độ các file đang và vừa được đọc' })
+  listUploads() {
+    return this.uploadQueue.list().map(toJobView);
+  }
 
   @Post('upload')
   @ApiOperation({ summary: 'Nạp file bảng giá RAW đa định dạng (Excel, CSV, PDF, Ảnh) & Bóc tách tự động' })

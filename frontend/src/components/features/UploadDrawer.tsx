@@ -14,9 +14,10 @@ import {
 } from 'lucide-react';
 import { AiRunReport } from '@/components/blocks/AiRunReport';
 import { RadioGroup } from '@radix-ui/themes';
-import { useAiConfig, useImportModels, usePartners, useBatchClarifications, useBatchSummary, useUploadFileMutation } from '@/hooks/usePricingQueries';
+import { useAiConfig, useImportModels, usePartners, useBatchClarifications, useBatchSummary, useUploadFileMutation, useUploadJobs } from '@/hooks/usePricingQueries';
 import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice, UploadResponse } from '@/types/pricing';
+import { UploadJobList } from '@/components/features/UploadJobList';
 
 interface UploadDrawerProps {
   open: boolean;
@@ -41,9 +42,13 @@ export function UploadDrawer({
   const uploadMutation = useUploadFileMutation();
   const { data: partners = [] } = usePartners();
   const [uploadError, setUploadError] = useState<string>('');
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  // Chỉ đúng trong lúc gửi file lên; việc đọc chạy nền nên đóng cửa sổ được
   const isUploading = uploadMutation.isPending;
-  const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const { data: jobs = [] } = useUploadJobs();
+  const [watchedJobId, setWatchedJobId] = useState<string>('');
+  const watched = jobs.find((j) => j.id === watchedJobId);
+  const [now, setNow] = useState<number>(() => Date.now());
+  const [pickedFiles, setPickedFiles] = useState<File[]>([]);
   const [modelChoice, setModelChoice] = useState<string>('');
   const { data: models = [] } = useImportModels();
   const model = modelChoice || models[0]?.id || '';
@@ -54,12 +59,31 @@ export function UploadDrawer({
   const requiredQuestions = clarifications?.summary.blocker_open ?? 0;
   const rulesToCheck = (resultSummary?.mandatory_surcharges || []).filter((r) => r.rule_status === 'NEED_REVIEW').length;
 
+  const reading = jobs.some((j) => j.status === 'RUNNING');
   useEffect(() => {
-    if (!isUploading) return;
-    setElapsedSeconds(0);
-    const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
+    if (!reading) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [isUploading]);
+  }, [reading]);
+
+  // File vừa gửi đọc xong: hiện kết quả, hoặc chỉ báo nếu người dùng đã đóng cửa sổ
+  useEffect(() => {
+    if (!watched || (watched.status !== 'DONE' && watched.status !== 'FAILED')) return;
+    setWatchedJobId('');
+    const data = watched.result;
+    if (!data) {
+      onNotify({ type: 'error', message: `Không đọc được ${watched.filename}: ${watched.error ?? 'lỗi không xác định'}` });
+      return;
+    }
+    if (open) {
+      setUploadResult(data);
+      onUploaded(data.batchId);
+    }
+    onNotify({
+      type: data.ingestionMode === 'AI_UNAVAILABLE' ? 'error' : data.aiStatus === 'MISSING_KEY' ? 'info' : 'success',
+      message: data.message,
+    });
+  }, [watched, open, onUploaded, onNotify]);
   const { data: aiConfig } = useAiConfig();
 
   useEffect(() => {
@@ -67,21 +91,21 @@ export function UploadDrawer({
       setUploadResult(null);
       setShowInlineAiForm(false);
       setUploadError('');
-      setPickedFile(null);
+      setPickedFiles([]);
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isUploading) onClose();
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, isUploading]);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   const isAiReady = Boolean(aiConfig?.configured && aiConfig.lastStatus === 'READY');
 
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (files: File[]) => {
     if (isUploading) return;
     setUploadResult(null);
     setUploadError('');
@@ -90,32 +114,28 @@ export function UploadDrawer({
       onNotify({ type: 'error', message: 'Hãy nhập tên nhà cung cấp mới trước khi tải file.' });
       return;
     }
-    try {
-      const data = await uploadMutation.mutateAsync({
-        file,
-        partnerId: isNewPartner ? newPartnerName.trim() : uploadPartnerId,
-        model: model || undefined,
-      });
-      setUploadResult(data);
-      onUploaded(data.batchId);
-      onNotify({
-        type:
-          data.ingestionMode === 'AI_UNAVAILABLE'
-            ? 'error'
-            : data.aiStatus === 'MISSING_KEY'
-              ? 'info'
-              : 'success',
-        message: data.message,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Không xác định';
-      setUploadError(message);
-      onNotify({ type: 'error', message: `Lỗi tải file: ${message}` });
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const job = await uploadMutation.mutateAsync({
+          file,
+          partnerId: isNewPartner ? newPartnerName.trim() : uploadPartnerId,
+          model: model || undefined,
+        });
+        // Một file thì chờ và hiện kết quả chi tiết; nhiều file thì theo dõi ở danh sách
+        if (files.length === 1) setWatchedJobId(job.id);
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : 'Không xác định'}`);
+      }
     }
+    setPickedFiles([]);
+    if (failed.length > 0) setUploadError(failed.join(' · '));
   };
 
+  const pickedLabel = pickedFiles.length > 1 ? `${pickedFiles.length} file đã chọn` : pickedFiles[0]?.name;
+
   return (
-    <Modal onClose={onClose} dismissable={!isUploading} side="drawer" className="!max-w-lg flex flex-col">
+    <Modal onClose={onClose} side="drawer" className="!max-w-lg flex flex-col">
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -132,7 +152,6 @@ export function UploadDrawer({
           <Button variant="icon"
             type="button"
             onClick={onClose}
-            disabled={isUploading}
             aria-label="Đóng cửa sổ nạp file"
           >
             <X className="w-5 h-5" />
@@ -259,9 +278,9 @@ export function UploadDrawer({
             onDrop={(e) => {
               e.preventDefault();
               setIsDragging(false);
-              const droppedFile = e.dataTransfer.files?.[0];
-              if (droppedFile) {
-                setPickedFile(droppedFile);
+              const dropped = Array.from(e.dataTransfer.files ?? []);
+              if (dropped.length > 0) {
+                setPickedFiles(dropped);
                 setUploadResult(null);
               }
             }}
@@ -280,12 +299,12 @@ export function UploadDrawer({
               )}
             </div>
             <div className="font-bold text-sm text-slate-800">
-              {isUploading ? `Đang đọc file… ${elapsedSeconds} giây` : pickedFile ? pickedFile.name : 'Kéo & thả file vào đây'}
+              {isUploading ? 'Đang gửi file…' : (pickedLabel ?? 'Kéo & thả một hoặc nhiều file vào đây')}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              {isUploading
-                ? 'File nhiều sheet có thể mất vài phút. Vui lòng giữ cửa sổ này mở.'
-                : pickedFile
+              {pickedFiles.length > 1
+                ? 'Các file dùng chung lựa chọn nhà cung cấp ở trên. Khác nhà cung cấp thì để “Tự động nhận diện”.'
+                : pickedFiles.length === 1
                   ? 'Bấm để chọn file khác'
                   : 'hoặc bấm để chọn từ máy tính (.xlsx, .csv, .pdf, .png, .jpg)'}
             </p>
@@ -293,11 +312,12 @@ export function UploadDrawer({
           <input
             id="drawer-file-input"
             type="file"
+            multiple
             accept=".xlsx,.csv,.pdf,.png,.jpg,.jpeg"
             className="hidden"
             onChange={(e) => {
-              if (e.target.files && e.target.files[0]) {
-                setPickedFile(e.target.files[0]);
+              if (e.target.files && e.target.files.length > 0) {
+                setPickedFiles(Array.from(e.target.files));
                 setUploadResult(null);
                 e.target.value = '';
               }
@@ -326,11 +346,11 @@ export function UploadDrawer({
 
           <Button variant="primary"
             type="button"
-            disabled={!pickedFile || isUploading}
-            onClick={() => pickedFile && void handleFileUpload(pickedFile)}
+            disabled={pickedFiles.length === 0 || isUploading}
+            onClick={() => void handleFileUpload(pickedFiles)}
             className="w-full"
           >
-            {isUploading ? 'Đang phân tích…' : 'Phân tích file'}
+            {isUploading ? 'Đang gửi…' : pickedFiles.length > 1 ? `Phân tích ${pickedFiles.length} file` : 'Phân tích file'}
           </Button>
 
           {uploadError && (
@@ -339,6 +359,15 @@ export function UploadDrawer({
               <p className="mt-1 text-[11px] leading-relaxed">{uploadError}</p>
             </div>
           )}
+
+          <UploadJobList
+            jobs={jobs}
+            now={now}
+            onOpen={(batchId) => {
+              onUploaded(batchId);
+              onClose();
+            }}
+          />
 
           {uploadResult && <AiRunReport result={uploadResult} />}
 

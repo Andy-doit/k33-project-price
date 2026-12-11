@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { fetchApi } from '@/lib/api-client';
 import type {
   ReadinessResponse,
@@ -13,6 +14,7 @@ import type {
   BatchSummaryResponse,
   BatchDiffResponse,
   CandidateEditLog,
+  UploadJob,
   UploadResponse,
   ImportModelOption,
   RateItem,
@@ -362,22 +364,38 @@ export function useImportModels() {
   });
 }
 
+const isReading = (job: UploadJob) => job.status === 'QUEUED' || job.status === 'RUNNING';
+
+/** Tiến độ đọc file; chỉ hỏi liên tục khi còn file đang chờ hoặc đang đọc. */
+export function useUploadJobs() {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ['upload-jobs'],
+    queryFn: () => fetchApi<UploadJob[]>('/api/v1/intake/uploads'),
+    refetchInterval: (q) => (q.state.data?.some(isReading) ? 1500 : false),
+  });
+  const finished = (query.data ?? []).filter((j) => !isReading(j)).length;
+  useEffect(() => {
+    if (finished === 0) return;
+    void queryClient.invalidateQueries({ queryKey: ['partners'] });
+    void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+    void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+  }, [finished, queryClient]);
+  return query;
+}
+
 export function useUploadFileMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ file, partnerId, model }: { file: File; partnerId: string; model?: string }) => {
       const formData = new FormData();
       formData.append('file', file);
-      return fetchApi<UploadResponse>(
-        `/api/v1/intake/upload?partner_id=${encodeURIComponent(partnerId)}&filename=${encodeURIComponent(file.name)}${model ? `&model=${encodeURIComponent(model)}` : ''}`,
+      return fetchApi<UploadJob>(
+        `/api/v1/intake/uploads?partner_id=${encodeURIComponent(partnerId)}${model ? `&model=${encodeURIComponent(model)}` : ''}`,
         { method: 'POST', body: formData },
       );
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['partners'] });
-      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
-      void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['upload-jobs'] }),
   });
 }
 

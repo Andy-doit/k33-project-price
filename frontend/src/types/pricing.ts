@@ -717,3 +717,14 @@ export interface PartnerSkillItem {
   created_at: string;
   updated_at: string;
 }
+
+export interface UploadJob {
+  id: string;
+  filename: string;
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  result: UploadResponse | null;
+}

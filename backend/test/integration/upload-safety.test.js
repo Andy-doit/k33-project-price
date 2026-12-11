@@ -949,6 +949,41 @@ test('nạp file bị đứt giữa chừng: không để lại bảng ghi dở,
   assert.equal(await prisma.candidateItem.count({ where: { batchId: batch.id } }), 1);
 });
 
+test('hàng đợi nạp: nạp trùng chỉ đọc một lần, lỗi máy thử lại, tắt máy thì đọc tiếp', async () => {
+  const { UploadQueueService } = require('../../src/modules/intake/upload-queue.service');
+  const file = (text) => ({ buffer: Buffer.from(`weight;rate;service\n1;125000;${text}\n`), filename: `${text}.csv`,
+    mimeType: 'text/csv', partnerId: 'Hàng Chờ Đọc' });
+  const count = (name) => prisma.candidateBatch.count({ where: { receipt: { sourceFilename: name } } });
+
+  const queue = new UploadQueueService(intakeService());
+  const first = queue.submit(file('trung'));
+  assert.equal(queue.submit(file('trung')).id, first.id);
+  await queue.idle();
+  assert.deepEqual([first.status, first.attempts, await count('trung.csv')], ['DONE', 1, 1]);
+
+  // Lỗi máy một lần rồi chạy được; file sai thì báo lỗi ngay, không thử lại
+  const flaky = intakeService();
+  const real = flaky.processUpload.bind(flaky);
+  let calls = 0;
+  flaky.processUpload = (...args) => (++calls === 1 ? Promise.reject(new Error('database bận')) : real(...args));
+  const retried = new UploadQueueService(flaky).submit(file('thu-lai'));
+  const xls = queue.submit({ buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0]), filename: 'cu.xls', mimeType: 'x' });
+  await queue.idle();
+  while (retried.status !== 'DONE' && retried.status !== 'FAILED') await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([retried.status, retried.attempts], ['DONE', 2]);
+  assert.deepEqual([xls.status, xls.attempts], ['FAILED', 1]);
+  assert.match(xls.error, /\.xlsx/);
+
+  // Máy chủ tắt khi file còn chờ: hàng đợi mới đọc tiếp từ đĩa
+  const stuck = new UploadQueueService({ processUpload: () => new Promise(() => {}) });
+  stuck.submit(file('tat-may'));
+  assert.equal(await count('tat-may.csv'), 0);
+  const restarted = new UploadQueueService(intakeService());
+  restarted.onModuleInit();
+  await restarted.idle();
+  assert.equal(await count('tat-may.csv'), 1);
+});
+
 test('nhà cung cấp mới được thêm vào danh sách; chọn lại bằng mã vẫn giữ tên đã đặt', async () => {
   const csv = (rate) => Buffer.from(`weight;rate;service\n1;${rate};Tuyến thử\n`);
   const intake = intakeService();
