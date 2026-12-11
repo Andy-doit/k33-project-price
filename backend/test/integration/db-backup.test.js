@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { backupDatabase } = require('../../dist/infrastructure/backup/db-backup');
+const { backupDatabase, backupLiveDatabase } = require('../../dist/infrastructure/backup/db-backup');
 
 test('sao lưu khi DB đổi, giữ đúng số bản, không đụng bản đặt tay', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-bak-'));
@@ -50,5 +50,31 @@ test('khôi phục lấy lại đúng dữ liệu, file hỏng thì không đụ
   assert.equal(done.status, 0, done.stderr);
   assert(fs.readFileSync(db).equals(good));
   assert(fs.readdirSync(path.join(dir, 'backups')).some((f) => f.startsWith('k33_truoc_khi_khoi_phuc_')));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('sao lưu khi đang mở database: ra bản dùng được, chưa đổi thì không chép thêm', async () => {
+  const { execFileSync } = require('node:child_process');
+  const { PrismaClient } = require('@prisma/client');
+  const root = path.resolve(__dirname, '../..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-live-'));
+  const db = path.join(dir, 'k33_pricing.db');
+  const url = `file:${db.replace(/\\/g, '/')}`;
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace(/url\s*=\s*"[^"]*"/, `url = "${url}"`);
+  assert(!schema.includes('data/k33_pricing.db'), 'phải trỏ sang database tạm trước khi db push');
+  fs.writeFileSync(path.join(dir, 'schema.prisma'), schema);
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', path.join(dir, 'schema.prisma')],
+    { cwd: root, stdio: 'ignore' });
+
+  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  const run = (sql) => prisma.$executeRawUnsafe(sql);
+  const out = path.join(dir, 'backups');
+  const first = await backupLiveDatabase(run, db, out);
+  assert(first && fs.statSync(first).size > 0);
+  assert.equal(await backupLiveDatabase(run, db, out), null);
+  const copy = new PrismaClient({ datasources: { db: { url: `file:${first.replace(/\\/g, '/')}` } } });
+  assert.equal(await copy.candidateBatch.count(), 0);
+  await copy.$disconnect();
+  await prisma.$disconnect();
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -4,7 +4,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import * as express from 'express';
 import * as path from 'path';
-import { backupDatabase } from './infrastructure/backup/db-backup';
+import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
+import { PrismaService } from './infrastructure/prisma/prisma.service';
 
 async function bootstrap() {
   process.env.K33_AI_CACHE_DIR ??= path.resolve(__dirname, '..', '..', 'data', 'ai-cache');
@@ -13,6 +14,14 @@ async function bootstrap() {
   const backup = backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'));
   if (backup) logger.log(`Đã sao lưu DB: ${path.basename(backup)}`);
   const app = await NestFactory.create(AppModule);
+
+  // Máy chạy nhiều ngày vẫn có bản sao mới, không chỉ lúc khởi động
+  const prisma = app.get(PrismaService);
+  setInterval(() => {
+    backupLiveDatabase((sql) => prisma.$executeRawUnsafe(sql), path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'))
+      .then((file) => file && logger.log(`Đã sao lưu DB: ${path.basename(file)}`))
+      .catch((error: Error) => logger.error(`Sao lưu DB định kỳ lỗi: ${error.message}`));
+  }, 6 * 60 * 60 * 1000).unref();
 
   // Support raw buffer for stream uploads
   app.use(express.raw({ type: 'application/octet-stream', limit: '50mb' }));
