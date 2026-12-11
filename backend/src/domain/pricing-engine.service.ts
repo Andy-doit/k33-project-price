@@ -172,7 +172,9 @@ export class DomainPricingEngine {
     const defaultDivisor = baseRateRow?.dimDivisor || 5000;
     let dimWeightKg: number | undefined = undefined;
     if (req.lengthCm && req.widthCm && req.heightCm) {
-      dimWeightKg = Math.round(((req.lengthCm * req.widthCm * req.heightCm) / defaultDivisor) * 100) / 100;
+      // Kích thước nhập cho MỖI kiện, còn weightKg là tổng cân: thể tích phải nhân theo số kiện
+      const pieces = req.packageCount && req.packageCount > 1 ? req.packageCount : 1;
+      dimWeightKg = Math.round(((req.lengthCm * req.widthCm * req.heightCm * pieces) / defaultDivisor) * 100) / 100;
       // Hệ số đọc từ chữ trong file: luôn nói ra con số đang dùng để người báo giá đối chiếu
       assumptions.push({
         code: 'DIM_DIVISOR_UNVERIFIED',

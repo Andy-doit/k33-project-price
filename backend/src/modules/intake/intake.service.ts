@@ -788,7 +788,8 @@ export class IntakeService {
           errorRowsCount: 0,
         },
       });
-    }, { timeout: 30000, maxWait: 10000 });
+      // A file with remote-area ZIP lists writes 50k+ rows, which takes longer than 30s on SQLite.
+    }, { timeout: 180000, maxWait: 10000 });
 
     if (skillApply && skillApply.autoResolvedEntries.length > 0) {
       await this.skillService.recordAutoResolvedQuestions(

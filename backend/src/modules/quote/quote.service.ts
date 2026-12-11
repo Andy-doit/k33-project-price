@@ -139,7 +139,7 @@ export class QuoteService {
         select: { receiptId: true, parserVersion: true },
       });
       if (!batch?.receiptId) continue;
-      const [heldRules, sheets, questions] = await Promise.all([
+      const [heldRules, sheets, questions, limitRules] = await Promise.all([
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] } },
           select: { sourceSheetName: true, commodityNameVi: true, ruleCategory: true, surchargeAmount: true, tiersJson: true },
@@ -148,6 +148,10 @@ export class QuoteService {
         this.prisma.clarificationQuestion.findMany({
           where: { batchId, status: 'ANSWERED', questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:' } },
           select: { targetSheet: true, answerPayloadJson: true },
+        }),
+        this.prisma.surchargeRule.findMany({
+          where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
+          select: { ruleCategory: true, sourceSheetName: true, notes: true },
         }),
       ]);
       const meta = decodeParserMeta(batch.parserVersion);
@@ -158,6 +162,7 @@ export class QuoteService {
       );
       contexts.set(batchId, {
         heldRules,
+        limitRules,
         priceSheets: sheets.map((s) => s.sourceSheetName),
         unread: meta.unreadCells ?? [],
         dimUnknownSheets: (meta.validatorFindings ?? [])
@@ -1165,7 +1170,7 @@ export class QuoteService {
 
         const context = coverageByBatch.get(svcRates[0].batchId);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm }, svcRates[0].dimDivisor)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor)
           : null;
         const res = this.engine.calculateQuote(
           {

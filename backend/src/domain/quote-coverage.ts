@@ -1,5 +1,6 @@
 import type { QuoteAssumption } from './models';
 import { isInfoOnlyRule } from './rule-review';
+import { checkFileLimits, type LimitRule, type Parcel } from './file-limits';
 
 /**
  * Những gì file gốc có mà giá đang báo CHƯA tính tới. Người báo giá phải nhìn thấy,
@@ -17,6 +18,8 @@ export interface CoverageContext {
   unread: Array<{ kind?: string; sheetName: string; count: number; sample: Array<{ cellAddress: string }> }>;
   /** Sheet file không ghi hệ số DIM và chưa ai chọn hệ số */
   dimUnknownSheets: string[];
+  /** Giới hạn cân/kiện, cân/bill ghi trong file */
+  limitRules?: LimitRule[];
 }
 
 /** Hệ số nhỏ nhất được phép chọn: cho ra cân quy đổi lớn nhất */
@@ -28,7 +31,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 export function quoteCoverage(
   context: CoverageContext,
   sheetName: string,
-  parcel: { weightKg: number; lengthCm?: number; widthCm?: number; heightCm?: number },
+  parcel: Parcel,
   /** Hệ số của dòng giá đang dùng; khác mức mặc định nghĩa là đọc được từ file */
   rateDivisor?: number,
 ): { assumptions: QuoteAssumption[]; blockReason: string | null } {
@@ -66,7 +69,15 @@ export function quoteCoverage(
     });
   }
 
-  let blockReason: string | null = null;
+  const limits = checkFileLimits(
+    (context.limitRules ?? []).filter((rule) => rule.sourceSheetName && same(rule.sourceSheetName, sheetName)),
+    parcel,
+    rateDivisor || DEFAULT_DIM_DIVISOR,
+    sheetName,
+  );
+  assumptions.push(...limits.assumptions);
+
+  let blockReason = limits.blockReason;
   const divisorRead = rateDivisor !== undefined && rateDivisor !== DEFAULT_DIM_DIVISOR;
   if (!divisorRead && context.dimUnknownSheets.some((sheet) => same(sheet, sheetName))) {
     const { lengthCm, widthCm, heightCm } = parcel;
@@ -77,7 +88,7 @@ export function quoteCoverage(
         priceImpact: 'RAISES',
         sourceRef,
       });
-    } else if ((lengthCm * widthCm * heightCm) / SMALLEST_DIM_DIVISOR > parcel.weightKg) {
+    } else if ((lengthCm * widthCm * heightCm * (parcel.packageCount || 1)) / SMALLEST_DIM_DIVISOR > parcel.weightKg) {
       blockReason = `Kiện cồng kềnh nhưng sheet "${sheetName}" chưa được xác nhận hệ số DIM. Chọn hệ số DIM ở danh sách việc rồi báo giá lại.`;
     }
   }

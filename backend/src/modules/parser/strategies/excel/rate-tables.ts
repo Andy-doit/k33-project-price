@@ -624,7 +624,30 @@ export function extractRateTablesFromSheet(
   }
 
   results.push(...extractHeavyLotColumns(grid, results));
+  applyPerKgHeading(grid, results);
   return results;
+}
+
+/**
+ * "Từ 21 Kgs trở lên, giá áp dụng trên Kg" rồi dòng "+21": Excel lưu ô đó là số 21,
+ * nên dòng ngay dưới tiêu đề phải được hiểu là giá mỗi kg từ 21kg, không phải giá cả kiện 21kg.
+ */
+export function applyPerKgHeading(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  items: ExtractedExcelItem[],
+): void {
+  for (const [row, cells] of Object.entries(grid)) {
+    for (const cell of Object.values(cells)) {
+      const heading = (cell.val || '').normalize('NFC').match(/(\d+)\s*kgs?\s*trở\s*lên.*(?:trên|\/)\s*kg/i);
+      if (!heading) continue;
+      const from = Number(heading[1]);
+      for (const item of items) {
+        if (item.rowIndex !== Number(row) + 1 || item.weightFrom !== from || item.weightTo !== from) continue;
+        item.rateUnit = 'PER_KG';
+        item.weightTo = 99999;
+      }
+    }
+  }
 }
 
 /**
@@ -641,10 +664,18 @@ export function findDimDivisor(
   // Câu ghi rõ "Cước Dim" thắng các hệ số của quy cách đóng gói ghi ở cuối sheet
   const freight = new Set<number>();
   let mentioned = false;
+  // Công thức viết bằng chữ: "(dài x rộng x cao / 6000)". Chỉ dùng khi không có câu "DIM …".
+  const formula = new Set<number>();
   for (const row of Object.values(grid)) {
     for (const [col, cell] of Object.entries(row)) {
       if (Number(col) < fromCol || Number(col) >= toCol) continue;
       const text = (cell.val || '').normalize('NFC');
+      // Câu giới hạn kiện hay điều kiện quá khổ cũng có công thức, nhưng không phải hệ số cước
+      if (!/tối\s*đa|quá\s*khổ|OML|không\s*nhận|kgs?\s*\/\s*kiện/i.test(text)) {
+        const side = '\\s*(?:\\(\\s*cm\\s*\\))?\\s*[x*×]\\s*';
+        const pattern = new RegExp(`(?<!\\p{L})(?:dài|D)${side}(?:rộng|R)${side}(?:cao|C)(?:\\s*\\(\\s*cm\\s*\\))?\\s*\\)?\\s*\\/\\s*([3-9]\\d00)(?!\\d)`, 'giu');
+        for (const m of text.matchAll(pattern)) formula.add(Number(m[1]));
+      }
       for (const m of text.matchAll(/DIM\s*(?:CHIA\s*)?[:=\/]?\s*([3-9][.,]?\d00)(?!\d)/gi)) {
         const before = text.slice(0, m.index);
         const after = text.slice((m.index ?? 0) + m[0].length);
@@ -669,7 +700,8 @@ export function findDimDivisor(
   columnSets.forEach((set, c) => {
     if (set.size === 1) columnOnly.set(c, Array.from(set)[0]);
   });
-  return { value: pool.size === 1 ? [...pool][0] : undefined, mentioned, columnOnly };
+  const chosen = pool.size > 0 ? pool : formula;
+  return { value: chosen.size === 1 ? [...chosen][0] : undefined, mentioned: mentioned || formula.size > 0, columnOnly };
 }
 
 /**

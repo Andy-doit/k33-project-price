@@ -548,7 +548,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
 
             <div>
               <span className="font-bold text-slate-700 block mb-1">
-                Kích thước kiện (cm) — Tùy chọn tính trọng lượng quy đổi (/5000):
+                Kích thước mỗi kiện (cm), tùy chọn. Cân quy đổi tính theo số kiện, các kiện cùng cỡ:
               </span>
               <div className="grid grid-cols-3 gap-2">
                 <Input
@@ -882,7 +882,9 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                           ? 'Giá thực có thể CAO HƠN'
                           : a.price_impact === 'LOWERS'
                             ? 'Có thể THẤP HƠN'
-                            : a.price_impact}
+                            : a.price_impact === 'UNKNOWN'
+                              ? 'Cần kiểm tra'
+                              : a.price_impact}
                       </span>
                     </li>
                   ))}

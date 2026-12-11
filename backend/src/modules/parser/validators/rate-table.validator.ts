@@ -109,6 +109,11 @@ export class RateTableValidator {
               currRate: curr.baseRate,
               floorRate: maxPrevShipmentRate,
             });
+            // Giá "từ N kg trở lên" hay bị đọc thành giá cả lô: nhân thử với số kg
+            const asPerKg = curr.baseRate * curr.weightFrom;
+            const perKgHint = asPerKg >= maxPrevShipmentRate * 0.7 && asPerKg <= maxPrevShipmentRate * 1.3
+              ? ` Có thể đây là giá MỖI KG (${curr.baseRate.toLocaleString('vi-VN')} × ${curr.weightFrom} = ${asPerKg.toLocaleString('vi-VN')}).`
+              : '';
             findings.push({
               code: 'PRICE_DROP',
               severity: 'WARNING',
@@ -117,7 +122,7 @@ export class RateTableValidator {
               serviceCode: curr.serviceCode,
               destZone: curr.destZone,
               titleVi: `Giá giảm cục bộ tại ${curr.destZone} (${curr.weightFrom}kg)`,
-              detailVi: `Ô ${curr.cellAddress} (${curr.weightFrom}kg = ${curr.baseRate.toLocaleString('vi-VN')}) thấp hơn mốc nhẹ hơn ${maxPrevShipmentCell} (${maxPrevShipmentWeight}kg = ${maxPrevShipmentRate.toLocaleString('vi-VN')}, lệch -${delta.toLocaleString('vi-VN')}). Nghi lỗi nhập liệu; tạm áp sàn ${maxPrevShipmentRate.toLocaleString('vi-VN')}.`,
+              detailVi: `Ô ${curr.cellAddress} (${curr.weightFrom}kg = ${curr.baseRate.toLocaleString('vi-VN')}) thấp hơn mốc nhẹ hơn ${maxPrevShipmentCell} (${maxPrevShipmentWeight}kg = ${maxPrevShipmentRate.toLocaleString('vi-VN')}, lệch -${delta.toLocaleString('vi-VN')}). Nghi lỗi nhập liệu; tạm áp sàn ${maxPrevShipmentRate.toLocaleString('vi-VN')}.${perKgHint}`,
               sourceQuote: `${maxPrevShipmentCell}=${maxPrevShipmentRate} > ${curr.cellAddress}=${curr.baseRate}`,
               meta: { prevCell: maxPrevShipmentCell, floorRate: maxPrevShipmentRate, delta },
             });

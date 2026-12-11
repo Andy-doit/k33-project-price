@@ -650,6 +650,24 @@ test('skill tạo ở dạng Nháp, không thay skill đang chạy, chỉ học 
 });
 
 // ---------- Báo giá phải nói ra phần còn thiếu ----------
+test('cân vượt mức tối đa ghi trong file thì báo giá phải cảnh báo', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'LIMIT', surchargeAmount: 0, sourceSheetName: 'TEST',
+    notes: 'Ô B51: Trọng Lượng Tối Đa / Kiện : 22Kg/Kiện' });
+  const over = (r) => r.assumptions.some((a) => a.code === 'OVER_FILE_LIMIT');
+  assert.equal(over(await simulate(id, { batchId: id, weightKg: 20 })), false);
+  assert.equal(over(await simulate(id, { batchId: id, weightKg: 30 })), true);
+  // 30kg chia hai kiện thì mỗi kiện 15kg
+  assert.equal(over(await simulate(id, { batchId: id, weightKg: 30, packageCount: 2 })), false);
+  assert.equal((await simulate(id, { batchId: id, weightKg: 30 })).is_quotable, false);
+  // Câu do AI ghi chú chỉ cảnh báo, không khóa
+  await addRule(id, { ruleStatus: 'HOLD', ruleCategory: 'CONDITION_NOTE', surchargeAmount: 0, sourceSheetName: 'TEST',
+    notes: 'Chiều dài không quá 105 cm và tổng dài + rộng + cao không quá 180 cm' });
+  const long = await simulate(id, { batchId: id, weightKg: 10, lengthCm: 120, widthCm: 20, heightCm: 20 });
+  assert(over(long));
+  assert(!/105cm/.test(long.unquotable_reason || ''));
+});
+
 test('phụ phí đang giữ và số tiền đọc sót phải hiện thành cảnh báo trên báo giá', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await addRule(id, { ruleStatus: 'HOLD', commodityCode: 'OVERSIZE', commodityNameVi: 'Phí quá khổ' });
@@ -679,6 +697,10 @@ test('chưa rõ hệ số DIM: kiện cồng kềnh bị khóa, kiện đặc v�
     answerPayloadJson: JSON.stringify({ action: 'SET_SHEET_DIM', dim_divisor: 5000 }) });
   const confirmed = await simulate(id, { batchId: id, lengthCm: 60, widthCm: 50, heightCm: 40 });
   assert(!/DIM/.test(confirmed.unquotable_reason || ''));
+  // Hai kiện cùng cỡ: 60x50x40 x2 / 5000 = 48kg, gấp đôi một kiện
+  const one = await simulate(id, { batchId: id, lengthCm: 60, widthCm: 50, heightCm: 40 });
+  const two = await simulate(id, { batchId: id, lengthCm: 60, widthCm: 50, heightCm: 40, packageCount: 2 });
+  assert.deepEqual([one.dim_weight_kg, two.dim_weight_kg], [24, 48]);
 });
 
 test('tìm theo nước nhận: loại sheet của nước khác, tuyến vùng chưa chắc thì đánh dấu', () => {

@@ -181,6 +181,26 @@ test('số tiền VND nhỏ bất thường bị gắn cảnh báo', () => {
   assert.match(result.surcharges[0].notes, /quá nhỏ/);
 });
 
+test('"Từ 21 kg trở lên, giá áp dụng trên Kg": dòng ngay dưới là giá mỗi kg', () => {
+  const result = oneSheet([
+    ['KHỐI LƯỢNG', 'ĐƠN GIÁ'],
+    ['20kg', '5.831.900đ'],
+    ['20.5kg', '5.939.000đ'],
+    ['Từ 21 Kgs trở lên, giá áp dụng trên Kg', ''],
+    ['21kg', '266.000đ'],
+  ]);
+  const last = result.items.find((i) => i.baseRate === 266000);
+  assert.deepEqual([last.weightFrom, last.weightTo, last.rateUnit], [21, 99999, 'PER_KG']);
+});
+
+test('hệ số quy đổi viết bằng công thức chữ được dùng, câu giới hạn kiện thì không', () => {
+  const divisor = (note) => oneSheet([['KHỐI LƯỢNG', 'ĐƠN GIÁ'], ['1kg', '500.000đ'], ['2kg', '600.000đ'], [note]]).items[0].dimDivisor;
+  assert.equal(divisor('Công thức: (dài x rộng x cao / 6000)'), 6000);
+  assert.equal(divisor('Dài (cm) x Rộng (cm) x Cao (cm) /4000.'), 4000);
+  assert.equal(divisor('Cân đóng gói tối đa 1 kiện 22kg (D*R*C/ 4000)'), undefined);
+  assert.equal(divisor('<22kgs/kiện (trọng lượng quy đổi D*R*C/5000)'), undefined);
+});
+
 async function seed(status = 'PENDING_REVIEW') {
   const id = `b-${Math.random().toString(36).slice(2)}`;
   const now = '2026-01-01 00:00:00';
