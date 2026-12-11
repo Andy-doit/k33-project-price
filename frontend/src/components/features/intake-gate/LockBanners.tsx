@@ -88,7 +88,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
 
         {isBatchLocked &&
           currentBatch &&
-          !['AI_UNAVAILABLE', 'APPROVED', 'SCHEDULED', 'ACTIVE'].includes(currentBatch.batch_status) && (
+          !['AI_UNAVAILABLE', 'INGESTING', 'APPROVED', 'SCHEDULED', 'ACTIVE'].includes(currentBatch.batch_status) && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-lg text-xs text-amber-950">
             <div>
               <strong>

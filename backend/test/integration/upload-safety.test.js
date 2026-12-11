@@ -925,6 +925,30 @@ test('"Đọc lại file" dùng đúng model đã chọn lúc nạp', async () =
   assert.deepEqual(choices, ['gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna']);
 });
 
+test('nạp file bị đứt giữa chừng: không để lại bảng ghi dở, nạp lại là đọc lại', async () => {
+  const file = Buffer.from('weight;rate;service\n1;125000;Tuyến đứt\n');
+  const upload = (intake) => intake.processUpload(file, 'dut.csv', 'text/csv', 'Hàng Đứt Quãng');
+  const batches = () => prisma.candidateBatch.findMany({ where: { receipt: { sourceFilename: 'dut.csv' } } });
+
+  // Đứt khi đang ghi: giao dịch hủy toàn bộ
+  const broken = intakeService();
+  broken.buildSurchargeRows = () => { throw new Error('đứt khi ghi'); };
+  await assert.rejects(() => upload(broken), /đứt khi ghi/);
+  assert.equal((await batches()).length, 0);
+
+  // Đứt sau khi ghi, trước khi có câu hỏi cần duyệt: bảng chưa được mở để duyệt
+  const halfway = intakeService();
+  halfway.skillService = Object.create(halfway.skillService);
+  halfway.skillService.syncAndListClarifications = async () => { throw new Error('đứt khi tạo câu hỏi'); };
+  await assert.rejects(() => upload(halfway), /đứt khi tạo câu hỏi/);
+  assert.deepEqual((await batches()).map((b) => b.batchStatus), ['INGESTING']);
+
+  const again = await upload(intakeService());
+  assert.equal(again.batchStatus, 'PENDING_REVIEW');
+  const [batch] = await batches();
+  assert.equal(await prisma.candidateItem.count({ where: { batchId: batch.id } }), 1);
+});
+
 test('nhà cung cấp mới được thêm vào danh sách; chọn lại bằng mã vẫn giữ tên đã đặt', async () => {
   const csv = (rate) => Buffer.from(`weight;rate;service\n1;${rate};Tuyến thử\n`);
   const intake = intakeService();

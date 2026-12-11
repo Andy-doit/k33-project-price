@@ -3,10 +3,11 @@ import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key
 import { isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
 import { isUnreviewedRule, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
+import { Prisma } from '@prisma/client';
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
-import { IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
+import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
 import { ExtractedSurchargeRule, WorkbookParseResult } from '@modules/parser/strategies/excel-parser.strategy';
 import { ValidatorFinding } from '@modules/parser/validators/rate-table.validator';
 import { SkillService } from '@modules/skill/skill.service';
@@ -112,6 +113,9 @@ export function decodeParserMeta(raw: string | null | undefined): BatchParserMet
 }
 
 export { toPartnerCode };
+
+// File có danh sách ZIP vùng xa ghi hơn 50k dòng, SQLite cần hơn 30s
+const WRITE_TX = { timeout: 180000, maxWait: 10000 };
 
 @Injectable()
 export class IntakeService {
@@ -280,7 +284,8 @@ export class IntakeService {
       where: { receiptId },
     });
 
-    if (batch && batch.batchStatus === 'AI_UNAVAILABLE') {
+    // INGESTING: lần nạp trước bị đứt trước khi xong, đọc lại từ file gốc
+    if (batch && ['AI_UNAVAILABLE', 'INGESTING'].includes(batch.batchStatus || '')) {
       return this.reparseBatch(batch.id, true, model);
     }
 
@@ -334,106 +339,40 @@ export class IntakeService {
         appliedSkillSummary: skillApply?.summaryVi ?? null,
       };
 
-      if (parseOutput.sheetCatalog.length > 0) {
-        await this.prisma.rawArtifact.updateMany({
-          where: { receiptId },
-          data: {
-            totalSheets: parseOutput.sheetCatalog.length,
-            sheetCatalogJson: JSON.stringify(parseOutput.sheetCatalog),
-          },
-        });
-      }
-
-      const latestPartnerBatch = await this.prisma.candidateBatch.findFirst({
-        where: { receipt: { partnerId: detectedPid } },
-        orderBy: { versionNumber: 'desc' },
-      });
-      const nextVersion = (latestPartnerBatch?.versionNumber || 0) + 1;
-
       const batchId = uuidv4();
-      const batchCode = `BAT-${detectedPid}-V${nextVersion}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 12)}`;
-      const initialStatus =
+      const finalStatus =
         parseOutput.ingestionMode === 'AI_UNAVAILABLE' && parseOutput.items.length === 0
           ? 'AI_UNAVAILABLE'
           : 'PENDING_REVIEW';
-
-      await this.prisma.candidateBatch.create({
-        data: {
-          id: batchId,
-          receiptId,
-          batchCode,
-          versionNumber: nextVersion,
-          parserVersion: encodeParserMeta(parserMeta),
-          batchStatus: initialStatus,
-          effectiveFrom: parseOutput.effectiveFromHint ?? null,
-        },
-      });
-
       const built = this.buildCandidateRows(parseOutput.items, batchId, detectedPid);
       validRows = built.validRows;
       warningRows = built.warningRows;
-      const candidateRows = built.candidateRows;
+      totalRows = built.candidateRows.length;
 
-      // Batch insert candidate items in chunks of 500 (SQLite bind parameter safety)
-      const CHUNK_SIZE = 500;
-      for (let i = 0; i < candidateRows.length; i += CHUNK_SIZE) {
-        await this.prisma.candidateItem.createMany({
-          data: candidateRows.slice(i, i + CHUNK_SIZE),
+      await this.prisma.$transaction(async (tx) => {
+        const latest = await tx.candidateBatch.findFirst({
+          where: { receipt: { partnerId: detectedPid } },
+          orderBy: { versionNumber: 'desc' },
         });
-      }
+        const versionNumber = (latest?.versionNumber || 0) + 1;
+        await tx.candidateBatch.create({
+          data: {
+            id: batchId,
+            receiptId,
+            batchCode: `BAT-${detectedPid}-V${versionNumber}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 12)}`,
+            versionNumber,
+            parserVersion: encodeParserMeta(parserMeta),
+            batchStatus: 'INGESTING',
+            effectiveFrom: parseOutput.effectiveFromHint ?? null,
+            totalRowsExtracted: totalRows,
+            validRowsCount: validRows,
+            warningRowsCount: warningRows,
+          },
+        });
+        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid);
+      }, WRITE_TX);
 
-      // Batch insert extracted SurchargeRules (Mandatory baseline fees, Remote Zipcodes, Commodity fees, Unsupported rules)
-      if (parseOutput.surcharges.length > 0) {
-        const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, detectedPid);
-
-        for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
-          await this.prisma.surchargeRule.createMany({
-            data: surchargeRows.slice(i, i + CHUNK_SIZE),
-          });
-        }
-      }
-
-      // Batch insert Country-to-Zone mappings (DHL - ZONE, UPS - Zone)
-      if (parseOutput.countryZones && parseOutput.countryZones.length > 0) {
-        const czRows = parseOutput.countryZones.map((cz) => ({
-          id: uuidv4(),
-          receiptId,
-          partnerId: detectedPid,
-          carrierCode: cz.carrierCode,
-          serviceName: cz.serviceName || null,
-          countryName: cz.countryName,
-          countryCode: cz.countryCode || null,
-          zoneCode: cz.zoneCode,
-          sourceSheetName: cz.sourceSheetName,
-          sourceRowIndex: cz.sourceRowIndex,
-        }));
-
-        for (let i = 0; i < czRows.length; i += CHUNK_SIZE) {
-          await this.prisma.countryZoneMapping.createMany({
-            data: czRows.slice(i, i + CHUNK_SIZE),
-          });
-        }
-      }
-
-      totalRows = candidateRows.length;
-
-      batch = await this.prisma.candidateBatch.update({
-        where: { id: batchId },
-        data: {
-          totalRowsExtracted: totalRows,
-          validRowsCount: validRows,
-          warningRowsCount: warningRows,
-        },
-      });
-
-      if (skillApply && skillApply.autoResolvedEntries.length > 0) {
-        await this.skillService.recordAutoResolvedQuestions(
-          batchId,
-          skillApply.autoResolvedEntries,
-        );
-      }
-      await this.skillService.syncAndListClarifications(batchId);
-      if (skillApply) await this.skillService.replayAnswers(batchId, skillApply.skillId);
+      batch = await this.finishIngest(batchId, finalStatus, skillApply);
     }
 
     const message = this.buildUploadMessage({
@@ -640,6 +579,71 @@ export class IntakeService {
     return `File '${filename}' đã được tiếp nhận và bóc tách thành công ${totalRows} dòng cước candidate!`;
   }
 
+  /** Đường ghi duy nhất cho nạp mới và đọc lại; luôn chạy trong giao dịch. */
+  private async writeParsed(
+    tx: Prisma.TransactionClient,
+    parseOutput: FileParseOutput,
+    candidateRows: ReturnType<IntakeService['buildCandidateRows']>['candidateRows'],
+    receiptId: string,
+    partnerId: string,
+  ) {
+    // Chia lô vì SQLite giới hạn số tham số mỗi câu lệnh
+    const CHUNK_SIZE = 500;
+    for (let i = 0; i < candidateRows.length; i += CHUNK_SIZE) {
+      await tx.candidateItem.createMany({ data: candidateRows.slice(i, i + CHUNK_SIZE) });
+    }
+
+    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId);
+    for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
+      await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + CHUNK_SIZE) });
+    }
+
+    const zoneRows = (parseOutput.countryZones ?? []).map((cz) => ({
+      id: uuidv4(),
+      receiptId,
+      partnerId,
+      carrierCode: cz.carrierCode,
+      serviceName: cz.serviceName || null,
+      countryName: cz.countryName,
+      countryCode: cz.countryCode || null,
+      zoneCode: cz.zoneCode,
+      sourceSheetName: cz.sourceSheetName,
+      sourceRowIndex: cz.sourceRowIndex,
+    }));
+    for (let i = 0; i < zoneRows.length; i += CHUNK_SIZE) {
+      await tx.countryZoneMapping.createMany({ data: zoneRows.slice(i, i + CHUNK_SIZE) });
+    }
+
+    if (parseOutput.sheetCatalog.length > 0) {
+      await tx.rawArtifact.updateMany({
+        where: { receiptId },
+        data: {
+          totalSheets: parseOutput.sheetCatalog.length,
+          sheetCatalogJson: JSON.stringify(parseOutput.sheetCatalog),
+        },
+      });
+    }
+  }
+
+  /**
+   * Tạo câu hỏi cần duyệt rồi mới mở bảng. Đứt giữa chừng thì bảng còn INGESTING:
+   * không duyệt được, nạp lại file sẽ đọc lại.
+   */
+  private async finishIngest(
+    batchId: string,
+    status: string,
+    skillApply: Awaited<ReturnType<SkillService['applySkillToParsedData']>> | null,
+  ) {
+    if (skillApply && skillApply.autoResolvedEntries.length > 0) {
+      await this.skillService.recordAutoResolvedQuestions(batchId, skillApply.autoResolvedEntries);
+    }
+    await this.skillService.syncAndListClarifications(batchId);
+    const batch = await this.prisma.candidateBatch.update({ where: { id: batchId }, data: { batchStatus: status } });
+    // Trả lời lại câu cũ chỉ làm được khi bảng đã ở PENDING_REVIEW
+    if (skillApply) await this.skillService.replayAnswers(batchId, skillApply.skillId);
+    return batch;
+  }
+
   public async reparseBatch(batchId: string, isDuplicate = false, model?: string) {
     const batch = await this.prisma.candidateBatch.findUnique({
       where: { id: batchId },
@@ -652,7 +656,7 @@ export class IntakeService {
     if (!batch || !batch.receipt) {
       throw new NotFoundException('Không tìm thấy đợt bảng giá.');
     }
-    if (!['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(batch.batchStatus || '')) {
+    if (!['PENDING_REVIEW', 'AI_UNAVAILABLE', 'INGESTING'].includes(batch.batchStatus || '')) {
       throw new ConflictException(
         `Không thể đọc lại đợt đang ở trạng thái ${batch.batchStatus}. Hãy tạo bản chỉnh sửa mới nếu cần.`,
       );
@@ -718,7 +722,7 @@ export class IntakeService {
     const receiptIdForTx = batch.receipt.id;
     const partnerIdForTx = batch.receipt.partnerId;
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       await tx.clarificationQuestion.deleteMany({ where: { batchId: batch.id } });
       await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
       await tx.findingReview.deleteMany({ where: { batchId: batch.id } });
@@ -726,61 +730,13 @@ export class IntakeService {
       await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
       await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
 
-      const CHUNK_SIZE = 500;
-      for (let i = 0; i < built.candidateRows.length; i += CHUNK_SIZE) {
-        await tx.candidateItem.createMany({
-          data: built.candidateRows.slice(i, i + CHUNK_SIZE),
-        });
-      }
+      await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx);
 
-      if (parseOutput.surcharges.length > 0) {
-        const surchargeRows = this.buildSurchargeRows(
-          parseOutput.surcharges,
-          receiptIdForTx,
-          partnerIdForTx,
-        );
-        for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
-          await tx.surchargeRule.createMany({
-            data: surchargeRows.slice(i, i + CHUNK_SIZE),
-          });
-        }
-      }
-
-      if (parseOutput.countryZones && parseOutput.countryZones.length > 0) {
-        const czRows = parseOutput.countryZones.map((cz) => ({
-          id: uuidv4(),
-          receiptId: receiptIdForTx,
-          partnerId: partnerIdForTx,
-          carrierCode: cz.carrierCode,
-          serviceName: cz.serviceName || null,
-          countryName: cz.countryName,
-          countryCode: cz.countryCode || null,
-          zoneCode: cz.zoneCode,
-          sourceSheetName: cz.sourceSheetName,
-          sourceRowIndex: cz.sourceRowIndex,
-        }));
-        for (let i = 0; i < czRows.length; i += CHUNK_SIZE) {
-          await tx.countryZoneMapping.createMany({
-            data: czRows.slice(i, i + CHUNK_SIZE),
-          });
-        }
-      }
-
-      if (parseOutput.sheetCatalog.length > 0) {
-        await tx.rawArtifact.update({
-          where: { id: artifact.id },
-          data: {
-            totalSheets: parseOutput.sheetCatalog.length,
-            sheetCatalogJson: JSON.stringify(parseOutput.sheetCatalog),
-          },
-        });
-      }
-
-      return tx.candidateBatch.update({
+      await tx.candidateBatch.update({
         where: { id: batch.id },
         data: {
           parserVersion: encodeParserMeta(parserMeta),
-          batchStatus: nextStatus,
+          batchStatus: 'INGESTING',
           effectiveFrom: batch.effectiveFrom || parseOutput.effectiveFromHint || null,
           totalRowsExtracted: built.candidateRows.length,
           validRowsCount: built.validRows,
@@ -788,17 +744,9 @@ export class IntakeService {
           errorRowsCount: 0,
         },
       });
-      // A file with remote-area ZIP lists writes 50k+ rows, which takes longer than 30s on SQLite.
-    }, { timeout: 180000, maxWait: 10000 });
+    }, WRITE_TX);
 
-    if (skillApply && skillApply.autoResolvedEntries.length > 0) {
-      await this.skillService.recordAutoResolvedQuestions(
-        batch.id,
-        skillApply.autoResolvedEntries,
-      );
-    }
-    await this.skillService.syncAndListClarifications(batch.id);
-    if (skillApply) await this.skillService.replayAnswers(batch.id, skillApply.skillId);
+    const updated = await this.finishIngest(batch.id, nextStatus, skillApply);
 
     const totalRows = built.candidateRows.length;
     const message = this.buildUploadMessage({

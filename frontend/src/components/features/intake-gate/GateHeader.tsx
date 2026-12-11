@@ -95,7 +95,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
         )}
 
         {/* AI Unavailable Alert (Image/PDF failed without key — Zero Mock) */}
-        {currentBatch && currentBatch.batch_status === 'AI_UNAVAILABLE' && (
+        {currentBatch && ['AI_UNAVAILABLE', 'INGESTING'].includes(currentBatch.batch_status) && (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 bg-rose-50 border border-rose-300 px-4 py-3 rounded-lg text-xs text-rose-950"
@@ -103,11 +103,17 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             <div className="space-y-1 max-w-2xl">
               <div className="font-bold flex items-center gap-1.5 text-rose-800">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>Chưa đọc được file ảnh/PDF vì thiếu hoặc lỗi AI</span>
+                <span>
+                  {currentBatch.batch_status === 'INGESTING'
+                    ? 'Lần nạp trước bị đứt giữa chừng, bảng này chưa dùng được'
+                    : 'Chưa đọc được file ảnh/PDF vì thiếu hoặc lỗi AI'}
+                </span>
               </div>
               <p className="text-[11px] text-rose-900">
-                {currentBatch.ai_warning ||
-                  'File gốc đã được lưu bất biến an toàn (0 dòng giả được sinh). Hãy cấp AI Key rồi bấm "Cho AI đọc lại".'}
+                {currentBatch.batch_status === 'INGESTING'
+                  ? 'File gốc vẫn còn. Bấm đọc lại bên cạnh để làm lại từ đầu.'
+                  : currentBatch.ai_warning ||
+                    'File gốc đã được lưu bất biến an toàn (0 dòng giả được sinh). Hãy cấp AI Key rồi bấm "Cho AI đọc lại".'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
