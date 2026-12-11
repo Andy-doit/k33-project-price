@@ -2,7 +2,6 @@
  * Gom kết quả so sánh thành "top dịch vụ": một dịch vụ chỉ chiếm một dòng dù file có nhiều
  * vùng giá, và đường bay không xếp chung với đường biển.
  */
-import { publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption } from '@/types/pricing';
 
 export type TransportMode = 'AIR' | 'SEA';
@@ -44,7 +43,7 @@ export function servesZip(destZone: string, region: string, zip: string): boolea
 
 function serviceKey(o: CompareQuoteOption): string {
   const name = (o.dest_zone ?? '').normalize('NFC').replace(ZONE_WORDS, ' ').replace(new RegExp(`[^${LETTERS}]+`, 'g'), ' ').trim().toLowerCase();
-  return [o.partner_id, o.sheet_name ?? '', publicServiceName([o.dest_zone, o.sheet_name]), name, o.currency].join('|');
+  return [o.partner_id, o.sheet_name ?? '', name, o.currency].join('|');
 }
 
 export function topServices(options: CompareQuoteOption[], zip: string, limit = 4): Record<TransportMode, ServiceGroup[]> {
