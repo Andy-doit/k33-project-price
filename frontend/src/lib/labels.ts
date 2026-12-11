@@ -8,6 +8,8 @@ export function formatBatchStatus(status: string): string {
       return 'Chờ hiệu lực';
     case 'PENDING_REVIEW':
       return 'Chờ duyệt';
+    case 'INGESTING':
+      return 'Nạp dở, cần đọc lại';
     case 'AI_UNAVAILABLE':
       return 'Chờ AI đọc lại';
     case 'SUPERSEDED':
