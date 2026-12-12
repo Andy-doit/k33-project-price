@@ -130,7 +130,7 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
 
   // Plus / From / Greater than (22KG+, 100+, >21KG, TỪ 30KG, TỪ 2000KG, FROM 30KG)
   const plusMatch = clean.match(
-    /^(TỪ|TRÊN|FROM|ABOVE|>=|>|<|DƯỚI)?(\d+(?:[.,]\d+)?)(?:KGS?)?(\+)?$/i,
+    /^(TỪ|TRÊN|FROM|ABOVE|>=|>|<|DƯỚI|\+)?(\d+(?:[.,]\d+)?)(?:KGS?)?(\+)?$/i,
   );
   if (plusMatch && (plusMatch[1] || plusMatch[3] || clean.includes('KG'))) {
     const prefix = (plusMatch[1] || '').toUpperCase();

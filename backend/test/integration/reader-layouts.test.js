@@ -210,3 +210,21 @@ test('bảng "PHỤ THU HÀNG KHÓ" nằm dưới bảng cước (phụ thu theo
   ]);
   assert.deepEqual(prices(items), ['B2', 'B3']);
 });
+
+test('bảng mức cân nằm ngang: "+N KG" kéo tới mức lớn hơn kế tiếp, mỗi hàng zone là một dịch vụ, ghi rõ theo kg mới đọc', () => {
+  const rows = (unit) => [
+    [10, { A: 'BẢNG GIÁ CƯỚC SEA HCM - USA' }],
+    [11, { A: 'Các Post code tương ứng', B: unit }],
+    [12, { B: '500KG-2000KG', C: '+100KG', D: '+70KG' }],
+    [13, { A: 'Zone 002', B: 60000, C: 62000, D: 65000 }],
+    [14, { A: 'Zone 003', B: 65000, C: 68000, D: 'CHECK' }],
+  ];
+  const items = read('SEA HCM-US', rows('Bảng giá áp dụng (VND/KG)'));
+  const band = (cell) => { const i = items.find((x) => x.cellAddress === cell); return [i.destZone, i.weightFrom, i.weightTo, i.baseRate, i.currency]; };
+  assert.deepEqual(band('B13'), ['Zone 002', 500, 2000, 60000, 'VND']);
+  assert.deepEqual(band('C13'), ['Zone 002', 100, 499.99, 62000, 'VND']);
+  assert.deepEqual(band('D13'), ['Zone 002', 70, 99.99, 65000, 'VND']);
+  assert.equal(items.some((x) => x.cellAddress === 'D14'), false, 'ô CHECK không thành giá');
+  assert.notEqual(items.find((x) => x.cellAddress === 'B13').serviceCode, items.find((x) => x.cellAddress === 'B14').serviceCode);
+  assert.equal(read('SEA HCM-US', rows('Bảng giá áp dụng')).some((x) => x.cellAddress === 'B13'), false, 'không ghi theo kg thì không tự đọc');
+});

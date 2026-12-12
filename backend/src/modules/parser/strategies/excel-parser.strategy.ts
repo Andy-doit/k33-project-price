@@ -10,6 +10,7 @@ import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRul
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
 import { addNextKgSteps, extractStepTable } from './excel/step-table';
+import { extractHorizontalBands } from './excel/horizontal-bands';
 import { extractRateTablesFromSheet } from './excel/rate-tables';
 import { separateAmbiguousServices } from './excel/service-identity';
 import { readUkRemoteBlock } from './uk-remote-block';
@@ -426,6 +427,7 @@ export class ExcelParserStrategy {
 
       if (hasRateAboveFees) sheetItems = dropSideTables(sheetItems);
       addNextKgSteps(rateGrid, sheetItems);
+      sheetItems.push(...extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName, sheetItems));
 
       if (sheetItems.length === 0) {
         sheetItems.push(...extractStepTable(rateGrid, sName, sIdx, partnerId, partnerName));
