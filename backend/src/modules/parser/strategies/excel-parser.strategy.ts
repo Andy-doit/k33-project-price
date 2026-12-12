@@ -450,6 +450,8 @@ export class ExcelParserStrategy {
       // Sheet tên "PHỤ THU": bảng mặt hàng chịu phụ thu (STT, tên hàng, mức phí), không phải bảng cước.
       // Số thứ tự bị đọc thành cân nặng và mức phí thành giá cước nếu để lọt; các ô số này sẽ được hỏi lại ở bước "ô chưa đọc".
       if (/PH[ỤU]\s*TH[UỤ]/.test(sUpper)) sheetItems = [];
+      // Sheet "PHÍ PHÁT …": phí giao chặng cuối trọn theo kiện, cộng thêm vào cước chứ không phải một dịch vụ để chọn
+      if (/^\s*PH[ÍI]\s*(?:PH[ÁA]T|GIAO)/.test(sUpper.normalize('NFC'))) sheetItems = [];
       addNextKgSteps(rateGrid, sheetItems);
       // Ô nằm dưới tiêu đề mức cân ngang thuộc bảng ngang: mức cân lấy từ tiêu đề, không lấy từ cột cân của bảng bên cạnh
       const horizontal = extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName);

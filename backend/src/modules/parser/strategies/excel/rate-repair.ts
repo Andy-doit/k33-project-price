@@ -41,6 +41,36 @@ function underRedeliveryTitle(grid: Grid, item: ExtractedExcelItem): boolean {
   return false;
 }
 
+const UNDER_LABEL = /^(?:<|dưới)\s*\d/iu;
+
+/** Ô nằm trên hàng ghi "< 250Kg" / "Dưới 250KG" (bỏ qua các ô số của cột bên cạnh). */
+function onUnderRow(grid: Grid, item: ExtractedExcelItem): boolean {
+  for (let col = item.colIndex - 1; col >= 0; col -= 1) {
+    const text = grid[item.rowIndex]?.[col]?.val.normalize('NFC').trim();
+    if (text && /[\p{L}<]/u.test(text)) return UNDER_LABEL.test(text);
+  }
+  return false;
+}
+
+/**
+ * Nhiều bậc "< 250Kg, < 500Kg, …" với số tiền tăng dần là phí trọn gói theo pallet. Đọc thành giá mỗi kg
+ * thì số tiền bị nhân với cân nặng.
+ */
+function palletTiers(grid: Grid, items: ExtractedExcelItem[]): Set<string> {
+  const columns = new Map<number, ExtractedExcelItem[]>();
+  for (const item of items) {
+    if (WRITTEN_PER_KG.test(item.rawValue ?? '') || !onUnderRow(grid, item)) continue;
+    columns.set(item.colIndex, [...(columns.get(item.colIndex) ?? []), item]);
+  }
+  const tiers = new Set<string>();
+  for (const column of columns.values()) {
+    const sorted = [...column].sort((a, b) => a.rowIndex - b.rowIndex);
+    const rising = sorted.every((item, n) => n === 0 || item.baseRate > sorted[n - 1].baseRate);
+    if (sorted.length >= 3 && rising) for (const item of sorted) tiers.add(item.cellAddress);
+  }
+  return tiers;
+}
+
 /**
  * Cột không có tiêu đề riêng: nếu là phần nối tiếp (mức cân nặng hơn) ngay dưới một cột đã có tên
  * thì dùng lại tên tuyến đó; nhờ vậy mức "21+" không bị tách thành tuyến vô danh.
@@ -147,7 +177,9 @@ export function repairRateItems(
     return !bad;
   });
 
-  const united = asFlatAboveWrittenPerKg(priced).map((i, _index, all) => asTrailingPerKg(asOpenPerKg(i, all), all));
+  const tiers = palletTiers(grid, priced);
+  const tiered = priced.map((i) => (tiers.has(i.cellAddress) ? { ...i, rateUnit: 'PER_SHIPMENT' as const } : i));
+  const united = asFlatAboveWrittenPerKg(tiered).map((i, _index, all) => asTrailingPerKg(asOpenPerKg(i, all), all));
   const kept: ExtractedExcelItem[] = [];
   for (const item of united) {
     if (unclearUnit(item, united)) {

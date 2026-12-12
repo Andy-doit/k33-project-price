@@ -54,3 +54,11 @@ test('bảng trucking đứng cạnh bảng dọc: mức cân lấy từ tiêu �
   });
   assert.deepEqual(brief(items).map((r) => [r[0], r[1], r[2], r[4]]), [['R3C9', 100, 299, 65000], ['R3C10', 300, 2000, 60000]]);
 });
+
+test('mức cân ghi theo gam', () => {
+  const { parseWeightToken } = require('../../src/modules/parser/strategies/excel/cells');
+  const range = (v) => { const w = parseWeightToken(v); return w && [w.from, w.to]; };
+  assert.deepEqual(range('0-500g'), [0.01, 0.5]);
+  assert.deepEqual(range('501g-1kg'), [0.501, 1]);
+  assert.deepEqual(range('1.01-3kg'), [1.01, 3]);
+});

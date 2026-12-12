@@ -102,6 +102,15 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
     return null;
   }
 
+  // "0-500g", "501g-1kg": mức cân ghi theo gam
+  const gram = clean.match(/^(\d+(?:[.,]\d+)?)(G|KG)?[-–](\d+(?:[.,]\d+)?)(G|KG)$/);
+  if (gram && (gram[2] === 'G' || gram[4] === 'G')) {
+    const kg = (value: string, unit: string) => parseFloat(value.replace(',', '.')) / (unit === 'G' ? 1000 : 1);
+    const from = kg(gram[1], gram[2] ?? gram[4]) || 0.01;
+    const to = kg(gram[3], gram[4]);
+    return to >= from ? { from, to, unitHint: 'KG' } : null;
+  }
+
   // "COMBO 5KG": một giá trọn cho đúng mức cân đó
   const combo = clean.match(/^COMBO(\d+(?:[.,]\d+)?)KG$/);
   if (combo) {

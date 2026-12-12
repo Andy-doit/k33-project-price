@@ -85,3 +85,10 @@ test('bảng phí giao lại dưới tiêu đề "Phụ phí giao hàng lại" k
   assert.equal(items.length, 0);
   assert.deepEqual(rejected, ['C118']);
 });
+
+test('bậc "< N kg" với số tiền tăng dần là phí trọn gói, không nhân theo kg', () => {
+  const grid = gridOf({ 1: { 4: '< 250Kg', 5: '590' }, 2: { 4: '< 500Kg', 5: '1090' }, 3: { 4: '< 750Kg', 5: '1590' } });
+  const tier = (cell, row, rate) => item(cell, row, 5, 0.1, 250, 'Zone', { baseRate: rate, rateUnit: 'PER_KG' });
+  const { items } = repairRateItems(grid, [tier('F1', 1, 590), tier('F2', 2, 1090), tier('F3', 3, 1590)]);
+  assert.deepEqual(items.map((i) => i.rateUnit), ['PER_SHIPMENT', 'PER_SHIPMENT', 'PER_SHIPMENT']);
+});
