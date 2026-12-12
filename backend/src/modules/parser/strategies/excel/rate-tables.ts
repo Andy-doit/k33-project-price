@@ -2,6 +2,7 @@ import { ExtractedSurchargeRule, SpecialCellMarker, ExtractedExcelItem } from '.
 import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactOrBannerNoise, indexToCol, parseCellRateDetailed, detectRegion } from './cells';
 import { detectCarrierCode, buildVariantToken } from './money-detect';
 import { FuelStatus } from '@domain/models';
+import { repairRateItems } from './rate-repair';
 
 // Cột phụ phí đứng cạnh bảng cước; "Phí ALLIN" là giá nên không thuộc nhóm này
 const FEE_HEADER = /^(?:BẢNG\s+)?PHỤ\s*(?:PHÍ|THU)(?![\p{L}])|^PHÍ\s*(?:VSVX|BIẾN\s*ĐỘNG|\+\+)/iu;
@@ -713,7 +714,9 @@ export function extractRateTablesFromSheet(
 
   results.push(...extractHeavyLotColumns(grid, results));
   applyPerKgHeading(grid, results);
-  return results;
+  const repaired = repairRateItems(grid, results);
+  diag?.rejectedCells?.push(...repaired.rejected);
+  return repaired.items;
 }
 
 /**
@@ -725,7 +728,16 @@ export function applyPerKgHeading(
   items: ExtractedExcelItem[],
 ): void {
   for (const [row, cells] of Object.entries(grid)) {
-    for (const cell of Object.values(cells)) {
+    for (const [col, cell] of Object.entries(cells)) {
+      // Tiêu đề cột "CƯỚC 1KG": dòng ngay dưới là giá mỗi kg từ mức đó, không phải giá trọn lô
+      if (/^(?:cước|giá)\s*1\s*kg$/iu.test((cell.val || '').normalize('NFC').trim())) {
+        for (const item of items) {
+          if (item.rowIndex !== Number(row) + 1 || item.colIndex !== Number(col) || item.weightFrom !== item.weightTo) continue;
+          item.rateUnit = 'PER_KG';
+          item.weightTo = 99999;
+        }
+        continue;
+      }
       const heading = (cell.val || '').normalize('NFC').match(/(\d+)\s*kgs?\s*trở\s*lên.*(?:trên|\/)\s*kg/i);
       if (!heading) continue;
       const from = Number(heading[1]);

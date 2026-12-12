@@ -70,3 +70,11 @@ test('sheet không có dạng bảng phụ thu thì không đụng tới', () =>
   assert.deepEqual(extractItemFeeTable(gridOf({ 1: ['KG', 'ZONE 1'], 2: ['0.5', '100000'] }), 'BẢNG GIÁ', 'P'), []);
   assert.deepEqual(extractItemFeeTable(gridOf({ 1: ['Phí A', '10.000/kg'] }), 'PHỤ THU', 'P'), []);
 });
+
+test('số nhỏ không kèm đơn vị tiền trong câu ghi chú không được thành mức phí', () => {
+  const { reviewIfUncertain } = require('../../src/modules/parser/strategies/excel/money-detect');
+  const rule = { surchargeAmount: 31.1, surchargeUnit: 'PER_SHIPMENT', currency: 'VND', notes: 'x' };
+  const held = reviewIfUncertain(rule, 'Hàng trên 30kg được làm tròn theo từng kg. VD: 31.1kg sẽ tính thành 32kg');
+  assert.equal(held.surchargeAmount, 0);
+  assert.equal(held.ruleStatusOverride, 'HOLD');
+});

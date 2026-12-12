@@ -67,6 +67,16 @@ export function reviewIfUncertain(rule: ExtractedSurchargeRule, sourceText: stri
     uncertainAmountReason(sourceText, rule.surchargeAmount, rule.surchargeUnit) ??
     (unitUnclear && rule.surchargeAmount > 0 ? 'đơn vị tính chưa rõ' : null);
   if (!reason) return rule;
+  // "1-3 ngày", "31.1kg sẽ tính thành 32kg": số nhỏ không kèm đơn vị tiền không phải mức phí, không được hiện thành số tiền
+  if (tooSmall && !analyzeMoneyText(sourceText).amounts.some((m) => m.value === rule.surchargeAmount && m.hasExplicitUnit)) {
+    return {
+      ...rule,
+      surchargeAmount: 0,
+      surchargeUnit: 'MANUAL_CHECK_CASE',
+      ruleStatusOverride: 'HOLD',
+      notes: `${rule.notes || ''} ⚠ Câu này không ghi số tiền rõ ràng, mở file kiểm tra`.trim(),
+    };
+  }
   return {
     ...rule,
     ruleStatusOverride: rule.ruleStatusOverride ?? 'NEED_REVIEW',
