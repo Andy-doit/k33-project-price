@@ -32,7 +32,7 @@ export function parseCellNumericRate(rawVal: string, allowSmallCurrency: boolean
 export function parseCellRateDetailed(
   rawVal: string,
   allowSmallCurrency: boolean,
-): { value: number; explicitPerKg: boolean } | null {
+): { value: number; explicitPerKg: boolean; explicitFlat: boolean } | null {
   const rawTrimmed = (rawVal || '').trim();
   if (!rawTrimmed) return null;
   const firstLine = rawTrimmed.split(/\r?\n/)[0].trim();
@@ -43,6 +43,8 @@ export function parseCellRateDetailed(
   if (/^(?:OFF|-+|CHECK\s*CASE(?:\s*BY\s*CASE)?|N\/A)$/i.test(trimmed)) return null;
 
   const explicitPerKg = /\/\s*(?:1\s*)?kg\b/i.test(trimmed);
+  // "605.000/Kiện": giá trọn kiện, dù dòng cân là một khoảng
+  const explicitFlat = /\/\s*(?:1\s*)?(?:kiện|kien|bill|lô|lo|shipment)(?![\p{L}])/iu.test(trimmed.normalize('NFC'));
   const hasExplicitCurrency = /[$€£]|\b(?:USD|EUR|AUD|CAD|NZD|GBP|SGD)\b/i.test(trimmed);
   const cleaned = trimmed
     .replace(/\/\s*(?:1\s*)?(?:kg|cbm|m3|kiện|kien|bill|lô|lo)\b/gi, '')
@@ -69,7 +71,7 @@ export function parseCellRateDetailed(
 
   const minFloor = allowSmallCurrency || hasExplicitCurrency ? 0.5 : 1000;
   if (num < minFloor || num > 50000000) return null;
-  return { value: num, explicitPerKg };
+  return { value: num, explicitPerKg, explicitFlat };
 }
 
 export function detectCurrencyToken(upperText: string): string | null {

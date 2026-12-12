@@ -672,6 +672,7 @@ export function extractRateTablesFromSheet(
           const isCbmUnit = unitHint === 'CBM' || /\/\s*CBM\b/i.test(rateCell.val);
           const isPerKg =
             !isCbmUnit &&
+            !detailedRate.explicitFlat &&
             !(isDomesticTruckingSeg && !detailedRate.explicitPerKg) &&
             (from !== to ||
               hUpper.includes('/KG') ||

@@ -55,3 +55,26 @@ test('dòng "100" ngay dưới "45 - 100" với số cỡ giá mỗi kg là mứ
   assert.equal(b52.weightTo, 99999);
   assert.equal(items.find((i) => i.cellAddress === 'B60').rateUnit, 'PER_SHIPMENT');
 });
+
+test('đơn vị giá: trọn lô đứng trên mức "/kg", mức mỗi kg vô lý bị giữ, dòng cuối cỡ giá một kg', () => {
+  const kg = (cell, row, from, to, rate, raw, unit = 'PER_KG', zone = 'Z') =>
+    item(cell, row, 1, from, to, zone, { rateUnit: unit, baseRate: rate, rawValue: raw });
+  const written = repairRateItems({}, [
+    kg('B8', 8, 3.1, 4, 900000, '900.000đ'),
+    kg('B9', 9, 5, 10, 150000, '150.000đ/kg'),
+  ]).items;
+  assert.equal(written[0].rateUnit, 'PER_SHIPMENT');
+
+  const unclear = repairRateItems({}, [
+    kg('B11', 11, 4, 10, 1000000, '1000000'),
+    kg('B12', 12, 11, 20, 120000, '120000'),
+  ]);
+  assert.deepEqual(unclear.rejected, ['B11']);
+
+  const last = repairRateItems({}, [
+    kg('C47', 47, 20, 20, 1800000, '1800000', 'PER_SHIPMENT'),
+    kg('C48', 48, 21, 21, 106000, '106000', 'PER_SHIPMENT'),
+  ]).items;
+  assert.equal(last[1].rateUnit, 'PER_KG');
+  assert.equal(last[1].weightTo, 99999);
+});

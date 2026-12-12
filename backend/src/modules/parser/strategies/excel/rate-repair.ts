@@ -63,6 +63,63 @@ function asOpenPerKg(item: ExtractedExcelItem, items: ExtractedExcelItem[]): Ext
   return band ? { ...item, rateUnit: 'PER_KG', weightTo: 99999 } : item;
 }
 
+const WRITTEN_PER_KG = /\/\s*(?:1\s*)?kg(?![\p{L}])/iu;
+const WRITTEN_MONEY = /(?:đ|vn[dđ])/iu;
+/** Đắt gấp từng này lần mức mỗi kg ngay sau thì không thể là giá mỗi kg. */
+const IMPLAUSIBLE_PER_KG = 5;
+
+/** Cùng cột và cùng dịch vụ: mã dịch vụ bị cắt ngắn có thể trùng giữa hai cột, nên phải xét cả cột. */
+const sameSeries = (a: ExtractedExcelItem, b: ExtractedExcelItem) => a.colIndex === b.colIndex && a.serviceCode === b.serviceCode;
+
+/**
+ * Cột có dòng ghi rõ "/kg" ở mức nặng: các dòng phía trên ghi số tiền không có "/kg" là giá trọn lô
+ * ("900.000đ" cho 3–4kg đứng trên "150.000đ/kg"). Ô cùng dòng ở cột bên cạnh được hiểu như nhau.
+ */
+function asFlatAboveWrittenPerKg(items: ExtractedExcelItem[]): ExtractedExcelItem[] {
+  const bare = (i: ExtractedExcelItem) =>
+    i.rateUnit === 'PER_KG' && !WRITTEN_PER_KG.test(i.rawValue ?? '') && WRITTEN_MONEY.test(i.rawValue ?? '');
+  const flatRows = new Set(
+    items
+      .filter(
+        (i) =>
+          bare(i) &&
+          items.some((o) => sameSeries(o, i) && o.rowIndex > i.rowIndex && WRITTEN_PER_KG.test(o.rawValue ?? '')),
+      )
+      .map((i) => i.rowIndex),
+  );
+  return items.map((i) => (bare(i) && flatRows.has(i.rowIndex) ? { ...i, rateUnit: 'PER_SHIPMENT' } : i));
+}
+
+/** "Mỗi kg" mà đắt gấp nhiều lần mức nặng kế tiếp: file không nói rõ trọn lô hay mỗi kg, không tự chọn. */
+function unclearUnit(item: ExtractedExcelItem, items: ExtractedExcelItem[]): boolean {
+  // Chỉ xét dòng là một khoảng cân; "1 KG" đầu tiên của bảng bước 1kg không phải trường hợp này
+  if (item.rateUnit !== 'PER_KG' || item.weightFrom >= item.weightTo || WRITTEN_PER_KG.test(item.rawValue ?? '')) return false;
+  const next = items
+    .filter((o) => sameSeries(o, item) && o.rateUnit === 'PER_KG' && o.weightFrom > item.weightFrom)
+    .sort((a, b) => a.weightFrom - b.weightFrom)[0];
+  return Boolean(next) && item.baseRate >= next.baseRate * IMPLAUSIBLE_PER_KG;
+}
+
+/**
+ * Dòng cuối "21" sau các mức trọn lô tới 20kg, số tiền chỉ cỡ một kg: là giá mỗi kg từ 21kg.
+ */
+function asTrailingPerKg(item: ExtractedExcelItem, items: ExtractedExcelItem[]): ExtractedExcelItem {
+  if (item.rateUnit !== 'PER_SHIPMENT' || item.weightFrom !== item.weightTo) return item;
+  const column = items.filter((o) => sameSeries(o, item));
+  if (column.some((o) => o.weightFrom > item.weightFrom)) return item;
+  const prev = column.find((o) => o.rowIndex === item.rowIndex - 1 && o.rateUnit === 'PER_SHIPMENT' && o.weightTo < item.weightFrom);
+  if (!prev || item.baseRate >= prev.baseRate / 4) return item;
+  const perKg = prev.baseRate / prev.weightTo;
+  const fits = item.baseRate >= perKg / 2 && item.baseRate <= perKg * 2;
+  return fits ? { ...item, rateUnit: 'PER_KG', weightTo: 99999 } : item;
+}
+
+/** Cột không tên đứng cạnh một cột chữ ("100% Off") là bảng phụ, không phải tuyến. */
+function besideText(grid: Grid, item: ExtractedExcelItem): boolean {
+  const left = grid[item.rowIndex]?.[item.colIndex - 1]?.val.trim() ?? '';
+  return /\p{L}{3}/u.test(left) && !/^\d/.test(left);
+}
+
 /**
  * Loại ô số không phải giá cước và gắn lại tên cho khối nối tiếp.
  * Ô bị loại được trả về trong `rejected` để hiện ở danh sách "chưa đọc", không biến mất im lặng.
@@ -78,8 +135,13 @@ export function repairRateItems(
     return !bad;
   });
 
+  const united = asFlatAboveWrittenPerKg(priced).map((i, _index, all) => asTrailingPerKg(asOpenPerKg(i, all), all));
   const kept: ExtractedExcelItem[] = [];
-  for (const item of priced.map((i) => asOpenPerKg(i, priced))) {
+  for (const item of united) {
+    if (unclearUnit(item, united)) {
+      rejected.push(item.cellAddress);
+      continue;
+    }
     if (!UNNAMED.test(item.destZone)) {
       kept.push(item);
       continue;
@@ -92,7 +154,7 @@ export function repairRateItems(
     }
     // Một ô số đơn độc trong cột không tiêu đề là số lạc cạnh bảng
     const alone = priced.filter((o) => o.colIndex === item.colIndex).length === 1 && item.weightFrom === item.weightTo;
-    if (alone) rejected.push(item.cellAddress);
+    if (alone || besideText(grid, item)) rejected.push(item.cellAddress);
     else kept.push(item);
   }
   return { items: kept, rejected };
