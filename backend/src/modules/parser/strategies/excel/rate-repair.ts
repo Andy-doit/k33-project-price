@@ -45,6 +45,25 @@ function namedParent(item: ExtractedExcelItem, items: ExtractedExcelItem[]): Ext
 }
 
 /**
+ * Dòng "100" nằm ngay dưới "45 - 100" với số tiền cỡ giá mỗi kg là mức "từ 100kg, tính theo kg",
+ * không phải giá trọn lô 100kg.
+ */
+function asOpenPerKg(item: ExtractedExcelItem, items: ExtractedExcelItem[]): ExtractedExcelItem {
+  if (item.rateUnit !== 'PER_SHIPMENT' || item.weightFrom !== item.weightTo) return item;
+  const band = items.find(
+    (o) =>
+      o.colIndex === item.colIndex &&
+      o.rowIndex === item.rowIndex - 1 &&
+      o.rateUnit === 'PER_KG' &&
+      o.weightFrom < o.weightTo &&
+      o.weightTo === item.weightFrom &&
+      item.baseRate >= o.baseRate / 2 &&
+      item.baseRate <= o.baseRate * 2,
+  );
+  return band ? { ...item, rateUnit: 'PER_KG', weightTo: 99999 } : item;
+}
+
+/**
  * Loại ô số không phải giá cước và gắn lại tên cho khối nối tiếp.
  * Ô bị loại được trả về trong `rejected` để hiện ở danh sách "chưa đọc", không biến mất im lặng.
  */
@@ -60,7 +79,7 @@ export function repairRateItems(
   });
 
   const kept: ExtractedExcelItem[] = [];
-  for (const item of priced) {
+  for (const item of priced.map((i) => asOpenPerKg(i, priced))) {
     if (!UNNAMED.test(item.destZone)) {
       kept.push(item);
       continue;

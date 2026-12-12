@@ -404,6 +404,20 @@ export function extractRateTablesFromSheet(
       const sortedRateCols = Array.from(rateColsSet).sort((a, b) => a - b);
       if (sortedRateCols.length === 0) continue;
 
+      // Cột "No./STT" là số thứ tự (danh sách nước, mặt hàng), không phải cột cân nặng
+      const numberedList = [1, 2, 3, 4].some((up) =>
+        /^(?:no\.?|stt|#)$/i.test((grid[weightRows[0].rowNum - up]?.[wCol]?.val || '').trim()),
+      );
+      if (numberedList) {
+        for (const { rowNum } of weightRows) {
+          for (const rc of sortedRateCols) {
+            const cell = grid[rowNum]?.[rc];
+            if (cell && parseCellNumericRate(cell.val.trim(), true) !== null) diag?.rejectedCells?.push(cell.ref);
+          }
+        }
+        continue;
+      }
+
       const underFeeHeading =
         weightRows.length <= 12 &&
         sortedRows.some(

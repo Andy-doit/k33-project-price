@@ -43,3 +43,15 @@ test('mức nặng nối tiếp không có tiêu đề dùng lại tên tuyến 
   assert.equal(items.find((i) => i.cellAddress === 'B49').destZone, 'Saver');
   assert.deepEqual(rejected, ['R18']);
 });
+
+test('dòng "100" ngay dưới "45 - 100" với số cỡ giá mỗi kg là mức từ 100kg theo kg', () => {
+  const { items } = repairRateItems({}, [
+    item('B51', 51, 1, 45, 100, 'Zone', { rateUnit: 'PER_KG', baseRate: 208000 }),
+    item('B52', 52, 1, 100, 100, 'Zone', { rateUnit: 'PER_SHIPMENT', baseRate: 206000 }),
+    item('B60', 60, 1, 120, 120, 'Zone', { rateUnit: 'PER_SHIPMENT', baseRate: 9000000 }),
+  ]);
+  const b52 = items.find((i) => i.cellAddress === 'B52');
+  assert.equal(b52.rateUnit, 'PER_KG');
+  assert.equal(b52.weightTo, 99999);
+  assert.equal(items.find((i) => i.cellAddress === 'B60').rateUnit, 'PER_SHIPMENT');
+});
