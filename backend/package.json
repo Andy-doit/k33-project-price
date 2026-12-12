@@ -14,7 +14,7 @@
     "prisma:generate": "prisma generate",
     "test": "npm run test:flow && npm run test:guidance && npm run test:upload && npm run test:priority && node scripts/golden-benchmark.js",
     "test:upload": "node --test test/integration/upload-safety.test.js",
-    "test:priority": "node --test test/integration/priority-fixes.test.js test/integration/reader-layouts.test.js",
+    "test:priority": "node --test test/integration/priority-fixes.test.js test/integration/reader-layouts.test.js test/integration/item-fee-table.test.js",
     "test:flow": "nest build && node --test test/integration/flow-fixes.test.js test/integration/source-accuracy.test.js test/integration/llm-providers.test.js test/integration/finding-reviews.test.js test/integration/quote-currency.test.js test/integration/ai-model-choice.test.js test/integration/db-backup.test.js test/integration/violation-reasons.test.js test/integration/http-hardening.test.js",
     "test:guidance": "nest build && node --test test/integration/guidance.test.js test/integration/guidance-flow.test.js",
     "samples:make": "nest build && node scripts/sample-quotes.js make",

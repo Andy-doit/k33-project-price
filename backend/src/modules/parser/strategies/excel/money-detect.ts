@@ -112,6 +112,9 @@ export function mapPeakRegionCode(label: string): string {
     .slice(0, 16) || 'OTHER';
 }
 
+/** "300 - 700.000", "1-2.000.000": khoảng giá, không được lấy một đầu làm mức phí. */
+export const FEE_RANGE = /\d\s*(?:k|đ|vn[dđ])?\s*[-–~]\s*\d/iu;
+
 export function isSurchargeSheet(sUpper: string): boolean {
   return (
     sUpper.includes('ZONE') ||

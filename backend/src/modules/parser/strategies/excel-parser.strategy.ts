@@ -6,6 +6,7 @@ import { colToIndex, parseCellRef, parseCellNumericRate, detectCurrencyToken, pa
 import { extractEffectiveDateHint, buildCompactZoneMetaDigest, buildSheetDigest } from './excel/sheet-digest';
 import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZoneTable } from './excel/country-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
+import { extractItemFeeTable } from './excel/item-fee-table';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
@@ -366,6 +367,26 @@ export class ExcelParserStrategy {
         } else {
           sheetDigests.push(buildCompactZoneMetaDigest(grid, sIdx, sName, rules.length));
         }
+        continue;
+      }
+
+      // Bảng phụ thu theo mặt hàng (tiêu đề cột "MẶT HÀNG | PHỤ THU ..."): không phải bảng cước
+      // Chỉ xét sheet mang tên phụ thu/phụ phí: không bao giờ bỏ qua cước của một sheet bảng giá
+      const itemFeeRules = /PH[ỤU]\s*(?:TH[UỤ]|PH[IÍ])/.test(sUpper) ? extractItemFeeTable(grid, sName, partnerId) : [];
+      if (itemFeeRules.length > 0) {
+        surcharges.push(...itemFeeRules);
+        sheetCatalog.push({
+          sheetIndex: sIdx,
+          sheetName: sName,
+          category: 'SURCHARGE',
+          extractedItems: 0,
+          extractedRules: itemFeeRules.length,
+          rawNonEmptyRows,
+          rawNumericCells,
+          reconciliationNote: `Bóc ${itemFeeRules.length} mặt hàng phụ thu, tất cả cần người kiểm`,
+          ...(effMeta.effectiveNote ? { effectiveNote: effMeta.effectiveNote } : {}),
+        });
+        sheetDigests.push(buildSheetDigest(grid, sIdx, sName, 0, itemFeeRules.length, true));
         continue;
       }
 

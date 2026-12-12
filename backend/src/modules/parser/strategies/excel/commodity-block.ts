@@ -1,7 +1,7 @@
 import { ExtractedSurchargeRule } from './types';
 import { analyzeMoneyText } from '../../money-text';
 import { detectRegion } from './cells';
-import { detectSurchargeCurrency, reviewIfUncertain, resolveMentionCurrency } from './money-detect';
+import { detectSurchargeCurrency, reviewIfUncertain, resolveMentionCurrency, FEE_RANGE } from './money-detect';
 
 const HEADING = /^[^\p{L}]*phụ\s*thu\s*(?:chi\s*)?(?:hq|hải\s*quan|an\s*ninh)\s*:?\s*$/iu;
 const MIN_ENTRIES = 3;
@@ -71,6 +71,11 @@ export function extractCommodityBlock(
         block.push({ ...base, surchargeAmount: 0, surchargeUnit: 'MANUAL_CHECK_CASE', currency: 'VND', ruleStatusOverride: 'HOLD' });
         continue;
       }
+      // Khoảng giá hoặc nhiều mức (an ninh + hải quan): không tự chọn số, giữ để báo giá thủ công
+      if (FEE_RANGE.test(feeText) || money.some((m) => m.value !== money[0].value)) {
+        block.push({ ...base, surchargeAmount: 0, surchargeUnit: 'MANUAL_CHECK_CASE', currency: 'VND', ruleStatusOverride: 'HOLD' });
+        continue;
+      }
       const rule: ExtractedSurchargeRule = {
         ...base,
         surchargeAmount: money[0].value,
@@ -78,9 +83,6 @@ export function extractCommodityBlock(
         currency: money[0].currency ? resolveMentionCurrency(money[0], money, feeText) : detectSurchargeCurrency(feeText),
         ruleStatusOverride: 'NEED_REVIEW',
       };
-      if (money.some((m) => m.value !== money[0].value)) {
-        rule.notes = `${rule.notes} ⚠ Cần kiểm số: ô có nhiều mức phí, đang lấy mức đầu`;
-      }
       block.push(reviewIfUncertain(rule, feeText));
     }
     if (block.length >= MIN_ENTRIES) rules.push(...block);

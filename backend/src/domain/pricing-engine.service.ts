@@ -565,7 +565,7 @@ export class DomainPricingEngine {
         if (matchedCom.surchargeUnit === 'MANUAL_CHECK_CASE') {
           commodityBlocked = true;
           setLockReason(
-            `Mặt hàng "${matchedCom.commodityNameVi}" ghi "Check Case" (chưa có mức phí cố định trong file) — cần chuyển báo giá thủ công (BLOCKED).`,
+            `Mặt hàng "${matchedCom.commodityNameVi}" không có một mức phí cố định trong file (check case, nhiều mức hoặc theo điều kiện) — cần báo giá thủ công (BLOCKED).`,
           );
           breakdown.push({
             code: `SURCHARGE_${matchedCom.commodityCode}`,
@@ -574,7 +574,7 @@ export class DomainPricingEngine {
             status: 'UNKNOWN',
             confidence: 'FROM_FILE',
             sourceRef: comSourceRef,
-            notes: matchedCom.notes || 'Check Case — chuyển báo giá thủ công',
+            notes: matchedCom.notes || 'Chưa có mức phí cố định — chuyển báo giá thủ công',
           });
         }
 
