@@ -114,10 +114,9 @@ function asTrailingPerKg(item: ExtractedExcelItem, items: ExtractedExcelItem[]):
   return fits ? { ...item, rateUnit: 'PER_KG', weightTo: 99999 } : item;
 }
 
-/** Cột không tên đứng cạnh một cột chữ ("100% Off") là bảng phụ, không phải tuyến. */
-function besideText(grid: Grid, item: ExtractedExcelItem): boolean {
-  const left = grid[item.rowIndex]?.[item.colIndex - 1]?.val.trim() ?? '';
-  return /\p{L}{3}/u.test(left) && !/^\d/.test(left);
+/** Cột không tên đứng cạnh cột giảm giá ("100% Off") là bảng phụ phí đặt cạnh, không phải tuyến. */
+function besideDiscount(grid: Grid, item: ExtractedExcelItem): boolean {
+  return /\d\s*%|\boff\b/i.test(grid[item.rowIndex]?.[item.colIndex - 1]?.val ?? '');
 }
 
 /**
@@ -154,7 +153,7 @@ export function repairRateItems(
     }
     // Một ô số đơn độc trong cột không tiêu đề là số lạc cạnh bảng
     const alone = priced.filter((o) => o.colIndex === item.colIndex).length === 1 && item.weightFrom === item.weightTo;
-    if (alone || besideText(grid, item)) rejected.push(item.cellAddress);
+    if (alone || besideDiscount(grid, item)) rejected.push(item.cellAddress);
     else kept.push(item);
   }
   return { items: kept, rejected };
