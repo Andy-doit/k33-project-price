@@ -1,7 +1,7 @@
 import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
-import { isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
+import { detectPartnerFromFilename, isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
 import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
@@ -184,17 +184,9 @@ export class IntakeService {
     }
 
     if (detectedPid === 'GENERIC') {
-      const fnameUpper = filename.normalize('NFC').toUpperCase();
-      if (fnameUpper.includes('LOGASIA')) {
-        detectedPid = 'LOGASIA';
-      } else if (fnameUpper.includes('SPT') || fnameUpper.includes('SGLOBAL')) {
-        detectedPid = 'SPT';
-      } else if (/(?<![A-Z])NAM[\s_.-]*(?:ĐẾ|DE)(?![A-Z])/.test(fnameUpper)) {
-        detectedPid = 'NAM_DE';
-      } else if (fnameUpper.includes('KANGO')) {
-        detectedPid = 'KANGO';
-      } else if (fnameUpper.includes('MKLOG')) {
-        detectedPid = 'MKLOG';
+      const fromName = detectPartnerFromFilename(filename);
+      if (fromName) {
+        detectedPid = fromName;
       } else {
         // Fallback: inspect raw file text/XML for known partner signatures (even when renamed)
         const snippet = fileBuffer.toString('utf8', 0, Math.min(fileBuffer.length, 200000)).toUpperCase();

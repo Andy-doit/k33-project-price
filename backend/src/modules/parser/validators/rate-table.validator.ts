@@ -83,6 +83,8 @@ export class RateTableValidator {
     }
 
     const seenGaps = new Set<string>();
+    // Mỗi sheet chỉ một câu hỏi về khoảng hở cân (bảng liệt kê 1,2,3...kg tạo hàng chục khoảng hở giống nhau)
+    const gapBySheet = new Map<string, { finding: ValidatorFinding; gaps: Array<[number, number]> }>();
     const seenOverlaps = new Set<string>();
     const seenCliffs = new Set<string>();
 
@@ -198,19 +200,35 @@ export class RateTableValidator {
             const gapKey = `${curr.sheetName}::${prev.weightTo}->${curr.weightFrom}`;
             if (!seenGaps.has(gapKey)) {
               seenGaps.add(gapKey);
-              findings.push({
-                code: 'WEIGHT_GAP',
-                severity: 'WARNING',
-                sheetName: curr.sheetName,
-                cellAddress: curr.cellAddress,
-                titleVi: `Khoảng hở cân nặng ${prev.weightTo}–${curr.weightFrom}kg (${curr.sheetName})`,
-                detailVi: `Bảng không có dòng giữa ${prev.weightTo}kg và ${curr.weightFrom}kg (VD: ${prev.weightTo + 0.5}kg). Chưa có quy tắc tự làm tròn lên hay lấy mốc dưới — cần xác nhận với hãng.`,
-                meta: { gapFrom: prev.weightTo, gapTo: curr.weightFrom },
-              });
+              const entry = gapBySheet.get(curr.sheetName);
+              if (entry) {
+                entry.gaps.push([prev.weightTo, curr.weightFrom]);
+              } else {
+                const finding: ValidatorFinding = {
+                  code: 'WEIGHT_GAP',
+                  severity: 'WARNING',
+                  sheetName: curr.sheetName,
+                  cellAddress: curr.cellAddress,
+                  titleVi: '',
+                  detailVi: '',
+                  meta: { gapFrom: prev.weightTo, gapTo: curr.weightFrom },
+                };
+                findings.push(finding);
+                gapBySheet.set(curr.sheetName, { finding, gaps: [[prev.weightTo, curr.weightFrom]] });
+              }
             }
           }
         }
       }
+    }
+
+    for (const { finding, gaps } of gapBySheet.values()) {
+      const [from, to] = gaps[0];
+      const list = gaps.slice(0, 6).map(([x, y]) => `${x}–${y}kg`).join(', ');
+      const more = gaps.length > 6 ? ` và ${gaps.length - 6} khoảng khác` : '';
+      finding.titleVi = `Khoảng hở cân nặng ${from}–${to}kg${gaps.length > 1 ? ` và ${gaps.length - 1} khoảng khác` : ''} (${finding.sheetName})`;
+      finding.detailVi = `Bảng không có dòng cho cân nặng lẻ nằm giữa các mốc: ${list}${more} (VD: ${from + 0.5}kg). Chưa có quy tắc tự làm tròn lên hay lấy mốc dưới — cần xác nhận với hãng. Các mức cân này đang bị khoá khi báo giá.`;
+      finding.meta = { ...finding.meta, gapCount: gaps.length };
     }
 
     // Special cell markers (OFF, TEXT_RATE, MERGED_EMPTY)

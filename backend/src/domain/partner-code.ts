@@ -5,7 +5,33 @@ export const PARTNER_CATALOG: Record<string, string> = {
   NAM_DE: 'NAM ĐẾ LOGISTICS',
   KANGO: 'KANGO LOGISTICS',
   MKLOG: 'MKLOG LOGISTICS',
+  CYL: 'CYL',
+  HONG_PHONG: 'Hồng Phong',
+  WLE: 'WLE',
+  VIET_AN: 'VIỆT AN',
+  HAPPY_TRAINS: 'Happy Trains',
 };
+
+/** Dấu hiệu trong TÊN FILE (không phân biệt hoa thường, đã NFC); chỉ khớp khi đứng riêng, tránh dính chữ khác. */
+const FILENAME_SIGNS: Array<[string, RegExp]> = [
+  ['LOGASIA', /LOGASIA/],
+  ['SPT', /SPT|SGLOBAL/],
+  ['NAM_DE', /(?<![A-Z])NAM[\s_.-]*(?:ĐẾ|DE)(?![A-Z])/],
+  ['KANGO', /KANGO/],
+  ['MKLOG', /MKLOG/],
+  ['CYL', /(?<![A-Z])CYL(?![A-Z])/],
+  ['HONG_PHONG', /H[ỒO]NG[\s_.-]*PHONG|(?<![A-Z])HP(?![A-Z])/],
+  ['WLE', /^\W*WLE?(?![A-Z])/],
+  ['VIET_AN', /VI[ỆE]T[\s_.-]*AN(?![A-Z])/],
+  ['HAPPY_TRAINS', /HAPPY[\s_.-]*TRAINS?/],
+];
+
+/** Nhà cung cấp suy ra từ tên file; chỉ trả khi đúng MỘT nhà khớp, mơ hồ thì để người dùng chọn. */
+export function detectPartnerFromFilename(filename: string): string | null {
+  const name = filename.normalize('NFC').toUpperCase();
+  const hits = FILENAME_SIGNS.filter(([, re]) => re.test(name)).map(([id]) => id);
+  return hits.length === 1 ? hits[0] : null;
+}
 
 /** Mã nhà cung cấp chuẩn hóa từ tên người dùng nhập (bỏ dấu, viết hoa, gạch dưới). */
 export function toPartnerCode(name: string): string {

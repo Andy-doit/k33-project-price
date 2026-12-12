@@ -23,6 +23,17 @@ export function uploadedName(raw: string): string {
   return decoded.includes('\uFFFD') ? raw : decoded;
 }
 
+const ALLOWED_UPLOAD_EXT = ['.xlsx', '.xls', '.csv', '.pdf', '.png', '.jpg', '.jpeg'];
+
+/** Chỉ nhận các đuôi file mà bộ đọc hỗ trợ; tên file chứa đường dẫn bị loại. */
+export function assertUploadAllowed(filename: string): void {
+  const base = filename.split(/[\\/]/).pop() ?? '';
+  const ext = base.includes('.') ? base.slice(base.lastIndexOf('.')).toLowerCase() : '';
+  if (!ALLOWED_UPLOAD_EXT.includes(ext)) {
+    throw new BadRequestException('Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg.');
+  }
+}
+
 const toJobView = (job: UploadJob) => ({
   id: job.id,
   filename: job.filename,
@@ -52,6 +63,7 @@ export class IntakeController {
     @Query('model') model?: string,
   ) {
     if (!file?.buffer.length) throw new BadRequestException('Vui lòng chọn file tải lên!');
+    assertUploadAllowed(uploadedName(file.originalname));
     return toJobView(
       this.uploadQueue.submit({
         buffer: file.buffer,
@@ -100,6 +112,7 @@ export class IntakeController {
       throw new BadRequestException('Vui lòng chọn hoặc truyền nội dung file tải lên!');
     }
 
+    assertUploadAllowed(filename);
     return this.intakeService.processUpload(buffer, filename, mimeType, partnerId, model?.trim() || undefined);
   }
 

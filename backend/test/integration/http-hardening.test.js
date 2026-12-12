@@ -1,0 +1,94 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '../..');
+require('ts-node').register({ project: path.join(root, 'tsconfig.json'), transpileOnly: true });
+require('tsconfig-paths').register({ baseUrl: root, paths: {
+  '@domain/*': ['src/domain/*'], '@modules/*': ['src/modules/*'],
+  '@infrastructure/*': ['src/infrastructure/*'],
+} });
+const { HttpException, BadRequestException, NotFoundException } = require('@nestjs/common');
+const { AllExceptionsFilter } = require('../../src/common/filters/all-exceptions.filter');
+const { writeRateLimit } = require('../../src/common/http/security.middleware');
+const { assertUploadAllowed } = require('../../src/modules/intake/intake.controller');
+
+function fakeRes() {
+  const res = { headers: {}, headersSent: false };
+  res.status = (code) => { res.code = code; return res; };
+  res.json = (body) => { res.body = body; return res; };
+  res.setHeader = (k, v) => { res.headers[k] = v; };
+  return res;
+}
+const hostOf = (res) => ({ switchToHttp: () => ({ getResponse: () => res, getRequest: () => ({ method: 'GET', url: '/x?y=1' }) }) });
+
+test('lỗi 4xx giữ nguyên thông báo cho người dùng', () => {
+  const res = fakeRes();
+  new AllExceptionsFilter().catch(new NotFoundException('Không tìm thấy đợt giá'), hostOf(res));
+  assert.equal(res.code, 404);
+  assert.match(JSON.stringify(res.body), /Không tìm thấy đợt giá/);
+});
+
+test('lỗi 5xx không lộ đường dẫn file hay câu SQL', () => {
+  const res = fakeRes();
+  new AllExceptionsFilter().catch(new Error('SQLITE_ERROR at C:\\data\\k33_pricing.db: select * from secret'), hostOf(res));
+  assert.equal(res.code, 500);
+  assert.doesNotMatch(JSON.stringify(res.body), /SQLITE|k33_pricing|select/i);
+  const res2 = fakeRes();
+  new AllExceptionsFilter().catch(new HttpException('chi tiết nội bộ C:\\x', 503), hostOf(res2));
+  assert.equal(res2.code, 503);
+  assert.doesNotMatch(JSON.stringify(res2.body), /nội bộ/);
+});
+
+test('giới hạn thao tác ghi: chỉ chặn POST vượt mức, GET luôn qua, hết cửa sổ thì mở lại', () => {
+  let t = 1000;
+  const limiter = writeRateLimit(3, 60_000, () => t);
+  const call = (method) => { const res = fakeRes(); let passed = false; limiter({ method, ip: '1.1.1.1' }, res, () => { passed = true; }); return { passed, res }; };
+  assert.ok(call('POST').passed && call('POST').passed && call('POST').passed);
+  const blocked = call('POST');
+  assert.equal(blocked.passed, false);
+  assert.equal(blocked.res.code, 429);
+  assert.ok(blocked.res.headers['Retry-After']);
+  assert.ok(call('GET').passed);
+  t += 61_000;
+  assert.ok(call('POST').passed);
+});
+
+test('chỉ nhận đuôi file mà bộ đọc hỗ trợ', () => {
+  for (const ok of ['a.xlsx', 'B.CSV', 'x.PDF', 'ảnh.jpeg', 'c:\\tmp\\a.png']) assert.doesNotThrow(() => assertUploadAllowed(ok), ok);
+  for (const bad of ['a.exe', 'a.html', 'a', 'a.xlsx.js', '.xlsx.svg']) assert.throws(() => assertUploadAllowed(bad), BadRequestException, bad);
+});
+
+test('nhận ra nhà cung cấp từ tên file, mơ hồ thì không đoán', () => {
+  const { detectPartnerFromFilename } = require('../../src/domain/partner-code');
+  const cases = {
+    'WL. FWĐ 07.12.2026.xlsx': 'WLE',
+    'BẢNG GIÁ TỔNG HỢP DỊCH VỤ HP ÁP DỤNG TỪ NGÀY 07-12-26 .xlsx': 'HONG_PHONG',
+    'CYL  EXPRESS _CHUYÊN TUYẾN NZ_FWD SPECIAL RATE_2026.xlsx': 'CYL',
+    'GIÁ FWD SEA US, EU, AUS NAM ĐẾ 01.12.2026 (1).xlsx': 'NAM_DE',
+    'HAN-FWD-KANGO AIR-SEA SERVICES APPLY 07 DEC 2026.xlsx': 'KANGO',
+    '(MKLOG) FWD 02-11-2026(Update).xlsx': 'MKLOG',
+    'PARCEL D2D SERVICE - LOGASIA NOV 30 2026.xlsx': 'LOGASIA',
+    'SPT_BGDL_CHUYENTUYEN_23_11.xlsx': 'SPT',
+  };
+  for (const [name, id] of Object.entries(cases)) assert.equal(detectPartnerFromFilename(name), id, name);
+  for (const name of ['DHL SIN 2026 VIP.xlsx', 'BẢNG GIÁ ASIAN , FWD - MỚI 2026 (1).xlsx', 'GIÁ FWD - AUS BAY NHANH - ÁP 01-12-2026 (1).xlsx', 'KANGO vs LOGASIA.xlsx', 'TABLE WLE.xlsx'.replace('WLE', 'ABC')]) {
+    assert.equal(detectPartnerFromFilename(name), null, name);
+  }
+});
+
+test('khoảng hở cân nặng: nhiều khoảng trong một sheet chỉ thành một cảnh báo', () => {
+  require('tsconfig-paths').register({ baseUrl: root, paths: { '@domain/*': ['src/domain/*'], '@modules/*': ['src/modules/*'], '@infrastructure/*': ['src/infrastructure/*'] } });
+  const { RateTableValidator } = require('../../src/modules/parser/validators/rate-table.validator');
+  const item = (w, rate, row) => ({
+    sheetName: 'DHL', serviceCode: 'DHL_X', destZone: 'US', weightFrom: w, weightTo: w, baseRate: rate,
+    rateUnit: 'PER_SHIPMENT', rowIndex: row, cellAddress: `C${row}`, currency: 'VND',
+  });
+  const items = [1, 2, 3, 4, 5].map((w, i) => item(w, 100000 + i * 10000, i + 3));
+  const { findings } = new RateTableValidator().validateWorkbook({ items, specialCellMarkers: [], sheetCatalog: [], surcharges: [], countryZones: [], fixedFxHints: [] });
+  const gaps = findings.filter((f) => f.code === 'WEIGHT_GAP');
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].meta.gapCount, 4);
+  assert.match(gaps[0].detailVi, /1–2kg/);
+  assert.match(gaps[0].detailVi, /4–5kg/);
+});

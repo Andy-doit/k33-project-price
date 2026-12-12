@@ -426,6 +426,9 @@ export class ExcelParserStrategy {
       );
 
       if (hasRateAboveFees) sheetItems = dropSideTables(sheetItems);
+      // Sheet tên "PHỤ THU": bảng mặt hàng chịu phụ thu (STT, tên hàng, mức phí), không phải bảng cước.
+      // Số thứ tự bị đọc thành cân nặng và mức phí thành giá cước nếu để lọt; các ô số này sẽ được hỏi lại ở bước "ô chưa đọc".
+      if (/PH[ỤU]\s*TH[UỤ]/.test(sUpper)) sheetItems = [];
       addNextKgSteps(rateGrid, sheetItems);
       sheetItems.push(...extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName, sheetItems));
 

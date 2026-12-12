@@ -6,6 +6,8 @@ import * as express from 'express';
 import * as path from 'path';
 import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { securityHeaders, writeRateLimit } from './common/http/security.middleware';
 
 async function bootstrap() {
   process.env.K33_AI_CACHE_DIR ??= path.resolve(__dirname, '..', '..', 'data', 'ai-cache');
@@ -14,6 +16,7 @@ async function bootstrap() {
   const backup = backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'));
   if (backup) logger.log(`Đã sao lưu DB: ${path.basename(backup)}`);
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks(); // Ctrl+C / tắt máy: đóng kết nối DB gọn, không để file giữa chừng
 
   // Máy chạy nhiều ngày vẫn có bản sao mới, không chỉ lúc khởi động
   const prisma = app.get(PrismaService);
@@ -23,9 +26,14 @@ async function bootstrap() {
       .catch((error: Error) => logger.error(`Sao lưu DB định kỳ lỗi: ${error.message}`));
   }, 6 * 60 * 60 * 1000).unref();
 
+  app.use(securityHeaders);
+  // Giới hạn thao tác ghi: tránh vòng lặp lỗi hoặc script làm đầy hàng đợi đọc file
+  app.use(writeRateLimit(Number(process.env.WRITE_RATE_LIMIT) || 300, 60_000));
+  app.useGlobalFilters(new AllExceptionsFilter());
+
   // Support raw buffer for stream uploads
-  app.use(express.raw({ type: 'application/octet-stream', limit: '50mb' }));
-  app.use(express.json({ limit: '50mb' }));
+  app.use(express.raw({ type: 'application/octet-stream', limit: '30mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   // CORS
   app.enableCors({
