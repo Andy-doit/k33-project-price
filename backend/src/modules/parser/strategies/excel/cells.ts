@@ -45,7 +45,7 @@ export function parseCellRateDetailed(
   const explicitPerKg = /\/\s*(?:1\s*)?kg\b/i.test(trimmed);
   // "605.000/Kiện": giá trọn kiện, dù dòng cân là một khoảng
   const explicitFlat = /\/\s*(?:1\s*)?(?:kiện|kien|bill|lô|lo|shipment)(?![\p{L}])/iu.test(trimmed.normalize('NFC'));
-  const hasExplicitCurrency = /[$€£]|\b(?:USD|EUR|AUD|CAD|NZD|GBP|SGD)\b/i.test(trimmed);
+  const hasExplicitCurrency = /[$€£]|(?<![A-Z])(?:USD|EUR|AUD|CAD|NZD|GBP|SGD)\b/i.test(trimmed);
   const cleaned = trimmed
     .replace(/\/\s*(?:1\s*)?(?:kg|cbm|m3|kiện|kien|bill|lô|lo)\b/gi, '')
     .replace(/[$€£]|USD|EUR|AUD|CAD|NZD|GBP|SGD|VNĐ|VND|Đ/gi, '')
@@ -89,6 +89,8 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
   const clean = val.normalize('NFC').replace(/\s+/g, '').toUpperCase();
 
   // Pure number (0.5, 1, 2.5, 30) or explicit KG ("2000KG")
+  // "40,000" là tiền viết kiểu hàng nghìn, không phải mức 40 kg
+  if (/^\d{2,3}[.,]000$/.test(clean)) return null;
   if (/^\d+([.,]\d+)?$/.test(clean)) {
     const n = parseFloat(clean.replace(',', '.'));
     if (n >= 0.1 && n <= 1000) return { from: n, to: n, unitHint: 'KG' };

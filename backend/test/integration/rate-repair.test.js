@@ -78,3 +78,10 @@ test('đơn vị giá: trọn lô đứng trên mức "/kg", mức mỗi kg vô 
   assert.equal(last[1].rateUnit, 'PER_KG');
   assert.equal(last[1].weightTo, 99999);
 });
+
+test('bảng phí giao lại dưới tiêu đề "Phụ phí giao hàng lại" không thành giá cước', () => {
+  const grid = gridOf({ 113: { 0: '* Phụ phí giao hàng lại , Return của Australia Post' }, 118: { 1: '0,5-5Kg', 2: 'AUD 8' } });
+  const { items, rejected } = repairRateItems(grid, [item('C118', 118, 2, 0.5, 5, 'Zone 1')]);
+  assert.equal(items.length, 0);
+  assert.deepEqual(rejected, ['C118']);
+});

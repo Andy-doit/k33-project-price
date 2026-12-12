@@ -451,7 +451,13 @@ export class ExcelParserStrategy {
       // Số thứ tự bị đọc thành cân nặng và mức phí thành giá cước nếu để lọt; các ô số này sẽ được hỏi lại ở bước "ô chưa đọc".
       if (/PH[ỤU]\s*TH[UỤ]/.test(sUpper)) sheetItems = [];
       addNextKgSteps(rateGrid, sheetItems);
-      sheetItems.push(...extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName, sheetItems));
+      // Ô nằm dưới tiêu đề mức cân ngang thuộc bảng ngang: mức cân lấy từ tiêu đề, không lấy từ cột cân của bảng bên cạnh
+      const horizontal = extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName);
+      const horizontalCells = new Set(horizontal.map((i) => i.cellAddress));
+      // Tiêu đề bảng ngang không ghi tiền thì giữ đơn vị đã đọc được ở chính cột đó
+      const known = new Map(sheetItems.filter((i) => horizontalCells.has(i.cellAddress)).map((i) => [i.colIndex, i.currency]));
+      for (const item of horizontal) if (item.currency === 'UNKNOWN') item.currency = known.get(item.colIndex) ?? 'UNKNOWN';
+      sheetItems = [...sheetItems.filter((i) => !horizontalCells.has(i.cellAddress)), ...horizontal];
 
       if (sheetItems.length === 0) {
         sheetItems.push(...extractStepTable(rateGrid, sName, sIdx, partnerId, partnerName));

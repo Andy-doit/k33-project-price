@@ -10,6 +10,9 @@ const PRICE_IN_HEADER = /\d{1,3}(?:[.,]\d{3})+\s*VN[DĐ]\s*\/\s*kg/iu;
 const UNNAMED = /^(?:Cột [A-Z]+(?: ·|$)|(?:cước|giá)\s*1\s*kg$)/iu;
 /** Khối nối tiếp phải nằm gần bảng phía trên. */
 const CONTINUATION_GAP_ROWS = 10;
+/** Tiêu đề bảng phí giao lại/hoàn hàng: các mức theo cân bên dưới là phí, không phải cước. */
+const REDELIVERY_TITLE = /^[^\p{L}]*phụ\s*phí\s*giao\s*(?:hàng\s*)?lại/iu;
+const TITLE_ROWS_ABOVE = 6;
 const MAX_BLANK_COLS = 2;
 
 /** Chỉ xét các ô cùng khối với ô giá (đi sang trái tới khi gặp khoảng trống quá 2 cột), không xét ghi chú ở xa. */
@@ -24,6 +27,16 @@ function rowIsNotPrice(grid: Grid, item: ExtractedExcelItem): boolean {
     }
     gap = 0;
     if (NOT_A_PRICE_ROW.test(text)) return true;
+  }
+  return false;
+}
+
+function underRedeliveryTitle(grid: Grid, item: ExtractedExcelItem): boolean {
+  for (let row = item.rowIndex - 1; row >= item.rowIndex - TITLE_ROWS_ABOVE; row -= 1) {
+    const titled = Object.entries(grid[row] ?? {}).some(
+      ([col, cell]) => Number(col) < item.colIndex && REDELIVERY_TITLE.test(cell.val.normalize('NFC')),
+    );
+    if (titled) return true;
   }
   return false;
 }
@@ -129,7 +142,7 @@ export function repairRateItems(
 ): { items: ExtractedExcelItem[]; rejected: string[] } {
   const rejected: string[] = [];
   const priced = items.filter((item) => {
-    const bad = PRICE_IN_HEADER.test(item.destZone) || rowIsNotPrice(grid, item);
+    const bad = PRICE_IN_HEADER.test(item.destZone) || rowIsNotPrice(grid, item) || underRedeliveryTitle(grid, item);
     if (bad) rejected.push(item.cellAddress);
     return !bad;
   });
