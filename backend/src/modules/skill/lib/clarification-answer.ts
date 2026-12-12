@@ -131,6 +131,33 @@ export async function answerClarification(ctx: SkillContext,
   const filledSheets = new Set<string>();
 
   await ctx.prisma.$transaction(async (tx) => {
+    // Ô chưa đọc mà người duyệt nói là cần dùng: giữ thành một khoản chưa tính để báo giá nhắc. Trả lời lại thì thay thế.
+    if (/^UNREAD_(CELLS|TEXT):/.test(question.questionKey)) {
+      const ruleId = `unread:${batchId}:${question.questionKey}`;
+      await tx.surchargeRule.deleteMany({ where: { id: ruleId } });
+      if (actionType === 'HOLD_UNREAD') {
+        const receipt = await tx.sourceReceipt.findUnique({ where: { id: batch.receiptId || '' } });
+        if (!receipt) throw new NotFoundException('Không tìm thấy file gốc của đợt này!');
+        await tx.surchargeRule.create({
+          data: {
+            id: ruleId,
+            receiptId: receipt.id,
+            partnerId: receipt.partnerId,
+            ruleCategory: 'UNSUPPORTED_RULE',
+            chargeScope: 'SHIPMENT_CONDITIONAL',
+            targetRegion: 'ALL',
+            commodityCode: 'UNREAD',
+            commodityNameVi: 'Ô chưa tự tính',
+            surchargeAmount: 0,
+            surchargeUnit: 'PER_SHIPMENT',
+            ruleStatus: 'HOLD',
+            sourceSheetName: question.targetSheet,
+            notes: question.contextVi,
+          },
+        });
+      }
+    }
+
     if (actionType === 'SET_EFFECTIVE_DATE') {
       const effFrom = typeof payload.effective_from === 'string' ? payload.effective_from.trim() : '';
       const parsedDate = new Date(`${effFrom}T00:00:00Z`);
@@ -152,6 +179,19 @@ export async function answerClarification(ctx: SkillContext,
         sourceSheetName: String(payload.sheet_name),
         sourceCellAddress: String(payload.cell_address),
       };
+      const dropped = await tx.candidateItem.findMany({ where, select: { id: true } });
+      await tx.candidateEditLog.deleteMany({ where: { itemId: { in: dropped.map((d) => d.id) } } });
+      await tx.candidateItem.deleteMany({ where });
+      await tx.candidateBatch.update({
+        where: { id: batchId },
+        data: { totalRowsExtracted: await tx.candidateItem.count({ where: { batchId } }) },
+      });
+    } else if (actionType === 'DROP_SHEET') {
+      // Chỉ nhận từ lựa chọn có sẵn của đúng câu hỏi sheet ẩn này
+      if (!dto.selected_option_value || !question.questionKey.startsWith('HIDDEN_SHEET:')) {
+        throw new BadRequestException('Hãy chọn một trong các đáp án có sẵn.');
+      }
+      const where = { batchId, sourceSheetName: String(payload.sheet_name) };
       const dropped = await tx.candidateItem.findMany({ where, select: { id: true } });
       await tx.candidateEditLog.deleteMany({ where: { itemId: { in: dropped.map((d) => d.id) } } });
       await tx.candidateItem.deleteMany({ where });

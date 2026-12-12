@@ -80,3 +80,45 @@ export function extractStepTable(
   }
   return items;
 }
+
+const NEXT_KG = /^\+\s*(\d+(?:[.,]\d+)?)\s*KGS?\s*TIẾP\s*THEO/i;
+
+/**
+ * "1 KG = 250.000" rồi "+1KG TIẾP THEO = 45.000": giá kg đầu + giá mỗi bước cộng thêm.
+ * Chỉ nhận khi biết điểm dừng (bảng bên dưới bắt đầu ở mức cân nào), nếu không thì để các mức đó bị chặn.
+ */
+export function addNextKgSteps(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  items: ExtractedExcelItem[],
+): void {
+  const text = (row: number, col: number) => (grid[row]?.[col]?.val || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const added: ExtractedExcelItem[] = [];
+  for (const first of items) {
+    if (first.weightFrom !== first.weightTo || first.weightTo <= 0) continue;
+    const row = first.rowIndex + 1;
+    const labelCol = Object.keys(grid[row] || {}).map(Number).find((c) => c < first.colIndex && NEXT_KG.test(text(row, c)));
+    if (labelCol === undefined) continue;
+    const size = Number(text(row, labelCol).match(NEXT_KG)![1].replace(',', '.'));
+    const price = parseVietnameseNumber(text(row, first.colIndex));
+    if (!size || price === null || price === undefined || price <= 0) continue;
+    const next = items
+      .filter((i) => i.sheetIndex === first.sheetIndex && i.colIndex === first.colIndex && i.rowIndex > row)
+      .sort((a, b) => a.rowIndex - b.rowIndex)[0];
+    if (!next || next.weightFrom <= first.weightTo + size) continue;
+    const cell = grid[row][first.colIndex];
+    first.rateUnit = 'PER_SHIPMENT';
+    added.push({
+      ...first,
+      weightFrom: first.weightTo + size,
+      weightTo: next.weightFrom - size,
+      weightStep: size,
+      rateUnit: 'PER_STEP',
+      baseRate: price,
+      cellAddress: cell.ref,
+      rowIndex: row,
+      rawValue: cell.val,
+      footnote: `Ô ${cell.ref} · Sheet ${first.sheetName} · mỗi ${size}kg tiếp theo`,
+    });
+  }
+  items.push(...added);
+}

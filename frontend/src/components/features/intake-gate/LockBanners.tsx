@@ -43,7 +43,8 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
                   value={replaceMode}
                   onChange={(e) => setReplaceMode(e.target.value as ReplaceMode)}
                 >
-                  <option value="REPLACE_ALL">Thay thế bảng cũ</option>
+                  <option value="REPLACE_SAME">Thay bảng cũ cùng dịch vụ</option>
+                  <option value="REPLACE_ALL">Thay mọi bảng của đại lý này</option>
                   <option value="KEEP_OLD">Giữ song song bản cũ</option>
                 </Select>
               </div>

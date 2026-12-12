@@ -146,6 +146,15 @@ export function useBatches() {
   });
 }
 
+export function useReplacePreview(batchId: string) {
+  return useQuery({
+    queryKey: [...pricingKeys.batches, batchId, 'replace-preview'],
+    queryFn: ({ signal }) =>
+      fetchApi<{ same: string[]; other: string[] }>(`/api/v1/intake/batches/${batchId}/replace-preview`, { signal }),
+    enabled: Boolean(batchId),
+  });
+}
+
 export function useBatchSheets(batchId: string) {
   return useQuery({
     queryKey: pricingKeys.batchSheets(batchId),
@@ -541,6 +550,7 @@ export function useReviewSurchargeRuleMutation() {
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
+      void queryClient.invalidateQueries({ queryKey: ['commodities'] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
     },
   });
@@ -558,6 +568,7 @@ export function useBulkReviewRulesMutation() {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
+      void queryClient.invalidateQueries({ queryKey: ['commodities'] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
     },
   });

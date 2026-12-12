@@ -3,6 +3,11 @@ import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactO
 import { detectCarrierCode, buildVariantToken } from './money-detect';
 import { FuelStatus } from '@domain/models';
 
+// Cột phụ phí đứng cạnh bảng cước; "Phí ALLIN" là giá nên không thuộc nhóm này
+const FEE_HEADER = /^(?:BẢNG\s+)?PHỤ\s*(?:PHÍ|THU)(?![\p{L}])|^PHÍ\s*(?:VSVX|BIẾN\s*ĐỘNG|\+\+)/iu;
+// Tiêu đề mục phụ phí ("* Phụ phí giao hàng…"): bảng ngắn ngay dưới nó là bảng phí, không phải cước
+const FEE_SECTION = /^[*+•\s]*PHỤ\s*(?:PHÍ|THU)(?![\p{L}])/iu;
+
 export function extractRateTablesFromSheet(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   mergeGrid: Record<number, Record<number, string>>,
@@ -16,6 +21,9 @@ export function extractRateTablesFromSheet(
   verticalMergeChildGrid?: Record<number, Record<number, boolean>>,
   diag?: { specialCellMarkers: SpecialCellMarker[]; mergedEmptyCells: string[]; rejectedCells?: string[] },
 ): ExtractedExcelItem[] {
+  // Sheet phí vùng xa (bảng phí, danh sách mã bưu điện, ô tính thử) không phải bảng cước; ô tiền được báo là chưa đọc
+  if (/^\s*VÙNG\s*(?:SÂU\s*)?XA/i.test(sName.normalize('NFC'))) return [];
+
   const results: ExtractedExcelItem[] = [];
   const sortedRows = Object.keys(grid)
     .map(Number)
@@ -129,6 +137,8 @@ export function extractRateTablesFromSheet(
   // Find all columns that act as weight columns, splitting stacked vertical sub-tables into independent segments
   const weightColScores: Record<number, { segments: TableSegment[]; hasHeader: boolean }> = {};
 
+  const lookupCols: number[] = [];
+
   for (let c = 1; c <= maxColIdx; c++) {
     let hasHeader = false;
     const segments: TableSegment[] = [];
@@ -209,7 +219,15 @@ export function extractRateTablesFromSheet(
 
       if (!rawW) continue;
 
-      if (wParsed && hasRateInRow) {
+      // Dòng đánh số vùng ("Zone Giao Hàng | 1 2 3 4 …") không phải dòng cước
+      const isZoneNumberRow =
+        !!wParsed &&
+        Number.isInteger(wParsed.from) &&
+        ([1, 2].every((step) => (grid[rNum]?.[c + step]?.val || '').trim() === String(wParsed.from + step)) ||
+          [1, 2].every((step) => (grid[rNum]?.[c - step]?.val || '').trim() === String(wParsed.from - step)) ||
+          Array.from({ length: c }, (_, left) => grid[rNum]?.[left]?.val || '').some((v) => /^\s*zone(?![\p{L}])/iu.test(v)));
+
+      if (wParsed && hasRateInRow && !isZoneNumberRow) {
         pendingRows.push({ rowNum: rNum, from: wParsed.from, to: wParsed.to, unitHint: wParsed.unitHint });
       }
     }
@@ -249,14 +267,39 @@ export function extractRateTablesFromSheet(
         }
       }
     }
+    // Dãy "< 250Kg", "< 500Kg", "< 750Kg"…: mỗi dòng là mốc trên cộng dồn, nên mức sau bắt đầu từ mốc của dòng trước
+    // (250..499.99, 500..749.99), không phải mọi mức đều bắt đầu từ 0.1 rồi chồng lên nhau.
+    const isUpperBoundLabel = (rowNum: number) => /^(?:<|DƯỚI)/i.test((grid[rowNum]?.[c]?.val || '').replace(/\s+/g, '').toUpperCase());
+    for (const seg of segments) {
+      const originalTo = seg.rows.map((r) => r.to);
+      for (let i = 0; i < seg.rows.length - 1; i++) {
+        const [here, next] = [seg.rows[i], seg.rows[i + 1]];
+        if (isUpperBoundLabel(here.rowNum) && isUpperBoundLabel(next.rowNum) && originalTo[i + 1] > originalTo[i]) {
+          next.from = originalTo[i];
+          here.to = Math.round((originalTo[i] - 0.01) * 100) / 100;
+          // Dòng cuối của dãy cũng là "dưới mốc", không gồm đúng mốc đó
+          next.to = Math.round((originalTo[i + 1] - 0.01) * 100) / 100;
+        }
+      }
+    }
     const totalMatched = segments.reduce((acc, s) => acc + s.rows.length, 0);
+    // Cột số vùng của bảng tra mã bưu chính (1..9 lặp hàng nghìn dòng) không phải cột mức cân
+    const distinctWeights = new Set(segments.flatMap((s) => s.rows.map((r) => r.from))).size;
+    const looksLikeLookup = !hasHeader && totalMatched >= 12 && distinctWeights * 4 < totalMatched;
     const hasAuthenticWeightShape = segments.some((s) =>
       s.rows.some((r) => {
         const rw = (grid[r.rowNum]?.[c]?.val || '').trim();
         return /kg|cbm|[-–+<>]|[.,]/i.test(rw) || r.from < 50;
       }),
     );
-    if ((totalMatched >= 2 && (hasHeader || hasAuthenticWeightShape)) || (hasHeader && totalMatched >= 1)) {
+    // Cột có tiêu đề "Zone" chứa số vùng của bảng tra, không phải mức cân
+    const isZoneColumn =
+      !hasHeader &&
+      segments.length > 0 &&
+      segments.every((seg) => seg.rows.every((r) => /^\d{1,2}$/.test((grid[r.rowNum]?.[c]?.val || '').trim()))) &&
+      [1, 2, 3, 4].some((up) => /^zone(?:\s*code)?$/i.test((grid[segments[0].rows[0].rowNum - up]?.[c]?.val || '').trim()));
+    if (looksLikeLookup || isZoneColumn) lookupCols.push(c);
+    if (!looksLikeLookup && !isZoneColumn && ((totalMatched >= 2 && (hasHeader || hasAuthenticWeightShape)) || (hasHeader && totalMatched >= 1))) {
       weightColScores[c] = { segments, hasHeader };
     }
   }
@@ -278,13 +321,7 @@ export function extractRateTablesFromSheet(
   // Process each weight column & its vertical segments
   for (let wIdx = 0; wIdx < weightCols.length; wIdx++) {
     const wCol = weightCols[wIdx];
-    const nextWCol = wIdx + 1 < weightCols.length ? weightCols[wIdx + 1] : maxColIdx + 1;
     const segments = weightColScores[wCol].segments;
-    // Khối có nhắc DIM nhưng không nêu hệ số cước thì không mượn hệ số của khối khác
-    const blockDim = findDimDivisor(grid, wCol, nextWCol);
-    // DIM dính liền chữ trong tiêu đề của một cột giá (vd. "Door - DoorDim/5500") chỉ áp cho đúng cột đó, không suy ra cả sheet
-    const dimDivisor =
-      blockDim.value ?? (blockDim.mentioned ? undefined : findDimDivisor(grid, 1, maxColIdx + 1).value);
 
     for (let segIdx = 0; segIdx < segments.length; segIdx++) {
       const seg = segments[segIdx];
@@ -295,6 +332,24 @@ export function extractRateTablesFromSheet(
         segIdx > 0 ? segments[segIdx - 1].rows[segments[segIdx - 1].rows.length - 1].rowNum : 0;
 
       const isDomesticTruckingSeg = /GIAO\s*NỘI\s*ĐỊA|LOCAL\s*TRUCKING/i.test(seg.sectionTitle || '');
+
+      // Cột mức cân bên phải chỉ chặn những dòng nó thật sự có bảng: bảng phí nhỏ đặt lệch
+      // một cột ở cuối sheet không được làm mất cả bảng cước phía trên.
+      const lastDataRow = weightRows[weightRows.length - 1].rowNum;
+      const sameRows = (col: number) =>
+        weightColScores[col].segments.some(
+          (s) => s.rows[0].rowNum <= lastDataRow && s.rows[s.rows.length - 1].rowNum >= weightRows[0].rowNum,
+        );
+      // Cột tra cứu là ranh giới: số từ đó trở đi không thuộc bảng cước bên trái
+      const nextWCol = Math.min(
+        weightCols.find((col) => col > wCol && sameRows(col)) ?? maxColIdx + 1,
+        ...lookupCols.filter((c) => c > wCol),
+      );
+      // Khối có nhắc DIM nhưng không nêu hệ số cước thì không mượn hệ số của khối khác
+      const blockDim = findDimDivisor(grid, wCol, nextWCol);
+      // DIM dính liền chữ trong tiêu đề của một cột giá (vd. "Door - DoorDim/5500") chỉ áp cho đúng cột đó, không suy ra cả sheet
+      const dimDivisor =
+        blockDim.value ?? (blockDim.mentioned ? undefined : findDimDivisor(grid, 1, maxColIdx + 1).value);
 
       // Determine rate columns between wCol+1 and nextWCol-1 for this segment
       const rateColsSet = new Set<number>();
@@ -347,6 +402,29 @@ export function extractRateTablesFromSheet(
 
       const sortedRateCols = Array.from(rateColsSet).sort((a, b) => a - b);
       if (sortedRateCols.length === 0) continue;
+
+      const underFeeHeading =
+        weightRows.length <= 12 &&
+        sortedRows.some(
+          (row) =>
+            row < weightRows[0].rowNum &&
+            row >= weightRows[0].rowNum - 5 &&
+            Object.entries(grid[row]).some(([col, c]) => {
+              const text = c.val.normalize('NFC').trim();
+              // Chỉ tiêu đề phía trái bảng; "Phụ Phí Giao Hàng" của cột nằm bên phải không tính
+              return Number(col) <= wCol + 1 && text.length <= 60 && FEE_SECTION.test(text);
+            }),
+        );
+      if (underFeeHeading) {
+        for (const { rowNum } of weightRows) {
+          for (const rc of sortedRateCols) {
+            const cell = grid[rowNum]?.[rc];
+            if (cell && parseCellNumericRate(cell.val.trim(), true) !== null) diag?.rejectedCells?.push(cell.ref);
+          }
+        }
+        continue;
+      }
+      const feeCols = new Set<number>();
 
       const firstDataRow = weightRows[0].rowNum;
       const headerFloorRow = Math.max(
@@ -403,6 +481,7 @@ export function extractRateTablesFromSheet(
           }
         }
         if (serviceLabels[rc] && !parts.includes(serviceLabels[rc])) parts.unshift(serviceLabels[rc]);
+        if (parts.some((part) => FEE_HEADER.test(part.normalize('NFC')))) feeCols.add(rc);
         headers[rc] = parts.length > 0 ? parts.join(' · ') : `Cột ${indexToCol(rc)}`;
         colPolicyContext[rc] = ctxParts.join(' ');
       }
@@ -434,9 +513,17 @@ export function extractRateTablesFromSheet(
       const variantToken = seg.sectionTitle ? buildVariantToken(seg.sectionTitle) : '';
       const cleanSheetSlug = sName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
+      // Cột phụ phí không thành giá cước; các ô tiền của nó được báo là chưa đọc
+      for (const rc of feeCols) {
+        for (const { rowNum } of weightRows) {
+          const cell = grid[rowNum]?.[rc];
+          if (cell && parseCellNumericRate(cell.val.trim(), true) !== null) diag?.rejectedCells?.push(cell.ref);
+        }
+      }
+
       // Extract items
       for (const { rowNum, from, to, unitHint } of weightRows) {
-        for (const rc of sortedRateCols) {
+        for (const rc of sortedRateCols.filter((col) => !feeCols.has(col))) {
           const hText = headers[rc] || '';
           const hUpper = hText.toUpperCase();
           const colCtx = colPolicyContext[rc] || hUpper;
@@ -501,9 +588,10 @@ export function extractRateTablesFromSheet(
           );
           if (detailedRate === null) continue;
           const rateNum = detailedRate.value;
-          // "CAD-YEN SAO BH" là tên nước, không phải tiền: ngoại tệ không ghi trong ô mà giá từ 100.000
-          // trở lên thì chỉ có thể là đồng Việt Nam (giá ngoại tệ thật chỉ vài chục đến vài trăm)
-          if (colCurrency !== 'VND' && colCurrency !== 'UNKNOWN' && !cellCurrency && rateNum >= 100000) {
+          // "CAD-YEN SAO BH" là tên nước, không phải tiền: ngoại tệ không ghi trong ô mà giá cỡ tiền Việt
+          // thì chỉ có thể là đồng Việt Nam (giá ngoại tệ mạnh thật chỉ vài chục đến vài trăm)
+          const vndScale = /^(?:USD|EUR|GBP|AUD|CAD|NZD|SGD|CHF)$/.test(colCurrency) ? 10000 : 100000;
+          if (colCurrency !== 'VND' && colCurrency !== 'UNKNOWN' && !cellCurrency && rateNum >= vndScale) {
             colCurrency = 'VND';
           }
 

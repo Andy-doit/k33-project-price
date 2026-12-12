@@ -9,12 +9,37 @@ import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
-import { extractStepTable } from './excel/step-table';
+import { addNextKgSteps, extractStepTable } from './excel/step-table';
 import { extractRateTablesFromSheet } from './excel/rate-tables';
+import { separateAmbiguousServices } from './excel/service-identity';
 import { readUkRemoteBlock } from './uk-remote-block';
 import { findUnreadPriceCells, findUncapturedMoneyText, findReadbackMismatches } from '../unread-cells';
 
 export type { ExtractedExcelItem, ExtractedSurchargeRule, ExtractedCountryZone, SheetCatalogEntry, SpecialCellMarker, WorkbookParseResult } from './excel/types';
+
+type SheetGrid = Record<number, Record<number, { val: string; ref: string }>>;
+
+function splitRateAboveFees(grid: SheetGrid, feeStartRow: number | undefined): { rateGrid: SheetGrid; hasRateAboveFees: boolean } {
+  if (!feeStartRow) return { rateGrid: grid, hasRateAboveFees: false };
+  const rows = Object.keys(grid).map(Number).sort((a, b) => a - b).filter((row) => row < feeStartRow - 1);
+  const startsWith = (row: number, pattern: RegExp) => Object.values(grid[row]).some((c) => pattern.test(c.val.normalize('NFC').trim()));
+  const headerRow = rows.find((row) => startsWith(row, /^(?:weight|trọng lượng|mức cân|khối lượng|số kg|cân nặng)/i));
+  if (headerRow === undefined) return { rateGrid: grid, hasRateAboveFees: false };
+  const noteRow = rows.find((row) => row > headerRow && startsWith(row, /^(?:ghi\s*chú|lưu\s*ý)/i)) ?? feeStartRow - 1;
+  return { rateGrid: Object.fromEntries(rows.filter((row) => row < noteRow).map((row) => [row, grid[row]])), hasRateAboveFees: true };
+}
+
+/**
+ * Sheet có bảng phụ thu thường kèm bảng phụ cạnh bảng cước (phụ phí theo zone, xe tải vài ô).
+ * Bỏ cột "CHECK ZONE" và cột chỉ có số ở dưới một nửa số mức cân; các ô đó vẫn được báo là chưa đọc.
+ */
+function dropSideTables(items: ExtractedExcelItem[]): ExtractedExcelItem[] {
+  const freight = items.filter((i) => !/check\s*zone/i.test(i.destZone));
+  const perColumn = new Map<number, number>();
+  for (const i of freight) perColumn.set(i.colIndex, (perColumn.get(i.colIndex) ?? 0) + 1);
+  const fullest = Math.max(0, ...perColumn.values());
+  return freight.filter((i) => perColumn.get(i.colIndex)! * 2 >= fullest);
+}
 
 export class ExcelParserStrategy {
   private xmlParser: XMLParser;
@@ -104,11 +129,13 @@ export class ExcelParserStrategy {
         return numA - numB;
       });
 
+    const hiddenSheetNames = new Set<string>();
     const orderedSheets: Array<{ name: string; entry: AdmZip.IZipEntry }> = [];
     for (let i = 0; i < sheetArr.length; i++) {
       const node = sheetArr[i];
       const name = String(node?.['@_name'] || `Sheet${i + 1}`);
       const rId = String(node?.['@_r:id'] || '');
+      if (['hidden', 'veryHidden'].includes(String(node?.['@_state'] || ''))) hiddenSheetNames.add(name);
       const relTarget = relTargetMap.get(rId);
       const matchedEntry =
         (relTarget ? zipEntries.find((e) => e.entryName === relTarget) : undefined) ||
@@ -342,7 +369,10 @@ export class ExcelParserStrategy {
       }
 
       const feeTableRules = extractFeeScheduleSheet(grid, sName, partnerId);
-      if (feeTableRules.length > 0) {
+      // Bảng phụ thu đặt dưới bảng cước: vẫn đọc cước. Chỉ lấy phần nằm trên dòng ghi chú đầu tiên,
+      // vì các bảng phụ phía dưới ghi chú (phí giao lại, beyond COD) không phải cước.
+      const { rateGrid, hasRateAboveFees } = splitRateAboveFees(grid, feeTableRules[0]?.sourceRowIndex);
+      if (feeTableRules.length > 0 && !hasRateAboveFees) {
         surcharges.push(...feeTableRules);
         sheetCatalog.push({
           sheetIndex: sIdx,
@@ -369,18 +399,19 @@ export class ExcelParserStrategy {
 
       const blockRules = extractCommodityBlock(grid, sName, partnerId);
       // Dòng đã thuộc khối phụ thu thì không đọc lại lần nữa như ghi chú lẻ
-      const blockRows = new Set(blockRules.map((r) => r.sourceRowIndex));
+      const blockRows = new Set([...blockRules, ...feeTableRules].map((r) => r.sourceRowIndex));
       const inlineRules = [
         ...extractInlineFootnoteSurcharges(grid, sName, partnerId).filter((r) => !blockRows.has(r.sourceRowIndex)),
         ...blockRules,
+        ...feeTableRules,
       ];
       const sheetDiag: { specialCellMarkers: SpecialCellMarker[]; mergedEmptyCells: string[]; rejectedCells: string[] } = {
         specialCellMarkers: [],
         mergedEmptyCells: [],
         rejectedCells: [],
       };
-      const sheetItems = extractRateTablesFromSheet(
-        grid,
+      let sheetItems = extractRateTablesFromSheet(
+        rateGrid,
         mergeGrid,
         mergeSpanGrid,
         maxColIdx,
@@ -393,8 +424,11 @@ export class ExcelParserStrategy {
         sheetDiag,
       );
 
+      if (hasRateAboveFees) sheetItems = dropSideTables(sheetItems);
+      addNextKgSteps(rateGrid, sheetItems);
+
       if (sheetItems.length === 0) {
-        sheetItems.push(...extractStepTable(grid, sName, sIdx, partnerId, partnerName));
+        sheetItems.push(...extractStepTable(rateGrid, sName, sIdx, partnerId, partnerName));
       }
 
       surcharges.push(...inlineRules);
@@ -454,10 +488,23 @@ export class ExcelParserStrategy {
       }
     }
 
+    separateAmbiguousServices(items);
+
     const unreadCells = sheetGrids.flatMap(({ sheetName, grid }) => {
       const category = sheetCatalog.find((c) => c.sheetName === sheetName)?.category;
       // Sheet mã bưu chính / vùng quốc gia toàn số không phải giá
-      if (category === 'ZONE_REMOTE' || category === 'COUNTRY_ZONE') return [];
+      if (category === 'ZONE_REMOTE' || category === 'COUNTRY_ZONE') {
+        // Đọc được dòng nào rồi thì đây không phải ô giá bị sót; nhưng sheet đầy số mà không đọc được dòng nào phải được báo
+        const entry = sheetCatalog.find((c) => c.sheetName === sheetName);
+        if (!entry || entry.extractedRules > 0 || (entry.rawNumericCells ?? 0) < 50) return [];
+        const numeric = Object.values(grid).flatMap((row) => Object.values(row)).filter((c) => /^\d[\d.,]*$/.test(c.val.trim()));
+        return [{
+          kind: 'ZONE' as const,
+          sheetName,
+          count: numeric.length,
+          sample: numeric.slice(0, 12).map((c) => ({ cellAddress: c.ref, value: c.val.trim() })),
+        }];
+      }
       const found = findUnreadPriceCells({
         sheetName,
         grid,
@@ -524,6 +571,10 @@ export class ExcelParserStrategy {
       effectiveFromHint: rateSheetDates.size === 1 ? [...rateSheetDates.keys()][0] : undefined,
       effectiveNote: rateSheetDates.size > 0 ? [...rateSheetDates.values()].join(' | ') : otherEffectiveNote,
       unreadCells,
+      hiddenSheets: [...hiddenSheetNames].flatMap((sheetName) => {
+        const priceCount = items.filter((i) => i.sheetName === sheetName).length;
+        return priceCount > 0 ? [{ sheetName, priceCount }] : [];
+      }),
     };
   }
 

@@ -115,14 +115,14 @@ test('postal normalization preserves full country-specific prefixes', () => {
 test('remote rows from another country cannot be applied', () => {
   const r = calculate({ request: { destinationZip: '90001' }, remote: [{ partnerId: 'SPT', targetRegion: 'UK',
     zipcode: '90001', zoneType: 'REMOTE', surchargeAmount: 500000 }], options: { partnerHasRemoteCatalog: false } });
-  assert.equal(r.isQuotable, false);
+  assert(r.assumptions.some((a) => a.code === 'REMOTE_AREA_UNCHECKED'));
   assert(!r.breakdown.some((b) => b.amount === 500000));
 });
 test('intake keeps every newly extracted rule pending or NEED_REVIEW', () => {
   const intake = Object.create(IntakeService.prototype);
   const rows = intake.buildSurchargeRows(['COMMODITY', 'REMOTE_ZIPCODE', 'MANDATORY_FEE', 'UNSUPPORTED_RULE'].map((ruleCategory) => ({
     ...fee(), partnerId: 'SPT', ruleCategory, chargeScope: 'SHIPMENT_CONDITIONAL', sourceSheetName: 'TEST', sourceRowIndex: 4,
-  })), 'receipt', 'SPT');
+  })), 'receipt', 'SPT', 'test.xlsx');
   assert(rows.every((r) => ['PENDING_REVIEW', 'NEED_REVIEW'].includes(r.ruleStatus)));
 });
 function workbook(sheetName, note, currency = '') {
@@ -231,7 +231,9 @@ test('SQLite: UK-only remote catalog does not prove USA Metro', async () => {
   await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', chargeScope: 'SHIPMENT_CONDITIONAL', targetRegion: 'UK',
     zipcodePattern: 'AB36', sourceSheetName: 'UK_REMOTE' });
   const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, destinationZip: '90001', requireVat: false });
-  assert.equal(r.is_quotable, false);
+  // Danh mục nước khác không được dùng để kết luận Metro: dòng kiểm tra phải còn UNKNOWN kèm cảnh báo
+  assert(r.assumptions.some((a) => a.code === 'REMOTE_AREA_UNCHECKED'));
+  assert.equal(r.breakdown.find((b) => b.code === 'SURCHARGE_REMOTE_CHECK').status, 'UNKNOWN');
 });
 test('SQLite: compact UK postcode finds prefix and blocks missing fee', async () => {
   const id = await seed({ regionCode: 'UK' });
@@ -253,4 +255,40 @@ test('SQLite: approve is separate from activate and HOLD never activates', async
   await candidate.activateBatch(id, 'QA');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: held.id } })).ruleStatus, 'HOLD');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'ACTIVE');
+});
+
+test('file ghi "chưa gồm phí" chưa tính được: vẫn ra cước cơ bản nhưng có giả định chặn gửi khách', () => {
+  const block = (ruleCategory) => ({ partnerId: 'SPT', ruleCategory, ruleStatus: 'HOLD', commodityNameVi: 'Giá chưa gồm phí môi trường', targetRegion: 'ALL' });
+  const unsupported = calculate({ options: { blockingSheetRules: [block('UNSUPPORTED_RULE')] } });
+  assert.equal(unsupported.isQuotable, true);
+  assert.equal(unsupported.level1RawRate, 100000);
+  assert.ok(unsupported.assumptions.some((a) => a.code === 'MANDATORY_FEE_NOT_CHARGED'));
+  assert.ok(unsupported.breakdown.some((b) => b.code === 'BLOCK_UNSUPPORTED_RULE' && b.status === 'UNKNOWN'));
+  const mandatory = calculate({ options: { blockingSheetRules: [block('MANDATORY_FEE')] } });
+  assert.equal(mandatory.isQuotable, false);
+});
+
+test('kg đầu + mỗi kg tiếp theo (bước 1kg): 1kg, 5kg, 30kg ra đúng công thức, làm tròn lên theo bước', () => {
+  const rates = [
+    rate({ weightFrom: 1, weightTo: 1, weightStep: 0.5, rateUnit: 'PER_SHIPMENT', baseRate: 250000 }),
+    rate({ weightFrom: 2, weightTo: 30, weightStep: 1, rateUnit: 'PER_STEP', baseRate: 45000 }),
+  ];
+  const price = (weightKg) => calculate({ rates, request: { weightKg } }).level1RawRate;
+  assert.equal(price(1), 250000);
+  assert.equal(price(5), 250000 + 4 * 45000);
+  assert.equal(price(30), 250000 + 29 * 45000);
+  assert.equal(price(1.2), 250000 + 45000);
+});
+
+test('cân nặng đúng mốc chung của hai mức khác giá: lấy mức thấp nhưng có cảnh báo; không phải mốc thì không cảnh báo', () => {
+  const rates = [
+    rate({ weightFrom: 0.1, weightTo: 3, rateUnit: 'PER_KG', baseRate: 650000 }),
+    rate({ weightFrom: 3, weightTo: 10, rateUnit: 'PER_KG', baseRate: 800000 }),
+  ];
+  const warned = (weightKg) => calculate({ rates, request: { weightKg } }).assumptions.some((a) => a.code === 'WEIGHT_BOUNDARY_AMBIGUOUS');
+  assert.equal(warned(3), true);
+  assert.equal(warned(2), false);
+  assert.equal(warned(5), false);
+  const same = [rate({ weightFrom: 0.1, weightTo: 3, rateUnit: 'PER_KG', baseRate: 700000 }), rate({ weightFrom: 3, weightTo: 10, rateUnit: 'PER_KG', baseRate: 700000 })];
+  assert.equal(calculate({ rates: same, request: { weightKg: 3 } }).assumptions.some((a) => a.code === 'WEIGHT_BOUNDARY_AMBIGUOUS'), false);
 });

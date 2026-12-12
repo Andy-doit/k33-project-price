@@ -16,6 +16,23 @@ afterEach(() => {
 });
 
 describe('duyệt gộp phụ thu', () => {
+  it('không chọn sẵn; "chọn tất cả" chọn mọi khoản ở mọi nhóm', () => {
+    const groups = [
+      ['Phụ thu mặt hàng', [rule('a', 'LOG_AU')]],
+      ['Điều khoản', [{ ...rule('b', 'LOG_US'), commodity_name_vi: 'Phí lưu kho' }]],
+    ] as unknown as Parameters<typeof BulkRulePanel>[0]['groups'];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <BulkRulePanel batchId="b1" groups={groups} onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Duyệt 0 khoản')).toBeTruthy();
+    fireEvent.click(screen.getByText('Chọn tất cả 2 khoản'));
+    expect(screen.getByText('Duyệt 2 khoản')).toBeTruthy();
+  });
+
   it('một dòng cho khoản giống nhau ở hai sheet, tích một lần gửi cả hai', async () => {
     const bodies: string[] = [];
     vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {

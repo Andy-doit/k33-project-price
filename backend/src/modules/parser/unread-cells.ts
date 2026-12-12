@@ -8,11 +8,24 @@ export interface UnreadCell {
   value: string;
 }
 
+/** Các ô chưa đọc của một cột: người duyệt xác nhận theo nhóm có tiêu đề, không phải 12 ô mẫu. */
+export interface UnreadGroup {
+  column: string;
+  header: string;
+  count: number;
+  min: number;
+  max: number;
+  firstCell: string;
+}
+
 export interface UnreadSheet {
-  /** 'TEXT' = câu chữ có số tiền chưa thành quy tắc; trống = ô số chưa đọc thành giá. */
-  kind?: 'TEXT' | 'READBACK';
+  /** 'TEXT' = câu chữ có số tiền chưa thành quy tắc; 'ZONE' = sheet mã vùng/vùng xa mà không đọc được dòng nào; trống = ô số chưa đọc thành giá. */
+  kind?: 'TEXT' | 'READBACK' | 'ZONE';
   sheetName: string;
   count: number;
+  /** Số ô của sheet đã thành dòng cước, để thấy tỷ lệ đã đọc. */
+  readCount?: number;
+  groups?: UnreadGroup[];
   /** Chỉ giữ vài ô mẫu: có sheet hàng chục nghìn ô. */
   sample: UnreadCell[];
 }
@@ -111,12 +124,33 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
   }
 
   const unread: UnreadCell[] = [];
+  const groupsByColumn = new Map<string, UnreadGroup>();
   const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
+  const columnHeader = (col: number, row: number): string => {
+    for (let up = row - 1; up >= Math.max(1, row - 60); up -= 1) {
+      const text = (grid[up]?.[col]?.val || '').replace(/\s+/g, ' ').trim();
+      if ((text.match(/\p{L}/gu)?.length ?? 0) >= 2 && toNumber(text) === null) return text.slice(0, 60);
+    }
+    return '';
+  };
+  const addToGroup = (col: number, row: number, cell: { ref: string; val: string }) => {
+    const letter = cell.ref.replace(/\d+/g, '');
+    const value = toNumber(cell.val) ?? 0;
+    const group = groupsByColumn.get(letter);
+    if (group) {
+      group.count += 1;
+      group.min = Math.min(group.min, value);
+      group.max = Math.max(group.max, value);
+    } else {
+      groupsByColumn.set(letter, { column: letter, header: columnHeader(col, row), count: 1, min: value, max: value, firstCell: cell.ref });
+    }
+  };
   for (const row of rows) {
     for (const [colKey, cell] of Object.entries(grid[row])) {
       if (usedCells.has(cell.ref)) continue;
       if (suspectCells?.has(cell.ref)) {
         unread.push({ cellAddress: cell.ref, value: cell.val.trim() });
+        addToGroup(Number(colKey), row, cell);
         continue;
       }
       if (usedRows.has(row)) continue;
@@ -128,9 +162,18 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
         column !== undefined && column.count >= PRICE_COLUMN_MIN_ITEMS && value >= column.min * 0.2;
       if (!inPriceColumn && (value < LOOKS_LIKE_MONEY || isDateSerial(value))) continue;
       unread.push({ cellAddress: cell.ref, value: cell.val.trim() });
+        addToGroup(Number(colKey), row, cell);
     }
   }
-  return unread.length > 0 ? { sheetName, count: unread.length, sample: unread.slice(0, SAMPLE_SIZE) } : null;
+  return unread.length > 0
+    ? {
+        sheetName,
+        count: unread.length,
+        readCount: usedCells.size,
+        groups: [...groupsByColumn.values()].sort((a, b) => b.count - a.count).slice(0, 12),
+        sample: unread.slice(0, SAMPLE_SIZE),
+      }
+    : null;
 }
 
 export interface ReadbackItem {

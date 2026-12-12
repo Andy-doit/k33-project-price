@@ -15,6 +15,12 @@ const amountText = (rule: PolicyRule) => {
   return hasTiers(rule.tiers_json) ? `${money}, có nhiều bậc: mở từng khoản để xem` : money;
 };
 
+/** Cùng điều kiện máy chủ dùng khi từ chối duyệt: nói trước để người nhập khỏi bấm rồi mới biết */
+const holdOnlyReason = (rule: PolicyRule) => {
+  if (rule.rule_category === 'UNSUPPORTED_RULE') return 'chưa có công thức tự tính';
+  return rule.surcharge_amount > 0 || hasTiers(rule.tiers_json) ? '' : 'không có số tiền';
+};
+
 /** Duyệt / giữ nhiều khoản một lần. Không chọn sẵn khoản nào: người nhập giá phải tự đánh dấu. */
 export function BulkRulePanel({
   batchId,
@@ -95,6 +101,16 @@ export function BulkRulePanel({
         </div>
       )}
 
+      {all.length > 1 && (
+        <label className="flex items-center gap-2 px-3 font-bold">
+          <Checkbox
+            checked={all.every((r) => picked.has(r.id))}
+            onChange={(e) => setMany(all.map((r) => r.id), e.target.checked)}
+          />
+          Chọn tất cả {all.length} khoản
+        </label>
+      )}
+
       <div className="max-h-[19rem] overflow-y-auto rounded-lg border border-slate-200">
         {shown.map(([group, entries]) => {
           const ids = entries.flat().map((r) => r.id);
@@ -129,6 +145,11 @@ export function BulkRulePanel({
                         {placesOf(same)} · Số máy đọc được:{' '}
                         <strong className="tabular-nums text-slate-800">{amountText(rule)}</strong>
                       </span>
+                      {holdOnlyReason(rule) && (
+                        <span className="block text-[11px] font-semibold text-amber-800">
+                          Chỉ Giữ lại được: {holdOnlyReason(rule)}
+                        </span>
+                      )}
                     </span>
                   </label>
                 );

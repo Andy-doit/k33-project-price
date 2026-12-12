@@ -52,6 +52,37 @@ export class CatalogService {
       orderBy: [{ partnerId: 'asc' }, { sourceRowIndex: 'asc' }],
     });
 
+    // Loại hàng chưa duyệt vẫn phải chọn được (kèm nhãn): ẩn đi thì người dùng chọn "hàng thường" và báo thiếu phí
+    if (!selected || selected.batchStatus === 'ACTIVE') {
+      const live = selected
+        ? [selected.receiptId]
+        : (
+            await this.prisma.candidateBatch.findMany({
+              where: { batchStatus: 'ACTIVE' },
+              select: { receiptId: true },
+            })
+          ).map((b) => b.receiptId);
+      const waiting = await this.prisma.surchargeRule.findMany({
+        where: {
+          ruleCategory: { in: ['COMMODITY', 'IMPORT_SURCHARGE'] },
+          ruleStatus: { in: ['PENDING_REVIEW', 'NEED_REVIEW', 'HOLD'] },
+          receiptId: { in: live },
+        },
+        orderBy: [{ partnerId: 'asc' }, { sourceRowIndex: 'asc' }],
+      });
+      const known = new Set(rules.map((r) => `${r.partnerId}|${r.commodityCode}`));
+      for (const r of waiting) {
+        const key = `${r.partnerId}|${r.commodityCode}`;
+        if (known.has(key)) continue;
+        known.add(key);
+        rules.push({
+          ...r,
+          commodityNameVi: `${r.commodityNameVi || r.commodityCode} (chưa duyệt)`,
+          surchargeAmount: 0,
+        });
+      }
+    }
+
     return rules.map((r) => ({
       partner_id: r.partnerId,
       charge_scope: r.chargeScope,

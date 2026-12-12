@@ -1,6 +1,6 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
-import { destinationMatch } from '@domain/destination';
+import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -41,6 +41,14 @@ export interface ExcelNoteSummary {
 function storedUnquotableReason(requestPayload: string | null): string | null {
   return (JSON.parse(requestPayload || '{}') as { unquotableReason?: string }).unquotableReason ?? null;
 }
+
+/** Cảnh báo khi ZIP Bắc California được tính theo kênh Ngoài Cali */
+const northCaliAssumption = (zip: string): QuoteAssumption => ({
+  code: 'CA_ZIP_NORTH_OUTSIDE_CALI',
+  messageVi: `ZIP ${zip.trim()} thuộc Bắc California (936–961); bảng giá chỉ nêu Cali vs Ngoài Cali → tạm áp kênh Ngoài Cali (giá có thể thấp hơn nếu MKLOG tính toàn bang CA là Cali).`,
+  priceImpact: 'RAISES',
+  sourceRef: 'Sheet AIR US (C4/D4)',
+});
 
 @Injectable()
 export class QuoteService {
@@ -316,7 +324,11 @@ export class QuoteService {
 
     // Collect Conditional Fees ("Có thể phát sinh" — Principle 5: NEVER added into L3 all-in)
     const conditionalMayIncur: MayIncurFee[] = [];
-    for (const r of allPartnerRules) {
+    // Khoản chưa duyệt của bảng khác (bản cũ, bản nháp) không được lẫn vào ghi chú của bảng này
+    const ofThisSource = allPartnerRules.filter(
+      (r) => r.ruleStatus === 'ACTIVE' || !r.receiptId || r.receiptId === targetReceiptId,
+    );
+    for (const r of ofThisSource) {
       if (!['CONDITION_NOTE', 'UNSUPPORTED_RULE', 'LIMIT'].includes(r.ruleCategory)) continue;
       if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
       if (r.surchargeAmount <= 0 && r.ruleCategory === 'LIMIT') continue;
@@ -353,7 +365,7 @@ export class QuoteService {
         notes: r.notes || undefined,
       }));
 
-    const excelNotes: ExcelNoteSummary[] = allPartnerRules
+    const excelNotes: ExcelNoteSummary[] = ofThisSource
       .filter(
         (r) =>
           !r.sourceSheetName ||
@@ -409,7 +421,7 @@ export class QuoteService {
     }
 
     // 4. Remote Zipcodes Map scoped strictly to partner catalog
-    const { partnersWithCatalog, remoteZipcodes } = await this.loadRemoteZipContext(
+    const { partnersWithCatalog, remoteZipcodes, heldRemoteZones } = await this.loadRemoteZipContext(
       req.destinationZip,
       [targetPartnerId],
       resolvePostalRegion(req.countryHint, rates[0].regionCode),
@@ -430,8 +442,10 @@ export class QuoteService {
     const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
     const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor) : null;
     destCtx.assumptions.push(...(coverage?.assumptions ?? []));
+    const zipBlock = await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip);
     const result = this.engine.calculateQuote(effectiveReq, resolvedRates, commodities, remoteZipcodes, mandatoryFees, {
       partnerHasRemoteCatalog: partnersWithCatalog.has(targetPartnerId),
+      heldRemoteZones: heldRemoteZones.get(targetPartnerId),
       fxRates,
       exemptFlags,
       conditionalMayIncur,
@@ -439,7 +453,7 @@ export class QuoteService {
       preflightAssumptions: destCtx.assumptions,
       preflightBlockReason: isLocalDelivery(rates[0].destZone)
         ? 'Đây là phí giao nội địa ở nước đến (phụ phí), không phải cước vận chuyển nên không báo giá riêng được.'
-        : destCtx.blockReason || coverage?.blockReason || undefined,
+        : destCtx.blockReason || zipBlock || coverage?.blockReason || undefined,
       skipRemoteZipCheck: destCtx.skipRemoteZipCheck,
       blockingSheetRules,
     });
@@ -579,12 +593,7 @@ export class QuoteService {
             desiredZoneMatcher = 'CALI';
           } else if (zipInt >= 93600 && zipInt <= 96199) {
             desiredZoneMatcher = 'OUTSIDE_CALI';
-            assumptions.push({
-              code: 'CA_ZIP_NORTH_OUTSIDE_CALI',
-              messageVi: `ZIP ${zip5} thuộc Bắc California (936–961); bảng giá chỉ nêu Cali vs Ngoài Cali → tạm áp kênh Ngoài Cali (giá có thể thấp hơn nếu MKLOG tính toàn bang CA là Cali).`,
-              priceImpact: 'RAISES',
-              sourceRef: 'Sheet AIR US (C4/D4)',
-            });
+            assumptions.push(northCaliAssumption(zip5));
           } else {
             desiredZoneMatcher = 'OUTSIDE_CALI';
           }
@@ -763,6 +772,20 @@ export class QuoteService {
     };
   }
 
+  /** Vùng giá đã chọn có phục vụ ZIP đích không, xét cả các vùng anh em trong cùng sheet */
+  private async zipBlockReason(batchId: string, rate: CandidateItemModel, zip?: string): Promise<string | undefined> {
+    if (!zip?.trim()) return undefined;
+    const sheetName = rate.provenance.sheetName || '';
+    const siblings = await this.prisma.candidateItem.findMany({
+      where: { batchId, sourceSheetName: sheetName },
+      select: { destZone: true, regionCode: true },
+      distinct: ['destZone'],
+    });
+    const zone = (z: { destZone: string; regionCode: string }) => ({ partnerId: rate.partnerId, sheetName, ...z });
+    const serves = zipFilter(siblings.map(zone), zip);
+    return serves(zone(rate)) ? undefined : zipNotServedMessage(zip);
+  }
+
   private async loadRemoteZipContext(
     destinationZip: string | undefined,
     partnerIds: string[],
@@ -774,9 +797,10 @@ export class QuoteService {
   ) {
     const partnersWithCatalog = new Set<string>();
     const remoteZipcodes = new Map<string, RemoteZipcodeModel>();
+    const heldRemoteZones = new Map<string, string[]>();
 
     if (!destinationZip?.trim() || partnerIds.length === 0) {
-      return { partnersWithCatalog, remoteZipcodes };
+      return { partnersWithCatalog, remoteZipcodes, heldRemoteZones };
     }
 
     const remoteScope: Record<string, unknown> = {
@@ -827,7 +851,26 @@ export class QuoteService {
       remoteZipcodes.set(`${m.id}::${cleanPattern}`, entry);
     }
 
-    return { partnersWithCatalog, remoteZipcodes };
+    // ZIP thuộc nhóm đang giữ lại: không được kết luận "không phải vùng xa"
+    const heldRows = await this.prisma.surchargeRule.findMany({
+      where: {
+        partnerId: { in: partnerIds },
+        ruleCategory: 'REMOTE_ZIPCODE',
+        ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] },
+        targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
+        receiptId: (isPreviewMode ? receiptId : rate.receiptId) || '',
+        OR: [{ serviceCode: null }, { serviceCode: rate.serviceCode }],
+        zipcodePattern: { in: keys },
+      },
+      select: { partnerId: true, zoneType: true },
+    });
+    for (const row of heldRows) {
+      const zones = heldRemoteZones.get(row.partnerId) ?? [];
+      const zone = row.zoneType || 'REMOTE';
+      if (!zones.includes(zone)) heldRemoteZones.set(row.partnerId, [...zones, zone]);
+    }
+
+    return { partnersWithCatalog, remoteZipcodes, heldRemoteZones };
   }
 
   private mapCountryInputToRegionCode(country?: string | null): string | null {
@@ -1138,6 +1181,13 @@ export class QuoteService {
     }
 
     const comparisons = [];
+    const zipZone = (rate: CandidateItemModel) => ({
+      partnerId: rate.partnerId,
+      sheetName: rate.provenance.sheetName || '',
+      destZone: rate.destZone,
+      regionCode: rate.regionCode,
+    });
+    const servesDestinationZip = zipFilter([...byService.values()].map((r) => zipZone(r[0])), input.destinationZip);
     const coverageByBatch = await this.loadCoverage([...byService.values()].map((r) => r[0].batchId));
     const fxFor = await this.fxForServices(
       [...byService.values()].map((r) => r[0].batchId),
@@ -1146,7 +1196,7 @@ export class QuoteService {
     for (const [svcCode, svcRates] of byService.entries()) {
       try {
         const sheetName = svcRates[0].provenance.sheetName || '';
-        const { partnersWithCatalog, remoteZipcodes } = await this.loadRemoteZipContext(
+        const { partnersWithCatalog, remoteZipcodes, heldRemoteZones } = await this.loadRemoteZipContext(
           input.destinationZip, [svcRates[0].partnerId],
           resolvePostalRegion(input.country, svcRates[0].regionCode), targetDate, svcRates[0],
           isPreviewMode, svcRates[0].receiptId,
@@ -1169,38 +1219,55 @@ export class QuoteService {
         }
 
         const context = coverageByBatch.get(svcRates[0].batchId);
+        const zipBlock = servesDestinationZip(zipZone(svcRates[0]))
+          ? undefined
+          : zipNotServedMessage(input.destinationZip!);
         const coverage = context
           ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor)
           : null;
+        const request: QuoteRequestModel = {
+          serviceCode: svcCode,
+          region: svcRates[0].regionCode,
+          countryHint: input.country,
+          weightKg: input.weightKg,
+          lengthCm: input.lengthCm,
+          widthCm: input.widthCm,
+          heightCm: input.heightCm,
+          commodityCode: input.commodityCode,
+          itemCount: input.itemCount,
+          packageCount: input.packageCount,
+          destinationZip: input.destinationZip,
+          requireVat: input.requireVat,
+          shipDate: targetDate,
+          cliffPolicy: input.cliffPolicy,
+        };
+        // Cùng quy tắc điểm đến với báo giá chi tiết, để bảng so sánh không ra giá mà chi tiết từ chối
+        const destination = await this.resolveP0DestinationContext({
+          req: request, rates: svcRates, batchId: svcRates[0].batchId, receiptId: svcRates[0].receiptId,
+        });
+        const destinationBlock = destination.blockReason
+          ?? (destination.effectiveServiceCode !== svcCode
+            ? `ZIP ${input.destinationZip} đi theo cột giá khác trên sheet "${sheetName}".`
+            : undefined);
         const res = this.engine.calculateQuote(
-          {
-            serviceCode: svcCode,
-            region: svcRates[0].regionCode,
-            countryHint: input.country,
-            weightKg: input.weightKg,
-            lengthCm: input.lengthCm,
-            widthCm: input.widthCm,
-            heightCm: input.heightCm,
-            commodityCode: input.commodityCode,
-            itemCount: input.itemCount,
-            packageCount: input.packageCount,
-            destinationZip: input.destinationZip,
-            requireVat: input.requireVat,
-            shipDate: targetDate,
-            cliffPolicy: input.cliffPolicy,
-          },
+          request,
           svcRates,
           commodities,
           remoteZipcodes,
           mandatoryByPartner.get(svcRates[0].partnerId) || [],
           {
             partnerHasRemoteCatalog: partnersWithCatalog.has(svcRates[0].partnerId),
+            heldRemoteZones: heldRemoteZones.get(svcRates[0].partnerId),
             fxRates: fxFor(svcRates[0].batchId, svcRates[0].provenance.sheetName || ''),
             exemptFlags,
             isOpsConfirmedBatch: !isPreviewMode,
             blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
             preflightAssumptions: [
               ...(coverage?.assumptions ?? []),
+              ...(isNorthCaliOutside(svcRates[0].provenance.sheetName || '', input.destinationZip || '') && !zipBlock
+                && /ngoài\s*cali/i.test(svcRates[0].destZone)
+                ? [northCaliAssumption(input.destinationZip!)]
+                : []),
               ...(destinationMatch(input.country || '', svcRates[0]) === 'UNCONFIRMED'
                 ? [{
                     code: 'DESTINATION_UNCONFIRMED',
@@ -1210,7 +1277,8 @@ export class QuoteService {
                   }]
                 : []),
             ],
-            preflightBlockReason: coverage?.blockReason ?? undefined,
+            preflightBlockReason: destinationBlock ?? zipBlock ?? coverage?.blockReason ?? undefined,
+            skipRemoteZipCheck: destination.skipRemoteZipCheck,
           },
         );
         const costFinal = res.level3FinalAllin ?? null;

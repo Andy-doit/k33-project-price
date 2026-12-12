@@ -20,8 +20,21 @@ export class SkillService {
     private readonly aiGateway: AiGatewayService,
   ) {}
 
+  /** Đọc lại và ghi câu trả lời của cùng một đợt phải chạy lần lượt, nếu không lần đọc dở sẽ mở lại câu vừa duyệt. */
+  private readonly batchQueues = new Map<string, Promise<unknown>>();
+
+  private inBatchOrder<T>(batchId: string, work: () => Promise<T>): Promise<T> {
+    const result = (this.batchQueues.get(batchId) ?? Promise.resolve()).then(work, work);
+    const settled = result.catch(() => undefined);
+    this.batchQueues.set(batchId, settled);
+    void settled.then(() => {
+      if (this.batchQueues.get(batchId) === settled) this.batchQueues.delete(batchId);
+    });
+    return result;
+  }
+
   public syncAndListClarifications(batchId: string) {
-    return syncAndListClarifications(this.context(), batchId);
+    return this.inBatchOrder(batchId, () => syncAndListClarifications(this.context(), batchId));
   }
 
   public splitTaxSentence(batchId: string, category: TaxCategory, text: string) {
@@ -48,7 +61,9 @@ export class SkillService {
       preview_token?: string;
     },
   ) {
-    return answerClarification(this.context(), batchId, questionId, dto);
+    const answer = () => answerClarification(this.context(), batchId, questionId, dto);
+    // Xem trước không ghi gì và phải chờ AI, nên không giữ hàng đợi
+    return dto.preview ? answer() : this.inBatchOrder(batchId, answer);
   }
 
   public generatePartnerSkillFromBatch(batchId: string, createdBy = 'Ops Manager') {

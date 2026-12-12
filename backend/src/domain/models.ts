@@ -170,6 +170,8 @@ export interface RemoteZipcodeModel extends PricingRuleScope {
 
 export interface CalculateQuoteOptions {
   partnerHasRemoteCatalog?: boolean;
+  /** Nhóm vùng xa đang giữ lại có chứa ZIP này */
+  heldRemoteZones?: string[];
   fxRates?: Record<string, number>;
   exemptFlags?: string[];
   conditionalMayIncur?: MayIncurFee[];

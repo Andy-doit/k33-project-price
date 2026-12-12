@@ -1,3 +1,4 @@
+import { isRequiredRule } from '@/lib/rule-review';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
@@ -53,7 +54,7 @@ export function useIntakeGate({
   const [step, setStep] = useState<'tasks' | 'review' | 'apply'>('review');
   const stepSetFor = useRef<string>('');
   const generateSkillMutation = useGeneratePartnerSkillMutation();
-  const [replaceMode, setReplaceMode] = useState<ReplaceMode>('REPLACE_ALL');
+  const [replaceMode, setReplaceMode] = useState<ReplaceMode>('REPLACE_SAME');
   const [effectiveFrom, setEffectiveFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [effectiveTo, setEffectiveTo] = useState<string>('');
   const [confirmAction, setConfirmAction] = useState<'APPROVE' | 'ACTIVATE' | 'REJECT' | null>(null);
@@ -178,9 +179,7 @@ export function useIntakeGate({
   const reviewRuleMutation = useReviewSurchargeRuleMutation();
   const { data: clarificationData } = useBatchClarifications(selectedBatchId);
   const requiredQuestionCount = clarificationData?.summary.blocker_open ?? 0;
-  const rulesToCheckCount = (batchSummary?.mandatory_surcharges || []).filter(
-    (r) => r.rule_status === 'NEED_REVIEW',
-  ).length;
+  const rulesToCheckCount = (batchSummary?.mandatory_surcharges || []).filter(isRequiredRule).length;
 
   const requiredCount = requiredQuestionCount + rulesToCheckCount;
   const mustConfirmCount = (batchSummary?.validator_findings ?? []).filter((f) => f.must_confirm && !f.reviewed).length;

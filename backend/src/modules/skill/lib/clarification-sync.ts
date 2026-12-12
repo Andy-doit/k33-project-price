@@ -627,7 +627,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           targetCellOrRef: fx.cellAddress,
           relatedRuleId: null,
           questionVi: `Tỷ giá cố định "${fx.rawText}" tại ${fx.sheetName} (${fx.cellAddress}) không ghi tên ngoại tệ — áp cho đồng nào (CAD hay USD)?`,
-          contextVi: `Hệ thống giữ nguyên phí ngoại tệ có điều kiện trong mục "Có thể phát sinh" cho tới khi MKLOG xác nhận đồng tiền áp tỷ giá ${fx.rateValue.toLocaleString('vi-VN')} đ.`,
+          contextVi: `Hệ thống giữ nguyên phí ngoại tệ có điều kiện trong mục "Có thể phát sinh" cho tới khi nhà cung cấp xác nhận đồng tiền áp tỷ giá ${fx.rateValue.toLocaleString('vi-VN')} đ.`,
           suggestedOptions: [
             {
               label: `Áp cho CAD (1 CAD = ${fx.rateValue.toLocaleString('vi-VN')} đ)`,
@@ -642,10 +642,10 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
               payload: { rates: { USD: fx.rateValue } },
             },
             {
-              label: 'Chờ MKLOG xác nhận — giữ nguyên ngoại tệ phát sinh',
+              label: 'Chờ nhà cung cấp xác nhận — giữ nguyên ngoại tệ phát sinh',
               value: 'FX_WAIT_MKLOG',
               action: 'ACK_ALERT',
-              payload: { status: 'ANSWERED', note: `Chờ MKLOG xác nhận đồng tiền của ${fx.rawText}` },
+              payload: { status: 'ANSWERED', note: `Chờ nhà cung cấp xác nhận đồng tiền của ${fx.rawText}` },
             },
           ],
           isResolvedNow: false,
@@ -822,9 +822,10 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   }
 
   // Đối soát: mỗi sheet còn ô trông như giá chưa được đọc phải được xác nhận
-  for (const { kind, sheetName, count, sample: cells } of parserMeta.unreadCells || []) {
+  for (const { kind, sheetName, count, sample: cells, groups, readCount } of parserMeta.unreadCells || []) {
     const isText = kind === 'TEXT';
     const isReadback = kind === 'READBACK';
+    const isZone = kind === 'ZONE';
     const sample = cells.map((c) => `${c.cellAddress}=${c.value}`).join(isText ? '\n' : ', ');
     desiredQuestions.push({
       questionKey: `${isText ? 'UNREAD_TEXT' : isReadback ? 'READBACK_MISMATCH' : 'UNREAD_CELLS'}:${sheetName}`,
@@ -835,20 +836,67 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       relatedRuleId: null,
       questionVi: isReadback
         ? `Sheet "${sheetName}" có ${count} ô giá lưu khác với file gốc. Đã đối chiếu file gốc chưa?`
+        : isZone
+        ? `Sheet "${sheetName}" có ${count} ô số (trông như mã vùng, mã bưu chính) nhưng chưa đọc được dòng nào. Có cần dùng bảng này không?`
         : isText
         ? `Sheet "${sheetName}" còn ${count} câu có số tiền chưa thành phụ phí. Đã đối chiếu file gốc chưa?`
         : `Sheet "${sheetName}" còn ${count} ô số chưa được đọc vào bảng giá. Đã đối chiếu file gốc chưa?`,
-      contextVi: `${sample}${count > cells.length ? `, … và ${count - cells.length} mục khác` : ''}`,
+      contextVi: [
+        readCount ? `Đã đọc ${readCount} ô giá, còn ${count} ô chưa đọc (${Math.round((count / (readCount + count)) * 100)}%).` : '',
+        ...(groups ?? []).map((g) => `Cột ${g.column}${g.header ? ` "${g.header}"` : ''}: ${g.count} ô, từ ${g.min.toLocaleString('vi-VN')} đến ${g.max.toLocaleString('vi-VN')} (từ ô ${g.firstCell})`),
+        `${sample}${count > cells.length ? `, … và ${count - cells.length} mục khác` : ''}`,
+      ].filter(Boolean).join('\n'),
       suggestedOptions: [
         {
           label: isReadback
             ? 'Đã đối chiếu: giá đã lưu là đúng'
+            : isZone
+            ? 'Đã xem file gốc: bảng này không cần dùng để tính giá'
             : isText
             ? 'Đã đối chiếu: các câu này không cần đưa vào tính giá'
             : 'Đã đối chiếu: các ô này không phải giá cần lấy',
           value: 'ACK_UNREAD_OK',
           action: 'ACK_ALERT',
           payload: { status: 'ANSWERED', note: `Người duyệt xác nhận bỏ qua ${count} ${isText ? 'câu' : 'ô'}` },
+        },
+        ...(isReadback
+          ? []
+          : [
+              {
+                label: 'Có cần dùng: hệ thống chưa tự tính, nhắc người báo giá',
+                value: 'UNREAD_NEEDED',
+                action: 'HOLD_UNREAD' as const,
+                payload: { status: 'ANSWERED', sheet: sheetName, cells: sample, count },
+              },
+            ]),
+      ],
+      isResolvedNow: false,
+    });
+  }
+
+  // Sheet bị ẩn trong file nhưng vẫn có giá: thường là bảng cũ hoặc nội bộ, không tự tin dùng
+  for (const { sheetName, priceCount } of parserMeta.hiddenSheets || []) {
+    desiredQuestions.push({
+      questionKey: `HIDDEN_SHEET:${sheetName}`,
+      category: 'AI_NOTE',
+      severity: 'BLOCKER',
+      targetSheet: sheetName,
+      targetCellOrRef: null,
+      relatedRuleId: null,
+      questionVi: `Sheet "${sheetName}" đang bị ẩn trong file nhưng có ${priceCount} dòng giá. Có dùng bảng giá này không?`,
+      contextVi: 'Sheet ẩn thường là bảng cũ hoặc để tính nội bộ. Mở file gốc (chuột phải tên sheet → Hiện) rồi đối chiếu ngày áp dụng và giá với các sheet còn lại.',
+      suggestedOptions: [
+        {
+          label: 'Có, sheet này đang áp dụng — dùng',
+          value: 'ACK_HIDDEN_USE',
+          action: 'ACK_ALERT',
+          payload: { status: 'ANSWERED', note: `Người duyệt xác nhận dùng sheet ẩn ${sheetName}` },
+        },
+        {
+          label: 'Không, bảng cũ hoặc nội bộ — bỏ sheet này khỏi bảng giá',
+          value: 'DROP_HIDDEN_SHEET',
+          action: 'DROP_SHEET',
+          payload: { sheet_name: sheetName },
         },
       ],
       isResolvedNow: false,
@@ -1044,6 +1092,22 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         }),
       ),
     );
+  }
+
+  // Nhóm vùng xa đã duyệt hết thì không còn trong danh sách cần hỏi: đóng câu còn mở
+  const staleRemote = existingRows.filter(
+    (r) => r.status === 'OPEN' && r.questionKey.startsWith('REMOTE_ZIP_GROUP:') && !dedupedMap.has(r.questionKey),
+  );
+  for (const row of staleRemote) {
+    await ctx.prisma.clarificationQuestion.update({
+      where: { id: row.id },
+      data: {
+        status: 'ANSWERED',
+        answerRaw: row.answerRaw ?? 'Đã xử lý trực tiếp trên bảng kiểm duyệt',
+        answeredBy: row.answeredBy ?? 'SYSTEM_EXTRACTOR',
+        answeredAt: row.answeredAt ?? nowIso,
+      },
+    });
   }
 
   // Tỷ giá là cấu hình chung: đã nhập ở file khác thì file này không hỏi lại

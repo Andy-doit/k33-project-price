@@ -92,10 +92,17 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
     if (n >= 0.1 && n <= 1000) return { from: n, to: n, unitHint: 'KG' };
     return null;
   }
-  if (/^\d+([.,]\d+)?KG$/.test(clean)) {
-    const n = parseFloat(clean.replace('KG', '').replace(',', '.'));
+  if (/^\d+([.,]\d+)?KGS?$/.test(clean)) {
+    const n = parseFloat(clean.replace(/KGS?/, '').replace(',', '.'));
     if (n >= 0.1 && n <= 50000) return { from: n, to: n, unitHint: 'KG' };
     return null;
+  }
+
+  // "COMBO 5KG": một giá trọn cho đúng mức cân đó
+  const combo = clean.match(/^COMBO(\d+(?:[.,]\d+)?)KG$/);
+  if (combo) {
+    const n = parseFloat(combo[1].replace(',', '.'));
+    return n > 0 && n <= 1000 ? { from: n, to: n, unitHint: 'KG' } : null;
   }
 
   // CBM Ranges & Open-ended ("0.5 - 5 CBM", "5.5 - 10 CBM", "10.5CBM >", ">10CBM")
@@ -112,16 +119,18 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
   }
 
   // Range (21-45KG, 21KG-49KG, 100KG-299KG, 0.5-2KG)
-  const rangeMatch = clean.match(/^(?:TỪ|FROM|>)?(\d+(?:[.,]\d+)?)(?:KG)?[-–](\d+(?:[.,]\d+)?)(?:KG)?$/);
+  const rangeMatch = clean.match(/^(?:TỪ|FROM|>|\+)?(\d+(?:[.,]\d+)?)(?:KGS?)?[-–]+(\d+(?:[.,]\d+)?)(?:KGS?)?$/);
   if (rangeMatch) {
     const from = parseFloat(rangeMatch[1].replace(',', '.'));
-    const to = parseFloat(rangeMatch[2].replace(',', '.'));
+    let to = parseFloat(rangeMatch[2].replace(',', '.'));
+    // "300.1-1.000": dấu chấm ở số cuối là hàng nghìn khi đọc thập phân sẽ nhỏ hơn số đầu
+    if (to < from && /^\d{1,3}[.,]\d{3}$/.test(rangeMatch[2])) to = Number(rangeMatch[2].replace(/[.,]/, ''));
     if (from > 0 && to >= from) return { from, to, unitHint: 'KG' };
   }
 
   // Plus / From / Greater than (22KG+, 100+, >21KG, TỪ 30KG, TỪ 2000KG, FROM 30KG)
   const plusMatch = clean.match(
-    /^(TỪ|TRÊN|FROM|ABOVE|>=|>|<|DƯỚI)?(\d+(?:[.,]\d+)?)(?:KG)?(\+)?$/i,
+    /^(TỪ|TRÊN|FROM|ABOVE|>=|>|<|DƯỚI)?(\d+(?:[.,]\d+)?)(?:KGS?)?(\+)?$/i,
   );
   if (plusMatch && (plusMatch[1] || plusMatch[3] || clean.includes('KG'))) {
     const prefix = (plusMatch[1] || '').toUpperCase();

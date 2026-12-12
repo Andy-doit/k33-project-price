@@ -3,10 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReplaceWarning } from '@/components/features/intake-gate/ReplaceWarning';
+import type { ReplaceMode } from '@/types/pricing';
 
-const batch = (id: string, status: string, filename: string, partner = 'SPT') => ({
-  id, batch_status: status, source_filename: filename, partner_id: partner, partner_name: partner,
-});
+const show = (mode: ReplaceMode) => {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ same: ['cu.xlsx'], other: ['khac-dich-vu.xlsx'] }), { status: 200 }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReplaceWarning batchId="moi" mode={mode} />
+    </QueryClientProvider>,
+  );
+};
 
 afterEach(() => {
   cleanup();
@@ -14,18 +20,15 @@ afterEach(() => {
 });
 
 describe('cảnh báo thay thế bảng giá', () => {
-  it('nêu đúng file cùng nhà cung cấp sẽ ngừng dùng, không kể nhà khác', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify([
-      batch('moi', 'PENDING_REVIEW', 'moi.xlsx'),
-      batch('cu', 'ACTIVE', 'cu.xlsx'),
-      batch('khac', 'ACTIVE', 'khac.xlsx', 'MKLOG'),
-    ]), { status: 200 }));
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ReplaceWarning batchId="moi" mode="REPLACE_ALL" />
-      </QueryClientProvider>,
-    );
+  it('thay cùng dịch vụ: nêu file ngừng dùng và file vẫn giữ', async () => {
+    show('REPLACE_SAME');
     expect(await screen.findByText('cu.xlsx')).toBeTruthy();
-    expect(screen.queryByText('khac.xlsx')).toBeNull();
+    expect(screen.getByText('Vẫn áp dụng (khác dịch vụ):')).toBeTruthy();
+  });
+
+  it('thay cả đại lý: mọi file đều nằm trong danh sách ngừng dùng', async () => {
+    show('REPLACE_ALL');
+    expect(await screen.findByText('khac-dich-vu.xlsx')).toBeTruthy();
+    expect(screen.queryByText('Vẫn áp dụng (khác dịch vụ):')).toBeNull();
   });
 });

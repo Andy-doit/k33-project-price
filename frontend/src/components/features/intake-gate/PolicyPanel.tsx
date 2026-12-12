@@ -1,3 +1,4 @@
+import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
 import { Layers, Search } from 'lucide-react';
 import { Button, Select, Checkbox, Input } from '@/components/ui';
 import { PolicyRuleActions } from '../PolicyRuleActions';
@@ -9,7 +10,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
   const {
     reviewView, policySheetFilter, setPolicySheetFilter, policyCatFilter, setPolicyCatFilter,
     policySearch, setPolicySearch, policyOnlyNeedReview, setPolicyOnlyNeedReview, isBulkReviewing,
-    isBatchLocked, batchSummary, reviewRuleMutation, handleReviewRule, handleBulkReview,
+    isBatchLocked, batchSummary, reviewRuleMutation, handleReviewRule, handleBulkReview, currentBatch,
   } = model;
   if (!batchSummary) return null;
   return (
@@ -25,8 +26,10 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
             );
             const activeCount = allRules.filter((r) => ['ACTIVE', 'APPROVED'].includes(r.rule_status)).length;
             const holdCount = allRules.filter((r) => r.rule_status === 'HOLD').length;
-            const needReviewCount = allRules.filter((r) => r.rule_status === 'NEED_REVIEW').length;
-            const pendingCount = allRules.length - activeCount - holdCount - needReviewCount;
+            const needReviewCount = allRules.filter(isRequiredRule).length;
+            const onDemandCount = allRules.filter(isOnDemandRule).length;
+            const pendingCount = allRules.length - activeCount - holdCount - needReviewCount - onDemandCount;
+            const canReviewLater = ['APPROVED', 'SCHEDULED', 'ACTIVE'].includes(currentBatch?.batch_status || '');
             const filteredRules = allRules.filter((r) => {
               if (policySheetFilter && r.source_sheet_name !== policySheetFilter) return false;
               if (policyCatFilter && r.rule_category !== policyCatFilter) return false;
@@ -62,6 +65,11 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                     {pendingCount > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold tabular-nums">
                         Chờ rà: {pendingCount}
+                      </span>
+                    )}
+                    {onDemandCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-900 text-[10px] font-semibold tabular-nums">
+                        Chưa duyệt, duyệt khi cần: {onDemandCount}
                       </span>
                     )}
                     {needReviewCount > 0 && (
@@ -222,7 +230,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                           : 'bg-amber-100 text-amber-800'
                                     }`}
                                   >
-                                    {RULE_STATUS_LABEL[f.rule_status] || f.rule_status}
+                                    {isOnDemandRule(f) ? 'Chưa duyệt' : RULE_STATUS_LABEL[f.rule_status] || f.rule_status}
                                   </span>
                                 </div>
                                 <div className="font-semibold text-slate-900">
@@ -252,7 +260,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                     </div>
                                   )}
                                 </div>
-                                {!isBatchLocked && (
+                                {(!isBatchLocked || (canReviewLater && isOnDemandRule(f))) && (
                                   <PolicyRuleActions
                                     rule={f}
                                     pending={reviewRuleMutation.isPending || isBulkReviewing}

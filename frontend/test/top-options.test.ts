@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { servesZip, topServices } from '@/lib/top-options';
+import { topServices } from '@/lib/top-options';
 import type { CompareQuoteOption } from '@/types/pricing';
 
 const option = (sheet_name: string, dest_zone: string, sell_price: number): CompareQuoteOption => ({
@@ -12,7 +12,6 @@ describe('top dịch vụ', () => {
   it('gom các vùng của một dịch vụ và tách đường biển', () => {
     const top = topServices(
       [option('SEA US', 'Zipcode 9 , 8', 200), option('SEA US', 'Zipcode 4', 180), option('AIR US', 'UST - Cali 7 - 15 Ngày', 300), option('AIR US', 'UST - Ngoài Cali', 320)],
-      '',
     );
     expect(top.SEA.map((g) => [g.min, g.max, g.zones])).toEqual([[180, 200, 2]]);
     expect(top.AIR.map((g) => [g.min, g.max, g.zones])).toEqual([[300, 320, 2]]);
@@ -27,16 +26,8 @@ describe('top dịch vụ', () => {
         option('SEA ÚC', 'TOLL · Remote 1', 220),
         option('AIR US', 'USA Hàng Khó · CHANNEL : USK 7 - 15 Ngày Ups Ground', 130),
       ],
-      '',
     );
     expect(top.AIR.map((g) => g.zones)).toEqual([2, 1]);
     expect(top.SEA.map((g) => g.zones)).toEqual([2]);
-  });
-
-  it('có mã bưu chính thì chỉ lấy đúng vùng', () => {
-    expect(servesZip('Zipcode 9 , 8', 'USA', '90001')).toBe(true);
-    expect(servesZip('Zipcode 4', 'USA', '90001')).toBe(false);
-    expect(servesZip('UST - Ngoài Cali', 'USA', '90001')).toBe(false);
-    expect(servesZip('FEDEX · BANG CALI', 'USA', '10001')).toBe(false);
   });
 });

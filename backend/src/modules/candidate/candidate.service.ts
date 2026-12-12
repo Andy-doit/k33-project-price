@@ -1,7 +1,14 @@
+import { activeSiblings, ReplaceMode } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { loadPriceChanges } from './price-change';
-import { isUnreviewedRule, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
+import {
+  INFO_ONLY_FILTER,
+  isOptionalRule,
+  isUnreviewedRule,
+  OPTIONAL_RULE_FILTERS,
+  UNREVIEWED_RULE_FILTERS,
+} from '@domain/rule-review';
 import { heldFuelSheets } from '@domain/fuel-hold';
 import { applyTierAmounts, hasPricedTiers, TierAmountEdits } from '@domain/rule-tiers';
 import {
@@ -50,6 +57,37 @@ function carriedRuleStatus(rule: {
   }
   // Khoản người đã duyệt thì giữ nguyên chữ ký duyệt; dòng thuần thông tin chờ duyệt theo batch
   return rule.verifiedBy ? 'APPROVED' : 'PENDING_REVIEW';
+}
+
+const LOCKED_MESSAGE =
+  'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.';
+/** Bảng ở các trạng thái này còn duyệt được khoản "duyệt khi cần" */
+const LATE_REVIEW_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
+
+/** Chỉ lần duyệt ĐẦU TIÊN; khoản đã có người chốt thì muốn đổi phải tạo bản chỉnh sửa */
+function canReviewAfterLock(rule: {
+  ruleCategory: string;
+  chargeScope: string;
+  ruleStatus: string;
+  verifiedBy: string | null;
+}): boolean {
+  return isOptionalRule(rule) && !rule.verifiedBy && ['PENDING_REVIEW', 'NEED_REVIEW'].includes(rule.ruleStatus);
+}
+
+function lateReviewData(
+  batch: { batchStatus: string | null; effectiveFrom: string | null; effectiveTo: string | null },
+  decision: 'APPROVED' | 'HOLD',
+  reviewer: string,
+  nowIso: string,
+) {
+  if (decision === 'HOLD') return { ruleStatus: 'HOLD' };
+  const live = batch.batchStatus === 'ACTIVE';
+  return {
+    ruleStatus: live ? 'ACTIVE' : 'APPROVED',
+    effectiveFrom: batch.effectiveFrom,
+    effectiveTo: batch.effectiveTo,
+    ...(live ? { activatedBy: reviewer, activatedAt: nowIso } : {}),
+  };
 }
 
 function computeBaselineAllin(
@@ -385,7 +423,7 @@ export class CandidateService {
   public async approveBatch(
     id: string,
     reviewerName?: string,
-    _replaceMode: 'REPLACE_ALL' | 'KEEP_OLD' = 'REPLACE_ALL',
+    _replaceMode: ReplaceMode = 'REPLACE_SAME',
     effectiveFromInput?: string,
     effectiveToInput?: string,
   ) {
@@ -438,7 +476,12 @@ export class CandidateService {
       const countUnreviewed = (ruleCategory: { equals?: string; not?: string }) =>
         batch.receiptId
           ? tx.surchargeRule.count({
-              where: { receiptId: batch.receiptId, ruleCategory, OR: UNREVIEWED_RULE_FILTERS },
+              where: {
+              receiptId: batch.receiptId,
+              ruleCategory,
+              OR: UNREVIEWED_RULE_FILTERS,
+              NOT: { OR: OPTIONAL_RULE_FILTERS },
+            },
             })
           : 0;
       const unreviewedZips = await countUnreviewed({ equals: 'REMOTE_ZIPCODE' });
@@ -517,12 +560,20 @@ export class CandidateService {
       });
 
       if (batch.receiptId) {
+        // Khoản mang chữ "đã duyệt" mà không có người duyệt (dữ liệu cũ) không được theo bảng lên dùng
         await tx.surchargeRule.updateMany({
           where: {
             receiptId: batch.receiptId,
-            ruleStatus: 'PENDING_REVIEW',
+            ruleStatus: { in: ['APPROVED', 'ACTIVE'] },
+            verifiedBy: null,
+            NOT: INFO_ONLY_FILTER,
           },
-          // Còn lại chỉ là dòng thuần thông tin: kích hoạt được nhưng không ghi tên người duyệt
+          data: { ruleStatus: 'PENDING_REVIEW' },
+        });
+        await tx.surchargeRule.updateMany({
+          // Chỉ dòng thuần thông tin được đi cùng bảng (không ghi tên người duyệt).
+          // Khoản "duyệt khi cần" chưa duyệt phải giữ nguyên là chưa duyệt.
+          where: { receiptId: batch.receiptId, ruleStatus: 'PENDING_REVIEW', ...INFO_ONLY_FILTER },
           data: { ruleStatus: 'APPROVED' },
         });
         await tx.surchargeRule.updateMany({
@@ -546,15 +597,23 @@ export class CandidateService {
     });
   }
 
+  /** Cho người duyệt thấy trước file nào sẽ ngừng dùng theo từng cách thay thế. */
+  public async replacePreview(id: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({ where: { id }, include: { receipt: true } });
+    if (!batch) throw new NotFoundException('Không tìm thấy đợt bóc tách!');
+    const { same, other } = await activeSiblings(this.prisma, id, batch.receipt?.partnerId || '');
+    return { same: same.map((b) => b.sourceFilename), other: other.map((b) => b.sourceFilename) };
+  }
+
   /**
    * Step 2 of P0 Lifecycle (B02 §3 · DA-CP03/Q08 §7.2–7.3):
    * Activate an APPROVED (or SCHEDULED) batch into live P0 storage (`ACTIVE`),
-   * superseding prior ACTIVE batches of the same partner when `REPLACE_ALL`.
+   * superseding prior ACTIVE batches of the same service (`REPLACE_SAME`) or of the whole partner (`REPLACE_ALL`).
    */
   public async activateBatch(
     id: string,
     activatorName?: string,
-    replaceMode: 'REPLACE_ALL' | 'KEEP_OLD' = 'REPLACE_ALL',
+    replaceMode: ReplaceMode = 'REPLACE_SAME',
     effectiveFromInput?: string,
     effectiveToInput?: string,
   ) {
@@ -604,7 +663,13 @@ export class CandidateService {
       let supersededCount = 0;
       let scheduledCutoverCount = 0;
 
-      if (replaceMode === 'REPLACE_ALL' && batch.receipt?.partnerId) {
+      const siblings = replaceMode !== 'KEEP_OLD' && batch.receipt?.partnerId
+        ? await activeSiblings(tx, id, batch.receipt.partnerId)
+        : { same: [], other: [] };
+      const replaced = replaceMode === 'REPLACE_ALL' ? [...siblings.same, ...siblings.other] : siblings.same;
+      const replacedIds = replaced.map((b) => b.id);
+
+      if (replacedIds.length > 0) {
         if (isScheduledFuture) {
           const dt = new Date(`${effectiveFrom}T00:00:00Z`);
           dt.setUTCDate(dt.getUTCDate() - 1);
@@ -612,9 +677,7 @@ export class CandidateService {
 
           const res = await tx.candidateBatch.updateMany({
             where: {
-              id: { not: id },
-              batchStatus: 'ACTIVE',
-              receipt: { partnerId: batch.receipt.partnerId },
+              id: { in: replacedIds },
               OR: [{ effectiveTo: null }, { effectiveTo: { gt: dayBefore } }],
             },
             data: { effectiveTo: dayBefore },
@@ -623,9 +686,7 @@ export class CandidateService {
         } else {
           const res = await tx.candidateBatch.updateMany({
             where: {
-              id: { not: id },
-              batchStatus: 'ACTIVE',
-              receipt: { partnerId: batch.receipt.partnerId },
+              id: { in: replacedIds },
             },
             data: {
               batchStatus: 'SUPERSEDED',
@@ -648,7 +709,9 @@ export class CandidateService {
       });
 
       if (!isScheduledFuture && batch.receiptId) {
-        if (replaceMode === 'REPLACE_ALL' && batch.receipt?.partnerId) {
+        // Thay cả đại lý: tắt mọi quy tắc cũ. Thay cùng dịch vụ: chỉ tắt quy tắc của các file bị thay.
+        const oldReceipts = replaced.map((b) => b.receiptId).filter((r): r is string => Boolean(r) && r !== batch.receiptId);
+        if (batch.receipt?.partnerId && (replaceMode === 'REPLACE_ALL' || oldReceipts.length > 0) && replaceMode !== 'KEEP_OLD') {
           await tx.surchargeRule.updateMany({
             where: {
               partnerId: batch.receipt.partnerId,
@@ -666,7 +729,7 @@ export class CandidateService {
                 ],
               },
               ruleStatus: 'ACTIVE',
-              receiptId: { not: batch.receiptId },
+              receiptId: replaceMode === 'REPLACE_ALL' ? { not: batch.receiptId } : { in: oldReceipts },
             },
             data: {
               ruleStatus: 'SUPERSEDED',
@@ -1034,10 +1097,9 @@ export class CandidateService {
       if (!batch) {
         throw new NotFoundException('Không tìm thấy đợt bảng giá này.');
       }
-      if (batch.batchStatus !== 'PENDING_REVIEW') {
-        throw new ConflictException(
-          'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.',
-        );
+      const locked = batch.batchStatus !== 'PENDING_REVIEW';
+      if (locked && !LATE_REVIEW_STATUSES.includes(batch.batchStatus || '')) {
+        throw new ConflictException(LOCKED_MESSAGE);
       }
       const rules = await tx.surchargeRule.findMany({
         where: { id: { in: ids }, receiptId: batch.receiptId },
@@ -1050,17 +1112,25 @@ export class CandidateService {
       const accepted: string[] = [];
       for (const rule of rules) {
         let reason = '';
-        if (ruleStatus === 'APPROVED') {
+        if (locked && !canReviewAfterLock(rule)) reason = 'bảng đã chốt, muốn đổi hãy tạo bản chỉnh sửa';
+        else if (ruleStatus === 'APPROVED') {
           if (rule.ruleCategory === 'UNSUPPORTED_RULE') reason = 'chưa có công thức tự tính';
           else if (!(rule.surchargeAmount > 0) && !hasPricedTiers(rule.tiersJson)) reason = 'không có số tiền';
         }
         if (reason) skipped.push({ id: rule.id, name: rule.commodityNameVi || rule.commodityCode || 'Quy tắc', reason });
         else accepted.push(rule.id);
       }
+      if (locked && accepted.length === 0 && rules.every((r) => !canReviewAfterLock(r))) {
+        throw new ConflictException(LOCKED_MESSAGE);
+      }
       if (accepted.length > 0) {
         await tx.surchargeRule.updateMany({
           where: { id: { in: accepted } },
-          data: { ruleStatus, verifiedBy: reviewer, verifiedAt: nowIso },
+          data: {
+            ...(locked ? lateReviewData(batch, ruleStatus, reviewer, nowIso) : { ruleStatus }),
+            verifiedBy: reviewer,
+            verifiedAt: nowIso,
+          },
         });
       }
       return { status: 'UPDATED', updated: accepted.length, skipped };
@@ -1087,13 +1157,13 @@ export class CandidateService {
     const batches = rule.receiptId
       ? await this.prisma.candidateBatch.findMany({
           where: { receiptId: rule.receiptId },
-          select: { batchStatus: true },
+          select: { batchStatus: true, effectiveFrom: true, effectiveTo: true },
         })
       : [];
-    if (batches.length > 0 && !batches.some((b) => b.batchStatus === 'PENDING_REVIEW')) {
-      throw new ConflictException(
-        'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.',
-      );
+    const locked = batches.length > 0 && !batches.some((b) => b.batchStatus === 'PENDING_REVIEW');
+    const lockedBatch = locked ? batches.find((b) => LATE_REVIEW_STATUSES.includes(b.batchStatus || '')) : undefined;
+    if (locked && (!lockedBatch || !canReviewAfterLock(rule) || !['APPROVED', 'HOLD'].includes(dto.rule_status))) {
+      throw new ConflictException(LOCKED_MESSAGE);
     }
 
     let surchargeAmount = dto.surcharge_amount;
@@ -1134,7 +1204,9 @@ export class CandidateService {
     const updated = await this.prisma.surchargeRule.update({
       where: { id: ruleId },
       data: {
-        ruleStatus: dto.rule_status,
+        ...(lockedBatch
+          ? lateReviewData(lockedBatch, dto.rule_status as 'APPROVED' | 'HOLD', reviewer, nowIso)
+          : { ruleStatus: dto.rule_status }),
         ...(surchargeAmount !== undefined ? { surchargeAmount } : {}),
         ...(dto.surcharge_unit ? { surchargeUnit: dto.surcharge_unit } : {}),
         ...(dto.currency ? { currency: dto.currency } : {}),

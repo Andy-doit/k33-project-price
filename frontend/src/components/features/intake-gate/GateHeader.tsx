@@ -24,7 +24,8 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             >
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.partner_name} · bản {b.version_number ?? 1} · {formatBatchStatus(b.batch_status)}
+                  {b.partner_name} · {(b.source_filename || b.batch_code).normalize('NFC')} · bản {b.version_number ?? 1} ·{' '}
+                  {formatBatchStatus(b.batch_status)}
                 </option>
               ))}
             </Select>

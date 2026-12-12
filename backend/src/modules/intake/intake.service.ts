@@ -1,8 +1,9 @@
+import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
-import { isUnreviewedRule, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
+import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
@@ -38,6 +39,7 @@ export interface BatchParserMetadata {
   validatorFindings?: ValidatorFinding[];
   fixedFxHints?: WorkbookParseResult['fixedFxHints'];
   unreadCells?: WorkbookParseResult['unreadCells'];
+  hiddenSheets?: WorkbookParseResult['hiddenSheets'];
   globalVatPolicy?: WorkbookParseResult['globalVatPolicy'];
   appliedSkillId?: string | null;
   appliedSkillCode?: string | null;
@@ -87,6 +89,7 @@ export function decodeParserMeta(raw: string | null | undefined): BatchParserMet
         validatorFindings: Array.isArray(parsed.validatorFindings) ? parsed.validatorFindings : [],
         fixedFxHints: Array.isArray(parsed.fixedFxHints) ? parsed.fixedFxHints : [],
         unreadCells: Array.isArray(parsed.unreadCells) ? parsed.unreadCells : [],
+        hiddenSheets: Array.isArray(parsed.hiddenSheets) ? parsed.hiddenSheets : [],
         globalVatPolicy: parsed.globalVatPolicy ?? null,
         appliedSkillId: parsed.appliedSkillId ?? null,
         appliedSkillCode: parsed.appliedSkillCode ?? null,
@@ -344,6 +347,7 @@ export class IntakeService {
         validatorFindings: parseOutput.validatorFindings ?? [],
         fixedFxHints: parseOutput.fixedFxHints ?? [],
         unreadCells: parseOutput.unreadCells ?? [],
+        hiddenSheets: parseOutput.hiddenSheets ?? [],
         globalVatPolicy: parseOutput.globalVatPolicy ?? null,
         guidanceUsed: parseOutput.ingestionMode === 'HYBRID_EXCEL_AI' ? guidance.used : [],
         appliedSkillId: skillApply?.skillId ?? null,
@@ -356,7 +360,7 @@ export class IntakeService {
         parseOutput.ingestionMode === 'AI_UNAVAILABLE' && parseOutput.items.length === 0
           ? 'AI_UNAVAILABLE'
           : 'PENDING_REVIEW';
-      const built = this.buildCandidateRows(parseOutput.items, batchId, detectedPid);
+      const built = this.buildCandidateRows(parseOutput.items, batchId, detectedPid, filename);
       validRows = built.validRows;
       warningRows = built.warningRows;
       totalRows = built.candidateRows.length;
@@ -381,7 +385,7 @@ export class IntakeService {
             warningRowsCount: warningRows,
           },
         });
-        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid);
+        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid, filename);
       }, WRITE_TX);
 
       batch = await this.finishIngest(batchId, finalStatus, skillApply);
@@ -469,6 +473,7 @@ export class IntakeService {
     surcharges: ExtractedSurchargeRule[],
     receiptId: string,
     partnerId: string,
+    sourceFilename: string,
   ) {
     return surcharges.map((s) => {
       const ruleStatus =
@@ -479,9 +484,12 @@ export class IntakeService {
         id: uuidv4(),
         receiptId,
         partnerId,
-        serviceCode: s.serviceCode || null,
+        serviceCode: s.serviceCode ? serviceCodeWithOrigin(s.serviceCode, partnerId, originOf(sourceFilename)) : null,
         ruleCategory: s.ruleCategory,
-        chargeScope: s.chargeScope || 'SHIPMENT_CONDITIONAL',
+        chargeScope:
+          s.ruleCategory === 'UNSUPPORTED_RULE' && isConditionalNote(`${s.commodityNameVi ?? ''} ${s.notes ?? ''}`)
+            ? 'SHIPMENT_CONDITIONAL'
+            : s.chargeScope || 'SHIPMENT_CONDITIONAL',
         targetRegion: s.targetRegion,
         commodityCode: s.commodityCode || null,
         commodityNameVi: s.commodityNameVi || null,
@@ -506,7 +514,9 @@ export class IntakeService {
     parsedItems: StandardParsedItem[],
     batchId: string,
     partnerId: string,
+    sourceFilename: string,
   ) {
+    const origin = originOf(sourceFilename);
     let validRows = 0;
     let warningRows = 0;
     const candidateRows = parsedItems.map((item, idx) => {
@@ -528,14 +538,14 @@ export class IntakeService {
         rowSequence: idx + 1,
         partnerId,
         carrierCode: item.carrierCode || 'SPECIAL_LINE',
-        serviceCode: item.serviceCode,
+        serviceCode: serviceCodeWithOrigin(item.serviceCode, partnerId, origin),
         serviceName: item.serviceName,
         serviceType: 'FLAT',
         regionCode: item.regionCode,
-        destZone: item.destZone,
+        destZone: destZoneWithOrigin(item.destZone, origin),
         weightFrom: item.weightFrom,
         weightTo: item.weightTo,
-        weightStep: 0.5,
+        weightStep: item.weightStep ?? 0.5,
         minBillableWeight: item.minBillableWeight ?? null,
         rateUnit: item.rateUnit || 'PER_SHIPMENT',
         currency: item.currency || 'VND',
@@ -598,6 +608,7 @@ export class IntakeService {
     candidateRows: ReturnType<IntakeService['buildCandidateRows']>['candidateRows'],
     receiptId: string,
     partnerId: string,
+    sourceFilename: string,
   ) {
     // Chia lô vì SQLite giới hạn số tham số mỗi câu lệnh
     const CHUNK_SIZE = 500;
@@ -605,7 +616,7 @@ export class IntakeService {
       await tx.candidateItem.createMany({ data: candidateRows.slice(i, i + CHUNK_SIZE) });
     }
 
-    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId);
+    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId, sourceFilename);
     for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
       await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + CHUNK_SIZE) });
     }
@@ -714,6 +725,7 @@ export class IntakeService {
       validatorFindings: parseOutput.validatorFindings ?? [],
       fixedFxHints: parseOutput.fixedFxHints ?? [],
       unreadCells: parseOutput.unreadCells ?? [],
+        hiddenSheets: parseOutput.hiddenSheets ?? [],
       globalVatPolicy: parseOutput.globalVatPolicy ?? null,
       guidanceUsed: parseOutput.ingestionMode === 'HYBRID_EXCEL_AI' ? guidance.used : [],
       appliedSkillId: skillApply?.skillId ?? null,
@@ -725,6 +737,7 @@ export class IntakeService {
       parseOutput.items,
       batch.id,
       batch.receipt.partnerId,
+      batch.receipt.sourceFilename,
     );
     const nextStatus =
       parseOutput.ingestionMode === 'AI_UNAVAILABLE' && built.candidateRows.length === 0
@@ -742,7 +755,7 @@ export class IntakeService {
       await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
       await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
 
-      await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx);
+      await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx, batch.receipt.sourceFilename);
 
       await tx.candidateBatch.update({
         where: { id: batch.id },
@@ -1124,6 +1137,7 @@ export class IntakeService {
         min_surcharge_amount: f.minSurchargeAmount ?? null,
         tiers_json: f.tiersJson ?? null,
         rule_status: isUnreviewedRule(f) ? 'NEED_REVIEW' : f.ruleStatus,
+        blocks_approval: blocksApproval(f),
         source_sheet_name: f.sourceSheetName,
         source_row_index: f.sourceRowIndex,
         notes: f.notes,

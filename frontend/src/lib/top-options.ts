@@ -28,30 +28,17 @@ const priceOf = (o: CompareQuoteOption) => o.sell_price ?? o.level3_final_allin;
 export const transportMode = (o: CompareQuoteOption): TransportMode =>
   SEA.test(`${o.sheet_name ?? ''} ${o.dest_zone ?? ''}`.normalize('NFC')) ? 'SEA' : 'AIR';
 
-/** Mã bưu chính Mỹ 90000–96199 là bang California. Chỉ loại khi chữ trong file nói rõ vùng. */
-export function servesZip(destZone: string, region: string, zip: string): boolean {
-  const code = zip.trim();
-  if (!code) return true;
-  const zone = destZone.normalize('NFC');
-  const list = /zip\s*code\s*((?:\d+\s*,?\s*)+)/i.exec(zone);
-  if (list) return list[1].split(/[\s,]+/).filter(Boolean).some((prefix) => code.startsWith(prefix));
-  if (region !== 'USA' || !/^\d{5}/.test(code)) return true;
-  const california = Number(code.slice(0, 3)) >= 900 && Number(code.slice(0, 3)) <= 961;
-  if (/ngoài\s*cali|các\s*bang\s*còn\s*lại/i.test(zone)) return !california;
-  return /cali/i.test(zone) ? california : true;
-}
-
 function serviceKey(o: CompareQuoteOption): string {
   const name = (o.dest_zone ?? '').normalize('NFC').replace(ZONE_WORDS, ' ').replace(new RegExp(`[^${LETTERS}]+`, 'g'), ' ').trim().toLowerCase();
   return [o.partner_id, o.sheet_name ?? '', name, o.currency].join('|');
 }
 
-export function topServices(options: CompareQuoteOption[], zip: string, limit = 4): Record<TransportMode, ServiceGroup[]> {
+/** Việc lọc theo ZIP do máy chủ làm: phương án không phục vụ ZIP trả về is_quotable = false */
+export function topServices(options: CompareQuoteOption[], limit = 4): Record<TransportMode, ServiceGroup[]> {
   const groups = new Map<string, ServiceGroup>();
   for (const option of options) {
     const price = priceOf(option);
     if (!option.is_quotable || price === null || price === undefined) continue;
-    if (!servesZip(option.dest_zone ?? '', option.region, zip)) continue;
     const key = serviceKey(option);
     const group = groups.get(key);
     if (!group) {

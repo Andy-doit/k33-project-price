@@ -208,7 +208,7 @@ export class DomainPricingEngine {
       const gapUpper = kgRates.find((r) => weightAndDim < r.weightFrom);
       const reasonMsg =
         gapLower && gapUpper
-          ? `Mức cân ${weightAndDim}kg rơi vào khoảng hở trên bảng giá (${gapLower.weightTo}kg – ${gapUpper.weightFrom}kg) của sheet "${baseRateRow.provenance.sheetName || ''}". Không tự làm tròn lên ${gapUpper.weightFrom}kg — cần MKLOG xác nhận quy tắc.`
+          ? `Mức cân ${weightAndDim}kg rơi vào khoảng hở trên bảng giá (${gapLower.weightTo}kg – ${gapUpper.weightFrom}kg) của sheet "${baseRateRow.provenance.sheetName || ''}". Không tự làm tròn lên ${gapUpper.weightFrom}kg — cần hỏi lại nhà cung cấp quy tắc làm tròn.`
           : (() => {
               const lo = kgRates.reduce((m, r) => Math.min(m, r.weightFrom), Infinity);
               const hi = kgRates.reduce((m, r) => Math.max(m, r.weightTo), 0);
@@ -256,6 +256,24 @@ export class DomainPricingEngine {
         ],
         provenance: baseRateRow.provenance,
       };
+    }
+
+    // Cân nặng đúng mốc chung của hai mức khác giá ("đến 3kg" và "từ 3kg"): file không nói thuộc mức nào, không tự chọn
+    const sharedBoundary = kgRates.find(
+      (r) =>
+        r !== selectedRate &&
+        r.rateUnit === selectedRate!.rateUnit &&
+        r.baseRate !== selectedRate!.baseRate &&
+        chargeableWeightKg >= r.weightFrom &&
+        chargeableWeightKg <= r.weightTo,
+    );
+    if (sharedBoundary) {
+      assumptions.push({
+        code: 'WEIGHT_BOUNDARY_AMBIGUOUS',
+        messageVi: `Cân nặng ${chargeableWeightKg}kg đúng mốc giữa hai mức giá (${selectedRate.weightFrom}–${selectedRate.weightTo}kg và ${sharedBoundary.weightFrom}–${sharedBoundary.weightTo}kg) mà file không nói thuộc mức nào. Đang lấy mức ${selectedRate.weightFrom}–${selectedRate.weightTo}kg; hãy hỏi nhà cung cấp trước khi gửi khách.`,
+        priceImpact: 'UNKNOWN',
+        sourceRef: `Sheet ${selectedRate.provenance.sheetName || ''}`,
+      });
     }
 
     const effectiveMinWeight = selectedRate.minBillableWeight || 0;
@@ -483,10 +501,24 @@ export class DomainPricingEngine {
       (b) => matchesPricingRuleScope(b, selectedRate!) &&
         matchesRegionTarget(b.targetRegion, selectedRate!.regionCode),
     );
+    const notCharged = activeBlocks.filter((b) => b.ruleCategory === 'UNSUPPORTED_RULE');
+    if (notCharged.length > 0) {
+      // File ghi khoản "chưa gồm" mà hệ thống chưa tính được: vẫn ra cước cơ bản để so sánh, nhưng không được gửi khách như giá trọn gói.
+      const names = [...new Set(notCharged.map((b) => b.commodityNameVi.slice(0, 90)))].slice(0, 3).join('; ');
+      assumptions.push({
+        code: 'MANDATORY_FEE_NOT_CHARGED',
+        messageVi: `File ghi khoản chưa gồm trong giá (${names}). Giá này chưa có khoản đó nên chỉ để tham khảo, chưa gửi khách được.`,
+        priceImpact: 'RAISES',
+        sourceRef: notCharged[0].sourceSheetName ? `Sheet ${notCharged[0].sourceSheetName}` : undefined,
+      });
+    }
     for (const blk of activeBlocks) {
-      setLockReason(
-        `Sheet có thành phần/công thức đang ở trạng thái ${blk.ruleStatus} (${blk.commodityNameVi}) — cần Pricing xác minh trước khi kết luận ALL-IN (DA-CP03/Q06, RV-02).`,
-      );
+      // Khoản UNSUPPORTED đã thành giả định phía trên; các loại còn lại vẫn khóa giá
+      if (blk.ruleCategory !== 'UNSUPPORTED_RULE') {
+        setLockReason(
+          `Sheet có thành phần/công thức đang ở trạng thái ${blk.ruleStatus} (${blk.commodityNameVi}) — cần Pricing xác minh trước khi kết luận ALL-IN (DA-CP03/Q06, RV-02).`,
+        );
+      }
       breakdown.push({
         code: `BLOCK_${blk.ruleCategory}`,
         labelVi: `${blk.commodityNameVi} (${blk.ruleStatus})`,
@@ -628,7 +660,7 @@ export class DomainPricingEngine {
                 tierNote += ` [Khe hở đúng ${cnt} món (<5 / >5) → Tạm áp mức trên: ${formatMoney(fee, comCurrency)}]`;
                 assumptions.push({
                   code: `SURCHARGE_ITEM_BOUNDARY_${cnt}`,
-                  messageVi: `Phụ phí "${matchedCom.commodityNameVi}" hở ở đúng ${cnt} món (<5 và >5 món) — tạm áp mức trên ${formatMoney(fee, comCurrency)}; chờ MKLOG xác nhận.`,
+                  messageVi: `Phụ phí "${matchedCom.commodityNameVi}" hở ở đúng ${cnt} món (<5 và >5 món) — tạm áp mức trên ${formatMoney(fee, comCurrency)}; chờ nhà cung cấp xác nhận.`,
                   priceImpact: 'RAISES',
                   sourceRef: comSourceRef,
                 });
@@ -779,7 +811,7 @@ export class DomainPricingEngine {
         }
       } else {
         setLockReason(
-          `Đối tác ${selectedRate.partnerId} chưa có quy tắc phụ thu cho loại hàng "${req.commodityCode}" ở tuyến ${selectedRate.regionCode} (${selectedRate.provenance.sheetName || ''}).`,
+          `Đối tác ${selectedRate.partnerId} chưa có phụ thu đã duyệt cho loại hàng "${req.commodityCode}" ở tuyến ${selectedRate.regionCode} (${selectedRate.provenance.sheetName || ''}). Nếu file có khoản này, mở bảng giá và duyệt nó.`,
         );
         breakdown.push({
           code: 'SURCHARGE_CUSTOM',
@@ -832,7 +864,21 @@ export class DomainPricingEngine {
           setLockReason('Có nhiều quy tắc ZIP/Remote cùng khớp chưa xác minh quan hệ kết hợp (RV-06).');
         }
 
-        if (remoteInfo) {
+        if (options.heldRemoteZones?.length) {
+          const held = options.heldRemoteZones.join(', ');
+          setLockReason(
+            `Postcode "${zipInput}" thuộc nhóm vùng xa ${held} đang giữ lại, chưa tính được phí. Mở bảng giá và duyệt nhóm này rồi báo giá.`,
+          );
+          breakdown.push({
+            code: 'SURCHARGE_REMOTE_CHECK',
+            labelVi: `Phụ phí vùng xa (${held}) đang giữ lại`,
+            amount: 0,
+            status: 'UNKNOWN',
+            confidence: 'FROM_FILE',
+            sourceRef: `Sheet Remote ${postalRegion}`,
+            notes: `Postcode ${zipInput} nằm trong nhóm chưa được duyệt mức thu`,
+          });
+        } else if (remoteInfo) {
           const remConf: QuoteConfidence = options.isOpsConfirmedBatch ? 'OPS_CONFIRMED' : 'FROM_FILE';
           if (remoteInfo.surchargeAmount > 0) {
             const perPackage = remoteInfo.surchargeUnit === 'PER_PACKAGE';
@@ -915,9 +961,12 @@ export class DomainPricingEngine {
         } else if (matches.length === 0 && postalRegion === 'UK' && !isUkPostcode(zipInput)) {
           setLockReason(`Postcode "${zipInput}" không đúng dạng mã bưu chính UK, chưa đối chiếu được vùng xa.`);
         } else if (!options.partnerHasRemoteCatalog) {
-          setLockReason(
-            `Đối tác ${selectedRate.partnerId} chưa nạp danh mục ZIP/Postcode vùng xa (DAS/Remote), không tự kết luận nội thành Metro cho "${zipInput}" (RV-02).`,
-          );
+          // Vẫn ra giá để nội bộ tham khảo; cửa xuất báo giá chặn gửi khách theo dòng UNKNOWN bên dưới
+          assumptions.push({
+            code: 'REMOTE_AREA_UNCHECKED',
+            messageVi: `Chưa kiểm được vùng xa cho "${zipInput}" vì đại lý chưa gửi danh sách ZIP/Postcode vùng xa. Giá có thể tăng; chưa gửi khách được.`,
+            priceImpact: 'RAISES',
+          });
           breakdown.push({
             code: 'SURCHARGE_REMOTE_CHECK',
             labelVi: 'Kiểm tra phụ phí vùng xa (Postcode)',

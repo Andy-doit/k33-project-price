@@ -1,5 +1,6 @@
 'use client';
 
+import { isRequiredRule } from '@/lib/rule-review';
 import { Button, Input, Select, Modal, ModalTitle } from '@/components/ui';
 import React, { useState, useEffect } from 'react';
 import {
@@ -57,7 +58,7 @@ export function UploadDrawer({
   const { data: clarifications } = useBatchClarifications(resultBatchId);
   const { data: resultSummary } = useBatchSummary(resultBatchId);
   const requiredQuestions = clarifications?.summary.blocker_open ?? 0;
-  const rulesToCheck = (resultSummary?.mandatory_surcharges || []).filter((r) => r.rule_status === 'NEED_REVIEW').length;
+  const rulesToCheck = (resultSummary?.mandatory_surcharges || []).filter(isRequiredRule).length;
 
   const reading = jobs.some((j) => j.status === 'RUNNING');
   useEffect(() => {

@@ -7,7 +7,7 @@ export type BatchStatus =
   | 'SUPERSEDED'
   | 'REJECTED'
   | 'AI_UNAVAILABLE';
-export type ReplaceMode = 'REPLACE_ALL' | 'KEEP_OLD';
+export type ReplaceMode = 'REPLACE_SAME' | 'REPLACE_ALL' | 'KEEP_OLD';
 export type IngestionMode = 'HYBRID_EXCEL_AI' | 'AI_VISION' | 'RULE_ONLY_NO_AI' | 'AI_UNAVAILABLE';
 export type AiHealthStatus =
   | 'READY'
@@ -296,6 +296,8 @@ export interface BatchSummaryResponse {
     min_surcharge_amount?: number | null;
     tiers_json?: string | null;
     rule_status: string;
+    /** false = "duyệt khi cần": chưa duyệt vẫn chốt được bảng */
+    blocks_approval?: boolean;
     source_sheet_name: string | null;
     source_row_index: number | null;
     notes: string | null;

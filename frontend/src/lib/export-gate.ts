@@ -18,9 +18,27 @@ export function missingForFinalPrice(input: ExportInput): string[] {
   ].filter((v): v is string => Boolean(v));
 }
 
-export function exportBlockReason(quote: { is_preview?: boolean; is_quotable: boolean }): string | null {
+interface ExportableQuote {
+  is_preview?: boolean;
+  is_quotable: boolean;
+  /** Bản lưu: dòng kiểm tra vùng xa còn UNKNOWN. Bảng so sánh: giả định REMOTE_AREA_UNCHECKED. */
+  breakdown?: Array<{ code?: string; status?: string }>;
+  assumptions?: Array<{ code: string }>;
+}
+
+export function exportBlockReason(quote: ExportableQuote): string | null {
   if (quote.is_preview) return 'Bảng giá chưa duyệt nên chưa gửi khách được.';
   if (!quote.is_quotable) return 'Giá đang bị khóa nên chưa gửi khách được.';
+  const remoteUnchecked =
+    quote.assumptions?.some((a) => a.code === 'REMOTE_AREA_UNCHECKED') ||
+    quote.breakdown?.some((b) => b.code === 'SURCHARGE_REMOTE_CHECK' && b.status === 'UNKNOWN');
+  if (remoteUnchecked) return 'Chưa kiểm được phụ phí vùng xa nên chưa gửi khách được.';
+  if (quote.assumptions?.some((a) => a.code === 'WEIGHT_BOUNDARY_AMBIGUOUS')) {
+    return 'Cân nặng đúng mốc giữa hai mức giá mà file không nói thuộc mức nào nên chưa gửi khách được.';
+  }
+  if (quote.assumptions?.some((a) => a.code === 'MANDATORY_FEE_NOT_CHARGED')) {
+    return 'File ghi khoản phí chưa gồm trong giá mà hệ thống chưa tính được nên chưa gửi khách được.';
+  }
   return null;
 }
 

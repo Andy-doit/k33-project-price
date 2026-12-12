@@ -16,6 +16,13 @@ import { IntakeService, decodeParserMeta } from './intake.service';
 import { Request, Response } from 'express';
 import { UploadJob, UploadQueueService } from './upload-queue.service';
 
+/** Multer đọc tên file theo latin1; trình duyệt gửi UTF-8 nên tên tiếng Việt phải giải mã lại. */
+export function uploadedName(raw: string): string {
+  if ([...raw].some((c) => c.charCodeAt(0) > 255)) return raw;
+  const decoded = Buffer.from(raw, 'latin1').toString('utf8');
+  return decoded.includes('\uFFFD') ? raw : decoded;
+}
+
 const toJobView = (job: UploadJob) => ({
   id: job.id,
   filename: job.filename,
@@ -48,7 +55,7 @@ export class IntakeController {
     return toJobView(
       this.uploadQueue.submit({
         buffer: file.buffer,
-        filename: file.originalname,
+        filename: uploadedName(file.originalname),
         mimeType: file.mimetype,
         partnerId,
         model: model?.trim() || undefined,
@@ -85,7 +92,7 @@ export class IntakeController {
 
     if (file) {
       buffer = file.buffer;
-      filename = file.originalname;
+      filename = uploadedName(file.originalname);
       mimeType = file.mimetype;
     } else if (req.body && Buffer.isBuffer(req.body)) {
       buffer = req.body;

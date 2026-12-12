@@ -1,3 +1,4 @@
+import { REPLACE_MODES, ReplaceMode } from './replace-scope';
 import { Controller, Patch, Put, Post, Get, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean } from 'class-validator';
@@ -59,10 +60,10 @@ export class ApproveBatchDto {
   @IsOptional()
   @IsString()
   notes?: string;
-  @ApiProperty({ required: false, enum: ['REPLACE_ALL', 'KEEP_OLD'], default: 'REPLACE_ALL' })
+  @ApiProperty({ required: false, enum: REPLACE_MODES, default: 'REPLACE_SAME' })
   @IsOptional()
-  @IsIn(['REPLACE_ALL', 'KEEP_OLD'])
-  replace_mode?: 'REPLACE_ALL' | 'KEEP_OLD';
+  @IsIn(REPLACE_MODES)
+  replace_mode?: ReplaceMode;
 
   @ApiProperty({ required: false, example: '2026-12-01' })
   @IsOptional()
@@ -267,6 +268,12 @@ export class CandidateController {
       dto?.effective_from,
       dto?.effective_to,
     );
+  }
+
+  @Get('batches/:id/replace-preview')
+  @ApiOperation({ summary: 'File đang áp dụng của cùng đại lý: cùng dịch vụ và khác dịch vụ' })
+  async replacePreview(@Param('id') id: string) {
+    return this.candidateService.replacePreview(id);
   }
 
   @Post('batches/:id/activate')

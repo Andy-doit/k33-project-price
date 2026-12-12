@@ -9,7 +9,6 @@ const TITLES: Record<TransportMode, string> = { AIR: 'Đường bay', SEA: 'Đư
 
 interface TopServicesProps {
   options: CompareQuoteOption[];
-  destinationZip: string;
   showInternal: boolean;
 }
 
@@ -38,8 +37,8 @@ function Row({ group, rank, showInternal }: { group: ServiceGroup; rank: number;
   );
 }
 
-export function TopServices({ options, destinationZip, showInternal }: TopServicesProps) {
-  const top = topServices(options, destinationZip);
+export function TopServices({ options, showInternal }: TopServicesProps) {
+  const top = topServices(options);
   const modes = (['AIR', 'SEA'] as const).filter((mode) => top[mode].length > 0);
   if (modes.length === 0) return null;
   return (

@@ -117,6 +117,7 @@ export function isSurchargeSheet(sUpper: string): boolean {
     sUpper.includes('ZONE') ||
     sUpper.includes('DAS') ||
     sUpper.includes('REMOTE') ||
+    /V[ÙU]NG\s*(?:XA|S[ÂA]U)|VSVX|VXVX/.test(sUpper) ||
     sUpper.includes('PHU PHI') ||
     sUpper.includes('PHỤ PHÍ') ||
     sUpper.includes('SURCHARGE')

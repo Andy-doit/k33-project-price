@@ -1,5 +1,6 @@
 'use client';
 
+import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
 import { Button, Checkbox, Input } from '@/components/ui';
 import { useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
@@ -117,7 +118,7 @@ export function IntakeTaskBoard({
   const [applyAll, setApplyAll] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
-  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkMode, setBulkMode] = useState<'' | 'required' | 'onDemand'>('');
   const [dateDraft, setDateDraft] = useState('');
   const [fxDraft, setFxDraft] = useState<Record<string, string>>({});
   const [gridCell, setGridCell] = useState('');
@@ -140,7 +141,8 @@ export function IntakeTaskBoard({
   const blockers = open.filter((q) => q.severity === 'BLOCKER');
   // Khoản đã có câu hỏi bắt buộc thì chỉ hiện một lần, dưới dạng câu hỏi
   const askedRuleIds = new Set(blockers.map((q) => q.related_rule_id).filter(Boolean));
-  const toCheck = rules.filter((r) => r.rule_status === 'NEED_REVIEW');
+  const toCheck = rules.filter(isRequiredRule);
+  const onDemand = rules.filter(isOnDemandRule);
   const ruleIdsToCheck = new Set(toCheck.map((r) => r.id));
 
   // Từ hai sheet thiếu cùng một mục trở lên thì hỏi chung một lần
@@ -185,10 +187,18 @@ export function IntakeTaskBoard({
     ([group, tasks]): [string, PolicyRule[]] => [group, tasks.flatMap((t) => (t.kind === 'rule' ? [t.rule] : []))],
   );
   const bulkCount = ruleGroups.reduce((sum, [, list]) => sum + list.length, 0);
-  const showBulk = bulkMode && bulkCount > 0;
+  const onDemandGroups = Object.entries(
+    onDemand.reduce<Record<string, PolicyRule[]>>((groups, rule) => {
+      const label = RULE_LABEL[rule.rule_category || ''] || 'Phụ phí';
+      groups[label] = [...(groups[label] || []), rule];
+      return groups;
+    }, {}),
+  );
+  const showBulk = bulkMode === 'required' && bulkCount > 0;
+  const showOnDemand = bulkMode === 'onDemand' && onDemand.length > 0;
 
   const select = (key: string) => {
-    setBulkMode(false);
+    setBulkMode('');
     setDateDraft('');
     setFxDraft({});
     setGridCell('');
@@ -300,7 +310,7 @@ export function IntakeTaskBoard({
             <Button variant="secondary"
               type="button"
               aria-pressed={showBulk}
-              onClick={() => setBulkMode((v) => !v)}
+              onClick={() => setBulkMode((v) => (v === 'required' ? '' : 'required'))}
               className="m-2 w-[calc(100%-1rem)]"
             >
               {showBulk ? '← Xem từng việc' : `Duyệt / giữ nhiều khoản (${bulkCount})`}
@@ -308,6 +318,18 @@ export function IntakeTaskBoard({
           )}
           {renderList(required)}
           {required.length === 0 && <p className="px-3 py-3 text-xs text-emerald-700">Không còn việc bắt buộc.</p>}
+          {onDemand.length > 0 && (
+            <Button variant="plain"
+              type="button"
+              aria-pressed={showOnDemand}
+              onClick={() => setBulkMode((v) => (v === 'onDemand' ? '' : 'onDemand'))}
+              className={`block w-full border-t border-slate-200 px-3 py-2 text-left text-xs font-bold ${
+                showOnDemand ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              Phụ phí duyệt khi cần ({onDemand.length})
+            </Button>
+          )}
           {toggle('Nên xem, không chặn duyệt', optional.length, showOptional, () => setShowOptional((v) => !v))}
           {showOptional && renderList(optional)}
           {toggle('Đã trả lời', done.length, showDone, () => setShowDone((v) => !v))}
@@ -316,7 +338,15 @@ export function IntakeTaskBoard({
 
         <div ref={detailRef} className="min-h-0 min-w-0 scroll-mt-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-800">
           {showBulk ? (
-            <BulkRulePanel batchId={batchId} groups={ruleGroups} onNotify={onNotify} />
+            <BulkRulePanel key="required" batchId={batchId} groups={ruleGroups} onNotify={onNotify} />
+          ) : showOnDemand ? (
+            <div className="space-y-2">
+              <p className="rounded-lg bg-blue-50 px-3 py-2 text-blue-950">
+                Không bắt buộc: bảng vẫn chốt được. Khoản chưa duyệt thì chọn loại hàng đó sẽ chưa báo được giá. Có thể
+                duyệt sau, cả khi bảng đã đưa vào dùng.
+              </p>
+              <BulkRulePanel key="onDemand" batchId={batchId} groups={onDemandGroups} onNotify={onNotify} />
+            </div>
           ) : !current ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-slate-600">
               <CheckCircle2 className="h-8 w-8 text-emerald-600" />

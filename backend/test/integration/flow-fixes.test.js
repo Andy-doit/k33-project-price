@@ -242,7 +242,7 @@ test('khoản của bảng khác hoặc bảng đã chốt thì từ chối cả
   await assert.rejects(service.bulkReviewSurchargeRules(mine.id, [a, b], 'APPROVED'), /không thuộc/);
   assert.equal(await statusOf(a), 'NEED_REVIEW');
   const locked = await seed('APPROVED');
-  const c = await locked.rule('c');
+  const c = await locked.rule('c', { ruleCategory: 'MANDATORY_FEE' });
   await assert.rejects(service.bulkReviewSurchargeRules(locked.id, [c], 'HOLD'), /đã khóa/);
   assert.equal(await statusOf(c), 'NEED_REVIEW');
 });

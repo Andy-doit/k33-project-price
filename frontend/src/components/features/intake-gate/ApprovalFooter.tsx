@@ -105,6 +105,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
                 ['Phụ phí bạn đã duyệt', count(['APPROVED', 'ACTIVE'])],
                 ...(clear > 0 ? [['Phụ phí đọc rõ từ file, duyệt cùng', clear] as [string, number]] : []),
                 ['Khoản giữ lại, không dùng để báo giá', count(['HOLD'])],
+                ['Duyệt khi cần, chưa duyệt', count(['NEED_REVIEW'])],
               ];
               return (
                 <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
@@ -172,7 +173,8 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
               value={replaceMode}
               onChange={(e) => setReplaceMode(e.target.value as ReplaceMode)}
             >
-              <option value="REPLACE_ALL">Thay thế bảng giá cũ</option>
+              <option value="REPLACE_SAME">Thay bảng cũ cùng dịch vụ</option>
+              <option value="REPLACE_ALL">Thay mọi bảng của đại lý này</option>
               <option value="KEEP_OLD">Giữ song song bảng giá cũ</option>
             </Select>
             {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}

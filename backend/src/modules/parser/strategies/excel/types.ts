@@ -16,6 +16,8 @@ export interface ExtractedExcelItem {
   /** Hệ số quy đổi thể tích ghi trong file cho đúng khối cột này; trống = file không ghi. */
   dimDivisor?: number;
   rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM' | 'PER_STEP';
+  /** Kích thước một bước của dòng PER_STEP (kg); trống = 0,5. */
+  weightStep?: number;
   currency?: string;
   baseRate: number;
   fuelStatus: FuelStatus;
@@ -122,4 +124,6 @@ export interface WorkbookParseResult {
   effectiveNote?: string;
   /** Ô trông như giá mà bộ đọc không lấy: phải được người xác nhận. */
   unreadCells?: UnreadSheet[];
+  /** Sheet bị ẩn trong file mà vẫn có giá được đọc: người duyệt phải chọn dùng hay bỏ. */
+  hiddenSheets?: Array<{ sheetName: string; priceCount: number }>;
 }

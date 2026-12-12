@@ -73,20 +73,31 @@ CSV đọc bằng code. **PDF và ảnh thì khác: AI đọc cả con số**, n
 Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều nào:
 
 - dòng giá lỗi (`ERROR`), hoặc batch không có dòng nào;
-- mã vùng xa hoặc phụ phí chưa được "Duyệt" hoặc "HOLD";
+- mã vùng xa, phụ phí bắt buộc, hoặc quy tắc bắt buộc chưa tự tính được mà chưa "Duyệt" hoặc "HOLD" (xem khoản "duyệt khi cần" bên dưới);
 - câu hỏi `BLOCKER` chưa trả lời;
 - dòng chưa rõ PPXD hoặc VAT (trừ sheet đã được chọn "giữ lại" PPXD);
 - cảnh báo bắt buộc xác nhận chưa được bấm "Đúng rồi", gồm cả **giá thay đổi so với bản trước**.
 
-Mỗi sheet còn ô số hoặc câu có tiền chưa đọc sinh một câu hỏi `BLOCKER`. Câu hỏi VAT/PPXD có thể trả lời gộp một câu cho nhiều sheet; hệ thống tách ra và cho xem trước (`skill/lib/tax-sentence.ts`). Câu từng trả lời cho cùng nhà cung cấp và sheet chỉ được gợi ý, không tự áp.
+Mỗi sheet còn ô số hoặc câu có tiền chưa đọc sinh một câu hỏi `BLOCKER`. Người duyệt chọn được "không phải giá cần lấy" hoặc "có cần dùng": trường hợp sau lưu một khoản `HOLD` số tiền 0 để báo giá nhắc, không tự tính. Câu hỏi VAT/PPXD có thể trả lời gộp một câu cho nhiều sheet; hệ thống tách ra và cho xem trước (`skill/lib/tax-sentence.ts`). Câu từng trả lời cho cùng nhà cung cấp và sheet chỉ được gợi ý, không tự áp.
 
-Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`); chế độ `REPLACE_ALL` sẽ thay bảng đang dùng của cùng nhà cung cấp.
+**Khoản "duyệt khi cần"** (`domain/rule-review.ts`): phụ thu mặt hàng, phụ phí nhập khẩu, điều khoản, miễn trừ, giới hạn và quy tắc chưa tự tính không thuộc cước bắt buộc. Chúng không chặn duyệt bảng, nhưng chưa ai duyệt thì tiền của chúng không được dùng: loại hàng vẫn hiện trong danh sách với nhãn "(chưa duyệt)" và chọn vào sẽ khóa báo giá. Có thể duyệt lần đầu cả khi bảng đã "Áp dụng"; đổi quyết định đã chốt thì phải tạo bản chỉnh sửa.
+
+**Vùng xa đang giữ lại:** ZIP thuộc nhóm `HOLD` thì khóa báo giá, không kết luận là nội thành.
+
+**Đại lý chưa gửi danh sách vùng xa:** vẫn ra giá kèm cảnh báo "chưa kiểm được vùng xa, giá có thể tăng" để nội bộ tham khảo, nhưng không in và không copy gửi khách được.
+
+Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`); có ba cách (`candidate/replace-scope.ts`):
+
+- `REPLACE_SAME` (mặc định): chỉ thay bảng cùng dịch vụ của đại lý, nhận biết bằng **trùng tên sheet giá**. File khác dịch vụ vẫn áp dụng. Nếu bản mới đổi hết tên sheet thì hệ thống coi là khác dịch vụ; màn hình liệt kê file ngừng dùng và file còn giữ để người duyệt kiểm.
+- `REPLACE_ALL`: thay mọi bảng đang dùng của đại lý.
+- `KEEP_OLD`: giữ tất cả.
 
 ## 6. Tính báo giá
 
 `QuoteService.simulateQuote` chọn dữ liệu, `DomainPricingEngine` (`backend/src/domain/pricing-engine.service.ts`) tính.
 
 1. Chỉ lấy batch `ACTIVE` còn hiệu lực ở ngày gửi.
+   - Có ZIP đích thì vùng không phục vụ ZIP đó bị khóa, cả khi so sánh lẫn tính chi tiết (`domain/destination.ts`). Nhiều vùng cùng khớp thì đầu số dài nhất thắng.
 2. Cân tính cước = max(cân thật, cân thể tích theo hệ số chia của dòng giá). Kích thước nhập cho **mỗi kiện**, nhân với số kiện.
    - Vượt giới hạn cân do code đọc từ file thì khoá giá; giới hạn do AI ghi chú, giới hạn cm, hoặc có phụ thu quá mức thì chỉ cảnh báo (`domain/file-limits.ts`).
 3. Ba mức giá:

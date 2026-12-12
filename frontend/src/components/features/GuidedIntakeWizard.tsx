@@ -1,5 +1,7 @@
 'use client';
 
+import { bulkKeepGroup } from '@/lib/bulk-keep';
+import { isRequiredRule } from '@/lib/rule-review';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -92,6 +94,7 @@ export function GuidedIntakeWizard({
   const [applyAllSameCat, setApplyAllSameCat] = useState<boolean>(false);
   const [autoSaveSkillOnApprove, setAutoSaveSkillOnApprove] = useState<boolean>(true);
   const [skipOffset, setSkipOffset] = useState<number>(0);
+  const [confirmBulkKeep, setConfirmBulkKeep] = useState<boolean>(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const isWorkflowActive = ['PENDING_REVIEW', 'APPROVED', 'SCHEDULED'].includes(batch.batch_status);
   const [generatedSkill, setGeneratedSkill] = useState<PartnerSkillItem | null>(null);
@@ -133,7 +136,7 @@ export function GuidedIntakeWizard({
   // Phụ phí cần kiểm cũng chặn chốt duyệt, không chỉ câu hỏi
   const rulesToCheckCount = isBatchLocked
     ? 0
-    : batchSummary.mandatory_surcharges.filter((r) => r.rule_status === 'NEED_REVIEW').length;
+    : batchSummary.mandatory_surcharges.filter(isRequiredRule).length;
   const requiredLeft = blockerOpenCount + rulesToCheckCount;
 
   const editingQuestion = editingQuestionId
@@ -149,8 +152,13 @@ export function GuidedIntakeWizard({
       (currentQuestion.category === 'FUEL' || currentQuestion.category === 'VAT') &&
       sameCategoryOpenCount > 1,
   );
+  const keepGroup = bulkKeepGroup(currentQuestion, openQuestions);
   const progressPercent =
     questions.length > 0 ? Math.round((totalResolvedCount / questions.length) * 100) : 0;
+
+  useEffect(() => {
+    setConfirmBulkKeep(false);
+  }, [currentQuestion?.id]);
 
   useEffect(() => {
     if (chatExpanded && chatEndRef.current) {
@@ -182,6 +190,30 @@ export function GuidedIntakeWizard({
       onNotify({
         type: 'error',
         message: err instanceof Error ? err.message : 'Không thể cập nhật.',
+      });
+    }
+  };
+
+  const handleBulkKeep = async () => {
+    if (!keepGroup) return;
+    setConfirmBulkKeep(false);
+    let done = 0;
+    try {
+      for (const item of keepGroup.questions) {
+        await answerMut.mutateAsync({
+          batchId: batch.id,
+          questionId: item.id,
+          selected_option_value: keepGroup.optionValue,
+          save_to_skill: false,
+        });
+        done += 1;
+      }
+      setSkipOffset(0);
+      onNotify({ type: 'success', message: `Đã giữ lại ${done} mục: ${keepGroup.optionLabel}` });
+    } catch (err) {
+      onNotify({
+        type: 'error',
+        message: `Mới xử lý ${done}/${keepGroup.questions.length} mục. ${err instanceof Error ? err.message : 'Không thể cập nhật.'}`,
       });
     }
   };
@@ -475,7 +507,7 @@ export function GuidedIntakeWizard({
                     {currentQuestion.question_vi}
                   </p>
                   {currentQuestion.context_vi && (
-                    <p className="text-[11px] text-slate-500">{currentQuestion.context_vi}</p>
+                    <p className="whitespace-pre-line text-[11px] text-slate-500">{currentQuestion.context_vi}</p>
                   )}
 
                   {canApplyAllSameCat && (
@@ -500,6 +532,25 @@ export function GuidedIntakeWizard({
                           {opt.label}
                         </Button>
                       ))}
+                    </div>
+                  )}
+
+                  {keepGroup && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-900">
+                      <span>
+                        Còn {keepGroup.questions.length} mục cùng loại. Chỉ dùng khi anh/chị đã xem hết danh sách và tất cả đều đúng.
+                      </span>
+                      <Button
+                        variant={confirmBulkKeep ? 'warn' : 'secondary'}
+                        size="1"
+                        type="button"
+                        disabled={answerMut.isPending}
+                        onClick={() => (confirmBulkKeep ? void handleBulkKeep() : setConfirmBulkKeep(true))}
+                      >
+                        {confirmBulkKeep
+                          ? `Bấm lần nữa để giữ lại cả ${keepGroup.questions.length} mục`
+                          : `Giữ lại cả ${keepGroup.questions.length} mục cùng loại`}
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -553,7 +604,8 @@ export function GuidedIntakeWizard({
                           value={replaceMode}
                           onChange={(e) => onChangeReplaceMode(e.target.value as ReplaceMode)}
                         >
-                          <option value="REPLACE_ALL">Thay thế bảng cũ</option>
+                          <option value="REPLACE_SAME">Thay bảng cũ cùng dịch vụ</option>
+                          <option value="REPLACE_ALL">Thay mọi bảng của đại lý này</option>
                           <option value="KEEP_OLD">Giữ bảng cũ</option>
                         </Select>
                       </div>

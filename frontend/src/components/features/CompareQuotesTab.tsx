@@ -14,7 +14,7 @@ import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import { publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
-import { estimateNote, missingForFinalPrice } from '@/lib/export-gate';
+import { estimateNote, exportBlockReason, missingForFinalPrice } from '@/lib/export-gate';
 import { TopServices } from '@/components/features/TopServices';
 
 interface CompareQuotesTabProps {
@@ -25,7 +25,7 @@ interface CompareQuotesTabProps {
 const REGIONS = ['ALL', 'USA', 'AU', 'CANADA', 'UK', 'EU', 'MULTI_ZONE'] as const;
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
-const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED'];
+const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS'];
 
 export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabProps) {
   const [region, setRegion] = useState<string>('ALL');
@@ -267,7 +267,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         )}
       </form>
 
-      {result && <TopServices options={result.options} destinationZip={destinationZip} showInternal={showInternal} />}
+      {result && <TopServices options={result.options} showInternal={showInternal} />}
 
       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
         <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
@@ -392,7 +392,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                         <div className="inline-flex items-center justify-end gap-1">
                           <Button variant="secondary" size="1"
                             type="button"
-                            disabled={!opt.is_quotable}
+                            disabled={exportBlockReason(opt) !== null}
+                            title={exportBlockReason(opt) ?? undefined}
                             onClick={() => void handleCopyQuote(opt)}
                           >
                             {copiedCode === opt.service_code ? (

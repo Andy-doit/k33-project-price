@@ -11,6 +11,8 @@ export interface SuggestedOption {
     | 'SET_VAT'
     | 'SET_SURCHARGE_AMOUNT'
     | 'REVIEW_RULE'
+    | 'HOLD_UNREAD'
+    | 'DROP_SHEET'
     | 'ACK_ALERT';
   payload: Record<string, unknown>;
 }

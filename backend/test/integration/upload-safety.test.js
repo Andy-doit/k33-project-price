@@ -132,6 +132,7 @@ function intakeService() {
   const gateway = { isConfigured: () => false, trackRun: async (_model, work) => ({ result: await work(), usage: { calls: 0 } }) };
   return new IntakeService(prisma, new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway), skill, new (require('../../src/modules/guidance/guidance.service').GuidanceService)(prisma, gateway));
 }
+const AdmZip = require('adm-zip');
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 after(async () => {
   if (prisma) await prisma.$disconnect();
@@ -292,19 +293,23 @@ test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của K
   assert(spt.sample.some((c) => c.cellAddress === 'B12'));
   const kango = parseSample('KANGO').unreadCells;
   assert(kango.find((u) => u.sheetName === 'UPS VN - CÒN LẠI').sample.some((c) => c.cellAddress === 'P53'));
-  assert(kango.some((u) => u.sheetName === 'CHECK VSVX UPS VN' && u.count > 1000));
+  // Sheet mã vùng xa mà không đọc được dòng nào không được im lặng: phải thành câu hỏi
+  assert(kango.some((u) => u.sheetName === 'CHECK VSVX UPS VN' && u.kind === 'ZONE' && u.count > 1000));
 });
 
 test('dữ liệu cũ: quy tắc "APPROVED" không có người duyệt phải được xem lại', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  const legacy = await addRule(id, { ruleStatus: 'APPROVED', commodityCode: 'LEGACY' });
+  const legacy = await addRule(id, { ruleStatus: 'APPROVED', ruleCategory: 'MANDATORY_FEE', commodityCode: 'LEGACY' });
+  const spare = await addRule(id, { ruleStatus: 'APPROVED', ruleCategory: 'COMMODITY', commodityCode: 'SPARE' });
   const preview = await simulate(id, { batchId: id });
-  assert.equal(preview.may_incur.find((m) => m.code === 'LEGACY').amount, null);
+  assert.equal(preview.level3_final_allin, 100000);
   await assert.rejects(() => candidate.approveBatch(id, 'QA'), /cần kiểm/);
   await candidate.reviewSurchargeRule(legacy.id, { rule_status: 'APPROVED', reviewer_name: 'QA' });
   await candidate.approveBatch(id, 'QA');
   await candidate.activateBatch(id, 'QA');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: legacy.id } })).ruleStatus, 'ACTIVE');
+  // Khoản duyệt khi cần không ai duyệt thì không được theo bảng lên dùng
+  assert.equal((await ruleOf(spare.id)).ruleStatus, 'PENDING_REVIEW');
 });
 
 // ---------- Luồng duyệt ----------
@@ -333,7 +338,7 @@ const ruleOf = (id) => prisma.surchargeRule.findUnique({ where: { id } });
 
 test('còn khoản cần kiểm thì không chốt duyệt; giữ lại (HOLD) thì được', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  const rule = await addRule(id, { ruleStatus: 'NEED_REVIEW', commodityCode: 'FLOW1' });
+  const rule = await addRule(id, { ruleStatus: 'NEED_REVIEW', ruleCategory: 'MANDATORY_FEE', commodityCode: 'FLOW1' });
   await assert.rejects(() => candidate.approveBatch(id, 'QA'), /cần kiểm/);
   await candidate.reviewSurchargeRule(rule.id, { rule_status: 'HOLD', reviewer_name: 'QA' });
   await candidate.approveBatch(id, 'QA');
@@ -341,7 +346,7 @@ test('còn khoản cần kiểm thì không chốt duyệt; giữ lại (HOLD) t
 
 test('bảng đã chốt duyệt thì không sửa được quy tắc', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  const rule = await addRule(id, { ruleStatus: 'HOLD', commodityCode: 'FLOW2' });
+  const rule = await addRule(id, { ruleStatus: 'HOLD', ruleCategory: 'MANDATORY_FEE', commodityCode: 'FLOW2' });
   await candidate.approveBatch(id, 'QA');
   await assert.rejects(() => candidate.reviewSurchargeRule(rule.id, { rule_status: 'APPROVED' }), /Nhân bản/);
 });
@@ -585,7 +590,7 @@ const answer = (batchId, questionId, value) =>
 
 test('không tự duyệt thay: khoản có tiền phải có người chốt, ghi chú không tiền không được gắn tên người duyệt', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  const money = await addRule(id, { ruleStatus: 'PENDING_REVIEW', commodityCode: 'MONEY' });
+  const money = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'MANDATORY_FEE', commodityCode: 'MONEY' });
   const note = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'CONDITION_NOTE', commodityCode: 'NOTE', surchargeAmount: 0 });
   await assert.rejects(() => candidate.approveBatch(id, 'QA'), /Còn 1 phụ phí/);
   await candidate.reviewSurchargeRule(money.id, { rule_status: 'APPROVED', reviewer_name: 'QA' });
@@ -1050,4 +1055,183 @@ test('tỷ giá nhập ở file này thì file khác không hỏi lại', async 
   assert.equal((await fxOf(second)).status, 'OPEN');
   await skill.answerClarification(first, asked.id, { payload: { rates: { NZD: 15000 } }, editor_name: 'QA' });
   assert.equal((await fxOf(second)).status, 'ANSWERED');
+});
+
+// ---------- Khoản "duyệt khi cần" ----------
+test('phụ thu mặt hàng chưa duyệt không chặn chốt bảng, nhưng không bao giờ được tự dùng tiền', async () => {
+  const { CatalogService } = require('../../src/modules/catalog/catalog.service');
+  const catalog = new CatalogService(prisma);
+  const id = await seedBatch('PENDING_REVIEW');
+  const rule = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'COMMODITY', commodityCode: 'LATE' });
+  await candidate.approveBatch(id, 'QA');
+  await candidate.activateBatch(id, 'QA');
+  assert.deepEqual([(await ruleOf(rule.id)).ruleStatus, (await ruleOf(rule.id)).verifiedBy], ['PENDING_REVIEW', null]);
+
+  // Vẫn chọn được loại hàng (có nhãn), và chọn thì bị khóa chứ không báo thiếu phí
+  const listed = (await catalog.getCommodities()).find((c) => c.commodity_code === 'LATE' && c.partner_id === id);
+  assert.match(listed.commodity_name_vi, /chưa duyệt/);
+  assert.equal(listed.surcharge_amount, 0);
+  const locked = await simulate(id, { commodityCode: 'LATE' });
+  assert.equal(locked.is_quotable, false);
+  assert.match(locked.unquotable_reason, /chưa có phụ thu đã duyệt/);
+  assert.equal((await simulate(id)).level3_final_allin, 100000);
+
+  // Duyệt sau khi đã áp dụng: có hiệu lực ngay, và chỉ duyệt được lần đầu
+  await candidate.reviewSurchargeRule(rule.id, { rule_status: 'APPROVED', reviewer_name: 'QA' });
+  assert.equal((await ruleOf(rule.id)).ruleStatus, 'ACTIVE');
+  assert.equal((await simulate(id, { commodityCode: 'LATE' })).level3_final_allin, 120000);
+  await assert.rejects(() => candidate.reviewSurchargeRule(rule.id, { rule_status: 'HOLD' }), /Nhân bản/);
+  await assert.rejects(() => candidate.bulkReviewSurchargeRules(id, [rule.id], 'HOLD'), /đã khóa/);
+});
+
+test('quy tắc bắt buộc chưa tự tính được vẫn chặn chốt bảng', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await addRule(id, { ruleStatus: 'NEED_REVIEW', ruleCategory: 'UNSUPPORTED_RULE', chargeScope: 'MANDATORY_BASELINE' });
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /cần kiểm/);
+});
+
+test('ZIP thuộc nhóm vùng xa đang giữ lại: khóa báo giá, không kết luận là nội thành', async () => {
+  const id = await seedBatch('ACTIVE');
+  const zip = (code, ruleStatus, zoneType) => addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', ruleStatus, zoneType,
+    commodityCode: zoneType, targetRegion: 'USA', zipcodePattern: code, surchargeAmount: 50000, sourceSheetName: 'REMOTE' });
+  await zip('99501', 'ACTIVE', 'REMOTE');
+  await zip('10001', 'HOLD', 'DAS');
+  const held = await simulate(id, { destinationZip: '10001', countryHint: 'USA' });
+  assert.equal(held.is_quotable, false);
+  assert.match(held.unquotable_reason, /DAS đang giữ lại/);
+  assert.equal((await simulate(id, { destinationZip: '99501', countryHint: 'USA' })).level3_final_allin, 150000);
+  assert.equal((await simulate(id, { destinationZip: '30301', countryHint: 'USA' })).level3_final_allin, 100000);
+});
+
+test('đại lý chưa gửi danh sách vùng xa: vẫn ra giá, kèm cảnh báo chưa kiểm được', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: 'ACTIVE' }, data: { batchStatus: 'SUPERSEDED' } });
+  const id = await seedBatch('ACTIVE');
+  await prisma.surchargeRule.deleteMany({ where: { ruleCategory: 'REMOTE_ZIPCODE' } });
+  const result = await simulate(id, { destinationZip: '10001', countryHint: 'USA' });
+  assert.equal(result.is_quotable, true);
+  assert.equal(result.level3_final_allin, 100000);
+  assert.ok(result.assumptions.some((a) => a.code === 'REMOTE_AREA_UNCHECKED' && a.price_impact === 'RAISES'));
+  assert.ok(result.breakdown.some((b) => b.code === 'SURCHARGE_REMOTE_CHECK' && b.status === 'UNKNOWN'));
+});
+
+test('AIR US chưa nhập ZIP: bảng so sánh cũng khóa như báo giá chi tiết', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: 'ACTIVE' }, data: { batchStatus: 'SUPERSEDED' } });
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: 'AIR US' } });
+  const compared = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false });
+  assert.ok(compared.options.length > 0);
+  for (const option of compared.options) {
+    assert.equal(option.is_quotable, false);
+    assert.match(option.unquotable_reason, /bắt buộc nhập ZIP/);
+  }
+});
+
+test('ZIP đích loại vùng giá không phục vụ, ở cả so sánh lẫn báo giá chi tiết', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: 'ACTIVE' }, data: { batchStatus: 'SUPERSEDED' } });
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const zones = { z90: 'Zipcode 90,91,92,93', z9: 'Zipcode 9 , 8', z1: 'Zipcode 2 , 1 , 0', cali: 'BANG CALI', other: 'CÁC BANG CÒN LẠI' };
+  for (const [code, destZone] of Object.entries(zones)) await addItem(id, { serviceCode: id + code, destZone });
+  // Đại lý có danh mục vùng xa để báo giá có ZIP không mang cảnh báo "chưa kiểm được"
+  await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', zoneType: 'REMOTE', commodityCode: 'REMOTE', targetRegion: 'USA',
+    zipcodePattern: '99501', surchargeAmount: 50000, sourceSheetName: 'REMOTE' });
+  const served = async (zip) => (await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false, destinationZip: zip }))
+    .options.filter((o) => o.is_quotable).map((o) => o.service_code.slice(id.length)).sort();
+  assert.deepEqual(await served('90001'), ['cali', 'z90']);
+  assert.deepEqual(await served('10001'), ['other', 'z1']);
+  assert.deepEqual(await served(''), ['cali', 'other', 'z1', 'z9', 'z90']);
+  const wrong = await simulate(id + 'z9', { destinationZip: '90001' });
+  assert.equal(wrong.is_quotable, false);
+  assert.match(wrong.unquotable_reason, /không phục vụ ZIP 90001/);
+  assert.equal((await simulate(id + 'z90', { destinationZip: '90001' })).level3_final_allin, 100000);
+});
+
+test('duyệt nhóm vùng xa trong lúc màn hình đang đọc lại: câu hỏi vẫn đóng, câu bị kẹt cũ tự đóng', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  for (const zip of ['10001', '10002', '10003']) {
+    await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', ruleStatus: 'PENDING_REVIEW', zoneType: 'DAS', commodityCode: 'DAS',
+      targetRegion: 'USA', zipcodePattern: zip, surchargeAmount: 50000, sourceSheetName: 'REMOTE' });
+  }
+  const remote = async () => (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key.startsWith('REMOTE_ZIP_GROUP:'));
+  const question = await remote();
+  assert.equal(question.status, 'OPEN');
+  const approve = question.suggested_options.find((o) => o.value !== 'HOLD_RULE');
+  await Promise.all([remote(), skill.answerClarification(id, question.id, { selected_option_value: approve.value }), remote(), remote()]);
+  assert.equal((await remote()).status, 'ANSWERED');
+  // Dữ liệu đã bị kẹt từ trước: quy tắc duyệt rồi nhưng câu còn mở
+  await prisma.clarificationQuestion.update({ where: { id: question.id }, data: { status: 'OPEN' } });
+  assert.equal((await remote()).status, 'ANSWERED');
+});
+
+test('thay bảng cũ cùng dịch vụ: file khác dịch vụ của cùng đại lý vẫn áp dụng, kể cả quy tắc của nó', async () => {
+  const partner = randomUUID();
+  const make = async (status, sheet) => {
+    const id = await seedBatch(status);
+    await prisma.sourceReceipt.update({ where: { id }, data: { partnerId: partner, sourceFilename: `${sheet}.xlsx` } });
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: sheet } });
+    await addRule(id, { partnerId: partner, sourceSheetName: sheet });
+    return id;
+  };
+  const epacket = await make('ACTIVE', 'LOG_US Epacket');
+  const oldParcel = await make('ACTIVE', 'LOG_US');
+  const newParcel = await make('APPROVED', 'LOG_US');
+  assert.deepEqual(await candidate.replacePreview(newParcel), { same: ['LOG_US.xlsx'], other: ['LOG_US Epacket.xlsx'] });
+  await candidate.activateBatch(newParcel, 'QA');
+  const status = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
+  assert.deepEqual([await status(epacket), await status(oldParcel), await status(newParcel)], ['ACTIVE', 'SUPERSEDED', 'ACTIVE']);
+  const rules = async (receiptId) => (await prisma.surchargeRule.findMany({ where: { receiptId } })).map((r) => r.ruleStatus);
+  assert.deepEqual([await rules(epacket), await rules(oldParcel)], [['ACTIVE'], ['SUPERSEDED']]);
+});
+
+test('ô chưa đọc mà cần dùng: không chặn duyệt, báo giá nhắc; đổi ý thì bỏ khoản đó', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateBatch.update({ where: { id }, data: { parserVersion: JSON.stringify({
+    unreadCells: [{ kind: 'CELL', sheetName: 'TEST', count: 2, sample: [{ cellAddress: 'H5', value: '5' }] }] }) } });
+  const ask = async () => (await skill.syncAndListClarifications(id)).questions;
+  const question = (await ask()).find((q) => q.question_key === 'UNREAD_CELLS:TEST');
+  await skill.answerClarification(id, question.id, { selected_option_value: 'UNREAD_NEEDED' });
+  assert.equal((await ask()).filter((q) => q.status === 'OPEN' && q.severity === 'BLOCKER' && q.question_key !== 'BATCH_EFFECTIVE_DATE').length, 0);
+  const rules = () => prisma.surchargeRule.findMany({ where: { receiptId: id } });
+  assert.deepEqual((await rules()).map((r) => [r.ruleStatus, r.surchargeAmount]), [['HOLD', 0]]);
+  const draft = await simulate(id, { batchId: id });
+  assert.ok(draft.assumptions.some((a) => a.code === 'HELD_SURCHARGES_NOT_CHARGED'));
+  await skill.answerClarification(id, question.id, { selected_option_value: 'ACK_UNREAD_OK' });
+  assert.equal((await rules()).length, 0);
+});
+
+test('bảng Hà Nội và TP.HCM của cùng đại lý trùng tên sheet không thay nhau', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: 'ACTIVE' }, data: { batchStatus: 'SUPERSEDED' } });
+  const hanoi = await seedBatch('ACTIVE');
+  const saigon = await seedBatch('PENDING_REVIEW');
+  const partner = await prisma.sourceReceipt.findUnique({ where: { id: hanoi } });
+  await prisma.sourceReceipt.update({ where: { id: hanoi }, data: { sourceFilename: 'HAN-FWD bang gia.xlsx' } });
+  await prisma.sourceReceipt.update({ where: { id: saigon }, data: { partnerId: partner.partnerId, sourceFilename: 'HCM-FWD bang gia.xlsx' } });
+  const preview = await candidate.replacePreview(saigon);
+  assert.equal(preview.same.length, 0);
+  assert.equal(preview.other.length, 1);
+  await prisma.sourceReceipt.update({ where: { id: saigon }, data: { sourceFilename: 'bang gia moi.xlsx' } });
+  assert.equal((await candidate.replacePreview(saigon)).same.length, 1);
+});
+
+test('sheet ẩn có giá: bị hỏi; chọn bỏ thì chỉ sheet ẩn mất giá, sheet hiện giữ nguyên', async () => {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="SEA US" r:id="rId1"/><sheet name="BANG CU" state="hidden" r:id="rId2"/></sheets></workbook>'));
+  const cell = (ref, v) => (typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`);
+  const sheet = `<worksheet><sheetData>${[[1, 'Weight', 'ZONE 1'], [2, '21-44', 55000], [3, '45-99', 50000]].map(([n, a, b]) => `<row r="${n}">${cell('A' + n, a)}${cell('B' + n, b)}</row>`).join('')}</sheetData></worksheet>`;
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(sheet));
+  zip.addFile('xl/worksheets/sheet2.xml', Buffer.from(sheet));
+  zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'));
+  const result = await intakeService().processUpload(zip.toBuffer(), 'SHEET AN.xlsx', XLSX, 'Đại Phát Express');
+  const question = await prisma.clarificationQuestion.findFirst({ where: { batchId: result.batchId, questionKey: 'HIDDEN_SHEET:BANG CU' } });
+  assert(question && question.severity === 'BLOCKER' && question.status === 'OPEN');
+  const count = (sourceSheetName) => prisma.candidateItem.count({ where: { batchId: result.batchId, sourceSheetName } });
+  assert.equal(await count('BANG CU'), 2);
+  const service = new SkillService(prisma, { interpretClarificationAnswer: async () => ({ action: 'UNRESOLVED' }) });
+  await service.answerClarification(result.batchId, question.id, { payload: { sheet_name: 'SEA US' } }).catch(() => undefined);
+  assert.equal(await count('SEA US'), 2, 'payload tự gửi không được xóa sheet khác');
+  await service.answerClarification(result.batchId, question.id, { selected_option_value: 'DROP_HIDDEN_SHEET' });
+  assert.equal(await count('BANG CU'), 0);
+  assert.equal(await count('SEA US'), 2);
+  const after = await prisma.clarificationQuestion.findFirst({ where: { batchId: result.batchId, questionKey: 'HIDDEN_SHEET:BANG CU' } });
+  assert.equal(after.status, 'ANSWERED');
 });

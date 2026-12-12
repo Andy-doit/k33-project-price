@@ -35,6 +35,7 @@ export interface FileParseOutput {
   validatorFindings?: ValidatorFinding[];
   fixedFxHints?: WorkbookParseResult['fixedFxHints'];
   unreadCells?: WorkbookParseResult['unreadCells'];
+  hiddenSheets?: WorkbookParseResult['hiddenSheets'];
   globalVatPolicy?: WorkbookParseResult['globalVatPolicy'];
   effectiveFromHint?: string;
   effectiveNote?: string;
@@ -50,6 +51,7 @@ export interface StandardParsedItem {
   destZone: string;
   weightFrom: number;
   weightTo: number;
+  weightStep?: number;
   minBillableWeight?: number | null;
   dimDivisor?: number;
   rateUnit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_CBM' | 'PER_STEP';
@@ -341,6 +343,7 @@ export class ParserDispatcher {
           destZone: item.destZone,
           weightFrom: item.weightFrom,
           weightTo: item.weightTo,
+          weightStep: item.weightStep,
           minBillableWeight: item.minBillableWeight ?? null,
           dimDivisor: item.dimDivisor,
           rateUnit: item.rateUnit,
@@ -506,6 +509,7 @@ export class ParserDispatcher {
         validatorFindings: validation.findings,
         fixedFxHints: wb.fixedFxHints,
         unreadCells: lines.remaining,
+        hiddenSheets: wb.hiddenSheets,
         globalVatPolicy: wb.globalVatPolicy,
         effectiveFromHint: wb.effectiveFromHint,
         effectiveNote: wb.effectiveNote,

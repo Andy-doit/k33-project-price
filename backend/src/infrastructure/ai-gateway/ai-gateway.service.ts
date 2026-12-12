@@ -557,7 +557,7 @@ Quy tắc:
     try {
       const response = await this.ask(systemPrompt, {
         json: true,
-        timeoutMs: 15000, // Rule BE-23
+        timeoutMs: 180000, // Đọc một ảnh bảng giá thực tế mất 85–110 giây; vẫn có giới hạn (BE-23)
         file: { mimeType: mimeType || 'image/jpeg', data: imageBuffer.toString('base64') },
       });
 
@@ -606,7 +606,7 @@ Quy tắc:
       const isAbort = err instanceof Error && err.name === 'AbortError';
       const errStatus: AiHealthStatus = isAbort ? 'TIMEOUT' : 'UPSTREAM_ERROR';
       const msg = isAbort
-        ? 'AI Vision quá thời gian xử lý (15 giây).'
+        ? 'AI Vision quá thời gian xử lý (3 phút).'
         : `Lỗi kết nối AI đọc ảnh/PDF: ${err instanceof Error ? err.message : 'Không xác định'}`;
       this.lastStatus = errStatus;
       this.lastErrorMessage = msg;

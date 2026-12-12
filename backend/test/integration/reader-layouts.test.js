@@ -1,0 +1,212 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const AdmZip = require('adm-zip');
+const { ExcelParserStrategy } = require('../../dist/modules/parser/strategies/excel-parser.strategy');
+const { uploadedName } = require('../../dist/modules/intake/intake.controller');
+
+/** rows: [số dòng, { A: 'chữ' | số }] */
+function read(sheetName, rows) {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from(`<workbook xmlns:r="r"><sheets><sheet name="${sheetName}" r:id="rId1"/></sheets></workbook>`));
+  const cell = (ref, v) => (typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</t></is></c>`);
+  const xml = rows.map(([n, cells]) => `<row r="${n}">${Object.entries(cells).map(([col, v]) => cell(col + n, v)).join('')}</row>`).join('');
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${xml}</sheetData></worksheet>`));
+  return new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST').items;
+}
+const prices = (items) => items.map((i) => i.cellAddress).sort();
+const table = [[1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: '21-44', B: 55000 }], [3, { A: '45-99', B: 50000 }]];
+
+test('bảng tra mã bưu chính theo số vùng không bị đọc thành giá cước', () => {
+  const lookup = Array.from({ length: 40 }, (_, i) => [5 + i, { E: `AB${i}`, F: (i % 3) + 1, G: 108 }]);
+  assert.deepEqual(prices(read('SEA UK', [...table, ...lookup])), ['B2', 'B3']);
+});
+
+test('bảng phụ thu nằm dưới không làm mất bảng cước, bảng phụ sau ghi chú không thành cước', () => {
+  const items = read('SEA AUS', [...table,
+    [5, { A: 'GHI CHÚ' }],
+    [7, { B: 'Weight', C: 'Zone 1' }], [8, { B: '0,5-10Kg', C: 'AUD 20' }], [9, { B: '>10Kg', C: 'AUD 25' }],
+    [12, { B: 'Tên mặt hàng', C: 'Đơn giá phụ thu' }], [13, { B: 'Pin sạc', C: '50.000/kg' }]]);
+  assert.deepEqual(prices(items), ['B2', 'B3']);
+});
+
+test('giá cỡ tiền Việt không bị gắn ngoại tệ vì tên dịch vụ', () => {
+  const items = read('SEA EU', [[1, { A: 'Weight', B: 'WL-SEA-EUR-UPS' }], [2, { A: '21-44', B: 91500 }], [3, { A: '45-99', B: 91500 }]]);
+  assert.deepEqual([...new Set(items.map((i) => i.currency))], ['VND']);
+});
+
+test('tên file tiếng Việt gửi lên được giải mã đúng', () => {
+  const name = 'BẢNG GIÁ FWD NAM ĐẾ.xlsx';
+  assert.equal(uploadedName(Buffer.from(name, 'utf8').toString('latin1')), name);
+  assert.equal(uploadedName(name), name);
+  assert.equal(uploadedName('café.xlsx'), 'café.xlsx');
+});
+
+const { originOf, serviceCodeWithOrigin } = require('../../dist/domain/origin');
+
+test('nơi gửi lấy từ tên file, không đoán khi không ghi hoặc ghi cả hai', () => {
+  assert.equal(originOf('HAN-FWD-KANGO AIR-SEA SERVICES.xlsx'), 'HAN');
+  assert.equal(originOf('BẢNG GIÁ FWD HCM NAM ĐẾ AIR.xlsx'), 'HCM');
+  assert.equal(originOf('SPT_BGDL_HÃNG_19.10.xlsx'), null);
+  assert.equal(originOf('THAILAND - HANDCARRY.xlsx'), null);
+  assert.equal(originOf('HN-HCM bảng chung.xlsx'), null);
+  assert.equal(serviceCodeWithOrigin('KANGO_USA_AIR_US_C', 'KANGO', 'HCM'), 'KANGO_HCM_USA_AIR_US_C');
+});
+
+test('cột phụ phí và dòng đánh số vùng không bị đọc thành giá cước', () => {
+  const items = read('SEA EU', [
+    [1, { A: 'Weight', B: 'KSN-SEA-EU', C: 'Phí VSVX (VND/kiện)' }],
+    [2, { A: 'Zone Giao Hàng', B: 1, C: 2, D: 3 }],
+    [3, { A: '21-44', B: 98000, C: 150000 }],
+    [4, { A: '45-99', B: 93000, C: 150000 }]]);
+  assert.deepEqual(prices(items), ['B3', 'B4']);
+});
+
+test('sheet phí vùng xa không thành bảng cước', () => {
+  assert.deepEqual(prices(read('VÙNG XA - CT USA', table)), []);
+});
+
+const { isConditionalNote } = require('../../dist/domain/rule-review');
+
+test('chỉ ghi chú tùy chọn hoặc yêu cầu pallet quá khổ mới không khoá báo giá', () => {
+  assert.equal(isConditionalNote('Bảo hiểm (KHÔNG BẮT BUỘC) gói 5% giá trị hàng'), true);
+  assert.equal(isConditionalNote('Kiện hàng dài vượt trên 50kg/0.5m³ bắt buộc phải đóng chân pallet'), true);
+  assert.equal(isConditionalNote('Giá trên chưa bao gồm phí môi trường 6.000vnđ/kg'), false);
+  assert.equal(isConditionalNote('Bảo hiểm không bắt buộc. Giá chưa bao gồm phí phát'), false);
+  assert.equal(isConditionalNote('Phí an ninh bắt buộc cho mọi lô hàng'), false);
+});
+
+test('bảng phụ "Zone → phí giao" cạnh bảng cước không thành giá', () => {
+  const zones = [1, 2, 2, 3].map((zone, i) => [i + 2, { E: `Nước ${i}`, F: zone, G: 9.5 }]);
+  const rows = [[1, { A: 'Weight', B: 'ZONE 1', F: 'Zone', G: 'Giao hàng' }], ...zones.map(([n, cells]) => [n, { A: `${n * 10}-${n * 10 + 9}`, B: 50000, ...cells }])];
+  assert.deepEqual(prices(read('SEA EU', rows)), ['B2', 'B3', 'B4', 'B5']);
+});
+
+test('cột mức cân đặt tiêu đề "ZONE" vẫn đọc đủ giá', () => {
+  const rows = [[1, { A: 'ZONE', B: 'Metro' }], [2, { A: '21 - 99Kg', B: 49000 }], [3, { A: '100 - 300Kg', B: 47000 }]];
+  assert.deepEqual(prices(read('SEA ÚC', rows)), ['B2', 'B3']);
+});
+
+test('bảng phí giao hàng đặt lệch một cột ở dưới không làm mất bảng cước và không thành giá cước', () => {
+  const items = read('AUS', [
+    [1, { A: 'Weight(Kgs)', B: 'AIR-AU' }],
+    [2, { A: 0.5, B: 337000 }],
+    [3, { A: '300KGS+', B: 144000 }],
+    [6, { A: '* Phụ phí giao hàng đối với dịch vụ AIR-AU' }],
+    [9, { B: 'Weight', C: 'Zone 1', D: 'Zone 2' }],
+    [10, { B: '0,5-10Kg', C: 'AUD 20', D: 'AUD 40' }],
+    [11, { B: '>10Kg', C: 'AUD 25', D: 'AUD 55' }]]);
+  assert.deepEqual(prices(items), ['B2', 'B3']);
+});
+
+test('hai cột cuối của dòng đánh số vùng không bị hiểu là cột mức cân', () => {
+  const items = read('UPS', [
+    [1, { A: 'Weight', B: 'Zones' }],
+    [2, { B: 8, C: 9, D: 10, E: '01- Hong Kong' }],
+    [3, { A: 0.5, B: 573000, C: 641000, D: 698000, E: 700000 }],
+    [5, { A: 'Weight', B: 'Zones' }],
+    [6, { B: 8, C: 9, D: 10, E: '01- Hong Kong' }],
+    [7, { A: 0.5, B: 609000, C: 689000, D: 698700, E: 700500 }]]);
+  assert.deepEqual(prices(items), ['B3', 'B7', 'C3', 'C7', 'D3', 'D7', 'E3', 'E7']);
+});
+
+test('mốc cân viết "+22-30", "300.1-1.000" và "COMBO 5KG" vẫn là dòng cước', () => {
+  const items = read('USA', [
+    [1, { A: 'Weight', B: 'ZONE 1' }],
+    [2, { A: 'COMBO 5KG', B: 1000000 }],
+    [3, { A: '+22-30', B: 270000 }],
+    [4, { A: '300.1-1.000', B: 113000 }]]);
+  assert.deepEqual(items.map((i) => [i.weightFrom, i.weightTo]), [[5, 5], [22, 30], [300.1, 1000]]);
+});
+
+test('hai bảng xếp chồng trong một cột có giá khác nhau là hai dịch vụ; bảng nối tiếp thì không', () => {
+  const stacked = read('UPS', [
+    [1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: 0.5, B: 573000 }], [3, { A: 1, B: 638000 }],
+    [5, { A: 'Weight', B: 'ZONE 1' }], [6, { A: 0.5, B: 609000 }], [7, { A: 1, B: 679000 }]]);
+  assert.equal(new Set(stacked.map((i) => i.serviceCode)).size, 2);
+  const continued = read('UPS', [
+    [1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: 0.5, B: 573000 }], [3, { A: 1, B: 638000 }],
+    [5, { A: 'Weight', B: 'ZONE 1' }], [6, { A: '21-44', B: 98000 }]]);
+  assert.equal(new Set(continued.map((i) => i.serviceCode)).size, 1);
+});
+
+test('tên sheet dài bị cắt không làm hai sheet thành một dịch vụ', () => {
+  const zip = new AdmZip();
+  const names = ['DHL SINGAPORE VIP 2026 DICH VU', 'DHL SINGAPORE VIP 2026 DICH VU ALLIN'];
+  zip.addFile('xl/workbook.xml', Buffer.from(`<workbook xmlns:r="r"><sheets>${names.map((n, i) => `<sheet name="${n}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`));
+  names.forEach((_, i) => zip.addFile(`xl/worksheets/sheet${i + 1}.xml`, Buffer.from(
+    `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Weight</t></is></c><c r="B1" t="inlineStr"><is><t>ZONE 1</t></is></c></row>`
+    + `<row r="2"><c r="A2" t="inlineStr"><is><t>21-44</t></is></c><c r="B2"><v>${100000 + i * 5000}</v></c></row></sheetData></worksheet>`)));
+  const items = new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'LONGPARTNERNAME', 'X').items;
+  assert.equal(items.length, 2);
+  assert.notEqual(items[0].serviceCode, items[1].serviceCode);
+});
+
+test('ô chưa đọc được nhóm theo cột có tiêu đề và có tỷ lệ đã đọc', () => {
+  const { findUnreadPriceCells } = require('../../dist/modules/parser/unread-cells');
+  const cell = (ref, val) => ({ ref, val });
+  const grid = {
+    1: { 1: cell('A1', 'Weight'), 2: cell('B1', 'ZONE 1'), 3: cell('C1', 'Phí biến động') },
+    2: { 1: cell('A2', '21-44'), 2: cell('B2', '98000'), 3: cell('C2', '28200') },
+    3: { 1: cell('A3', '45-99'), 2: cell('B3', '93000'), 3: cell('C3', '21900') },
+  };
+  const found = findUnreadPriceCells({ sheetName: 'S', grid, usedCells: new Set(['B2', 'B3']), usedRows: new Set() });
+  assert.equal(found.count, 2);
+  assert.equal(found.readCount, 2);
+  assert.deepEqual(found.groups.map((g) => [g.column, g.header, g.count, g.min, g.max]), [['C', 'Phí biến động', 2, 21900, 28200]]);
+});
+
+test('"1 KG" rồi "+1KG TIẾP THEO" thành giá kg đầu cộng giá mỗi kg tiếp theo, chỉ khi biết điểm dừng', () => {
+  const rows = (withNext) => [
+    [9, { A: 'TRỌNG LƯỢNG', B: 'KHO - KHO', C: 'BANGKOK' }],
+    [10, { A: '1 KG', B: 250000, C: 300000 }],
+    [11, { A: '+1KG TIẾP THEO', B: 45000, C: 55000 }],
+    ...(withNext ? [[13, { A: '31 - 100 KG', B: 48000, C: 53000 }]] : []),
+  ];
+  const items = read('THAILAND - TRUCK', rows(true));
+  const step = items.find((i) => i.cellAddress === 'B11');
+  assert.equal(step.rateUnit, 'PER_STEP');
+  assert.equal(step.weightStep, 1);
+  assert.deepEqual([step.weightFrom, step.weightTo, step.baseRate], [2, 30, 45000]);
+  assert.equal(items.find((i) => i.cellAddress === 'B10').rateUnit, 'PER_SHIPMENT');
+  assert.ok(items.some((i) => i.cellAddress === 'C11'));
+  assert.ok(!read('THAILAND - TRUCK', rows(false)).some((i) => i.rateUnit === 'PER_STEP'));
+});
+
+test('sheet bị ẩn mà có giá được báo ra để người duyệt chọn, sheet hiện thì không', () => {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="SEA US" r:id="rId1"/><sheet name="BANG CU" state="hidden" r:id="rId2"/></sheets></workbook>'));
+  const sheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Weight</t></is></c><c r="B1" t="inlineStr"><is><t>ZONE 1</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>21-44</t></is></c><c r="B2"><v>55000</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>45-99</t></is></c><c r="B3"><v>50000</v></c></row></sheetData></worksheet>';
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(sheet));
+  zip.addFile('xl/worksheets/sheet2.xml', Buffer.from(sheet));
+  zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'));
+  const result = new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+  assert.deepEqual(result.hiddenSheets, [{ sheetName: 'BANG CU', priceCount: 2 }]);
+});
+
+test('dãy "< 250Kg", "< 500Kg", "< 750Kg" là mốc trên cộng dồn: các mức nối tiếp nhau, không chồng lên nhau', () => {
+  const items = read('SEA US', [
+    [1, { A: 'PHÍ GIAO NỘI ĐỊA US / TRUCKING' }],
+    [2, { A: 'Weight', B: 'Zipcode 0 , 1 , 2' }],
+    [3, { A: '< 250Kg', B: 590 }], [4, { A: '< 500Kg', B: 1090 }], [5, { A: '< 750Kg', B: 1590 }],
+  ]);
+  const bands = items.map((i) => [i.weightFrom, i.weightTo, i.baseRate]);
+  assert.deepEqual(bands, [[0.1, 249.99, 590], [250, 499.99, 1090], [500, 749.99, 1590]]);
+  assert.equal(items.length, 3);
+});
+
+test('một dòng "< 5Kg" đứng một mình vẫn là từ 0,1 đến 5', () => {
+  const items = read('AIR EU', [[1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: '< 5Kg', B: 90000 }], [3, { A: '5-10Kg', B: 80000 }]]);
+  const first = items.find((i) => i.cellAddress === 'B2');
+  assert.deepEqual([first.weightFrom, first.weightTo], [0.1, 5]);
+});
+
+test('bảng "PHỤ THU HÀNG KHÓ" nằm dưới bảng cước (phụ thu theo kiện) không thành dòng cước, bảng cước vẫn đọc', () => {
+  const items = read('CHINA', [
+    [1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: '21-44', B: 55000 }], [3, { A: '45-99', B: 50000 }],
+    [10, { A: 'PHỤ THU HÀNG KHÓ, HÀNG ĐẶC BIỆT, GIÁ TRỊ CAO, NGUY HIỂM' }],
+    [11, { C: 'TRỌNG LƯỢNG', D: 'PHỤ THU (VND)/KIỆN', E: 'CHÍNH SÁCH MẶT HÀNG' }],
+    [12, { C: '2KG - 20KG', D: 300000, E: 'Thực phẩm khô' }], [13, { C: '1KG - 20KG', D: 300000, E: 'Hàng linh kiện' }],
+    [14, { C: '5KG - 20KG', D: 500000, E: 'Hàng đông lạnh' }],
+  ]);
+  assert.deepEqual(prices(items), ['B2', 'B3']);
+});
