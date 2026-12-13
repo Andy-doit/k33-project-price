@@ -32,3 +32,10 @@ test('bảng vùng nhúng chỉ lấy cột Zone, mỗi khối theo hãng ghi �
     ['DHL', 'Germany', 'Zone 1', 'DE'],
   ]);
 });
+
+test('nhãn cân "N kg trở lên" và khoảng gõ thừa dấu chấm vẫn là mức cân', () => {
+  const { parseWeightToken } = require('../../src/modules/parser/strategies/excel/cells');
+  assert.deepEqual(parseWeightToken('21kg trở lên'), { from: 21, to: 9999, unitHint: 'KG' });
+  assert.deepEqual(parseWeightToken('11.-20'), { from: 11, to: 20, unitHint: 'KG' });
+  assert.equal(parseWeightToken('Min 3kg'), null);
+});

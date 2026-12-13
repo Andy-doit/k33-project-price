@@ -86,7 +86,15 @@ export function detectCurrencyToken(upperText: string): string | null {
 }
 
 export function parseWeightToken(val: string): { from: number; to: number; unitHint?: 'KG' | 'CBM' } | null {
-  const clean = val.normalize('NFC').replace(/\s+/g, '').toUpperCase();
+  // "11.-20": gõ thừa dấu chấm trước gạch nối
+  const clean = val.normalize('NFC').replace(/\s+/g, '').toUpperCase().replace(/(\d)[.,](?=[-–])/, '$1');
+
+  // "21kg trở lên"
+  const andUp = clean.match(/^(\d+(?:[.,]\d+)?)(?:KGS?)?TRỞLÊN$/);
+  if (andUp) {
+    const n = parseFloat(andUp[1].replace(',', '.'));
+    return n > 0 && n <= 50000 ? { from: n, to: 9999, unitHint: 'KG' } : null;
+  }
 
   // Pure number (0.5, 1, 2.5, 30) or explicit KG ("2000KG")
   // "40,000" là tiền viết kiểu hàng nghìn, không phải mức 40 kg
