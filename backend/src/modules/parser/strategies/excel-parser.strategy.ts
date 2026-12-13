@@ -7,7 +7,7 @@ import { extractEffectiveDateHint, buildCompactZoneMetaDigest, buildSheetDigest 
 import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZoneTable } from './excel/country-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractItemFeeTable } from './excel/item-fee-table';
-import { extractFluctuationNotes } from './excel/fluctuation-notes';
+import { dropChargedFees, extractFluctuationNotes } from './excel/fluctuation-notes';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
@@ -598,7 +598,7 @@ export class ExcelParserStrategy {
 
     return {
       items,
-      surcharges,
+      surcharges: dropChargedFees(surcharges),
       countryZones,
       sheetCatalog,
       sheetDigests,

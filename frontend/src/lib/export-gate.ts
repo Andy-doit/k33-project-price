@@ -42,7 +42,11 @@ export function exportBlockReason(quote: ExportableQuote): string | null {
   const fluctuationMissing =
     quote.assumptions?.some((a) => a.code === 'FLUCTUATION_FEE_NOT_INCLUDED') ||
     quote.breakdown?.some((b) => b.code === 'FLUCTUATION_FEE' && b.status === 'UNKNOWN');
-  if (fluctuationMissing) return 'Giá chưa cộng phí biến động theo nước đến nên chưa gửi khách được.';
+  if (fluctuationMissing) return 'Giá chưa cộng phụ phí biến động/cao điểm nên chưa gửi khách được.';
+  const truckingMissing =
+    quote.assumptions?.some((a) => a.code === 'TRUCKING_FEE_NOT_INCLUDED') ||
+    quote.breakdown?.some((b) => b.code === 'TRUCKING_FEE' && b.status === 'UNKNOWN');
+  if (truckingMissing) return 'Giá chưa cộng phí trucking, giao nhận nội địa nên chưa gửi khách được.';
   return null;
 }
 

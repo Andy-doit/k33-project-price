@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('ts-node').register({ transpileOnly: true });
 const { extractFluctuationNotes } = require('../../src/modules/parser/strategies/excel/fluctuation-notes');
-const { quoteCoverage, FLUCTUATION_RULE_NAME } = require('../../src/domain/quote-coverage');
+const { quoteCoverage, FLUCTUATION_RULE_NAME, TRUCKING_RULE_NAME } = require('../../src/domain/quote-coverage');
 
 const grid = (cells) =>
   Object.entries(cells).reduce((g, [ref, val]) => {
@@ -52,4 +52,35 @@ test('bảng mã vùng của nước khác không thành cảnh báo cho báo gi
   assert.equal(warns('USA'), false);
   assert.equal(warns('AU'), true);
   assert.equal(warns('MULTI_ZONE'), true);
+});
+
+test('phí cao điểm, nhu cầu, môi trường và trucking để ngoài giá đều thành lưu ý', () => {
+  const names = (text) => extractFluctuationNotes(grid({ A1: text }), 'S', 'P').map((r) => r.commodityNameVi);
+  for (const text of [
+    '- Giá trên chưa bao gồm FSC & VAT, phụ phí mùa cao điểm ( File đính kèm)',
+    'Giá trên chưa bao gồm phí môi trường 6.000vnđ/kg và phí nhu cầu',
+    'Phụ phí biến động ( Surge Fee) chưa bao gồmPhụ phí xăng đầu và VAT',
+  ]) assert.deepEqual(names(text), [FLUCTUATION_RULE_NAME], text);
+  assert.deepEqual(names('SEA BAO THUẾ / Chưa Bao Gồm Phí Trucking + Phụ Phí Xuất HQ'), [TRUCKING_RULE_NAME]);
+  for (const text of [
+    'Bảng giá đã bao gồm PPXD và phí mùa cao điểm - chưa bao gồm 8% VAT',
+    'Giá trên đã bao gồm FSC, phí dân cư, phí mùa cao điểm và VSVX.',
+    'chưa bao gồm VAT, đã bao gồm phí cao điểm và trucking',
+  ]) assert.deepEqual(names(text), [], text);
+});
+
+test('"không giao được, kiểm tra phí trucking" không phải là khoản để ngoài giá', () => {
+  const rules = extractFluctuationNotes(grid({ A1: 'Nếu kiện hàng không giao bằng DPD được, vui lòng kiểm tra phí trucking' }), 'UK', 'P');
+  assert.equal(rules.length, 0);
+});
+
+test('phí giao, lấy hàng để ngoài giá thành lưu ý; "phí phát sinh" thì không', () => {
+  const names = (text) => extractFluctuationNotes(grid({ A1: text }), 'S', 'P').map((r) => r.commodityNameVi);
+  for (const text of [
+    '2. Giá trên chưa bao gồm phí phát tại Philipppines.',
+    '- Giá Metro Manila chưa bao gồm phí Ship',
+    'Giá hàng nhập từ Malaysia chưa bao gồm phí pick up và phí phát (Liên hệ CS)',
+  ]) assert.deepEqual(names(text), [TRUCKING_RULE_NAME], text);
+  assert.deepEqual(names('Giá chưa bao gồm phí phát sinh nếu có'), []);
+  assert.deepEqual(names('chưa bao gồm VAT, GIÁ ĐÃ BAO GỒM PHÍ SHIP NỘI ĐỊA'), []);
 });

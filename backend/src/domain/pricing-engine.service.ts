@@ -1,3 +1,4 @@
+import { EXCLUDED_FEES } from './quote-coverage';
 import { NotFoundException } from '@nestjs/common';
 import {
   QuoteRequestModel,
@@ -1179,10 +1180,11 @@ export class DomainPricingEngine {
     }
 
     // Khoản file để ngoài giá phải hiện thành một dòng, kể cả trên phiếu gửi khách
-    if (assumptions.some((a) => a.code === 'FLUCTUATION_FEE_NOT_INCLUDED')) {
+    for (const fee of EXCLUDED_FEES) {
+      if (!assumptions.some((a) => a.code === fee.code)) continue;
       breakdown.push({
-        code: 'FLUCTUATION_FEE',
-        labelVi: 'Phụ phí biến động theo nước đến',
+        code: fee.lineCode,
+        labelVi: fee.label,
         amount: 0,
         status: 'UNKNOWN',
         confidence: rateConfidence,

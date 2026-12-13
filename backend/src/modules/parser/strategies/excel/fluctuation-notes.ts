@@ -1,11 +1,18 @@
 import { ExtractedSurchargeRule } from './types';
-import { FLUCTUATION_RULE_NAME } from '../../../../domain/quote-coverage';
+import { FLUCTUATION_RULE_NAME, TRUCKING_RULE_NAME } from '../../../../domain/quote-coverage';
 
 type Grid = Record<number, Record<number, { val: string; ref: string }>>;
 
-/** File nói rõ phí biến động nằm ngoài giá. "Đã có/đã gồm phí biến động" không khớp. */
-const EXCLUDED_TEXT =
-  /chưa\s*(?:(?:bao\s*)?gồm\s*)?phí\s*biến\s*đ(?:ộ|ô)ng|phí\s*biến\s*đ(?:ộ|ô)ng.{0,60}chưa\s*(?:bao\s*)?gồm/iu;
+/** "chưa/không (bao) gồm ..." trong cùng một vế; có chữ "đã" xen giữa thì khoản sau là khoản đã gồm. */
+const NOT_INCLUDED = '(?:(?:chưa|không)\\s*(?:bao\\s*)?gồm|chưa(?=\\s*phí))(?:(?!đã)[^.\\n]){0,60}?';
+/** Phụ phí theo kg, theo mùa hoặc theo nước đến: máy không tự tính được. */
+const VARIABLE_FEE = '(?:phí\\s*biến\\s*đ(?:ộ|ô)ng|cao\\s*điểm|phí\\s*nhu\\s*cầu|phí\\s*môi\\s*trường|surge)';
+const EXCLUDED_TEXT = new RegExp(
+  `${NOT_INCLUDED}${VARIABLE_FEE}|^[^\\p{L}]*(?:phụ\\s*)?phí\\s*biến\\s*đ(?:ộ|ô)ng.{0,40}chưa\\s*(?:bao\\s*)?gồm`,
+  'iu',
+);
+/** Phí giao/lấy hàng nội địa; "phí phát sinh" không thuộc nhóm này. */
+const TRUCKING_EXCLUDED = new RegExp(`${NOT_INCLUDED}(?:trucking|phí\\s*ship(?!\\p{L})|phí\\s*pick\\s*up|phí\\s*phát\\s*tại)`, 'iu');
 /** Tiêu đề cột số tiền của bảng phí biến động theo nước ("Phí ++ (VNĐ/kg)"). */
 const AMOUNT_HEADER = /^phí\s*\+\+|phí\s*biến\s*đ(?:ộ|ô)ng.*chưa\s*(?:bao\s*)?gồm/iu;
 const COUNTRY_HEADER = /nước|country/iu;
@@ -57,13 +64,14 @@ const describe = (table: FeeTable) =>
     .join('; ');
 
 /**
- * Phí biến động tính theo kg và theo nước đến, file để ngoài giá. Máy không tự cộng (chưa rõ cách
- * ghép với xăng dầu, VAT và phần giảm giá) mà giữ một lưu ý cho sheet đó để báo giá cảnh báo.
+ * Khoản file nói là nằm ngoài giá mà máy không tính được: phụ phí biến động/cao điểm/nhu cầu/môi
+ * trường, và phí trucking. Không tự cộng, chỉ giữ một lưu ý cho sheet đó để báo giá khóa gửi khách.
  */
 export function extractFluctuationNotes(grid: Grid, sName: string, partnerId: string): ExtractedSurchargeRule[] {
   const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
   const tables: FeeTable[] = [];
   let statement: { ref: string; text: string; row: number } | undefined;
+  let trucking: { ref: string; text: string; row: number } | undefined;
   let headerRowFound: number | undefined;
 
   for (const row of rows) {
@@ -78,11 +86,28 @@ export function extractFluctuationNotes(grid: Grid, sName: string, partnerId: st
         }
       }
       if (!statement && EXCLUDED_TEXT.test(text)) statement = { ref: cell.ref, text, row };
+      if (!trucking && TRUCKING_EXCLUDED.test(text)) trucking = { ref: cell.ref, text, row };
     }
   }
 
   const titleSaysExcluded = EXCLUDED_TEXT.test(clean(sName));
-  if (tables.length === 0 && !statement && !titleSaysExcluded) return [];
+  const rule = (code: string, name: string, row: number, notes: string): ExtractedSurchargeRule => ({
+    partnerId,
+    ruleCategory: 'UNSUPPORTED_RULE',
+    chargeScope: 'SHIPMENT_CONDITIONAL',
+    targetRegion: 'MULTI_ZONE',
+    commodityCode: `${code}_${sName.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase().slice(0, 30)}`,
+    commodityNameVi: name,
+    surchargeAmount: 0,
+    surchargeUnit: 'NOTE_ONLY',
+    currency: 'VND',
+    ruleStatusOverride: 'NEED_REVIEW',
+    sourceSheetName: sName,
+    sourceRowIndex: row,
+    notes: notes.slice(0, 1500),
+  });
+  const found = trucking ? [rule('TRUCKING', TRUCKING_RULE_NAME, trucking.row, `Ô ${trucking.ref}: ${trucking.text}`)] : [];
+  if (tables.length === 0 && !statement && !titleSaysExcluded) return found;
 
   const notes = [
     ...(statement ? [`Ô ${statement.ref}: ${statement.text}`] : []),
@@ -90,21 +115,15 @@ export function extractFluctuationNotes(grid: Grid, sName: string, partnerId: st
     ...tables.map(describe),
   ].join(' | ');
 
-  return [
-    {
-      partnerId,
-      ruleCategory: 'UNSUPPORTED_RULE',
-      chargeScope: 'SHIPMENT_CONDITIONAL',
-      targetRegion: 'MULTI_ZONE',
-      commodityCode: `FLUCTUATION_${sName.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase().slice(0, 30)}`,
-      commodityNameVi: FLUCTUATION_RULE_NAME,
-      surchargeAmount: 0,
-      surchargeUnit: 'NOTE_ONLY',
-      currency: 'VND',
-      ruleStatusOverride: 'NEED_REVIEW',
-      sourceSheetName: sName,
-      sourceRowIndex: headerRowFound ?? statement?.row ?? rows[0] ?? 1,
-      notes: notes.slice(0, 1500),
-    },
-  ];
+  return [...found, rule('FLUCTUATION', FLUCTUATION_RULE_NAME, headerRowFound ?? statement?.row ?? rows[0] ?? 1, notes)];
+}
+
+/** Khoản mà sheet đã có mức cao điểm để máy tự cộng thì không còn nằm ngoài giá. */
+export function dropChargedFees(rules: ExtractedSurchargeRule[]): ExtractedSurchargeRule[] {
+  const peakSheets = new Set(
+    rules.filter((r) => r.ruleCategory === 'MANDATORY_FEE' && r.commodityCode?.includes('PEAK') && r.surchargeAmount > 0).map((r) => r.sourceSheetName),
+  );
+  return rules.filter(
+    (r) => r.commodityNameVi !== FLUCTUATION_RULE_NAME || !peakSheets.has(r.sourceSheetName) || /biến\s*đ(?:ộ|ô)ng|môi\s*trường/iu.test(r.notes || ''),
+  );
 }

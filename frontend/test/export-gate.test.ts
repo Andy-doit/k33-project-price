@@ -34,5 +34,6 @@ describe('phí biến động chưa cộng', () => {
   it('chặn gửi khách ở cả bảng so sánh và bản lưu', () => {
     expect(exportBlockReason({ is_quotable: true, assumptions: [{ code: 'FLUCTUATION_FEE_NOT_INCLUDED' }] })).toMatch(/biến động/);
     expect(exportBlockReason({ is_quotable: true, breakdown: [{ code: 'FLUCTUATION_FEE', status: 'UNKNOWN' }] })).toMatch(/biến động/);
+    expect(exportBlockReason({ is_quotable: true, assumptions: [{ code: 'TRUCKING_FEE_NOT_INCLUDED' }] })).toMatch(/giao nhận/);
   });
 });

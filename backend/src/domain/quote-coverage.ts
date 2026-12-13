@@ -7,7 +7,26 @@ import { checkFileLimits, type LimitRule, type Parcel } from './file-limits';
  * nếu không khoản bị giữ hoặc đọc sót sẽ thành báo giá thấp hơn thực tế.
  */
 /** Tên lưu ý mà bộ đọc đặt cho sheet có phí biến động nằm ngoài giá. */
-export const FLUCTUATION_RULE_NAME = 'Phí biến động chưa cộng vào giá';
+export const FLUCTUATION_RULE_NAME = 'Phụ phí biến động/cao điểm chưa cộng vào giá';
+export const TRUCKING_RULE_NAME = 'Phí giao, nhận nội địa chưa cộng vào giá';
+
+/** Khoản file để ngoài giá: cảnh báo trên báo giá và khóa gửi khách. */
+export const EXCLUDED_FEES = [
+  {
+    ruleName: FLUCTUATION_RULE_NAME,
+    code: 'FLUCTUATION_FEE_NOT_INCLUDED',
+    lineCode: 'FLUCTUATION_FEE',
+    label: 'Phụ phí biến động, cao điểm',
+    message: 'Giá CHƯA gồm phụ phí biến động/cao điểm/môi trường mà file để ngoài. Xem ghi chú của file rồi cộng trước khi báo khách.',
+  },
+  {
+    ruleName: TRUCKING_RULE_NAME,
+    code: 'TRUCKING_FEE_NOT_INCLUDED',
+    lineCode: 'TRUCKING_FEE',
+    label: 'Phí giao, nhận hàng nội địa',
+    message: 'Giá CHƯA gồm phí trucking hoặc phí giao, lấy hàng nội địa. Hỏi nhà cung cấp mức phí trước khi báo khách.',
+  },
+] as const;
 
 export interface CoverageContext {
   heldRules: Array<{
@@ -49,8 +68,8 @@ export function quoteCoverage(
   // Sheet không chứa giá cước (bảng phụ phí, chính sách) áp chung cho mọi tuyến
   const held = context.heldRules.filter((rule) => {
     const sheet = rule.sourceSheetName;
-    // Phí biến động có cảnh báo riêng bên dưới
-    if (isInfoOnlyRule(rule) || rule.commodityNameVi === FLUCTUATION_RULE_NAME) return false;
+    // Khoản để ngoài giá có cảnh báo riêng bên dưới
+    if (isInfoOnlyRule(rule) || EXCLUDED_FEES.some((fee) => fee.ruleName === rule.commodityNameVi)) return false;
     return !sheet || same(sheet, sheetName) || !context.priceSheets.some((price) => same(price, sheet));
   });
   if (held.length > 0) {
@@ -88,13 +107,9 @@ export function quoteCoverage(
   }
 
   // Xét mọi trạng thái: người duyệt lưu ý thì khoản phí vẫn chưa nằm trong giá
-  if ((context.limitRules ?? []).some((rule) => rule.commodityNameVi === FLUCTUATION_RULE_NAME && same(rule.sourceSheetName || '', sheetName))) {
-    assumptions.push({
-      code: 'FLUCTUATION_FEE_NOT_INCLUDED',
-      messageVi: 'Giá CHƯA gồm phí biến động (tính theo kg và nước đến). Xem mức trong mục ghi chú của file rồi cộng trước khi báo khách.',
-      priceImpact: 'RAISES',
-      sourceRef,
-    });
+  for (const fee of EXCLUDED_FEES) {
+    if (!(context.limitRules ?? []).some((rule) => rule.commodityNameVi === fee.ruleName && same(rule.sourceSheetName || '', sheetName))) continue;
+    assumptions.push({ code: fee.code, messageVi: fee.message, priceImpact: 'RAISES', sourceRef });
   }
 
   const limits = checkFileLimits(
