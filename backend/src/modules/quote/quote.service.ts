@@ -1,6 +1,7 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
+import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -893,7 +894,7 @@ export class QuoteService {
       return {
         countryTerms: [] as string[],
         matchedZones: [] as string[],
-        carrierMatchedZones: new Map<string, Set<string>>(),
+        carrierMatchedZones: new Map<string, CountryZoneRow[]>(),
         czHits: [] as Array<{
           partnerId: string;
           carrierCode: string;
@@ -919,27 +920,24 @@ export class QuoteService {
 
     const batchFilter = previewBatchId ? { id: previewBatchId } : { batchStatus: 'ACTIVE' };
 
-    const czRows = await this.prisma.countryZoneMapping.findMany({
+    const found = await this.prisma.countryZoneMapping.findMany({
       where: {
         receipt: { batches: { some: batchFilter } },
         OR: countryTerms.map((term) => ({ countryName: { contains: term } })),
       },
-      take: 60,
+      take: 200,
     });
+    const czRows = found.filter((z) => countryTerms.some((term) => namesCountry(z.countryName, term)));
 
     const matchedZones = Array.from(
       new Set(czRows.filter((z) => z.zoneCode !== 'NOT_SERVICED').map((z) => z.zoneCode.toUpperCase())),
     );
-    const carrierMatchedZones = new Map<string, Set<string>>();
+    const carrierMatchedZones = new Map<string, typeof czRows>();
     for (const z of czRows) {
-      if (z.zoneCode === 'NOT_SERVICED') continue;
-      const key = `${z.partnerId}:${z.carrierCode}`.toUpperCase();
-      if (!carrierMatchedZones.has(key)) carrierMatchedZones.set(key, new Set());
-      carrierMatchedZones.get(key)!.add(z.zoneCode.toUpperCase());
-
-      const carrierKey = `CARRIER:${z.carrierCode}`.toUpperCase();
-      if (!carrierMatchedZones.has(carrierKey)) carrierMatchedZones.set(carrierKey, new Set());
-      carrierMatchedZones.get(carrierKey)!.add(z.zoneCode.toUpperCase());
+      for (const key of [`${z.partnerId}:${z.carrierCode}`, `CARRIER:${z.carrierCode}`].map((k) => k.toUpperCase())) {
+        if (!carrierMatchedZones.has(key)) carrierMatchedZones.set(key, []);
+        carrierMatchedZones.get(key)!.push(z);
+      }
     }
 
     return {
@@ -964,11 +962,11 @@ export class QuoteService {
   }
 
   private shouldIncludeRateForCountry(
-    r: { partnerId: string; carrierCode: string | null; regionCode: string; destZone: string },
+    r: { partnerId: string; carrierCode: string | null; regionCode: string; destZone: string; serviceName: string; sourceSheetName: string },
     country: string | null | undefined,
     regionHint: string | null | undefined,
     countryTerms: string[],
-    carrierMatchedZones: Map<string, Set<string>>,
+    carrierMatchedZones: Map<string, CountryZoneRow[]>,
   ): boolean {
     if (!country) return true;
     if (r.regionCode !== 'MULTI_ZONE') {
@@ -993,8 +991,9 @@ export class QuoteService {
       countryTerms.some((t) => this.matchesExactToken(destUpper, t.toUpperCase())) ||
       (regionHint ? destUpper === regionHint : false);
 
-    if (partnerCarrierZones && partnerCarrierZones.size > 0) {
-      const matchedZone = Array.from(partnerCarrierZones).some((z) =>
+    const zones = zonesForRate(partnerCarrierZones ?? [], { serviceName: r.serviceName, sheetName: r.sourceSheetName });
+    if (zones.length > 0) {
+      const matchedZone = zones.some((z) =>
         this.matchesExactToken(destUpper, z),
       );
       return matchedZone || directMatch;

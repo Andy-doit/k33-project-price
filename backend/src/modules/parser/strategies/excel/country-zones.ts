@@ -2,11 +2,28 @@ import { ExtractedCountryZone } from './types';
 
 const COUNTRY_HEADER = /^(?:COUNTRY|COUNTRIES|QUỐC GIA)$/i;
 
+/** Bảng "Rate Guide Country Name | Worldwide Saver | Worldwide Expedited": mỗi dịch vụ một cột vùng */
+function productColumns(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+): { headerRow: number; columns: Array<{ col: number; service: string }> } | null {
+  const text = (r: number, c: number) => (grid[r]?.[c]?.val || '').replace(/\s+/g, ' ').trim();
+  if (![1, 2, 3, 4].some((r) => /country\s*name/i.test(text(r, 1)))) return null;
+  for (let r = 1; r <= 5; r += 1) {
+    const columns = Object.keys(grid[r] || {}).map(Number).flatMap((col) => {
+      const service = /worldwide\s*(saver|expedited)/i.exec(text(r, col));
+      return service ? [{ col, service: service[1][0].toUpperCase() + service[1].slice(1).toLowerCase() }] : [];
+    });
+    if (columns.length > 0) return { headerRow: r, columns };
+  }
+  return null;
+}
+
 export function isCountryZoneSheet(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   sUpper: string,
 ): boolean {
   if (!sUpper.includes('ZONE')) return false;
+  if (productColumns(grid)) return true;
   // Check top 4 rows for country headers ("Countries", "Quốc gia")
   for (let r = 1; r <= 4; r++) {
     const vals = Object.values(grid[r] || {}).map((c) => c.val.toUpperCase());
@@ -52,6 +69,30 @@ export function extractCountryZonesFromSheet(
   const sortedRows = Object.keys(grid)
     .map(Number)
     .sort((a, b) => a - b);
+
+  const products = productColumns(grid);
+  if (products) {
+    for (const rNum of sortedRows.filter((r) => r > products.headerRow)) {
+      // "Austria*", "Australia*#": ký hiệu chú thích, không thuộc tên nước
+      const countryName = (grid[rNum]?.[1]?.val || '').replace(/[*#^\u00a0]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!countryName) continue;
+      for (const { col, service } of products.columns) {
+        const zone = (grid[rNum]?.[col]?.val || '').trim();
+        if (!/^\d{1,2}$/.test(zone)) continue;
+        results.push({
+          partnerId,
+          carrierCode,
+          serviceName: service,
+          countryName,
+          countryCode: undefined,
+          zoneCode: zone === '0' ? 'NOT_SERVICED' : `Zone ${zone}`,
+          sourceSheetName: sName,
+          sourceRowIndex: rNum,
+        });
+      }
+    }
+    return results;
+  }
 
   // Format C: Embedded country-to-zone table inside a rate sheet (e.g. UPS R3: T=IATA | U=COUNTRY | V=WXS | W=XPR | X=XPD)
   for (const rNum of sortedRows.slice(0, 6)) {

@@ -39,3 +39,21 @@ test('nhãn cân "N kg trở lên" và khoảng gõ thừa dấu chấm vẫn l�
   assert.deepEqual(parseWeightToken('11.-20'), { from: 11, to: 20, unitHint: 'KG' });
   assert.equal(parseWeightToken('Min 3kg'), null);
 });
+
+test('vùng theo nước khớp đúng dịch vụ, đúng bảng giá và chỉ chiều gửi đi', () => {
+  const { zonesForRate, namesCountry } = require('../../src/domain/country-zone-match');
+  const ups = [
+    { serviceName: 'Saver', zoneCode: 'Zone 6', sourceSheetName: 'BẢNG ZONE UPS FWD' },
+    { serviceName: 'Expedited', zoneCode: 'Zone 7', sourceSheetName: 'BẢNG ZONE UPS FWD' },
+  ];
+  assert.deepEqual(zonesForRate(ups, { sheetName: 'UPS FWD CHƯA PHÍ BIẾN ĐỘNG', serviceName: 'Express Saver Rates (Zone 6)' }), ['ZONE 6']);
+  assert.deepEqual(zonesForRate(ups, { sheetName: 'UPS FWD CHƯA PHÍ BIẾN ĐỘNG', serviceName: 'Expedited Rates (Zone 7)' }), ['ZONE 7']);
+  assert.deepEqual(zonesForRate(ups, { sheetName: 'GIÁ SPOT UPS + 21kg', serviceName: 'UPS SAVER' }), []);
+  const spt = [
+    { serviceName: 'Chiều đi', zoneCode: 'Zone 9', sourceSheetName: 'UPS - Zone' },
+    { serviceName: 'Chiếu đến', zoneCode: 'Zone 10', sourceSheetName: 'UPS - Zone' },
+  ];
+  assert.deepEqual(zonesForRate(spt, { sheetName: 'UPS', serviceName: 'x' }), ['ZONE 9']);
+  assert.equal(namesCountry('Nigeria', 'Niger'), false);
+  assert.equal(namesCountry('Aland Island (Finland)', 'Finland'), true);
+});
