@@ -1,7 +1,7 @@
 'use client';
 
 import { formatAmount } from '@/lib/money';
-import { publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
+import { AREA_NOTE, dependsOnArea, publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import { topServices, type ServiceGroup, type TransportMode } from '@/lib/top-options';
 import type { CompareQuoteOption } from '@/types/pricing';
 
@@ -12,7 +12,7 @@ interface TopServicesProps {
   showInternal: boolean;
 }
 
-function Row({ group, rank, showInternal }: { group: ServiceGroup; rank: number; showInternal: boolean }) {
+function Row({ group, rank, showInternal, areaOnly }: { group: ServiceGroup; rank: number; showInternal: boolean; areaOnly: boolean }) {
   const { best, min, max, zones, currency } = group;
   return (
     <li className="flex items-start justify-between gap-3 py-2">
@@ -21,6 +21,7 @@ function Row({ group, rank, showInternal }: { group: ServiceGroup; rank: number;
           {rank}. {publicServiceName([best.dest_zone, best.sheet_name, best.service_name])}
           <span className="font-normal text-slate-500"> · {publicDeliveryTime(best.dest_zone) ?? 'chưa rõ thời gian'}</span>
         </div>
+        {areaOnly && <div className="text-[11px] text-amber-800">{AREA_NOTE}</div>}
         {showInternal && (
           <div className="truncate text-[11px] text-slate-500" title={`${best.partner_name} · ${best.sheet_name} · ${best.dest_zone}`}>
             {best.partner_name} · {best.sheet_name} · {best.dest_zone}
@@ -50,7 +51,7 @@ export function TopServices({ options, showInternal }: TopServicesProps) {
           </h3>
           <ul className="divide-y divide-slate-100">
             {top[mode].map((group, i) => (
-              <Row key={group.key} group={group} rank={i + 1} showInternal={showInternal} />
+              <Row key={group.key} group={group} rank={i + 1} showInternal={showInternal} areaOnly={dependsOnArea(group.best, options)} />
             ))}
           </ul>
         </section>

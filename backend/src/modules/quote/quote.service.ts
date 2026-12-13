@@ -1691,6 +1691,7 @@ export class QuoteService {
     });
     const texts = await this.serviceTexts(rows.map((r) => r.serviceCode));
     const currencies = await this.snapshotCurrencies(rows);
+    const byArea = await this.areaDependentServices(rows.map((r) => r.serviceCode));
 
     return rows.map((r) => ({
       id: r.id,
@@ -1714,6 +1715,7 @@ export class QuoteService {
         total: r.level3Final,
         breakdown: JSON.parse(r.breakdownJson || '[]'),
         serviceTexts: texts.get(r.serviceCode) ?? [],
+        areaDependent: byArea.has(r.serviceCode),
         hiddenNames: [r.partnerId],
       }),
       created_at: r.createdAt,
@@ -1759,6 +1761,26 @@ export class QuoteService {
     );
   }
 
+  /** Dịch vụ mà cùng sheet còn giá cho điểm đến hoặc loại hàng khác. */
+  private async areaDependentServices(codes: string[]): Promise<Set<string>> {
+    const services = await this.prisma.candidateItem.findMany({
+      where: { serviceCode: { in: Array.from(new Set(codes)) } },
+      distinct: ['serviceCode'],
+      select: { serviceCode: true, batchId: true, sourceSheetName: true },
+    });
+    const result = new Set<string>();
+    for (const service of services) {
+      const zones = await this.prisma.candidateItem.findMany({
+        where: { batchId: service.batchId, sourceSheetName: service.sourceSheetName },
+        distinct: ['destZone'],
+        select: { destZone: true },
+        take: 2,
+      });
+      if (zones.length > 1) result.add(service.serviceCode);
+    }
+    return result;
+  }
+
   async getSnapshotByCode(code: string) {
     const r = await this.prisma.quoteSnapshot.findUnique({
       where: { snapshotCode: code },
@@ -1788,6 +1810,7 @@ export class QuoteService {
         total: r.level3Final,
         breakdown: JSON.parse(r.breakdownJson || '[]'),
         serviceTexts: (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
+        areaDependent: (await this.areaDependentServices([r.serviceCode])).has(r.serviceCode),
         hiddenNames: [r.partnerId],
       }),
       created_at: r.createdAt,

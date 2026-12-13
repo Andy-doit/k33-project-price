@@ -172,6 +172,12 @@ export function detectRegion(sUpper: string, hUpper: string): string {
   return 'MULTI_ZONE';
 }
 
+/** Phần đầu thư của nhà cung cấp: tên công ty, địa chỉ, điện thoại. */
+export function isLetterhead(val: string): boolean {
+  const clean = val.normalize('NFC').replace(/^[\s\u200b]+/, '');
+  return /^(?:công\s*ty|cty)(?![\p{L}])/iu.test(clean) || /^(?:đc|địa chỉ|trụ sở|tổng đài)/i.test(clean) || isContactOrBannerNoise(clean) && !/^giá\s/i.test(clean);
+}
+
 export function isContactOrBannerNoise(val: string): boolean {
   const clean = val.trim();
   return (

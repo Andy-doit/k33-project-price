@@ -24,6 +24,20 @@ export function publicDeliveryTime(text: string | null | undefined): string | nu
   return m ? `${m[1]}–${m[2]} ngày` : null;
 }
 
+export const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
+
+type PricedRow = { partner_name?: string; sheet_name?: string; dest_zone?: string };
+
+/**
+ * Cùng một bảng còn dòng giá cho khu vực / loại hàng khác. Tên khu vực là chữ trong file đại lý
+ * nên không in cho khách, nhưng khách phải biết giá này không áp dụng cho mọi địa chỉ.
+ */
+export function dependsOnArea(option: PricedRow, all: PricedRow[]): boolean {
+  return all.some(
+    (o) => o.partner_name === option.partner_name && o.sheet_name === option.sheet_name && o.dest_zone !== option.dest_zone,
+  );
+}
+
 export function isLocalDelivery(destZone: string | null | undefined): boolean {
   return /GIAO\s*NỘI\s*ĐỊA|LOCAL\s*TRUCKING/i.test((destZone || '').normalize('NFC'));
 }

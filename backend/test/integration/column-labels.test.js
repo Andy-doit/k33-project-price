@@ -35,3 +35,9 @@ test('hai bảng ngang cạnh nhau không dùng chung tên zone', () => {
   assert.equal(zones.size, 2);
   assert.ok([...zones].every((z) => z.startsWith('Zone 2 · ')), [...zones].join(' | '));
 });
+
+test('đầu thư (tên công ty, địa chỉ, hotline) không phải tiêu đề cột', () => {
+  const { isLetterhead } = require('../../src/modules/parser/strategies/excel/cells');
+  for (const text of ['CÔNG TY TNHH CYL EXPRESS & LOGISTICS', 'ĐC: 25/29A Cửu Long', 'Hotline: (+84) 90909 2170']) assert.equal(isLetterhead(text), true, text);
+  for (const text of ['AUCKLAND (5-7 Days)', 'GIÁ UPS US DIM :5500', 'Vùng 1', 'VP HCM và HN']) assert.equal(isLetterhead(text), false, text);
+});

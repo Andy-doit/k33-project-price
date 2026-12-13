@@ -21,3 +21,12 @@ describe('loại hàng chọn được', () => {
     expect(codes(list, { source_sheet_name: 'GIÁ DHL', carrier_code: 'DHL' })).toEqual(['A']);
   });
 });
+
+import { dependsOnArea } from '../src/lib/public-quote';
+
+it('báo khi cùng một bảng còn giá cho khu vực khác', () => {
+  const auckland = { partner_name: 'A', sheet_name: 'S', dest_zone: 'AUCKLAND' };
+  const rest = { ...auckland, dest_zone: 'PHẦN CÒN LẠI' };
+  expect(dependsOnArea(auckland, [auckland, rest])).toBe(true);
+  expect(dependsOnArea(auckland, [auckland, { ...rest, partner_name: 'B' }])).toBe(false);
+});

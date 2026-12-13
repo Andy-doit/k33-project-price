@@ -43,8 +43,12 @@ export interface CustomerLine {
   note: string | null;
 }
 
+const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
+
 export interface CustomerView {
   service_name: string;
+  /** Bảng giá còn dòng khác cho khu vực / loại hàng khác (tên khu vực là chữ của đại lý nên không in) */
+  area_note: string | null;
   delivery_time: string | null;
   total: number | null;
   lines: CustomerLine[];
@@ -85,6 +89,7 @@ export function buildCustomerView(input: {
   serviceTexts: Array<string | null | undefined>;
   /** Tên/mã đại lý không được phép xuất hiện trên phiếu. */
   hiddenNames?: string[];
+  areaDependent?: boolean;
 }): CustomerView {
   const hidden = (input.hiddenNames ?? []).flatMap((n) => [n.toLowerCase(), n.split('_')[0].toLowerCase()]).filter((n) => n.length > 2);
   const lines: CustomerLine[] = [];
@@ -105,6 +110,7 @@ export function buildCustomerView(input: {
   const freight = total === null ? null : Math.round((total - others) * 100) / 100;
   return {
     service_name: publicServiceName(input.serviceTexts),
+    area_note: input.areaDependent ? AREA_NOTE : null,
     delivery_time: input.serviceTexts.map(publicDeliveryTime).find(Boolean) ?? null,
     total,
     lines: [{ label: LABEL_BY_CODE.BASE_FREIGHT, amount: freight, note: null }, ...lines],

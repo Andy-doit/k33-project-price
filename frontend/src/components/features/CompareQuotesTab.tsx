@@ -12,7 +12,7 @@ import {
 import { MarkupControl } from '@/components/primitives/MarkupControl';
 import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
-import { publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
+import { AREA_NOTE, dependsOnArea, publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { estimateNote, exportBlockReason, missingForFinalPrice } from '@/lib/export-gate';
 import { TopServices } from '@/components/features/TopServices';
@@ -114,6 +114,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
       destinationZip.trim() ? `• Mã bưu chính: ${destinationZip.trim()}` : null,
       `• Tổng cước (${requireVat ? 'Đã gồm VAT' : 'Chưa VAT'}): ${finalPrice}`,
       `• ${estimateNote(missing)}`,
+      dependsOnArea(opt, compareMutation.data?.options ?? []) ? `• ${AREA_NOTE}` : null,
       mayLackFees ? '• Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có)' : null,
     ]
       .filter(Boolean)

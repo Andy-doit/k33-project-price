@@ -9,6 +9,7 @@ import { Injectable, BadRequestException, ConflictException, NotFoundException }
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
+import { isLetterhead } from '@modules/parser/strategies/excel/cells';
 import { ExtractedSurchargeRule, WorkbookParseResult } from '@modules/parser/strategies/excel-parser.strategy';
 import { ValidatorFinding } from '@modules/parser/validators/rate-table.validator';
 import { SkillService } from '@modules/skill/skill.service';
@@ -1561,7 +1562,8 @@ export class IntakeService {
       const texts: string[] = [];
       for (let r = Math.max(1, firstRow - 6); r < firstRow; r++) {
         const raw = (byAddr.get(`${letter}${r}`) || '').replace(/\s+/g, ' ').trim();
-        if (raw && /\p{L}/u.test(raw) && !texts.includes(raw)) texts.push(raw.slice(0, 160));
+        // Tên công ty, địa chỉ, hotline ở đầu file không phải tiêu đề của cột giá
+        if (raw && /\p{L}/u.test(raw) && !isLetterhead(raw) && !texts.includes(raw)) texts.push(raw.slice(0, 160));
       }
       if (texts.length > 0) columns[letter] = texts;
     });

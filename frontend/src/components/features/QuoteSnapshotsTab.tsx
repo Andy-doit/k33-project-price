@@ -212,6 +212,9 @@ export function QuoteSnapshotsTab({
                   {activeSnap.customer_view?.service_name ?? 'Chuyển phát quốc tế'}
                   {activeSnap.customer_view?.delivery_time ? ` · ${activeSnap.customer_view.delivery_time}` : ''}
                 </div>
+                {activeSnap.customer_view?.area_note && (
+                  <div className="text-[11px] text-amber-800">{activeSnap.customer_view.area_note}</div>
+                )}
               </div>
               <div>
                 <div className="text-slate-500">Cân tính cước</div>

@@ -583,6 +583,7 @@ export interface QuoteSnapshotItem {
   /** Nội dung được phép gửi khách (máy chủ dựng, không có tên đại lý hay mã nội bộ). */
   customer_view?: {
     service_name: string;
+    area_note?: string | null;
     delivery_time: string | null;
     total: number | null;
     lines: Array<{ label: string; amount: number | null; note: string | null }>;
