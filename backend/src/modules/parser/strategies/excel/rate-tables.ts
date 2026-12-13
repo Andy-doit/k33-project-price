@@ -3,6 +3,7 @@ import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactO
 import { detectCarrierCode, buildVariantToken } from './money-detect';
 import { FuelStatus } from '@domain/models';
 import { repairRateItems } from './rate-repair';
+import { distinguishColumns } from './column-labels';
 
 // Cột phụ phí đứng cạnh bảng cước; "Phí ALLIN" là giá nên không thuộc nhóm này
 const FEE_HEADER = /^(?:BẢNG\s+)?PHỤ\s*(?:PHÍ|THU)(?![\p{L}])|^PHÍ\s*(?:VSVX|BIẾN\s*ĐỘNG|\+\+)/iu;
@@ -536,9 +537,19 @@ export function extractRateTablesFromSheet(
         }
       }
 
+      // Tiêu đề chung của cả bảng (tên bảng, tuyến) lặp ở mọi cột nên không giúp phân biệt cột
+      const priceCols = sortedRateCols.filter((col) => !feeCols.has(col));
+      const sharedHeaderParts = new Set(
+        priceCols.length < 2
+          ? []
+          : (headers[priceCols[0]] || '')
+              .split(' · ')
+              .filter((part) => priceCols.every((col) => (headers[col] || '').split(' · ').includes(part))),
+      );
+
       // Extract items
       for (const { rowNum, from, to, unitHint } of weightRows) {
-        for (const rc of sortedRateCols.filter((col) => !feeCols.has(col))) {
+        for (const rc of priceCols) {
           const hText = headers[rc] || '';
           const hUpper = hText.toUpperCase();
           const colCtx = colPolicyContext[rc] || hUpper;
@@ -668,7 +679,7 @@ export function extractRateTablesFromSheet(
             itemVatRate = sheetVatAbove21.rate;
           }
 
-          const svcSuffix = hText ? hText.substring(0, 35) : colLetter;
+          const svcSuffix = hText ? fitHeader(hText, sharedHeaderParts, 35) : colLetter;
           const isCbmUnit = unitHint === 'CBM' || /\/\s*CBM\b/i.test(rateCell.val);
           const isPerKg =
             !isCbmUnit &&
@@ -698,7 +709,10 @@ export function extractRateTablesFromSheet(
             serviceCode,
             serviceName,
             regionCode: regCode,
-            destZone: (isDomesticTruckingSeg ? `${seg.sectionTitle} · ${hText}` : hText).substring(0, 65) || `Zone ${colLetter}`,
+            destZone:
+              (isDomesticTruckingSeg
+                ? `${seg.sectionTitle} · ${hText}`.substring(0, 65)
+                : fitHeader(hText, sharedHeaderParts, 65)) || `Zone ${colLetter}`,
             weightFrom: from,
             weightTo: to,
             minBillableWeight: colMinWeight ?? null,
@@ -731,7 +745,22 @@ export function extractRateTablesFromSheet(
   applyPerKgHeading(grid, results);
   const repaired = repairRateItems(grid, results);
   diag?.rejectedCells?.push(...repaired.rejected);
+  distinguishColumns(grid, mergeGrid, repaired.items);
   return repaired.items;
+}
+
+/**
+ * Cắt tên cột cho vừa `max` ký tự: bỏ tiêu đề chung trước để phần riêng của cột
+ * (vd. "AUCKLAND" / "PHẦN CÒN LẠI") không bị cắt mất, khiến hai cột mang cùng một tên.
+ */
+function fitHeader(header: string, shared: Set<string>, max: number): string {
+  const parts = header.split(' · ');
+  while (parts.join(' · ').length > max) {
+    const idx = parts.findIndex((part) => shared.has(part));
+    if (idx < 0 || parts.length === 1) break;
+    parts.splice(idx, 1);
+  }
+  return parts.join(' · ').substring(0, max);
 }
 
 /**

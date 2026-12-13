@@ -44,6 +44,13 @@ function dropSideTables(items: ExtractedExcelItem[]): ExtractedExcelItem[] {
   return freight.filter((i) => perColumn.get(i.colIndex)! * 2 >= fullest);
 }
 
+/** Bộ đọc XML giữ nguyên "&#10;" (xuống dòng) trong ô chữ, nếu không giải mã nó lọt vào tên cột. */
+const decodeNumericEntities = (text: string): string =>
+  text.replace(/&#(x[0-9a-f]+|\d+);/gi, (whole, code: string) => {
+    const point = /^x/i.test(code) ? parseInt(code.slice(1), 16) : Number(code);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+  });
+
 export class ExcelParserStrategy {
   private xmlParser: XMLParser;
 
@@ -203,7 +210,7 @@ export class ExcelParserStrategy {
           if (colMatch) {
             const cIdx = colToIndex(colMatch[0]);
             if (cIdx > maxColIdx) maxColIdx = cIdx;
-            grid[rNum][cIdx] = { val, ref };
+            grid[rNum][cIdx] = { val: decodeNumericEntities(val), ref };
           }
         }
       }

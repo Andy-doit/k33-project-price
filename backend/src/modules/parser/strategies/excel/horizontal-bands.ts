@@ -1,4 +1,5 @@
 import { ExtractedExcelItem } from './types';
+import { withoutSharedPrefix } from './column-labels';
 import { detectCurrencyToken, detectRegion, indexToCol, parseCellNumericRate, parseWeightToken } from './cells';
 
 type Grid = Record<number, Record<number, { val: string; ref: string }>>;
@@ -20,6 +21,12 @@ function bandOf(raw: string): { from: number; to: number; cbm: boolean } | null 
   return { from: parsed.from, to: parsed.to, cbm: parsed.unitHint === 'CBM' };
 }
 
+function sameBand(a: string, b: string): boolean {
+  const x = bandOf(a);
+  const y = bandOf(b);
+  return !!x && !!y && x.from === y.from && x.to === y.to && x.cbm === y.cbm;
+}
+
 /** Tên tuyến/dịch vụ đứng phía trên bảng ("SEA Economy", "HCM - MANILA, PH"). */
 function titleAbove(grid: Grid, headerRow: number, firstCol: number): string | undefined {
   for (let row = headerRow - 1; row >= headerRow - 8; row -= 1) {
@@ -27,6 +34,22 @@ function titleAbove(grid: Grid, headerRow: number, firstCol: number): string | u
     if (hit) return hit[1].val.replace(/\s+/g, ' ').trim();
   }
   return undefined;
+}
+
+/**
+ * Hai bảng ngang đặt cạnh nhau dùng chung tên zone: lấy tiêu đề đứng trên mỗi bảng
+ * ("hàng thường" / "hàng khó") để giá của hai bảng không mang cùng một tên.
+ */
+function headingsPerRun(grid: Grid, headerRow: number, runs: number[][]): string[] {
+  if (runs.length < 2) return runs.map(() => '');
+  for (let row = headerRow - 1; row >= headerRow - 4; row -= 1) {
+    const texts = runs.map((run) => {
+      const hit = Object.entries(grid[row] ?? {}).find(([col, c]) => Number(col) >= run[0] && Number(col) <= run[run.length - 1] && /\p{L}/u.test(c.val));
+      return hit ? hit[1].val.replace(/\s+/g, ' ').trim() : '';
+    });
+    if (texts.every(Boolean) && new Set(texts).size === runs.length) return withoutSharedPrefix(texts);
+  }
+  return runs.map((run) => `Cột ${indexToCol(run[0])}-${indexToCol(run[run.length - 1])}`);
 }
 
 /**
@@ -55,7 +78,10 @@ export function extractHorizontalBands(
       const last = runs[runs.length - 1];
       // Tiêu đề gộp ô để trống 1-2 cột giữa hai mức cân
       const prev = last?.[last.length - 1];
-      const merged = prev !== undefined && col - prev <= 3 && cols.every((c) => c <= prev || c >= col || !grid[headerRow][c].val.trim());
+      // Mức cân lặp lại nghĩa là bảng thứ hai bắt đầu ("500KG+ … 12KG-20KG | 500KG+ …")
+      const repeats = last?.some((c) => sameBand(grid[headerRow][c].val, grid[headerRow][col].val));
+      const merged =
+        !repeats && prev !== undefined && col - prev <= 3 && cols.every((c) => c <= prev || c >= col || !grid[headerRow][c].val.trim());
       if (merged) last.push(col);
       else runs.push([col]);
     }
@@ -70,7 +96,9 @@ export function extractHorizontalBands(
       .toUpperCase();
     const headerPerKg = PER_KG_HEADER.test(context);
 
-    for (const run of bandRuns) {
+    const headings = headingsPerRun(grid, headerRow, bandRuns);
+
+    for (const [runIndex, run] of bandRuns.entries()) {
       // Đơn vị tiền chỉ lấy từ tiêu đề đứng trên chính các cột này, bảng cạnh bên có thể dùng tiền khác
       const own = rows
         .filter((r) => r <= headerRow && r >= headerRow - 4)
@@ -110,7 +138,8 @@ export function extractHorizontalBands(
         const unitLabel = UNIT_LABEL.test(label);
         if (!headerPerKg && !unitInCells && !/\/\s*KG/i.test(label) && !(unitLabel && bands[0].cbm)) continue;
         const title = !label || unitLabel ? titleAbove(grid, headerRow, run[0]) : undefined;
-        const zone = !label || unitLabel ? 'ALL' : label.slice(0, 65);
+        const zoneName = !label || unitLabel ? 'ALL' : label;
+        const zone = (headings[runIndex] ? `${zoneName.slice(0, 30)} · ${headings[runIndex]}` : zoneName).slice(0, 65);
         const letter = indexToCol(run[0]);
         const code = `${partnerId}_${region}_${slug}`.slice(0, 22) + `_${letter}${row}`;
         for (const { band, cell } of prices) {
