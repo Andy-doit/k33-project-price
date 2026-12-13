@@ -77,7 +77,8 @@ CSV đọc bằng code. **PDF và ảnh thì AI đọc cả con số**, nên ng�
 
 | Loại sheet | Xử lý |
 |---|---|
-| Bảng nước → vùng | `country-zones.ts`. Nhiều khối đặt cạnh nhau được đọc riêng, mỗi khối theo hãng ghi ở tiêu đề |
+| Bảng nước → vùng | `country-zones.ts`. Nhiều khối đặt cạnh nhau được đọc riêng, mỗi khối theo hãng ghi ở tiêu đề. Bảng UPS có cột Saver, Expedited riêng |
+| Bảng mã bưu chính → vùng (Úc, New Zealand) | `postcode-zones.ts` (xem mục 7) |
 | Vùng xa, ZIP, phụ phí | `fee-sheets.ts`, `../uk-remote-block.ts` |
 | Phụ thu theo mặt hàng | `item-fee-table.ts`, `commodity-block.ts` |
 | Bảng cước | Các bước dưới |
@@ -119,6 +120,8 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có
 `QuoteService.simulateQuote` chọn dữ liệu, `DomainPricingEngine` (`domain/pricing-engine.service.ts`) tính.
 
 1. Chỉ lấy batch `ACTIVE` còn hiệu lực ở ngày gửi. Có ZIP đích thì vùng không phục vụ ZIP đó bị khoá (`domain/destination.ts`).
+   - **Vùng theo nước** (`domain/country-zone-match.ts`): chỉ chiều gửi đi; bảng Saver chỉ áp cho giá Saver của đúng nhóm sheet.
+   - **Vùng theo mã bưu chính** (`domain/postcode-zone.ts`): chỉ áp khi đại lý gửi bảng tra cho đúng mã dịch vụ của cột giá (Úc, ví dụ `AIR-AU`) hoặc bảng "Zone Guide" (New Zealand). Sai vùng, không có trong bảng, hoặc một mã ghi nhiều vùng thì khoá và nêu lý do.
 2. Cân tính cước = max(cân thật, cân thể tích). Kích thước nhập cho **mỗi kiện**.
 3. Ba mức giá: cước gốc → cộng PPXD → cộng phụ phí và VAT (giá vốn). Markup cộng sau cùng.
 4. Thiếu thứ bắt buộc (PPXD, tỷ giá, vùng...) thì trả **"không báo giá được" kèm lý do**, không trả số.
@@ -192,6 +195,8 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 - Bộ đọc đoán bố cục bằng quy tắc rút từ các file đã có. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
 - Sheet châu Âu gắn vùng chung `EU` nên chưa lọc được cột giá theo nước nhận.
+- Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa đọc; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
+- Chưa có chỗ chứa giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.
 - Đọc file chạy chung tiến trình với API, tốn bộ nhớ (khoảng 1,5 GB khi nạp liền nhiều file).
 - `clarification-sync.ts`, `quote.service.ts`, `ai-gateway.service.ts`, `intake.service.ts` còn lớn.
