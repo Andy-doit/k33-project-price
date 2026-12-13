@@ -107,8 +107,8 @@ export function matchesPricingRuleScope(rule: PricingRuleScope, rate: CandidateI
     const ruleSheetLower = rule.sourceSheetName.toLowerCase();
     const rateSheetLower = (rate.provenance.sheetName || '').toLowerCase();
     if (ruleSheetLower === rateSheetLower) return true;
-    // Dedicated partner-wide surcharge/commodity sheets (e.g. "Phụ Phí Xuất HQ", "UPS - Phu Phi") apply across rate sheets
-    if (/(?:phu\s*phi|phụ\s*phí|surcharge|pppx|xuất\s*hq)/i.test(ruleSheetLower)) {
+    // Dedicated partner-wide surcharge/commodity sheets (e.g. "Phụ Phí Xuất HQ", "BẢNG PHỤ THU NZ", "UPS - Phu Phi") apply across rate sheets
+    if (/(?:ph[uụ]\s*(?:ph[ií]|thu)|surcharge|pppx|xu[aấ]t\s*hq)/i.test(ruleSheetLower.normalize('NFC'))) {
       if (/\bups\b/i.test(ruleSheetLower)) {
         return rate.carrierCode === 'UPS' || /\bups\b/i.test(rateSheetLower);
       }
@@ -522,7 +522,7 @@ export class DomainPricingEngine {
       }
       breakdown.push({
         code: `BLOCK_${blk.ruleCategory}`,
-        labelVi: `${blk.commodityNameVi} (${blk.ruleStatus})`,
+        labelVi: `${blk.commodityNameVi.replace(/^[^\p{L}]+/u, '')} (${blk.ruleCategory === 'UNSUPPORTED_RULE' ? 'chưa cộng' : 'cần xác minh'})`,
         amount: 0,
         status: 'UNKNOWN',
         confidence: 'FROM_FILE',

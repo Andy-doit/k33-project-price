@@ -2,6 +2,7 @@
 
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
+import { applicableCommodities } from '@/lib/commodity-scope';
 import { AlertTriangle, Calculator, FileCheck2, RefreshCw, Search, Sparkles, Info, CheckCircle2 } from 'lucide-react';
 import {
   useRegionServices,
@@ -136,33 +137,10 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
     Boolean(selectedServiceObj?.partner_id),
   );
 
-  const scopedCommodities = useMemo(() => {
-    const byPartner = selectedServiceObj?.partner_id
-      ? commoditiesList.filter((c) => c.partner_id === selectedServiceObj.partner_id)
-      : commoditiesList;
-    const isSeaSvc = /\bsea\b|đường\s*biển/i.test(
-      `${selectedServiceObj?.source_sheet_name || ''} ${selectedServiceObj?.service_name || ''}`,
-    );
-    const applicable = byPartner.filter((c) => {
-      if (!c.tiers_json) return !isSeaSvc;
-      try {
-        const parsed = JSON.parse(c.tiers_json) as { transportMode?: string };
-        if (parsed.transportMode === 'SEA') return isSeaSvc;
-        if (parsed.transportMode === 'AIR') return !isSeaSvc;
-      } catch {
-        // ignore
-      }
-      return true;
-    });
-    // Mã phụ thu lặp giữa các sheet: giữ một mục cho mỗi mã, ưu tiên sheet của dịch vụ đang chọn
-    const sheet = selectedServiceObj?.source_sheet_name;
-    const byCode = new Map<string, (typeof applicable)[number]>();
-    for (const c of applicable) {
-      const key = `${c.partner_id}_${c.commodity_code}`;
-      if (!byCode.has(key) || c.source_sheet_name === sheet) byCode.set(key, c);
-    }
-    return Array.from(byCode.values());
-  }, [commoditiesList, selectedServiceObj]);
+  const scopedCommodities = useMemo(
+    () => applicableCommodities(commoditiesList, selectedServiceObj),
+    [commoditiesList, selectedServiceObj],
+  );
 
   const selectedCommodityObj = useMemo(
     () => scopedCommodities.find((c) => c.commodity_code === commodityCode) || null,
@@ -600,7 +578,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     const curLabel = cur === 'VND' ? 'đ' : ` ${cur}`;
                     return (
                       <option key={`${c.partner_id}_${c.commodity_code || idx}`} value={c.commodity_code || ''}>
-                        [{c.partner_id}] {c.commodity_name_vi} (+{c.surcharge_amount.toLocaleString('vi-VN')}{curLabel}
+                        [{c.partner_id}] {c.commodity_name_vi}{c.source_sheet_name ? ` — ${c.source_sheet_name}` : ''} (+{c.surcharge_amount.toLocaleString('vi-VN')}{curLabel}
                         {c.surcharge_unit === 'PER_KG' ? '/kg' : ''}){c.source_sheet_name ? ` · ${c.source_sheet_name}` : ''}
                       </option>
                     );
