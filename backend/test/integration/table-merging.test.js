@@ -57,3 +57,17 @@ test('vùng theo nước khớp đúng dịch vụ, đúng bảng giá và chỉ
   assert.equal(namesCountry('Nigeria', 'Niger'), false);
   assert.equal(namesCountry('Aland Island (Finland)', 'Finland'), true);
 });
+
+test('bảng mã bưu chính chỉ áp cho đúng mã dịch vụ ghi trên cột vùng', () => {
+  const { extractPostcodeZones } = require('../../src/modules/parser/strategies/excel/postcode-zones');
+  const { zonedColumn } = require('../../src/domain/postcode-zone');
+  const cells = { 2: ['PostCode', 'State', 'ZONE'], 3: ['Dịch vụ', '', 'AIR-AU, AIR-AUF', 'AIR-AU-DL'], 4: ['200', 'ACT', '2', '3'] };
+  const grid = Object.fromEntries(Object.entries(cells).map(([r, row]) => [r, Object.fromEntries(row.map((val, i) => [i + 1, { val, ref: '' }]))]));
+  const rules = extractPostcodeZones(grid, 'ZONE AUSPOST', 'P');
+  assert.deepEqual(rules.map((r) => [r.zipcodePattern, r.zoneType, JSON.parse(r.tiersJson).services]), [
+    ['0200', 'Zone 2', ['AIR-AU', 'AIR-AUF']],
+    ['0200', 'Zone 3', ['AIR-AU-DL']],
+  ]);
+  assert.deepEqual(zonedColumn('Zone 1 · TRANSIT · AIR-AU-DL · gửi từ Hà Nội'), { zone: 'Zone 1', codes: ['TRANSIT', 'AIR-AU-DL', 'gửi từ Hà Nội'] });
+  assert.equal(zonedColumn('Zone 1,2,3 · AIR-AU'), undefined);
+});

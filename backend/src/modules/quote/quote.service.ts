@@ -1,6 +1,7 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
+import { zonedColumn } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
@@ -443,7 +444,9 @@ export class QuoteService {
     const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
     const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode) : null;
     destCtx.assumptions.push(...(coverage?.assumptions ?? []));
-    const zipBlock = await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip);
+    const byPostcode = await this.postcodeZone(rates[0], req.destinationZip);
+    const zipBlock = (await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip)) || byPostcode.block;
+    if (byPostcode.note) destCtx.assumptions.push({ code: 'POSTCODE_ZONE', messageVi: byPostcode.note, priceImpact: 'NEUTRAL' });
     const result = this.engine.calculateQuote(effectiveReq, resolvedRates, commodities, remoteZipcodes, mandatoryFees, {
       partnerHasRemoteCatalog: partnersWithCatalog.has(targetPartnerId),
       heldRemoteZones: heldRemoteZones.get(targetPartnerId),
@@ -785,6 +788,31 @@ export class QuoteService {
     const zone = (z: { destZone: string; regionCode: string }) => ({ partnerId: rate.partnerId, sheetName, ...z });
     const serves = zipFilter(siblings.map(zone), zip);
     return serves(zone(rate)) ? undefined : zipNotServedMessage(zip);
+  }
+
+  /**
+   * Đại lý có bảng mã bưu chính → vùng cho đúng mã dịch vụ của cột này thì chỉ cột đúng vùng được báo giá.
+   * Không có bảng cho mã đó: không kết luận gì, giữ nguyên cách cũ.
+   */
+  private async postcodeZone(rate: CandidateItemModel, zip?: string): Promise<{ block?: string; note?: string }> {
+    const column = zonedColumn(rate.destZone);
+    const digits = (zip ?? '').trim();
+    if (!column || !rate.receiptId || rate.regionCode !== 'AU' || !/^\d{3,4}$/.test(digits)) return {};
+    const postcode = digits.padStart(4, '0');
+    for (const code of column.codes) {
+      const scope = { receiptId: rate.receiptId, ruleCategory: 'ZIP_ZONE_MAP', tiersJson: { contains: `"${code}"` } };
+      const table = await this.prisma.surchargeRule.findFirst({ where: scope, select: { sourceSheetName: true } });
+      if (!table) continue;
+      const hits = await this.prisma.surchargeRule.findMany({ where: { ...scope, zipcodePattern: postcode } });
+      if (hits.length === 0) return { block: `Postcode ${postcode} không có trong bảng vùng "${table.sourceSheetName}", cần hỏi đại lý vùng nào.` };
+      const zones = [...new Set(hits.map((h) => h.zoneType))];
+      const where = `sheet "${hits[0].sourceSheetName}" dòng ${hits[0].sourceRowIndex}`;
+      if (zones.length > 1) return { block: `Postcode ${postcode} được ghi nhiều vùng (${zones.join(', ')}) ở ${where}, cần hỏi đại lý.` };
+      return zones[0] === column.zone
+        ? { note: `Postcode ${postcode} thuộc ${zones[0]} (${where}).` }
+        : { block: `Postcode ${postcode} thuộc ${zones[0]} (${where}), cột giá này là ${column.zone}.` };
+    }
+    return {};
   }
 
   private async loadRemoteZipContext(
@@ -1218,8 +1246,9 @@ export class QuoteService {
         }
 
         const context = coverageByBatch.get(svcRates[0].batchId);
+        const byPostcode = await this.postcodeZone(svcRates[0], input.destinationZip);
         const zipBlock = servesDestinationZip(zipZone(svcRates[0]))
-          ? undefined
+          ? byPostcode.block
           : zipNotServedMessage(input.destinationZip!);
         const coverage = context
           ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode)
@@ -1263,6 +1292,7 @@ export class QuoteService {
             blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
             preflightAssumptions: [
               ...(coverage?.assumptions ?? []),
+              ...(byPostcode.note ? [{ code: 'POSTCODE_ZONE', messageVi: byPostcode.note, priceImpact: 'NEUTRAL' as const }] : []),
               ...(isNorthCaliOutside(svcRates[0].provenance.sheetName || '', input.destinationZip || '') && !zipBlock
                 && /ngoài\s*cali/i.test(svcRates[0].destZone)
                 ? [northCaliAssumption(input.destinationZip!)]

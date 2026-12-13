@@ -5,6 +5,7 @@ import { ExcelSheetDigest } from '@infrastructure/ai-gateway/ai-gateway.service'
 import { colToIndex, parseCellRef, parseCellNumericRate, detectCurrencyToken, parseWeightToken, detectRegion } from './excel/cells';
 import { extractEffectiveDateHint, buildCompactZoneMetaDigest, buildSheetDigest } from './excel/sheet-digest';
 import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZoneTable } from './excel/country-zones';
+import { extractPostcodeZones } from './excel/postcode-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractItemFeeTable } from './excel/item-fee-table';
 import { dropChargedFees, extractFluctuationNotes } from './excel/fluctuation-notes';
@@ -317,6 +318,24 @@ export class ExcelParserStrategy {
       const effMeta = extractEffectiveDateHint(grid, sName);
       if (effMeta.effectiveNote && !otherEffectiveNote) {
         otherEffectiveNote = effMeta.effectiveNote;
+      }
+
+      const postcodeZones = extractPostcodeZones(grid, sName, partnerId);
+      if (postcodeZones.length > 0) {
+        surcharges.push(...postcodeZones);
+        sheetCatalog.push({
+          sheetIndex: sIdx,
+          sheetName: sName,
+          category: 'ZONE_REMOTE',
+          extractedItems: 0,
+          extractedRules: postcodeZones.length,
+          rawNonEmptyRows,
+          rawNumericCells,
+          reconciliationNote: `Bóc ${postcodeZones.length} dòng mã bưu chính → vùng`,
+          ...(effMeta.effectiveNote ? { effectiveNote: effMeta.effectiveNote } : {}),
+        });
+        sheetDigests.push(buildCompactZoneMetaDigest(grid, sIdx, sName, postcodeZones.length));
+        continue;
       }
 
       // Check if this is a Country-to-Zone mapping sheet (e.g. DHL - ZONE, UPS - Zone)
