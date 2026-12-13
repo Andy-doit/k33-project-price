@@ -1,7 +1,7 @@
 import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
-import { detectPartnerFromFilename, isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
+import { detectPartnerFromCompanyLines, detectPartnerFromFilename, isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
 import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
@@ -117,6 +117,18 @@ export function decodeParserMeta(raw: string | null | undefined): BatchParserMet
 
 export { toPartnerCode };
 
+/** Chữ trong các ô của file .xlsx (file nén nên không tìm được trên byte thô); file khác trả rỗng. */
+function sharedTexts(fileBuffer: Buffer): string[] {
+  try {
+    const xml = new AdmZip(fileBuffer).readAsText('xl/sharedStrings.xml');
+    return (xml.match(/<si>[\s\S]*?<\/si>/g) ?? []).map((si) =>
+      (si.match(/<t(?:\s[^>]*)?>[^<]*<\/t>/g) ?? []).map((t) => t.replace(/<[^>]*>/g, '')).join('').replace(/&amp;/g, '&'),
+    );
+  } catch {
+    return [];
+  }
+}
+
 // File có danh sách ZIP vùng xa ghi hơn 50k dòng, SQLite cần hơn 30s
 const WRITE_TX = { timeout: 180000, maxWait: 10000 };
 
@@ -184,7 +196,7 @@ export class IntakeService {
     }
 
     if (detectedPid === 'GENERIC') {
-      const fromName = detectPartnerFromFilename(filename);
+      const fromName = detectPartnerFromFilename(filename) ?? detectPartnerFromCompanyLines(sharedTexts(fileBuffer));
       if (fromName) {
         detectedPid = fromName;
       } else {

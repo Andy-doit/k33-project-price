@@ -7,6 +7,7 @@ import { extractEffectiveDateHint, buildCompactZoneMetaDigest, buildSheetDigest 
 import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZoneTable } from './excel/country-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractItemFeeTable } from './excel/item-fee-table';
+import { extractFluctuationNotes } from './excel/fluctuation-notes';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
@@ -305,6 +306,7 @@ export class ExcelParserStrategy {
       }
 
       sheetGrids.push({ sheetName: sName, grid });
+      surcharges.push(...extractFluctuationNotes(grid, sName, partnerId));
       const effMeta = extractEffectiveDateHint(grid, sName);
       if (effMeta.effectiveNote && !otherEffectiveNote) {
         otherEffectiveNote = effMeta.effectiveNote;
@@ -535,10 +537,13 @@ export class ExcelParserStrategy {
         return [{
           kind: 'ZONE' as const,
           sheetName,
+          region: /AUS?\s?POST/i.test(sheetName) ? 'AU' : detectRegion(sheetName.toUpperCase(), ''),
           count: numeric.length,
           sample: numeric.slice(0, 12).map((c) => ({ cellAddress: c.ref, value: c.val.trim() })),
         }];
       }
+      // Sheet danh bạ: số điện thoại trông như số tiền
+      if (/(?<![\p{L}])(?:SĐT|SDT|LIÊN\s*HỆ)(?![\p{L}])/iu.test(sheetName.normalize('NFC'))) return [];
       const found = findUnreadPriceCells({
         sheetName,
         grid,

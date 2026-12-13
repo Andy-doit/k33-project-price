@@ -23,13 +23,29 @@ const FILENAME_SIGNS: Array<[string, RegExp]> = [
   ['HONG_PHONG', /H[ỒO]NG[\s_.-]*PHONG|(?<![A-Z])HP(?![A-Z])/],
   ['WLE', /^\W*WLE?(?![A-Z])/],
   ['VIET_AN', /VI[ỆE]T[\s_.-]*AN(?![A-Z])/],
-  ['HAPPY_TRAINS', /HAPPY[\s_.-]*TRAINS?/],
+  ['HAPPY_TRAINS', /HAPPY[\s_.-]*TRAN(?:S|INS?)(?![A-Z])/],
 ];
 
 /** Nhà cung cấp suy ra từ tên file; chỉ trả khi đúng MỘT nhà khớp, mơ hồ thì để người dùng chọn. */
 export function detectPartnerFromFilename(filename: string): string | null {
   const name = filename.normalize('NFC').toUpperCase();
   const hits = FILENAME_SIGNS.filter(([, re]) => re.test(name)).map(([id]) => id);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** Dòng tên công ty ở đầu bảng giá ("CÔNG TY TNHH CYL EXPRESS..."). */
+const COMPANY_LINE = /^\W*(?:CÔNG\s*TY|CTY)\s/;
+
+/**
+ * Nhà cung cấp suy ra từ dòng tên công ty trong file. Chỉ xét dòng tên công ty, bỏ chữ viết tắt
+ * "HP" và tên đường; hai nhà cùng xuất hiện thì để người dùng chọn.
+ */
+export function detectPartnerFromCompanyLines(texts: string[]): string | null {
+  const lines = texts
+    .map((text) => text.normalize('NFC').toUpperCase())
+    .filter((text) => COMPANY_LINE.test(text))
+    .map((text) => text.replace(/LÊ\s+H[ỒO]NG\s+PHONG|(?<![A-Z])HP(?![A-Z])/g, ' '));
+  const hits = FILENAME_SIGNS.filter(([, re]) => lines.some((line) => re.test(line.replace(COMPANY_LINE, '')))).map(([id]) => id);
   return hits.length === 1 ? hits[0] : null;
 }
 

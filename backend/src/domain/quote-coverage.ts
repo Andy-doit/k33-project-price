@@ -6,6 +6,9 @@ import { checkFileLimits, type LimitRule, type Parcel } from './file-limits';
  * Những gì file gốc có mà giá đang báo CHƯA tính tới. Người báo giá phải nhìn thấy,
  * nếu không khoản bị giữ hoặc đọc sót sẽ thành báo giá thấp hơn thực tế.
  */
+/** Tên lưu ý mà bộ đọc đặt cho sheet có phí biến động nằm ngoài giá. */
+export const FLUCTUATION_RULE_NAME = 'Phí biến động chưa cộng vào giá';
+
 export interface CoverageContext {
   heldRules: Array<{
     sourceSheetName: string | null;
@@ -15,11 +18,11 @@ export interface CoverageContext {
     tiersJson: string | null;
   }>;
   priceSheets: string[];
-  unread: Array<{ kind?: string; sheetName: string; count: number; sample: Array<{ cellAddress: string }> }>;
+  unread: Array<{ kind?: string; region?: string; sheetName: string; count: number; sample: Array<{ cellAddress: string }> }>;
   /** Sheet file không ghi hệ số DIM và chưa ai chọn hệ số */
   dimUnknownSheets: string[];
   /** Giới hạn cân/kiện, cân/bill ghi trong file */
-  limitRules?: LimitRule[];
+  limitRules?: Array<LimitRule & { commodityNameVi?: string | null }>;
 }
 
 /** Hệ số nhỏ nhất được phép chọn: cho ra cân quy đổi lớn nhất */
@@ -28,12 +31,17 @@ const DEFAULT_DIM_DIVISOR = 5000;
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const isOtherCountry = (sheetRegion?: string, rateRegion?: string) =>
+  Boolean(sheetRegion && rateRegion && sheetRegion !== 'MULTI_ZONE' && rateRegion !== 'MULTI_ZONE' && sheetRegion !== rateRegion);
+
 export function quoteCoverage(
   context: CoverageContext,
   sheetName: string,
   parcel: Parcel,
   /** Hệ số của dòng giá đang dùng; khác mức mặc định nghĩa là đọc được từ file */
   rateDivisor?: number,
+  /** Vùng của dòng giá đang dùng */
+  rateRegion?: string,
 ): { assumptions: QuoteAssumption[]; blockReason: string | null } {
   const assumptions: QuoteAssumption[] = [];
   const sourceRef = `Sheet ${sheetName}`;
@@ -41,7 +49,8 @@ export function quoteCoverage(
   // Sheet không chứa giá cước (bảng phụ phí, chính sách) áp chung cho mọi tuyến
   const held = context.heldRules.filter((rule) => {
     const sheet = rule.sourceSheetName;
-    if (isInfoOnlyRule(rule)) return false;
+    // Phí biến động có cảnh báo riêng bên dưới
+    if (isInfoOnlyRule(rule) || rule.commodityNameVi === FLUCTUATION_RULE_NAME) return false;
     return !sheet || same(sheet, sheetName) || !context.priceSheets.some((price) => same(price, sheet));
   });
   if (held.length > 0) {
@@ -58,14 +67,33 @@ export function quoteCoverage(
   // Như phụ phí giữ: số liệu chưa đọc ở sheet không chứa giá cước cũng áp cho mọi tuyến
   const unread = context.unread.filter(
     (u) => u.kind !== 'READBACK' && (same(u.sheetName, sheetName) || !context.priceSheets.some((price) => same(price, u.sheetName))),
-  );
+  ).filter((u) => !(u.kind === 'ZONE' && isOtherCountry(u.region, rateRegion)));
   for (const finding of unread) {
     const cells = finding.sample.slice(0, 4).map((c) => c.cellAddress).join(', ');
+    if (finding.kind === 'ZONE') {
+      assumptions.push({
+        code: 'UNREAD_FEE_CELLS',
+        messageVi: `Chưa đọc được bảng mã vùng ở sheet "${finding.sheetName}". Nếu phụ phí hay giá phụ thuộc mã bưu chính, hãy đối chiếu file gốc.`,
+        priceImpact: 'RAISES',
+        sourceRef: `Sheet ${finding.sheetName}`,
+      });
+      continue;
+    }
     assumptions.push({
       code: finding.kind === 'TEXT' ? 'UNREAD_FEE_TEXT' : 'UNREAD_FEE_CELLS',
       messageVi: `${same(finding.sheetName, sheetName) ? 'File' : `Sheet "${finding.sheetName}"`} còn ${finding.count} ${finding.kind === 'TEXT' ? 'câu có số tiền' : 'ô số'} (${cells}) chưa đưa vào giá. Mở file gốc kiểm tra trước khi gửi khách.`,
       priceImpact: 'RAISES',
       sourceRef: `Sheet ${finding.sheetName}`,
+    });
+  }
+
+  // Xét mọi trạng thái: người duyệt lưu ý thì khoản phí vẫn chưa nằm trong giá
+  if ((context.limitRules ?? []).some((rule) => rule.commodityNameVi === FLUCTUATION_RULE_NAME && same(rule.sourceSheetName || '', sheetName))) {
+    assumptions.push({
+      code: 'FLUCTUATION_FEE_NOT_INCLUDED',
+      messageVi: 'Giá CHƯA gồm phí biến động (tính theo kg và nước đến). Xem mức trong mục ghi chú của file rồi cộng trước khi báo khách.',
+      priceImpact: 'RAISES',
+      sourceRef,
     });
   }
 

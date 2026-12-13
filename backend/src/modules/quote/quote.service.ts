@@ -159,7 +159,7 @@ export class QuoteService {
         }),
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
-          select: { ruleCategory: true, sourceSheetName: true, notes: true },
+          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true },
         }),
       ]);
       const meta = decodeParserMeta(batch.parserVersion);
@@ -440,7 +440,7 @@ export class QuoteService {
     const fxRates = sheetFx.rates;
     destCtx.assumptions.push(...sheetFx.assumptions);
     const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
-    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor) : null;
+    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode) : null;
     destCtx.assumptions.push(...(coverage?.assumptions ?? []));
     const zipBlock = await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip);
     const result = this.engine.calculateQuote(effectiveReq, resolvedRates, commodities, remoteZipcodes, mandatoryFees, {
@@ -1223,7 +1223,7 @@ export class QuoteService {
           ? undefined
           : zipNotServedMessage(input.destinationZip!);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode)
           : null;
         const request: QuoteRequestModel = {
           serviceCode: svcCode,
@@ -1583,7 +1583,7 @@ export class QuoteService {
       try {
         const context = coverageByBatch.get(svcRates[0].batchId);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor, svcRates[0].regionCode)
           : null;
         const res = this.engine.calculateQuote(
           {

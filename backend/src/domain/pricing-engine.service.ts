@@ -1178,6 +1178,18 @@ export class DomainPricingEngine {
       level3Final = currentTotal;
     }
 
+    // Khoản file để ngoài giá phải hiện thành một dòng, kể cả trên phiếu gửi khách
+    if (assumptions.some((a) => a.code === 'FLUCTUATION_FEE_NOT_INCLUDED')) {
+      breakdown.push({
+        code: 'FLUCTUATION_FEE',
+        labelVi: 'Phụ phí biến động theo nước đến',
+        amount: 0,
+        status: 'UNKNOWN',
+        confidence: rateConfidence,
+        notes: 'Chưa gồm trong tổng',
+      });
+    }
+
     const quoteStatus: QuoteStatus = !isQuotable
       ? 'BLOCKED'
       : assumptions.length > 0

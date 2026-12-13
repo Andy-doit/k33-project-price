@@ -22,6 +22,8 @@ export interface UnreadSheet {
   /** 'TEXT' = câu chữ có số tiền chưa thành quy tắc; 'ZONE' = sheet mã vùng/vùng xa mà không đọc được dòng nào; trống = ô số chưa đọc thành giá. */
   kind?: 'TEXT' | 'READBACK' | 'ZONE';
   sheetName: string;
+  /** Chỉ với 'ZONE': nước mà tên sheet nêu; báo giá đi nước khác không cần cảnh báo. */
+  region?: string;
   count: number;
   /** Số ô của sheet đã thành dòng cước, để thấy tỷ lệ đã đọc. */
   readCount?: number;

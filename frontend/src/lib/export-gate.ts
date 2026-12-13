@@ -39,6 +39,10 @@ export function exportBlockReason(quote: ExportableQuote): string | null {
   if (quote.assumptions?.some((a) => a.code === 'MANDATORY_FEE_NOT_CHARGED')) {
     return 'File ghi khoản phí chưa gồm trong giá mà hệ thống chưa tính được nên chưa gửi khách được.';
   }
+  const fluctuationMissing =
+    quote.assumptions?.some((a) => a.code === 'FLUCTUATION_FEE_NOT_INCLUDED') ||
+    quote.breakdown?.some((b) => b.code === 'FLUCTUATION_FEE' && b.status === 'UNKNOWN');
+  if (fluctuationMissing) return 'Giá chưa cộng phí biến động theo nước đến nên chưa gửi khách được.';
   return null;
 }
 

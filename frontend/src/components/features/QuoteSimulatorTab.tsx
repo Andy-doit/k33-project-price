@@ -143,7 +143,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
     const isSeaSvc = /\bsea\b|đường\s*biển/i.test(
       `${selectedServiceObj?.source_sheet_name || ''} ${selectedServiceObj?.service_name || ''}`,
     );
-    return byPartner.filter((c) => {
+    const applicable = byPartner.filter((c) => {
       if (!c.tiers_json) return !isSeaSvc;
       try {
         const parsed = JSON.parse(c.tiers_json) as { transportMode?: string };
@@ -154,6 +154,14 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       }
       return true;
     });
+    // Mã phụ thu lặp giữa các sheet: giữ một mục cho mỗi mã, ưu tiên sheet của dịch vụ đang chọn
+    const sheet = selectedServiceObj?.source_sheet_name;
+    const byCode = new Map<string, (typeof applicable)[number]>();
+    for (const c of applicable) {
+      const key = `${c.partner_id}_${c.commodity_code}`;
+      if (!byCode.has(key) || c.source_sheet_name === sheet) byCode.set(key, c);
+    }
+    return Array.from(byCode.values());
   }, [commoditiesList, selectedServiceObj]);
 
   const selectedCommodityObj = useMemo(
@@ -739,7 +747,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 </div>
                 <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] pr-1">
                   {liveExcelNotes.map((n, idx) => (
-                    <div key={n.id || idx} className="bg-white/90 border border-amber-200/70 rounded px-2 py-1 flex items-start justify-between gap-2">
+                    <div key={`${n.id}_${idx}`} className="bg-white/90 border border-amber-200/70 rounded px-2 py-1 flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-800 flex items-center gap-1">
                           {n.is_ai_extracted && (
