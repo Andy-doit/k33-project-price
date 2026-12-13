@@ -1,0 +1,34 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('ts-node').register({ transpileOnly: true });
+const { repairRateItems } = require('../../src/modules/parser/strategies/excel/rate-repair');
+const { extractCountryZonesFromSheet } = require('../../src/modules/parser/strategies/excel/country-zones');
+
+const row = (rowIndex, weight, destZone, sectionChannel = null) => ({
+  colIndex: 2, rowIndex, weightFrom: weight, weightTo: weight, destZone, sectionChannel,
+  serviceCode: destZone, serviceName: destZone, regionCode: 'MULTI_ZONE', currency: 'VND',
+  rateUnit: 'PER_SHIPMENT', baseRate: rowIndex * 1000, cellAddress: `B${rowIndex}`, rawValue: String(rowIndex * 1000),
+});
+
+test('bảng dưới có mức cân quay lại từ đầu không phải phần nối tiếp của bảng trên', () => {
+  const items = [
+    row(4, 0.5, 'Zone 1', 'Tài liệu'), row(5, 1, 'Zone 1', 'Tài liệu'), row(7, 2, 'Zone 1', 'Tài liệu'),
+    row(10, 0.5, 'Cột B', 'Non-Document Rates:'), row(13, 2, 'Cột B', 'Non-Document Rates:'), row(14, 2.5, 'Cột B', 'Non-Document Rates:'),
+  ];
+  const out = repairRateItems({}, items).items;
+  assert.deepEqual(out.filter((i) => i.rowIndex >= 10).map((i) => i.destZone), Array(3).fill('Non-Document Rates · Zone 1'));
+});
+
+test('bảng vùng nhúng chỉ lấy cột Zone, mỗi khối theo hãng ghi ở tiêu đề khối', () => {
+  const cells = {
+    3: { 12: 'Deliver by UPS Standard', 17: 'Deliver by DHL DE' },
+    4: { 11: 'Item', 12: 'Countries', 13: 'Code', 14: 'Zone', 15: 'Phụ phí giao hàng', 16: 'Item', 17: 'Countries', 18: 'Code', 19: 'Zone' },
+    6: { 11: 'EU', 12: 'Germany', 13: 'DE', 14: '2', 15: '9.5952', 16: 'EU', 17: 'Germany', 18: 'DE', 19: '1' },
+  };
+  const grid = Object.fromEntries(Object.entries(cells).map(([r, c]) => [r, Object.fromEntries(Object.entries(c).map(([k, val]) => [k, { val, ref: '' }]))]));
+  const zones = extractCountryZonesFromSheet(grid, {}, 20, 'SEA EU', 'SEA EU', 'P');
+  assert.deepEqual(zones.map((z) => [z.carrierCode, z.countryName, z.zoneCode, z.countryCode]), [
+    ['UPS', 'Germany', 'Zone 2', 'DE'],
+    ['DHL', 'Germany', 'Zone 1', 'DE'],
+  ]);
+});

@@ -62,6 +62,7 @@ export function extractHorizontalBands(
   sIdx: number,
   partnerId: string,
   partnerName: string,
+  mergeGrid: Record<number, Record<number, string | undefined>> = {},
 ): ExtractedExcelItem[] {
   const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
   const taken = new Set<string>();
@@ -118,6 +119,7 @@ export function extractHorizontalBands(
       }
 
       let blanks = 0;
+      let lastLabelCol: number | undefined;
       for (let row = headerRow + 1; row <= headerRow + MAX_ROWS && blanks < 1; row += 1) {
         const rowCells = grid[row];
         // Nhãn zone là ô chữ gần nhất bên trái; ô toàn số là giá của bảng đứng cạnh, không phải nhãn
@@ -127,7 +129,10 @@ export function extractHorizontalBands(
         const unitInCells = prices.length > 0 && prices.every((x) => CELL_PER_KG.test(x.cell.val) || CELL_PER_CBM.test(x.cell.val.normalize('NFC')));
         // Hàng ngay dưới tiêu đề có thể không có tên zone (cột tên để trống), khi đó ô giá phải tự ghi đơn vị
         const unlabelled = labelCol === undefined && row === headerRow + 1 && unitInCells && prices.length >= 2;
+        if (labelCol !== undefined) lastLabelCol = labelCol;
         if ((labelCol === undefined && !unlabelled) || prices.length === 0) {
+          // Dòng nằm trong ô tên đã gộp của zone phía trên thì bảng vẫn còn tiếp
+          if (lastLabelCol !== undefined && mergeGrid[row]?.[lastLabelCol]) continue;
           blanks += 1;
           continue;
         }

@@ -222,9 +222,10 @@ export function extractRateTablesFromSheet(
       if (!rawW) continue;
 
       // Dòng đánh số vùng ("Zone Giao Hàng | 1 2 3 4 …") không phải dòng cước
+      // Chỉ số nguyên trơn mới có thể là số zone: "21-44" đứng cạnh bảng ghi "Zone 5, 6, 7" vẫn là mức cân
       const isZoneNumberRow =
         !!wParsed &&
-        Number.isInteger(wParsed.from) &&
+        /^\d{1,3}$/.test(rawW) &&
         ([1, 2].every((step) => (grid[rNum]?.[c + step]?.val || '').trim() === String(wParsed.from + step)) ||
           [1, 2].every((step) => (grid[rNum]?.[c - step]?.val || '').trim() === String(wParsed.from - step)) ||
           Array.from({ length: c }, (_, left) => grid[rNum]?.[left]?.val || '').some((v) => /^\s*zone(?![\p{L}])/iu.test(v)));
@@ -472,6 +473,16 @@ export function extractRateTablesFromSheet(
           const hVal = (directVal || mergedVal || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
           const rawMulti = (directVal || mergedVal || '').trim();
           if (!hVal) continue;
+          // Số trơn dưới dòng ghi "Zone" là số vùng: ghi đủ "Zone 3" để khớp với danh mục nước
+          if (/^\d{1,2}$/.test(hVal) && [hr, hr - 1].some((row) => Object.values(grid[row] ?? {}).some((c) => ZONE_ROW_LABEL.test(c.val)))) {
+            if (!parts.includes(`Zone ${hVal}`)) parts.push(`Zone ${hVal}`);
+            continue;
+          }
+          // Số tiền của dòng phía trên không phải tiêu đề cột; ô đó được báo là chưa đọc nếu không bảng nào lấy
+          if (/^\d+(?:[.,]\d+)*$/.test(hVal) && Number(/^\d{1,3}(?:[.,]\d{3})+$/.test(hVal) ? hVal.replace(/[.,]/g, '') : hVal) >= 1000) {
+            if (directVal && grid[hr]?.[rc]) diag?.rejectedCells?.push(grid[hr][rc].ref);
+            continue;
+          }
           const deliveryPartnerM = hVal.match(/\(\s*Delivery\s+By\s+([A-Za-z]+)\s*\)/i);
           if (deliveryPartnerM) {
             ctxParts.push(hVal.toUpperCase());
@@ -496,7 +507,15 @@ export function extractRateTablesFromSheet(
             parts.push(hVal);
           }
         }
+        // Tiêu đề thường nằm ở cột cân và tràn sang phải mà không gộp ô
+        if (parts.length === 0) {
+          const goodsTitle = goodsTitleAbove(grid, headerFloorRow, firstDataRow, Math.max(1, wCol - 2), rc);
+          if (goodsTitle) parts.push(goodsTitle);
+        }
         if (serviceLabels[rc] && !parts.includes(serviceLabels[rc])) parts.unshift(serviceLabels[rc]);
+        if (parts.some((part) => /^Zone \d{1,2}$/.test(part))) {
+          for (let i = parts.length - 1; i >= 0; i -= 1) if (/^zones?(?:\s*giao\s*hàng)?$/i.test(parts[i])) parts.splice(i, 1);
+        }
         if (parts.some((part) => FEE_HEADER.test(part.normalize('NFC')))) feeCols.add(rc);
         headers[rc] = parts.length > 0 ? parts.join(' · ') : `Cột ${indexToCol(rc)}`;
         colPolicyContext[rc] = ctxParts.join(' ');
@@ -613,6 +632,11 @@ export function extractRateTablesFromSheet(
             colCurrency !== 'VND' || isDomesticTruckingSeg || unitHint === 'CBM',
           );
           if (detailedRate === null) continue;
+          // "Hàng trái cây | 187.000 VND/kg": giá thuộc tên đứng ngay bên trái, không theo cột cân của bảng khác
+          if (ownedByRowLabel(grid[rowNum], wCol, rc)) {
+            diag?.rejectedCells?.push(rateCell.ref);
+            continue;
+          }
           const rateNum = detailedRate.value;
           // "CAD-YEN SAO BH" là tên nước, không phải tiền: ngoại tệ không ghi trong ô mà giá cỡ tiền Việt
           // thì chỉ có thể là đồng Việt Nam (giá ngoại tệ mạnh thật chỉ vài chục đến vài trăm)
@@ -746,7 +770,41 @@ export function extractRateTablesFromSheet(
   const repaired = repairRateItems(grid, results);
   diag?.rejectedCells?.push(...repaired.rejected);
   distinguishColumns(grid, mergeGrid, repaired.items);
+  // Sheet có cả cột UPS lẫn DHL: hãng của cột lấy theo tên cột, không lấy theo tiêu đề chung của sheet
+  for (const item of repaired.items) item.carrierCode = columnCarrier(item.destZone) ?? item.carrierCode;
   return repaired.items;
+}
+
+const ZONE_ROW_LABEL = /^\s*(?:zones?|vùng)(?![\p{L}])/iu;
+
+/** Hãng phát chặng cuối không thuộc UPS/DHL/FEDEX: để nguyên hãng của sheet là khách thấy sai hãng. */
+const LOCAL_COURIER = /(?<![A-Za-z])(?:ARAMEX|AUS ?POST|PUROLATOR|EVRI|USPS)(?![A-Za-z])/i;
+
+/** "KSN-SEA-EU-UPS" → UPS. Tên nhắc nhiều hãng hoặc không nhắc hãng nào thì giữ nguyên. */
+function columnCarrier(name: string): 'UPS' | 'DHL' | 'FEDEX' | 'SPECIAL_LINE' | undefined {
+  const found = (['UPS', 'DHL', 'FEDEX'] as const).filter((c) => new RegExp(`(?<![A-Za-z])${c}(?![A-Za-z])`, 'i').test(name));
+  if (found.length === 1) return found[0];
+  return found.length === 0 && LOCAL_COURIER.test(name) ? 'SPECIAL_LINE' : undefined;
+}
+
+/** "GIÁ HÀNG CÂY XANH HCM – AUPOST … (…)" → "GIÁ HÀNG CÂY XANH HCM". */
+function goodsTitleAbove(grid: Record<number, Record<number, { val: string }>>, fromRow: number, toRow: number, fromCol: number, toCol: number): string {
+  for (let row = toRow - 1; row >= fromRow; row -= 1) {
+    for (let col = toCol; col >= fromCol; col -= 1) {
+      const text = (grid[row]?.[col]?.val || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+      if (/^GIÁ\s+HÀNG(?![\p{L}])/iu.test(text)) return text.split(/\s[–-]\s|\(/)[0].trim().slice(0, 45);
+    }
+  }
+  return '';
+}
+
+/** Ô chữ ngay bên trái (không phải số, không phải "CHECK/Liên hệ") là tên của riêng ô giá đó. */
+function ownedByRowLabel(row: Record<number, { val: string }> | undefined, wCol: number, col: number): boolean {
+  // Chỉ ô sát bên trái: "TẠM NGƯNG…" cách vài cột là ghi chú của cột khác
+  if (col - 1 <= wCol) return false;
+  const text = (row?.[col - 1]?.val || '').normalize('NFC').trim();
+  if (!text || parseCellNumericRate(text, true) !== null) return false;
+  return (text.match(/\p{L}/gu)?.length ?? 0) >= 5 && !/^\W*(?:check|liên\s*hệ|contact|không|free|miễn|báo\s*giá|vui\s*lòng|tạm)/iu.test(text);
 }
 
 /**

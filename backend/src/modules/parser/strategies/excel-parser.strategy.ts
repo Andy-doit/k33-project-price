@@ -463,7 +463,7 @@ export class ExcelParserStrategy {
       if (/^\s*PH[ÍI]\s*(?:PH[ÁA]T|GIAO)/.test(sUpper.normalize('NFC'))) sheetItems = [];
       addNextKgSteps(rateGrid, sheetItems);
       // Ô nằm dưới tiêu đề mức cân ngang thuộc bảng ngang: mức cân lấy từ tiêu đề, không lấy từ cột cân của bảng bên cạnh
-      const horizontal = extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName);
+      const horizontal = extractHorizontalBands(rateGrid, sName, sIdx, partnerId, partnerName, mergeGrid);
       const horizontalCells = new Set(horizontal.map((i) => i.cellAddress));
       // Tiêu đề bảng ngang không ghi tiền thì giữ đơn vị đã đọc được ở chính cột đó
       const known = new Map(sheetItems.filter((i) => horizontalCells.has(i.cellAddress)).map((i) => [i.colIndex, i.currency]));

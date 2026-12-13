@@ -84,7 +84,33 @@ function namedParent(item: ExtractedExcelItem, items: ExtractedExcelItem[]): Ext
   const service = above.filter((o) => o.serviceCode === last.serviceCode);
   const heaviest = Math.max(...service.map((o) => o.weightTo));
   const near = item.rowIndex - last.rowIndex <= CONTINUATION_GAP_ROWS;
-  return near && item.weightFrom >= heaviest && item.currency === last.currency ? last : undefined;
+  // Mức cân quay lại từ đầu giữa hai dòng nghĩa là một bảng khác đã bắt đầu, không phải phần nối tiếp
+  const restarted = items.some(
+    (o) => o.colIndex === item.colIndex && o.rowIndex > last.rowIndex && o.rowIndex < item.rowIndex && o.weightFrom < heaviest,
+  );
+  return near && !restarted && item.weightFrom >= heaviest && item.currency === last.currency ? last : undefined;
+}
+
+/** Tiêu đề cột chỉ là số vùng: bảng dưới cùng lưới dùng chung được. */
+const ZONE_HEADING = /^(?:(?:zones?|vùng)\b.*?)?\d{1,2}$/iu;
+
+/**
+ * Bảng phụ có tiêu đề mục ("Non-Document Rates") nhưng không ghi lại hàng zone: dùng số zone của bảng ngay
+ * trên nó, kèm tên mục để giá hai bảng không mang cùng một tên.
+ */
+function inheritZones(items: ExtractedExcelItem[]): ExtractedExcelItem[] {
+  return items.map((item) => {
+    if (!item.sectionChannel || !/^Cột [A-Z]+$/.test(item.destZone)) return item;
+    const start = Math.min(
+      ...items.filter((o) => o.colIndex === item.colIndex && o.sectionChannel === item.sectionChannel).map((o) => o.rowIndex),
+    );
+    const above = items.filter((o) => o.colIndex === item.colIndex && o.rowIndex < start && o.sectionChannel !== item.sectionChannel);
+    if (above.length === 0) return item;
+    const last = above.reduce((a, b) => (b.rowIndex > a.rowIndex ? b : a));
+    if (start - last.rowIndex > CONTINUATION_GAP_ROWS || !ZONE_HEADING.test(last.destZone)) return item;
+    const section = item.sectionChannel.replace(/[\s:]+$/, '');
+    return { ...item, destZone: `${section} · ${last.destZone}`.slice(0, 65) };
+  });
 }
 
 /**
@@ -201,5 +227,5 @@ export function repairRateItems(
     if (alone || besideDiscount(grid, item)) rejected.push(item.cellAddress);
     else kept.push(item);
   }
-  return { items: kept, rejected };
+  return { items: inheritZones(kept), rejected };
 }

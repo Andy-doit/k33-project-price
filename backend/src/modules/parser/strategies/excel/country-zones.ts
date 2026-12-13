@@ -1,5 +1,7 @@
 import { ExtractedCountryZone } from './types';
 
+const COUNTRY_HEADER = /^(?:COUNTRY|COUNTRIES|QUỐC GIA)$/i;
+
 export function isCountryZoneSheet(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   sUpper: string,
@@ -55,42 +57,50 @@ export function extractCountryZonesFromSheet(
   for (const rNum of sortedRows.slice(0, 6)) {
     const rowCells = grid[rNum] || {};
     const colsSorted = Object.keys(rowCells).map(Number).sort((a, b) => a - b);
-    const embCountryCol = colsSorted.find(
-      (cc) => cc > 10 && /^(COUNTRY|COUNTRIES|QUỐC GIA)$/.test((rowCells[cc]?.val || '').trim().toUpperCase()),
-    );
-    if (embCountryCol) {
-      const iataCol = colsSorted.find(
-        (cc) => cc >= embCountryCol - 2 && cc < embCountryCol && /^IATA$/i.test((rowCells[cc]?.val || '').trim()),
-      );
-      const zoneServiceCols = colsSorted.filter(
-        (cc) => cc > embCountryCol && (rowCells[cc]?.val || '').trim().length > 0,
-      );
-      if (zoneServiceCols.length > 0) {
-        for (const dr of sortedRows) {
-          if (dr <= rNum) continue;
-          const cName = (grid[dr]?.[embCountryCol]?.val || '').replace(/\u00a0/g, ' ').trim();
-          if (!cName || /^(COUNTRY|COUNTRIES|QUỐC GIA)$/i.test(cName)) continue;
-          const iata = iataCol ? (grid[dr]?.[iataCol]?.val || '').trim() : undefined;
-          for (const zc of zoneServiceCols) {
-            const svcLabel = (rowCells[zc]?.val || '').trim();
-            const zRaw = (grid[dr]?.[zc]?.val || '').trim();
-            if (!zRaw) continue;
-            const normalizedZone = zRaw === '-' ? 'NOT_SERVICED' : `Zone ${zRaw.replace(/^Zone\s*/i, '')}`;
-            results.push({
-              partnerId,
-              carrierCode,
-              serviceName: svcLabel,
-              countryName: cName,
-              countryCode: iata && /^[A-Z0-9]{2}$/.test(iata) ? iata : undefined,
-              zoneCode: normalizedZone,
-              sourceSheetName: sName,
-              sourceRowIndex: dr,
-            });
-          }
+    const header = (cc: number) => (rowCells[cc]?.val || '').replace(/\s+/g, ' ').trim();
+    const countryHeads = colsSorted.filter((cc) => cc > 10 && COUNTRY_HEADER.test(header(cc)));
+    for (const [index, countryCol] of countryHeads.entries()) {
+      // Khối của cột nước này dừng ở khối kế tiếp ("Item | Countries | Code | Zone" đặt cạnh nhau)
+      const nextHead = countryHeads[index + 1] ?? Number.MAX_SAFE_INTEGER;
+      const nextItem = colsSorted.find((cc) => cc > countryCol && /^item$/i.test(header(cc))) ?? Number.MAX_SAFE_INTEGER;
+      const block = colsSorted.filter((cc) => cc > countryCol && cc < Math.min(nextHead, nextItem) && header(cc));
+      const named = block.filter((cc) => /^zone(?:\s*code)?$/i.test(header(cc)));
+      // Có cột ghi rõ "Zone" thì chỉ lấy cột đó; bảng kiểu UPS ghi mã dịch vụ thì lấy từng cột
+      const zoneServiceCols = named.length > 0 ? named : block.filter((cc) => !/^(?:code|iata|stt)$|phụ|phí/i.test(header(cc)));
+      if (zoneServiceCols.length === 0) continue;
+      // Tiêu đề khối ("DỊCH VỤ : … Deliver by UPS Standard") cho biết bảng vùng này của hãng nào
+      const blockTitle = sortedRows
+        .filter((r) => r < rNum)
+        .flatMap((r) => Object.entries(grid[r] || {}))
+        .filter(([cc]) => Number(cc) >= countryCol - 2 && Number(cc) < Math.min(nextHead - 1, nextItem))
+        .map(([, c]) => c.val.toUpperCase())
+        .join(' ');
+      const titledCarriers = ['UPS', 'DHL', 'FEDEX'].filter((c) => new RegExp(`(?<![A-Z])${c}(?![A-Z])`).test(blockTitle));
+      const blockCarrier = titledCarriers.length === 1 ? titledCarriers[0] : carrierCode;
+      const codeCol = [...block, countryCol - 1, countryCol - 2].find((cc) => /^(?:iata|code)$/i.test(header(cc)));
+      for (const dr of sortedRows) {
+        if (dr <= rNum) continue;
+        const cName = (grid[dr]?.[countryCol]?.val || '').replace(/\u00a0/g, ' ').trim();
+        if (!cName || COUNTRY_HEADER.test(cName)) continue;
+        const iata = codeCol ? (grid[dr]?.[codeCol]?.val || '').trim() : undefined;
+        for (const zc of zoneServiceCols) {
+          const zRaw = (grid[dr]?.[zc]?.val || '').trim();
+          // Số lẻ ("9.5952") là tiền phụ phí, không phải số vùng
+          if (!zRaw || /^\d+[.,]\d+$/.test(zRaw)) continue;
+          results.push({
+            partnerId,
+            carrierCode: blockCarrier,
+            serviceName: header(zc),
+            countryName: cName,
+            countryCode: iata && /^[A-Z0-9]{2}$/.test(iata) ? iata : undefined,
+            zoneCode: zRaw === '-' ? 'NOT_SERVICED' : `Zone ${zRaw.replace(/^Zone\s*/i, '')}`,
+            sourceSheetName: sName,
+            sourceRowIndex: dr,
+          });
         }
-        return results;
       }
     }
+    if (results.length > 0) return results;
   }
 
   // Find header row with Countries / Quốc gia
