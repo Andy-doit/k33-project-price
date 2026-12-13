@@ -75,3 +75,34 @@ export function extractPostcodeZones(grid: Grid, sheetName: string, partnerId: s
   }
   return rules;
 }
+
+/**
+ * Sheet Toll: "DỊCH VỤ: AIR-AU-TOLL" đặt trên khối "Postcode … | … | ( Zone - Toll Standard )".
+ * Chỉ thêm liên kết theo mã dịch vụ; phần vùng xa của sheet vẫn do bộ đọc phụ phí xử lý.
+ */
+export function extractTitledPostcodeZones(grid: Grid, sheetName: string, partnerId: string): ExtractedSurchargeRule[] {
+  const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
+  const text = (r: number, c: number) => (grid[r]?.[c]?.val || '').replace(/\s+/g, ' ').trim();
+  for (const header of rows.slice(1, 6)) {
+    const cols = Object.keys(grid[header]).map(Number).sort((a, b) => a - b);
+    const found = cols.flatMap((postcodeCol) => {
+      const title = /^DỊCH VỤ\s*:\s*(.+)$/i.exec(text(header - 1, postcodeCol).normalize('NFC'));
+      if (!title || !/^post\s*code/i.test(text(header, postcodeCol)) || !SERVICE_LIST.test(title[1])) return [];
+      const zoneCol = cols.find((c) => c > postcodeCol && /\(\s*zone\s*-/i.test(text(header, c)));
+      return zoneCol === undefined ? [] : [{ postcodeCol, zoneCol, services: title[1].split(/\s*,\s*/) }];
+    });
+    if (found.length === 0) continue;
+    const seen = new Set<string>();
+    return found.flatMap(({ postcodeCol, zoneCol, services }) =>
+      rows.filter((r) => r > header).flatMap((r) => {
+        const postcode = text(r, postcodeCol);
+        const zone = text(r, zoneCol);
+        const key = `${postcodeCol}|${postcode}|${zone}`;
+        if (!/^\d{3,4}$/.test(postcode) || !/^\d{1,2}$/.test(zone) || seen.has(key)) return [];
+        seen.add(key);
+        return [rule(partnerId, 'AU', postcode, `Zone ${zone}`, { services }, sheetName, r)];
+      }),
+    );
+  }
+  return [];
+}

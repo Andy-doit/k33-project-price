@@ -5,7 +5,7 @@ import { ExcelSheetDigest } from '@infrastructure/ai-gateway/ai-gateway.service'
 import { colToIndex, parseCellRef, parseCellNumericRate, detectCurrencyToken, parseWeightToken, detectRegion } from './excel/cells';
 import { extractEffectiveDateHint, buildCompactZoneMetaDigest, buildSheetDigest } from './excel/sheet-digest';
 import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZoneTable } from './excel/country-zones';
-import { extractPostcodeZones } from './excel/postcode-zones';
+import { extractPostcodeZones, extractTitledPostcodeZones } from './excel/postcode-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractItemFeeTable } from './excel/item-fee-table';
 import { dropChargedFees, extractFluctuationNotes } from './excel/fluctuation-notes';
@@ -320,6 +320,7 @@ export class ExcelParserStrategy {
         otherEffectiveNote = effMeta.effectiveNote;
       }
 
+      surcharges.push(...extractTitledPostcodeZones(grid, sName, partnerId));
       const postcodeZones = extractPostcodeZones(grid, sName, partnerId);
       if (postcodeZones.length > 0) {
         surcharges.push(...postcodeZones);
