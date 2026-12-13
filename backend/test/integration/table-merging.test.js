@@ -68,6 +68,10 @@ test('bảng mã bưu chính chỉ áp cho đúng mã dịch vụ ghi trên cộ
     ['0200', 'Zone 2', ['AIR-AU', 'AIR-AUF']],
     ['0200', 'Zone 3', ['AIR-AU-DL']],
   ]);
-  assert.deepEqual(zonedColumn('Zone 1 · TRANSIT · AIR-AU-DL · gửi từ Hà Nội'), { zone: 'Zone 1', codes: ['TRANSIT', 'AIR-AU-DL', 'gửi từ Hà Nội'] });
-  assert.equal(zonedColumn('Zone 1,2,3 · AIR-AU'), undefined);
+  assert.deepEqual(zonedColumn('Zone 1 · TRANSIT · AIR-AU-DL', 'AU'), { region: 'AU', zones: ['Zone 1'], codes: ['TRANSIT', 'AIR-AU-DL'] });
+  assert.equal(zonedColumn('Zone 1,2,3 · AIR-AU', 'AU'), undefined);
+  assert.deepEqual(zonedColumn('WLG + CHC · gửi từ TP.HCM', 'NZ').zones, ['WLG', 'CHC']);
+  const nz = [['SuburbName', 'Postcode', 'Location', 'Zone Guide'], ['Abbey Caves', '0110', 'Whangarei', 'NIO'], ['Abbey', '0110', 'Whangarei', 'NIO']];
+  const guide = extractPostcodeZones(Object.fromEntries(nz.map((row, r) => [r + 1, Object.fromEntries(row.map((val, i) => [i + 1, { val, ref: '' }]))])), 'ZONE NZL', 'P');
+  assert.deepEqual(guide.map((r) => [r.targetRegion, r.zipcodePattern, r.zoneType]), [['NZ', '0110', 'NIO']]);
 });

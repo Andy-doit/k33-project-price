@@ -795,22 +795,25 @@ export class QuoteService {
    * Không có bảng cho mã đó: không kết luận gì, giữ nguyên cách cũ.
    */
   private async postcodeZone(rate: CandidateItemModel, zip?: string): Promise<{ block?: string; note?: string }> {
-    const column = zonedColumn(rate.destZone);
+    const column = zonedColumn(rate.destZone, rate.regionCode);
     const digits = (zip ?? '').trim();
-    if (!column || !rate.receiptId || rate.regionCode !== 'AU' || !/^\d{3,4}$/.test(digits)) return {};
+    if (!column || !rate.receiptId || !/^\d{3,4}$/.test(digits)) return {};
     const postcode = digits.padStart(4, '0');
-    for (const code of column.codes) {
-      const scope = { receiptId: rate.receiptId, ruleCategory: 'ZIP_ZONE_MAP', tiersJson: { contains: `"${code}"` } };
+    const base = { receiptId: rate.receiptId, ruleCategory: 'ZIP_ZONE_MAP', targetRegion: column.region };
+    const scopes = column.region === 'NZ'
+      ? [{ ...base, tiersJson: { contains: 'ZONE_GUIDE' } }]
+      : column.codes.map((code) => ({ ...base, tiersJson: { contains: `"${code}"` } }));
+    for (const scope of scopes) {
       const table = await this.prisma.surchargeRule.findFirst({ where: scope, select: { sourceSheetName: true } });
       if (!table) continue;
       const hits = await this.prisma.surchargeRule.findMany({ where: { ...scope, zipcodePattern: postcode } });
       if (hits.length === 0) return { block: `Postcode ${postcode} không có trong bảng vùng "${table.sourceSheetName}", cần hỏi đại lý vùng nào.` };
-      const zones = [...new Set(hits.map((h) => h.zoneType))];
+      const zones = [...new Set(hits.map((h) => h.zoneType ?? ''))];
       const where = `sheet "${hits[0].sourceSheetName}" dòng ${hits[0].sourceRowIndex}`;
       if (zones.length > 1) return { block: `Postcode ${postcode} được ghi nhiều vùng (${zones.join(', ')}) ở ${where}, cần hỏi đại lý.` };
-      return zones[0] === column.zone
+      return column.zones.includes(zones[0])
         ? { note: `Postcode ${postcode} thuộc ${zones[0]} (${where}).` }
-        : { block: `Postcode ${postcode} thuộc ${zones[0]} (${where}), cột giá này là ${column.zone}.` };
+        : { block: `Postcode ${postcode} thuộc ${zones[0]} (${where}), cột giá này là ${column.zones.join(' + ')}.` };
     }
     return {};
   }
