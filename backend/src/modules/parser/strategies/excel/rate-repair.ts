@@ -229,3 +229,22 @@ export function repairRateItems(
   }
   return { items: inheritZones(kept), rejected };
 }
+
+/**
+ * "AIR-EU-UPS · ZONE 1 | ZONE 2 | ZONE 3": tiêu đề gộp chỉ ghi tên dịch vụ ở cột đầu.
+ * Cột liền kề cùng dòng mang số vùng kế tiếp mà không có tên thì là cùng dịch vụ.
+ * Chỉ nối khi cột trước ghi tên hãng: nhãn nước ("Zone 4 · NEPAL") không được lan sang cột sau.
+ */
+export function continueZoneRun(items: Array<{ rowIndex: number; colIndex: number; destZone: string }>): void {
+  const bare = /^zone\s*(\d{1,2})$/i;
+  const named = new Map(items.map((i) => [`${i.rowIndex}:${i.colIndex}`, i]));
+  for (const item of [...items].sort((a, b) => a.colIndex - b.colIndex)) {
+    const number = bare.exec(item.destZone)?.[1];
+    if (!number) continue;
+    const left = named.get(`${item.rowIndex}:${item.colIndex - 1}`)?.destZone ?? '';
+    const previous = new RegExp(`(?<![\\p{L}])(zone\\s*)${Number(number) - 1}(?![\\d,])`, 'iu');
+    if (/(?<![A-Za-z])(?:UPS|DHL|FEDEX|TNT)(?![A-Za-z])/i.test(left) && previous.test(left)) {
+      item.destZone = left.replace(previous, `$1${number}`);
+    }
+  }
+}

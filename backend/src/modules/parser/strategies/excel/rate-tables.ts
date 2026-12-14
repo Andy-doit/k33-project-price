@@ -2,7 +2,7 @@ import { ExtractedSurchargeRule, SpecialCellMarker, ExtractedExcelItem } from '.
 import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactOrBannerNoise, indexToCol, parseCellRateDetailed, detectRegion } from './cells';
 import { detectCarrierCode, buildVariantToken } from './money-detect';
 import { FuelStatus } from '@domain/models';
-import { repairRateItems } from './rate-repair';
+import { continueZoneRun, repairRateItems } from './rate-repair';
 import { distinguishColumns } from './column-labels';
 
 // Cột phụ phí đứng cạnh bảng cước; "Phí ALLIN" là giá nên không thuộc nhóm này
@@ -473,8 +473,13 @@ export function extractRateTablesFromSheet(
           const hVal = (directVal || mergedVal || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
           const rawMulti = (directVal || mergedVal || '').trim();
           if (!hVal) continue;
-          // Số trơn dưới dòng ghi "Zone" là số vùng: ghi đủ "Zone 3" để khớp với danh mục nước
-          if (/^\d{1,2}$/.test(hVal) && [hr, hr - 1].some((row) => Object.values(grid[row] ?? {}).some((c) => ZONE_ROW_LABEL.test(c.val)))) {
+          // Số trơn dưới dòng ghi "Zone" là số vùng: ghi đủ "Zone 3" để khớp với danh mục nước.
+          // Chữ "Zone" nằm bên phải cột này là của bảng nước → vùng đặt cạnh, không phải nhãn dòng.
+          const labelledZone = (row: number) =>
+            Object.entries(grid[row] ?? {}).some(([c, cell]) => Number(c) <= rc && ZONE_ROW_LABEL.test(cell.val));
+          // Số trên dòng "Phụ phí giao hàng…" là tiền phụ phí của cột, không thuộc tên cột
+          if (/^\d+(?:[.,]\d+)?$/.test(hVal) && Object.entries(grid[hr] ?? {}).some(([c, cell]) => Number(c) < rc && /^\s*phụ phí/iu.test(cell.val.normalize('NFC')))) continue;
+          if (/^\d{1,2}$/.test(hVal) && [hr, hr - 1].some(labelledZone)) {
             if (!parts.includes(`Zone ${hVal}`)) parts.push(`Zone ${hVal}`);
             continue;
           }
@@ -769,6 +774,7 @@ export function extractRateTablesFromSheet(
   applyPerKgHeading(grid, results);
   const repaired = repairRateItems(grid, results);
   diag?.rejectedCells?.push(...repaired.rejected);
+  continueZoneRun(repaired.items);
   distinguishColumns(grid, mergeGrid, repaired.items);
   // Sheet có cả cột UPS lẫn DHL: hãng của cột lấy theo tên cột, không lấy theo tiêu đề chung của sheet
   for (const item of repaired.items) item.carrierCode = columnCarrier(item.destZone) ?? item.carrierCode;

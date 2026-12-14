@@ -75,3 +75,20 @@ test('bảng mã bưu chính chỉ áp cho đúng mã dịch vụ ghi trên cộ
   const guide = extractPostcodeZones(Object.fromEntries(nz.map((row, r) => [r + 1, Object.fromEntries(row.map((val, i) => [i + 1, { val, ref: '' }]))])), 'ZONE NZL', 'P');
   assert.deepEqual(guide.map((r) => [r.targetRegion, r.zipcodePattern, r.zoneType]), [['NZ', '0110', 'NIO']]);
 });
+
+test('tuyến châu Âu: cột ghi tên nước phải đúng nước, cột ghi vùng theo bảng vùng cùng sheet', () => {
+  const { europeanColumnServes, europeanNames } = require('../../src/domain/europe');
+  const de = europeanNames('Đức');
+  assert.equal(europeanColumnServes('Germany (DE) · AIR-EU-DHL-PRIORITY', de, []), true);
+  assert.equal(europeanColumnServes('Austria ( AT )', de, []), false);
+  assert.equal(europeanColumnServes('EP-EU-DHL · ZONE 1', de, [{ zoneCode: 'Zone 1' }]), true);
+  assert.equal(europeanColumnServes('EP-EU-DHL · ZONE 2', de, [{ zoneCode: 'Zone 1' }]), false);
+  assert.equal(europeanColumnServes('EUROPE - DELIVER BY DHL DE', de, []), undefined);
+  assert.equal(europeanNames('Japan'), undefined);
+  assert.equal(europeanColumnServes('HÀNG THỰC PHẨM, QUẦN ÁO', europeanNames('Áo'), []), undefined);
+  const { continueZoneRun } = require('../../src/modules/parser/strategies/excel/rate-repair');
+  const columns = ['ZONE 1 · AIR-EU-UPS', 'ZONE 2', 'ZONE 3'].map((destZone, i) => ({ rowIndex: 7, colIndex: 30 + i, destZone }));
+  columns.push({ rowIndex: 7, colIndex: 40, destZone: 'ZONE 4' }, { rowIndex: 9, colIndex: 1, destZone: 'Zone 4 · NEPAL' }, { rowIndex: 9, colIndex: 2, destZone: 'Zone 5' });
+  continueZoneRun(columns);
+  assert.deepEqual(columns.map((c) => c.destZone), ['ZONE 1 · AIR-EU-UPS', 'ZONE 2 · AIR-EU-UPS', 'ZONE 3 · AIR-EU-UPS', 'ZONE 4', 'Zone 4 · NEPAL', 'Zone 5']);
+});

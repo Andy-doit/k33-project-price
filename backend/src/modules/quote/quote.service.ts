@@ -1,6 +1,7 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
+import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { zonedColumn } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
 import { Injectable, NotFoundException } from '@nestjs/common';
@@ -908,6 +909,7 @@ export class QuoteService {
   private mapCountryInputToRegionCode(country?: string | null): string | null {
     const u = (country || '').trim().toUpperCase();
     if (!u) return null;
+    if (europeanNames(u)) return 'EU';
     if (/^(US|USA|UNITED STATES|MỸ|HOA KỲ)(?:\b|$)/.test(u)) return 'USA';
     if (/^(GB|UK|UNITED KINGDOM|ANH|ENGLAND)(?:\b|$)/.test(u)) return 'UK';
     if (/^(AU|AUS|AUSTRALIA|ÚC)(?:\b|$)/.test(u)) return 'AU';
@@ -947,6 +949,8 @@ export class QuoteService {
       countryTerms = ['Australia'];
     } else if (upper === 'NZ' || upper === 'NEW ZEALAND') {
       countryTerms = ['New Zealand'];
+    } else {
+      countryTerms = europeanNames(clean) ?? countryTerms;
     }
 
     const batchFilter = previewBatchId ? { id: previewBatchId } : { batchStatus: 'ACTIVE' };
@@ -954,7 +958,7 @@ export class QuoteService {
     const found = await this.prisma.countryZoneMapping.findMany({
       where: {
         receipt: { batches: { some: batchFilter } },
-        OR: countryTerms.map((term) => ({ countryName: { contains: term } })),
+        OR: countryTerms.map((term) => ({ countryName: { contains: term.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) } })),
       },
       take: 200,
     });
@@ -1000,6 +1004,13 @@ export class QuoteService {
     carrierMatchedZones: Map<string, CountryZoneRow[]>,
   ): boolean {
     if (!country) return true;
+    const european = europeanNames(country);
+    if (european && r.regionCode === 'EU') {
+      const sheetZones = (carrierMatchedZones.get(`${r.partnerId}:${r.carrierCode || ''}`.toUpperCase()) ?? [])
+        .concat(carrierMatchedZones.get(`${r.partnerId}:CARRIER`.toUpperCase()) ?? [])
+        .filter((z) => z.sourceSheetName === r.sourceSheetName);
+      return europeanColumnServes(r.destZone, european, sheetZones) ?? true;
+    }
     if (r.regionCode !== 'MULTI_ZONE') {
       const expectedCountryRegion = this.mapCountryInputToRegionCode(country);
       if (expectedCountryRegion === 'OTHER_COUNTRY') {
@@ -1019,7 +1030,7 @@ export class QuoteService {
       carrierMatchedZones.get(`CARRIER:${r.carrierCode || ''}`.toUpperCase());
 
     const directMatch =
-      countryTerms.some((t) => this.matchesExactToken(destUpper, t.toUpperCase())) ||
+      countryTerms.some((t) => !/^(?:áo|ý)$/i.test(t) && this.matchesExactToken(destUpper, t.toUpperCase())) ||
       (regionHint ? destUpper === regionHint : false);
 
     const zones = zonesForRate(partnerCarrierZones ?? [], { serviceName: r.serviceName, sheetName: r.sourceSheetName });
