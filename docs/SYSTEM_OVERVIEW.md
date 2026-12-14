@@ -4,6 +4,18 @@
 
 Cài đặt và chạy: [README](../README.md). Sơ đồ kiến trúc, trình tự, dữ liệu: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
+## Mới cập nhật (14/12/2026)
+
+| Việc | Tóm tắt | Xem |
+|---|---|---|
+| Chọn cột giá theo nước, mã bưu chính | Bảng zone UPS theo nước; bảng mã bưu chính Úc, New Zealand; lọc cột châu Âu theo nước nhận | mục 7 |
+| Tên cột, hãng giao | Cột "Zone 2, 3…" nằm sau cột ghi tên UPS/DHL được giữ đúng hãng; dòng phụ phí không còn bị đọc thành số vùng | `rate-repair.ts`, `rate-tables.ts` |
+| Dòng cân | Đọc được "21kg trở lên" và dải gõ nhầm "11.-20" | `cells.ts` |
+| Phí biến động theo nước | Lưu đủ từng nước, nêu trên cảnh báo báo giá, không tự cộng | mục 7 |
+| Tra file gốc | Tìm và xem mọi dòng của file Excel ngay trên màn duyệt | mục 8 |
+
+**Sau khi pull:** cấu trúc DB không đổi, không có biến môi trường mới. Chạy `npm run build` trong `backend`. Dữ liệu đã nạp từ trước phải nạp lại hoặc "đọc lại" mới có các cải tiến của bộ đọc.
+
 ## 1. Bài toán
 
 Công ty mua dịch vụ vận chuyển quốc tế từ nhiều nhà cung cấp (NCC). Mỗi nhà gửi bảng giá Excel theo bố cục riêng: nhiều sheet, giá theo mức cân và vùng, phụ phí viết lẫn trong câu chữ. Hệ thống biến file đó thành bảng giá đã được người kiểm, rồi tính báo giá.
@@ -92,7 +104,7 @@ Với bảng cước, thứ tự là:
 | 3 | `step-table.ts` | Bảng "0,5kg đầu / mỗi 0,5kg tiếp theo" (`PER_STEP`) |
 | 4 | `rate-repair.ts` | Nối phần bảng bị tách, gán vùng cho bảng con không có tiêu đề |
 | 5 | `column-labels.ts` | Đảm bảo hai cột giá khác nhau không trùng tên |
-| 6 | `fluctuation-notes.ts`, `footnote-surcharges.ts` | Phụ phí viết trong câu chữ |
+| 6 | `fluctuation-notes.ts`, `footnote-surcharges.ts` | Phụ phí viết trong câu chữ; bảng phí biến động theo nước (lưu đủ từng nước) |
 | 7 | `unread-cells.ts` | Đối soát: ô trông như tiền, câu có tiền mà chưa đọc |
 
 Bước 7 quan trọng nhất khi sửa bộ đọc: **ô không đọc được phải được báo ra, không được biến mất.** Mỗi sheet còn ô chưa đọc sinh một câu hỏi `BLOCKER`.
@@ -109,6 +121,8 @@ Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều
 
 **Khoản "duyệt khi cần"** (`domain/rule-review.ts`): phụ thu mặt hàng, phí nhập khẩu, điều khoản, miễn trừ, giới hạn. Không chặn duyệt bảng, nhưng chưa duyệt thì không được dùng: loại hàng vẫn hiện với nhãn "(chưa duyệt)" và chọn vào sẽ khoá báo giá.
 
+Dòng bảng mã bưu chính → vùng (`ZIP_ZONE_MAP`) là dữ liệu tra cứu, không phải phụ phí: không cần duyệt, đi cùng bảng khi chốt. `tiersJson` của dòng này ghi mã dịch vụ, không phải bậc tiền.
+
 Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có ba cách (`candidate/replace-scope.ts`):
 
 - `REPLACE_SAME` (mặc định): chỉ thay bảng cùng dịch vụ, nhận biết bằng **trùng tên sheet giá**. Nếu bản mới đổi hết tên sheet thì bị coi là dịch vụ khác; màn hình liệt kê file ngừng dùng và file còn giữ để người duyệt kiểm.
@@ -121,11 +135,14 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có
 
 1. Chỉ lấy batch `ACTIVE` còn hiệu lực ở ngày gửi. Có ZIP đích thì vùng không phục vụ ZIP đó bị khoá (`domain/destination.ts`).
    - **Vùng theo nước** (`domain/country-zone-match.ts`): chỉ chiều gửi đi; bảng Saver chỉ áp cho giá Saver của đúng nhóm sheet.
-   - **Vùng theo mã bưu chính** (`domain/postcode-zone.ts`): chỉ áp khi đại lý gửi bảng tra cho đúng mã dịch vụ của cột giá (Úc, ví dụ `AIR-AU`) hoặc bảng "Zone Guide" (New Zealand). Sai vùng, không có trong bảng, hoặc một mã ghi nhiều vùng thì khoá và nêu lý do.
+   - **Cột châu Âu** (`domain/europe.ts`): sheet gắn vùng chung `EU`, cột được lọc theo tên nước trong tên cột, rồi theo bảng vùng của sheet. Cột không ghi nước mà sheet cũng không có bảng vùng thì vẫn hiện. "Áo", "Ý" chỉ nhận khi người dùng gõ, không dò trong tên cột ("QUẦN ÁO", "LƯU Ý").
+   - **Vùng theo mã bưu chính** (`domain/postcode-zone.ts`): chỉ áp khi đại lý gửi bảng tra cho đúng mã dịch vụ của cột giá (Úc, ví dụ `AIR-AU`) hoặc bảng "Zone Guide" (New Zealand). Sai vùng, không có trong bảng, hoặc một mã ghi nhiều vùng thì khoá và nêu lý do. Mã dịch vụ đảo hai đuôi cuối (`…-BH-TOLL` và `…-TOLL-BH`) coi là một.
 2. Cân tính cước = max(cân thật, cân thể tích). Kích thước nhập cho **mỗi kiện**.
 3. Ba mức giá: cước gốc → cộng PPXD → cộng phụ phí và VAT (giá vốn). Markup cộng sau cùng.
 4. Thiếu thứ bắt buộc (PPXD, tỷ giá, vùng...) thì trả **"không báo giá được" kèm lý do**, không trả số.
 5. Mỗi lần tính lưu một `QuoteSnapshot` không sửa được.
+
+**Phí biến động theo nước** (`domain/country-fees.ts`): bảng "nước → phí/kg" nằm trong `tiersJson` của lưu ý phí biến động. Báo giá tới nước có trong bảng thì cảnh báo nêu mức phí và ô nguồn; tiền **không** được cộng, giá vẫn khoá gửi khách.
 
 **Gửi cho khách** (`frontend/src/lib/export-gate.ts`). Không in được khi:
 
@@ -136,7 +153,22 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có
 
 Thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá tạm tính". Giá chỉ áp cho một khu vực hoặc loại hàng thì kèm câu nhắc. **Các khoá này mới ở giao diện, máy chủ chưa chặn.**
 
-## 8. Quy tắc không được phá
+## 8. Tra file gốc
+
+Không phải bảng nào cũng thành giá. Màn duyệt có nút **"Tra file gốc"** (chỉ file `.xlsx`): tìm chữ không cần dấu trên mọi sheet, hoặc xem lần lượt từng dòng của một sheet.
+
+- API: `GET /api/v1/intake/batches/:batchId/source-search?q=&sheet=&offset=&row=&limit=` (`limit` tối đa 100).
+- `modules/intake/source-workbook.ts` đọc thẳng file gốc, không qua bộ đọc giá, không ghi DB. Giữ 3 file gần nhất trong bộ nhớ; lần đầu mỗi file mất khoảng 10 giây.
+- Giao diện: `frontend/src/components/blocks/SourceBrowser.tsx`.
+
+| Dữ liệu trong file | Nằm ở đâu | Vào báo giá |
+|---|---|---|
+| Giá cước | DB (`candidate_items`) | Có, khi bảng `ACTIVE` |
+| Phụ phí đọc được, mã bưu chính, vùng theo nước | DB | Có, theo quy tắc ở mục 6, 7 |
+| Phí biến động theo nước | DB | Chỉ nêu trên cảnh báo |
+| Giá container, hàng nhập về Việt Nam, phí phát Philippines, danh sách vùng xa toàn cầu, một số phụ thu lẻ | Chỉ file gốc, xem bằng "Tra file gốc" | Không |
+
+## 9. Quy tắc không được phá
 
 1. `UNKNOWN` khác `0`. Không biết PPXD/VAT/tiền tệ thì không coi là không thu.
 2. Số giá lấy từ code đọc file, không lấy từ câu trả lời của AI.
@@ -144,9 +176,9 @@ Thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá t�
 4. Chỉ `ACTIVE` mới vào báo giá thật.
 5. Chữ đưa cho khách không được lộ tên đại lý, giá vốn, biên lãi (`frontend/src/lib/public-quote.ts`, `backend/src/modules/quote/customer-view.ts`).
 6. Không thêm `any`, `@ts-ignore`, `eslint-disable`, `it.skip`.
-7. Đổi cách đọc file thì làm đủ mục 9.
+7. Đổi cách đọc file thì làm đủ mục 10.
 
-## 9. Kiểm sau khi sửa
+## 10. Kiểm sau khi sửa
 
 Chạy trong `backend`, trừ dòng cuối:
 
@@ -168,7 +200,7 @@ Mã thoát 1 của hai lệnh `check` nghĩa là "có điểm cần xem", không
 
 Dữ liệu đã nạp **không tự đổi** khi sửa code: phải "đọc lại" batch đang chờ duyệt, hoặc nạp lại.
 
-## 10. Sửa ở đâu
+## 11. Sửa ở đâu
 
 Đường dẫn tính từ `backend/src/`, trừ khi ghi khác.
 
@@ -189,21 +221,20 @@ Dữ liệu đã nạp **không tự đổi** khi sửa code: phải "đọc l�
 
 Danh sách API: `http://127.0.0.1:3001/api/docs`.
 
-## 11. Hạn chế đã biết
+## 12. Hạn chế đã biết
 
 - Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai. Chỉ chạy nội bộ.
 - Bộ đọc đoán bố cục bằng quy tắc rút từ các file đã có. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
-- Sheet châu Âu gắn vùng chung `EU`; cột được lọc theo nước nhận bằng danh sách tên nước (`domain/europe.ts`) và bảng vùng theo nước trong sheet. Cột không ghi tên nước mà sheet cũng không có bảng vùng thì vẫn hiện hết. Tên "Áo", "Ý" chỉ nhận khi người dùng gõ, không dò trong tên cột.
-- Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa đọc; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
-- Chưa có chỗ chứa giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam. Các bảng này (và phí phát Philippines, danh sách vùng xa) xem được bằng nút "Tra file gốc" (`modules/intake/source-workbook.ts`, API `source-search`): đọc thẳng file gốc, không đưa vào giá.
-- Phí biến động theo nước được lưu đủ từng nước (`domain/country-fees.ts`) và nêu trên cảnh báo báo giá, không tự cộng.
+- Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa dùng để tính; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
+- Giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam chưa báo giá được (chỉ tra ở file gốc).
+- Ảnh bảng giá chỉ đọc được khi bật AI.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.
 - Đọc file chạy chung tiến trình với API, tốn bộ nhớ (khoảng 1,5 GB khi nạp liền nhiều file).
 - `clarification-sync.ts`, `quote.service.ts`, `ai-gateway.service.ts`, `intake.service.ts` còn lớn.
 - `schema.prisma` **ghi cứng đường dẫn database thật**: đặt `DATABASE_URL` không có tác dụng. Test cần DB riêng phải tạo schema tạm (xem `test/integration/db-backup.test.js`).
 
-## 12. Vận hành
+## 13. Vận hành
 
 - **Sao lưu:** lúc khởi động và mỗi 6 giờ khi dữ liệu đổi, vào `data/backups/`, giữ 10 bản.
 - **Khôi phục:** tắt máy chủ, trong `backend` chạy `npm run db:restore -- <tên file>`. Không kèm tên thì liệt kê các bản.
