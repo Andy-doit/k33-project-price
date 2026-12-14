@@ -130,3 +130,17 @@ test('tra cứu file gốc: tìm không dấu, xem từng dòng, không bỏ dò
   assert.equal(searchSheets(sheets, {}).total, 2);
   assert.deepEqual(searchSheets(sheets, { sheet: 'PHÍ PHÁT', offset: 1 }).results.map((r) => r.row), [2]);
 });
+
+test('lưu mọi dòng của file; danh sách dải mã bưu chính tách được nước, mã từ, mã đến', () => {
+  const { sheetRowRecords } = require('../../dist/modules/intake/sheet-rows');
+  const row = (n, cells) => ({ row: n, cells: Object.entries(cells).map(([c, value]) => ({ address: c + n, value })) });
+  const records = sheetRowRecords([{ name: 'EAS', rows: [
+    row(1, { A: 'Danh sách vùng xa' }),
+    row(2, { A: 'Country', C: 'Low', D: 'High' }),
+    row(3, { A: 'Angola', C: '000000', D: '999999' }),
+    row(4, { A: 'Argentina', C: '1917' }),
+  ] }], 'R');
+  assert.equal(records.length, 4);
+  assert.deepEqual(records.map((r) => [r.country, r.lowCode, r.highCode]), [[null, null, null], [null, null, null], ['Angola', '000000', '999999'], ['Argentina', '1917', '1917']]);
+  assert.equal(JSON.parse(records[2].cellsJson).C, '000000');
+});

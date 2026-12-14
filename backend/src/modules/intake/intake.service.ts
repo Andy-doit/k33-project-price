@@ -7,6 +7,7 @@ import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditiona
 import { Prisma } from '@prisma/client';
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { readSourceSheets, searchSheets, type SourceSheet } from './source-workbook';
+import { workbookRowRecords } from './sheet-rows';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
@@ -394,6 +395,7 @@ export class IntakeService {
         await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid, filename);
       }, WRITE_TX);
 
+      await this.writeSheetRows(fileBuffer, filename, receiptId);
       batch = await this.finishIngest(batchId, finalStatus, skillApply);
     }
 
@@ -654,6 +656,19 @@ export class IntakeService {
     }
   }
 
+  /** Bảng còn INGESTING nên lỗi giữa chừng thì đọc lại sẽ ghi lại từ đầu. */
+  private async writeSheetRows(fileBuffer: Buffer, filename: string, receiptId: string) {
+    if (path.extname(filename).toLowerCase() !== '.xlsx') return;
+    const rows = workbookRowRecords(fileBuffer, receiptId);
+    const CHUNK_SIZE = 2000;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sheetRow.deleteMany({ where: { receiptId } });
+      for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+        await tx.sheetRow.createMany({ data: rows.slice(i, i + CHUNK_SIZE) });
+      }
+    }, WRITE_TX);
+  }
+
   /**
    * Tạo câu hỏi cần duyệt rồi mới mở bảng. Đứt giữa chừng thì bảng còn INGESTING:
    * không duyệt được, nạp lại file sẽ đọc lại.
@@ -777,6 +792,7 @@ export class IntakeService {
       });
     }, WRITE_TX);
 
+    await this.writeSheetRows(fileBuffer, batch.receipt.sourceFilename, receiptIdForTx);
     const updated = await this.finishIngest(batch.id, nextStatus, skillApply);
 
     const totalRows = built.candidateRows.length;

@@ -927,6 +927,9 @@ export class CandidateService {
         });
       }
 
+      await tx.$executeRaw`INSERT INTO sheet_rows (receipt_id, sheet_name, row_index, cells_json, country, low_code, high_code)
+        SELECT ${newReceiptId}, sheet_name, row_index, cells_json, country, low_code, high_code FROM sheet_rows WHERE receipt_id = ${source.receipt.id}`;
+
       const ruleIdMap = new Map(source.receipt.surcharges.map((s) => [s.id, uuidv4()]));
       if (source.receipt.surcharges.length > 0) {
         const surchargeRows = source.receipt.surcharges.map((s) => ({

@@ -195,6 +195,22 @@ model CountryZoneMapping {
   @@index([partnerId, carrierCode, countryName])
 }
 
+/// Mọi dòng có dữ liệu của file gốc, kể cả bảng chưa chuyển thành giá
+model SheetRow {
+  id        Int     @id @default(autoincrement())
+  receiptId String  @map("receipt_id")
+  sheetName String  @map("sheet_name")
+  rowIndex  Int     @map("row_index")
+  cellsJson String  @map("cells_json")
+  country   String?
+  lowCode   String? @map("low_code")
+  highCode  String? @map("high_code")
+
+  @@map("sheet_rows")
+  @@index([receiptId, sheetName])
+  @@index([receiptId, country, lowCode])
+}
+
 model QuoteSnapshot {
   id                String  @id
   snapshotCode      String  @unique @map("snapshot_code")
