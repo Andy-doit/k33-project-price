@@ -120,3 +120,13 @@ test('bảng phí biến động theo nước: lưu đủ mọi nước và nêu
   assert.equal(countryFeeNote(rule.tiersJson, 'Niger'), ' File ghi Niger: 28.200/kg (ALL IN 46.293/kg) ở ô C7.');
   assert.equal(countryFeeNote(rule.tiersJson, 'Japan'), '');
 });
+
+test('tra cứu file gốc: tìm không dấu, xem từng dòng, không bỏ dòng nào', () => {
+  const { searchSheets } = require('../../dist/modules/intake/source-workbook');
+  const row = (n, ...values) => ({ row: n, cells: values.map((value, i) => ({ address: 'ABC'[i] + n, value })) });
+  const sheets = [{ name: 'PHÍ PHÁT', rows: [row(1, 'Phí phát Đảo', '500'), row(2, 'NCR', '42874')] }, { name: 'SEA', rows: [row(5, "20'DC", '11500')] }];
+  assert.deepEqual(searchSheets(sheets, { q: 'phi phat dao' }).results.map((r) => r.row), [1]);
+  assert.deepEqual(searchSheets(sheets, { q: '11500' }).results.map((r) => r.sheet), ['SEA']);
+  assert.equal(searchSheets(sheets, {}).total, 2);
+  assert.deepEqual(searchSheets(sheets, { sheet: 'PHÍ PHÁT', offset: 1 }).results.map((r) => r.row), [2]);
+});

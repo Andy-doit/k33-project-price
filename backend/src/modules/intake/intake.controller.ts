@@ -194,6 +194,25 @@ export class IntakeController {
     );
   }
 
+  @Get('batches/:batchId/source-search')
+  @ApiOperation({ summary: 'Tìm chữ hoặc xem từng dòng của file Excel gốc' })
+  async searchSource(
+    @Param('batchId') batchId: string,
+    @Query('q') q = '',
+    @Query('sheet') sheet = '',
+    @Query('offset') offset = '0',
+    @Query('limit') limit = '50',
+    @Query('row') row = '0',
+  ) {
+    return this.intakeService.searchSource(batchId, {
+      q: String(q).slice(0, 100),
+      sheet: String(sheet),
+      offset: parseInt(offset, 10) || 0,
+      limit: parseInt(limit, 10) || 50,
+      row: parseInt(row, 10) || 0,
+    });
+  }
+
   @Get('batches/:batchId/sheet-headers')
   @ApiOperation({ summary: 'Chữ tiêu đề gốc phía trên từng cột giá của một sheet' })
   async getSheetHeaders(@Param('batchId') batchId: string, @Query('sheet') sheet = '') {

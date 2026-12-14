@@ -6,6 +6,7 @@ import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.servic
 import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { readSourceSheets, searchSheets, type SourceSheet } from './source-workbook';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
@@ -1522,6 +1523,25 @@ export class IntakeService {
       col_headers: colHeaders,
       rows,
     };
+  }
+
+  /** Giữ vài file vừa tra: file gốc không đổi nên khóa theo đường dẫn là đủ */
+  private readonly sourceCache = new Map<string, SourceSheet[]>();
+
+  /** Tìm chữ hoặc xem từng dòng của file gốc, kể cả bảng máy chưa chuyển thành giá. */
+  public async searchSource(batchId: string, query: { q?: string; sheet?: string; offset?: number; limit?: number; row?: number }) {
+    const file = await this.getBatchSourceFile(batchId);
+    if (path.extname(file.storageUri).toLowerCase() !== '.xlsx') {
+      throw new BadRequestException('Chỉ tra cứu được file Excel (.xlsx). Hãy tải file gốc về để xem.');
+    }
+    let sheets = this.sourceCache.get(file.storageUri);
+    if (!sheets) {
+      sheets = readSourceSheets(fs.readFileSync(file.storageUri));
+      this.sourceCache.set(file.storageUri, sheets);
+      const oldest = this.sourceCache.keys().next().value;
+      if (this.sourceCache.size > 3 && oldest !== undefined) this.sourceCache.delete(oldest);
+    }
+    return searchSheets(sheets, query);
   }
 
   /**

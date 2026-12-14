@@ -3,6 +3,8 @@ import { formatBatchStatus, formatIngestionMode } from '@/lib/labels';
 import { Tabs } from '@radix-ui/themes';
 import { AlertTriangle, KeyRound, RefreshCw, Cpu } from 'lucide-react';
 import { IntakeTaskBoard } from '@/components/features/IntakeTaskBoard';
+import { SourceBrowser } from '@/components/blocks/SourceBrowser';
+import { useState } from 'react';
 import type { IntakeGateModel } from './useIntakeGate';
 
 export function GateHeader({ model }: { model: IntakeGateModel }) {
@@ -12,6 +14,8 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
     activeStep, rejectMutation, cloneMutation, reparseMutation, handleReparseBatch, handleCloneRevision,
     handleReviewRule, handleRejectBatch,
   } = model;
+  const [browsing, setBrowsing] = useState(false);
+  const isExcel = /\.xlsx$/i.test(currentBatch?.source_filename ?? '');
   return (
     <>
       {currentBatch && (
@@ -29,6 +33,12 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                 </option>
               ))}
             </Select>
+
+            {isExcel && (
+              <Button variant="secondary" type="button" onClick={() => setBrowsing(true)}>
+                Tra file gốc
+              </Button>
+            )}
 
             {currentBatch.batch_status === 'ACTIVE' && (
               <div className="mr-auto flex flex-wrap items-center gap-2 text-xs">
@@ -74,6 +84,14 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             </Tabs.List>
             </Tabs.Root>
           </div>
+        )}
+        {browsing && currentBatch && (
+          <SourceBrowser
+            key={currentBatch.id}
+            batchId={currentBatch.id}
+            fileName={(currentBatch.source_filename || currentBatch.batch_code).normalize('NFC')}
+            onClose={() => setBrowsing(false)}
+          />
         )}
         {currentBatch && batchSummary?.reader_outdated && (
           <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">

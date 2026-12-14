@@ -272,6 +272,26 @@ export function useSheetPreview(
   });
 }
 
+export interface SourceSearchResponse {
+  sheets: Array<{ name: string; rows: number }>;
+  results: Array<{ sheet: string; row: number; cells: Array<{ address: string; value: string }> }>;
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+/** Tìm chữ hoặc xem từng dòng của file Excel gốc. */
+export function useSourceSearch(batchId: string, query: { q: string; sheet: string; offset: number; row: number }) {
+  return useQuery({
+    queryKey: ['source-search', batchId, query] as const,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ q: query.q, sheet: query.sheet, offset: String(query.offset), row: String(query.row) });
+      return fetchApi<SourceSearchResponse>(`/api/v1/intake/batches/${batchId}/source-search?${params.toString()}`, { signal });
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
 export function useRates(region: string, enabled: boolean) {
   return useQuery({
     queryKey: pricingKeys.rates(region),

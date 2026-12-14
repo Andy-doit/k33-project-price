@@ -196,7 +196,8 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
 - Sheet châu Âu gắn vùng chung `EU`; cột được lọc theo nước nhận bằng danh sách tên nước (`domain/europe.ts`) và bảng vùng theo nước trong sheet. Cột không ghi tên nước mà sheet cũng không có bảng vùng thì vẫn hiện hết. Tên "Áo", "Ý" chỉ nhận khi người dùng gõ, không dò trong tên cột.
 - Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa đọc; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
-- Chưa có chỗ chứa giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam.
+- Chưa có chỗ chứa giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam. Các bảng này (và phí phát Philippines, danh sách vùng xa) xem được bằng nút "Tra file gốc" (`modules/intake/source-workbook.ts`, API `source-search`): đọc thẳng file gốc, không đưa vào giá.
+- Phí biến động theo nước được lưu đủ từng nước (`domain/country-fees.ts`) và nêu trên cảnh báo báo giá, không tự cộng.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.
 - Đọc file chạy chung tiến trình với API, tốn bộ nhớ (khoảng 1,5 GB khi nạp liền nhiều file).
 - `clarification-sync.ts`, `quote.service.ts`, `ai-gateway.service.ts`, `intake.service.ts` còn lớn.
