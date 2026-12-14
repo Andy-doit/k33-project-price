@@ -194,7 +194,7 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 - Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai. Chỉ chạy nội bộ.
 - Bộ đọc đoán bố cục bằng quy tắc rút từ các file đã có. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
-- Sheet châu Âu gắn vùng chung `EU` nên chưa lọc được cột giá theo nước nhận.
+- Sheet châu Âu gắn vùng chung `EU`; cột được lọc theo nước nhận bằng danh sách tên nước (`domain/europe.ts`) và bảng vùng theo nước trong sheet. Cột không ghi tên nước mà sheet cũng không có bảng vùng thì vẫn hiện hết. Tên "Áo", "Ý" chỉ nhận khi người dùng gõ, không dò trong tên cột.
 - Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa đọc; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
 - Chưa có chỗ chứa giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.
