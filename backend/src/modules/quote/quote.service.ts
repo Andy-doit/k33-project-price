@@ -162,7 +162,7 @@ export class QuoteService {
         }),
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
-          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true },
+          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true, tiersJson: true },
         }),
       ]);
       const meta = decodeParserMeta(batch.parserVersion);
@@ -443,7 +443,7 @@ export class QuoteService {
     const fxRates = sheetFx.rates;
     destCtx.assumptions.push(...sheetFx.assumptions);
     const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
-    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode) : null;
+    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode, req.countryHint) : null;
     destCtx.assumptions.push(...(coverage?.assumptions ?? []));
     const byPostcode = await this.postcodeZone(rates[0], req.destinationZip);
     const zipBlock = (await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip)) || byPostcode.block;
@@ -1265,7 +1265,7 @@ export class QuoteService {
           ? byPostcode.block
           : zipNotServedMessage(input.destinationZip!);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode, input.country)
           : null;
         const request: QuoteRequestModel = {
           serviceCode: svcCode,

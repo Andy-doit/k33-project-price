@@ -1,5 +1,6 @@
 import { ExtractedSurchargeRule } from './types';
 import { FLUCTUATION_RULE_NAME, TRUCKING_RULE_NAME } from '../../../../domain/quote-coverage';
+import type { CountryFee } from '../../../../domain/country-fees';
 
 type Grid = Record<number, Record<number, { val: string; ref: string }>>;
 
@@ -28,6 +29,8 @@ interface FeeTable {
   header: string;
   /** số tiền/kg → tên nước */
   byAmount: Map<number, string[]>;
+  /** Đủ mọi nước, để báo giá nêu đúng mức của nước nhận */
+  fees: CountryFee[];
 }
 
 function readTable(grid: Grid, rows: number[], headerRow: number, col: number): FeeTable | undefined {
@@ -37,6 +40,8 @@ function readTable(grid: Grid, rows: number[], headerRow: number, col: number): 
   if (countryCol === undefined) return undefined;
 
   const byAmount = new Map<number, string[]>();
+  const fees: CountryFee[] = [];
+  const allInCol = /all\s*in/i.test(clean(headerCells[col + 1]?.val)) ? col + 1 : undefined;
   let count = 0;
   let last = headerRow;
   for (const row of rows) {
@@ -46,11 +51,13 @@ function readTable(grid: Grid, rows: number[], headerRow: number, col: number): 
     const country = clean(grid[row][countryCol]?.val);
     if (amount === undefined || !/\p{L}{2}/u.test(country)) continue;
     byAmount.set(amount, [...(byAmount.get(amount) ?? []), country]);
+    const allIn = allInCol === undefined ? undefined : amountOf(clean(grid[row][allInCol]?.val));
+    fees.push({ country, perKg: amount, ...(allIn === undefined ? {} : { allInPerKg: allIn }), cell: grid[row][col]!.ref });
     count += 1;
     last = row;
   }
   if (count < MIN_TABLE_ROWS) return undefined;
-  return { headerRef: headerCells[col].ref, header: clean(headerCells[col].val), byAmount };
+  return { headerRef: headerCells[col].ref, header: clean(headerCells[col].val), byAmount, fees };
 }
 
 const describe = (table: FeeTable) =>
@@ -115,7 +122,9 @@ export function extractFluctuationNotes(grid: Grid, sName: string, partnerId: st
     ...tables.map(describe),
   ].join(' | ');
 
-  return [...found, rule('FLUCTUATION', FLUCTUATION_RULE_NAME, headerRowFound ?? statement?.row ?? rows[0] ?? 1, notes)];
+  const fees = tables.flatMap((table) => table.fees);
+  const fluctuation = rule('FLUCTUATION', FLUCTUATION_RULE_NAME, headerRowFound ?? statement?.row ?? rows[0] ?? 1, notes);
+  return [...found, fees.length ? { ...fluctuation, tiersJson: JSON.stringify({ countryFees: fees }) } : fluctuation];
 }
 
 /** Khoản mà sheet đã có mức cao điểm để máy tự cộng thì không còn nằm ngoài giá. */

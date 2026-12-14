@@ -106,3 +106,17 @@ test('mã dịch vụ đảo hai đuôi cuối vẫn là một mã', () => {
   assert.deepEqual(codeSpellings('AIR-AU-DL-BH-TOLL'), ['AIR-AU-DL-BH-TOLL', 'AIR-AU-DL-TOLL-BH']);
   assert.deepEqual(codeSpellings('AIR-AU-TOLL'), ['AIR-AU-TOLL']);
 });
+
+test('bảng phí biến động theo nước: lưu đủ mọi nước và nêu đúng nước nhận', () => {
+  const { extractFluctuationNotes } = require('../../dist/modules/parser/strategies/excel/fluctuation-notes');
+  const { countryFeesOf, countryFeeNote } = require('../../dist/domain/country-fees');
+  const cell = (val, ref) => ({ val, ref });
+  const grid = { 2: { 2: cell('Tên nước', 'B2'), 3: cell('Phí ++ (VNĐ/kg)', 'C2'), 4: cell('Phí ALL IN (VNĐ/kg)', 'D2') } };
+  ['Afghanistan', 'Algeria', 'Angola', 'Austria', 'Niger', 'Nigeria'].forEach((name, i) => {
+    grid[i + 3] = { 2: cell(name, 'B' + (i + 3)), 3: cell('28200', 'C' + (i + 3)), 4: cell('46293.12', 'D' + (i + 3)) };
+  });
+  const [rule] = extractFluctuationNotes(grid, 'PHỤ PHÍ', 'P');
+  assert.equal(countryFeesOf(rule.tiersJson).length, 6);
+  assert.equal(countryFeeNote(rule.tiersJson, 'Niger'), ' File ghi Niger: 28.200/kg (ALL IN 46.293/kg) ở ô C7.');
+  assert.equal(countryFeeNote(rule.tiersJson, 'Japan'), '');
+});
