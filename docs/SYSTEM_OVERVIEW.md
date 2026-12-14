@@ -13,8 +13,9 @@ Cài đặt và chạy: [README](../README.md). Sơ đồ kiến trúc, trình t
 | Dòng cân | Đọc được "21kg trở lên" và dải gõ nhầm "11.-20" | `cells.ts` |
 | Phí biến động theo nước | Lưu đủ từng nước, nêu trên cảnh báo báo giá, không tự cộng | mục 7 |
 | Tra file gốc | Tìm và xem mọi dòng của file Excel ngay trên màn duyệt | mục 8 |
+| Lưu đủ dữ liệu | Mọi dòng của mọi sheet vào bảng mới `sheet_rows` | mục 8 |
 
-**Sau khi pull:** cấu trúc DB không đổi, không có biến môi trường mới. Chạy `npm run build` trong `backend`. Dữ liệu đã nạp từ trước phải nạp lại hoặc "đọc lại" mới có các cải tiến của bộ đọc.
+**Sau khi pull:** DB có thêm bảng `sheet_rows`: trong `backend` chạy `npx prisma db push` rồi `npm run build`. Không có biến môi trường mới. DB to gần gấp đôi (13 file: khoảng 290 MB lên 540 MB), bản sao lưu cũng vậy. Dữ liệu đã nạp từ trước phải nạp lại hoặc "đọc lại" mới có các cải tiến của bộ đọc.
 
 ## 1. Bài toán
 
@@ -161,12 +162,14 @@ Không phải bảng nào cũng thành giá. Màn duyệt có nút **"Tra file g
 - `modules/intake/source-workbook.ts` đọc thẳng file gốc, không qua bộ đọc giá, không ghi DB. Giữ 3 file gần nhất trong bộ nhớ; lần đầu mỗi file mất khoảng 10 giây.
 - Giao diện: `frontend/src/components/blocks/SourceBrowser.tsx`.
 
+**Lưu đủ dữ liệu** (`modules/intake/sheet-rows.ts`): khi nạp hoặc đọc lại file `.xlsx`, mọi dòng có dữ liệu được ghi vào `sheet_rows` (`cellsJson` theo chữ cột), không phụ thuộc bộ đọc giá có hiểu bảng hay không. Dòng thuộc danh sách "Country | Low | High" có thêm cột `country`, `lowCode`, `highCode`. Chưa có chỗ nào dùng bảng này để tính giá. Kiểm bằng `npm run store:check`.
+
 | Dữ liệu trong file | Nằm ở đâu | Vào báo giá |
 |---|---|---|
 | Giá cước | DB (`candidate_items`) | Có, khi bảng `ACTIVE` |
 | Phụ phí đọc được, mã bưu chính, vùng theo nước | DB | Có, theo quy tắc ở mục 6, 7 |
 | Phí biến động theo nước | DB | Chỉ nêu trên cảnh báo |
-| Giá container, hàng nhập về Việt Nam, phí phát Philippines, danh sách vùng xa toàn cầu, một số phụ thu lẻ | Chỉ file gốc, xem bằng "Tra file gốc" | Không |
+| Giá container, hàng nhập về Việt Nam, phí phát Philippines, danh sách vùng xa toàn cầu, một số phụ thu lẻ | DB (`sheet_rows`), xem bằng "Tra file gốc" | Không |
 
 ## 9. Quy tắc không được phá
 
@@ -187,6 +190,7 @@ Chạy trong `backend`, trừ dòng cuối:
 | `npm test` | Test tích hợp và bộ giá chuẩn | Cần `tn/` |
 | `npm run reader:check -- <thư mục>` | Đọc lại XML gốc bằng đường riêng: giá có khớp ô, ô tiền nào bị bỏ, sheet nào mất dòng so với mốc | Hơn 10 phút với khoảng 20 file. Cần `npm run build` trước. `--update` để lưu mốc mới |
 | `npm run flow:check -- <thư mục>` | Đi cả luồng: nạp → trả lời → duyệt → áp dụng → báo giá | Khoảng 30 phút. Cần build trước. DB tạm, không AI, đáp án và tỷ giá là giả. Đừng build trong lúc chạy |
+| `npm run store:check` | Mọi ô của file gốc đã nạp có trong `sheet_rows` | Cần build trước. Chỉ đọc DB |
 | `npm test` trong `frontend` | Khoá xuất báo giá, chữ gửi khách | |
 
 Mã thoát 1 của hai lệnh `check` nghĩa là "có điểm cần xem", không nhất thiết là hỏng: đọc danh sách in ra.
