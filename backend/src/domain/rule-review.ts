@@ -3,10 +3,13 @@
  * Hệ thống không được tự duyệt thay: chỉ dòng thuần thông tin (bản đồ ZIP, ghi chú không có tiền)
  * mới được kích hoạt mà không cần người xem, và khi đó cũng không ghi tên người duyệt.
  */
-const INFO_ONLY_CATEGORIES = ['ZIP_ZONE_MAP', 'CONDITION_NOTE'];
+import { hasPricedTiers } from './rule-tiers';
 
+/** Dòng bản đồ ZIP dùng tiersJson để ghi mã dịch vụ, không phải bậc tiền */
 export function isInfoOnlyRule(rule: { ruleCategory: string; surchargeAmount: number; tiersJson?: string | null }): boolean {
-  return INFO_ONLY_CATEGORIES.includes(rule.ruleCategory) && rule.surchargeAmount === 0 && !rule.tiersJson;
+  if (rule.surchargeAmount !== 0) return false;
+  if (rule.ruleCategory === 'ZIP_ZONE_MAP') return !hasPricedTiers(rule.tiersJson);
+  return rule.ruleCategory === 'CONDITION_NOTE' && !rule.tiersJson;
 }
 
 export function isUnreviewedRule(rule: {
@@ -22,9 +25,15 @@ export function isUnreviewedRule(rule: {
   return (rule.ruleStatus === 'APPROVED' || rule.ruleStatus === 'ACTIVE') && !rule.verifiedBy;
 }
 
-const NOT_INFO_ONLY = {
-  NOT: { ruleCategory: { in: INFO_ONLY_CATEGORIES }, surchargeAmount: 0, tiersJson: null },
+/** Cùng điều kiện với isInfoOnlyRule, dạng lọc Prisma */
+export const INFO_ONLY_FILTER = {
+  OR: [
+    { ruleCategory: 'ZIP_ZONE_MAP', surchargeAmount: 0 },
+    { ruleCategory: 'CONDITION_NOTE', surchargeAmount: 0, tiersJson: null },
+  ],
 };
+
+const NOT_INFO_ONLY = { NOT: INFO_ONLY_FILTER };
 
 /** Cùng điều kiện với isUnreviewedRule, dạng lọc Prisma */
 export const UNREVIEWED_RULE_FILTERS = [
@@ -53,9 +62,6 @@ export const OPTIONAL_RULE_FILTERS = [
   { ruleCategory: { in: OPTIONAL_CATEGORIES } },
   { ruleCategory: 'UNSUPPORTED_RULE', chargeScope: { not: 'MANDATORY_BASELINE' } },
 ];
-
-/** Dòng thuần thông tin: được kích hoạt cùng bảng mà không cần người xem */
-export const INFO_ONLY_FILTER = { ruleCategory: { in: INFO_ONLY_CATEGORIES }, surchargeAmount: 0, tiersJson: null };
 
 /**
  * Ghi chú nói rõ là tùy chọn, hoặc chỉ là yêu cầu đóng pallet cho kiện quá khổ: không phải phí bắt buộc

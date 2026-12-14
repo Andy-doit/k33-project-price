@@ -2,7 +2,7 @@ import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
 import { europeanColumnServes, europeanNames } from '@domain/europe';
-import { zonedColumn } from '@domain/postcode-zone';
+import { codeSpellings, zonedColumn } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
@@ -803,7 +803,7 @@ export class QuoteService {
     const base = { receiptId: rate.receiptId, ruleCategory: 'ZIP_ZONE_MAP', targetRegion: column.region };
     const scopes = column.region === 'NZ'
       ? [{ ...base, tiersJson: { contains: 'ZONE_GUIDE' } }]
-      : column.codes.map((code) => ({ ...base, tiersJson: { contains: `"${code}"` } }));
+      : column.codes.flatMap(codeSpellings).map((code) => ({ ...base, tiersJson: { contains: `"${code}"` } }));
     for (const scope of scopes) {
       const table = await this.prisma.surchargeRule.findFirst({ where: scope, select: { sourceSheetName: true } });
       if (!table) continue;

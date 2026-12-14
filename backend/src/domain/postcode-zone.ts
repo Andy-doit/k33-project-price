@@ -24,3 +24,10 @@ export function zonedColumn(destZone: string, regionCode: string): ZonedColumn |
   const zone = /^zone\s*(\d{1,2})$/i.exec(parts[0] ?? '');
   return zone ? { region: 'AU', zones: [`Zone ${zone[1]}`], codes: parts.slice(1) } : undefined;
 }
+
+/** Cùng một mã nhưng file đảo hai đuôi cuối: "AIR-AU-DL-BH-TOLL" ở bảng giá, "AIR-AU-DL-TOLL-BH" ở bảng tra */
+export function codeSpellings(code: string): string[] {
+  const parts = code.split('-');
+  if (parts.length < 4) return [code];
+  return [code, [...parts.slice(0, -2), parts[parts.length - 1], parts[parts.length - 2]].join('-')];
+}

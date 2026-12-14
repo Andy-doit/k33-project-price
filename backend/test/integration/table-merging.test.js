@@ -92,3 +92,17 @@ test('tuyến châu Âu: cột ghi tên nước phải đúng nước, cột ghi
   continueZoneRun(columns);
   assert.deepEqual(columns.map((c) => c.destZone), ['ZONE 1 · AIR-EU-UPS', 'ZONE 2 · AIR-EU-UPS', 'ZONE 3 · AIR-EU-UPS', 'ZONE 4', 'Zone 4 · NEPAL', 'Zone 5']);
 });
+
+test('dòng mã bưu chính là thông tin tra cứu, không phải phụ phí chờ duyệt', () => {
+  const { isInfoOnlyRule, blocksApproval } = require('../../dist/domain/rule-review');
+  const zip = { ruleCategory: 'ZIP_ZONE_MAP', surchargeAmount: 0, tiersJson: '{"services":["AIR-AU"]}', ruleStatus: 'PENDING_REVIEW', verifiedBy: null, chargeScope: 'SHIPMENT_CONDITIONAL' };
+  assert.equal(isInfoOnlyRule(zip), true);
+  assert.equal(blocksApproval(zip), false);
+  assert.equal(isInfoOnlyRule({ ...zip, ruleCategory: 'CONDITION_NOTE' }), false);
+});
+
+test('mã dịch vụ đảo hai đuôi cuối vẫn là một mã', () => {
+  const { codeSpellings } = require('../../dist/domain/postcode-zone');
+  assert.deepEqual(codeSpellings('AIR-AU-DL-BH-TOLL'), ['AIR-AU-DL-BH-TOLL', 'AIR-AU-DL-TOLL-BH']);
+  assert.deepEqual(codeSpellings('AIR-AU-TOLL'), ['AIR-AU-TOLL']);
+});
