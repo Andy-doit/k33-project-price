@@ -280,7 +280,10 @@ export function extractInlineFootnoteSurcharges(
         const hasVolumeFormula =
           /\bCBM\b|\bPALLET\b|nấc\s*đầu|kg\s*tiếp\s*theo|bảo\s*hiểm[^.\n]{0,30}%|phí\s*nhu\s*cầu|vượt\s*giới\s*hạn/i.test(line) ||
           (/\bm3\b/i.test(line) && !isMadeiraCode && /(?:\d+\s*m3|\/m3|thể\s*tích|dài|rộng|cao|cbm)/i.test(line));
-        if (hasVolumeFormula && line.length <= 240) {
+        // "+1KG TIẾP THEO" đứng một mình là nhãn mốc cân của bảng cước, không phải quy tắc còn thiếu:
+        // step-table đã tính vào giá, mức nào không tính được thì báo giá tự chặn
+        const isWeightRowLabel = /^\+\s*\d+(?:[.,]\d+)?\s*kgs?\s*tiếp\s*theo\s*$/i.test(line.trim());
+        if (hasVolumeFormula && !isWeightRowLabel && line.length <= 240) {
           const isMandatoryLike = /chưa\s*(?:bao\s*)?gồm|bắt\s*buộc|đã\s*bao\s*gồm\s*cbm/i.test(line);
           rules.push({
             partnerId,

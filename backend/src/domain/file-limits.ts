@@ -27,6 +27,30 @@ const COMPENSATION = /đền bù|bồi thường|hoàn cước/i;
 
 const num = (text: string) => Number(text.replace(',', '.'));
 
+// "21-30kg /kiện", ">90.0kg/ kiện", ">70KG/KIỆN": cột giá chỉ dành cho kiện đúng mức cân đó
+const PACKAGE_RANGE = /(\d+(?:[.,]\d+)?)\s*(?:kgs?)?\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*kgs?\s*\/\s*(?:1\s*)?kiện/i;
+const PACKAGE_ABOVE = /(>=|≥|>|trên|từ)\s*(\d+(?:[.,]\d+)?)\s*kgs?\s*\/\s*(?:1\s*)?kiện/i;
+
+/** Lý do không áp được cột giá có điều kiện cân mỗi kiện, ghi ngay ở tên cột. */
+export function packageConditionBlock(label: string, weightKg: number, packageCount?: number): string | null {
+  const pieces = packageCount && packageCount > 1 ? packageCount : 1;
+  const each = Math.round((weightKg / pieces) * 100) / 100;
+  const range = PACKAGE_RANGE.exec(label);
+  const above = range ? null : PACKAGE_ABOVE.exec(label);
+  let condition: string;
+  if (range) {
+    if (each >= num(range[1]) && each <= num(range[2])) return null;
+    condition = `kiện ${range[1]}–${range[2]}kg`;
+  } else if (above) {
+    const inclusive = /^(>=|≥|từ)$/i.test(above[1]);
+    if (inclusive ? each >= num(above[2]) : each > num(above[2])) return null;
+    condition = `kiện ${inclusive ? 'từ' : 'trên'} ${above[2]}kg`;
+  } else {
+    return null;
+  }
+  return `Cột giá này chỉ dành cho ${condition}, còn lô này ${each}kg/kiện (${weightKg}kg, ${pieces} kiện). Nhập đúng số kiện hoặc chọn dịch vụ khác.`;
+}
+
 export function checkFileLimits(
   rules: LimitRule[],
   parcel: Parcel,

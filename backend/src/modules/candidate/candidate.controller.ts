@@ -1,7 +1,7 @@
 import { REPLACE_MODES, ReplaceMode } from './replace-scope';
 import { Controller, Patch, Put, Post, Get, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean } from 'class-validator';
+import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive } from 'class-validator';
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 
@@ -9,7 +9,7 @@ export class EditItemDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
-  @Min(0)
+  @IsPositive({ message: 'Giá cước phải lớn hơn 0.' })
   base_rate?: number;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })

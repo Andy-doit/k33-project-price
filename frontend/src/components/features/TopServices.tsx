@@ -5,7 +5,7 @@ import { AREA_NOTE, dependsOnArea, publicDeliveryTime, publicServiceName } from 
 import { topServices, type ServiceGroup, type TransportMode } from '@/lib/top-options';
 import type { CompareQuoteOption } from '@/types/pricing';
 
-const TITLES: Record<TransportMode, string> = { AIR: 'Đường bay', SEA: 'Đường biển' };
+const TITLES: Record<TransportMode, string> = { AIR: 'Đường bay', SEA: 'Đường biển', ROAD: 'Đường bộ' };
 
 interface TopServicesProps {
   options: CompareQuoteOption[];
@@ -40,7 +40,7 @@ function Row({ group, rank, showInternal, areaOnly }: { group: ServiceGroup; ran
 
 export function TopServices({ options, showInternal }: TopServicesProps) {
   const top = topServices(options);
-  const modes = (['AIR', 'SEA'] as const).filter((mode) => top[mode].length > 0);
+  const modes = (['AIR', 'ROAD', 'SEA'] as const).filter((mode) => top[mode].length > 0);
   if (modes.length === 0) return null;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

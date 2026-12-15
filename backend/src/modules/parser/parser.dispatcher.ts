@@ -1,3 +1,4 @@
+import { findUnreadObjects } from '@modules/intake/source-workbook';
 import { dropAmountsFromGuidance } from './guidance-guard';
 import { verifyAiQuote } from './verify-ai-quote';
 import { Injectable, BadRequestException } from '@nestjs/common';
@@ -81,6 +82,27 @@ export interface StandardParsedItem {
 /** "…đối với mức từ 0.5kg - 20kg", "mức 21+": câu chỉ áp cho một khoảng cân, không phải cả sheet. */
 function isScopedQuote(quote: string | null | undefined): boolean {
   return /đối\s*với\s*mức|mức\s*từ|\d\s*kg\b|\b21\s*\+|\bdưới\s*\d|\btrên\s*\d/i.test((quote || '').normalize('NFC'));
+}
+
+/** Nội dung nằm ngoài ô thì không đọc được: phải nói ra để người duyệt mở file xem. Một cảnh báo cho cả file. */
+function unreadObjectFindings(buffer: Buffer): ValidatorFinding[] {
+  const found = findUnreadObjects(buffer);
+  if (!found.length) return [];
+  const pictures = found.filter((sheet) => sheet.pictures);
+  const notes = found.filter((sheet) => sheet.texts.length);
+  const names = (sheets: typeof found) =>
+    sheets.slice(0, 8).map((sheet) => sheet.sheetName.trim()).join(', ') + (sheets.length > 8 ? ` và ${sheets.length - 8} sheet khác` : '');
+  return [{
+    code: 'UNREAD_OBJECTS',
+    severity: 'WARNING',
+    sheetName: 'Cả file',
+    cellAddress: '',
+    titleVi: 'Có ảnh hoặc khung chữ hệ thống không đọc',
+    detailVi: [
+      pictures.length ? `Ảnh chèn (có thể chứa bảng phụ phí, mã vùng) ở sheet: ${names(pictures)}.` : '',
+      notes.length ? `Khung chữ ở sheet: ${names(notes)}. Ví dụ: "${notes[0].texts[0].slice(0, 200)}"` : '',
+    ].filter(Boolean).join(' '),
+  }];
 }
 
 @Injectable()
@@ -506,7 +528,7 @@ export class ParserDispatcher {
         surcharges: mergedSurcharges,
         countryZones: wb.countryZones,
         sheetCatalog: wb.sheetCatalog,
-        validatorFindings: validation.findings,
+        validatorFindings: [...validation.findings, ...unreadObjectFindings(buffer)],
         fixedFxHints: wb.fixedFxHints,
         unreadCells: lines.remaining,
         hiddenSheets: wb.hiddenSheets,
@@ -559,99 +581,20 @@ export class ParserDispatcher {
       };
     }
 
-    // 3. PDF documents (multimodal Vision AI)
-    if (ext === 'pdf' || mimeType === 'application/pdf') {
-      const pdfOutcome = await this.aiVisionStrategy.parseImageBuffer(
-        buffer,
-        'application/pdf',
-        partnerName,
-        partnerId,
-      );
-      if (!pdfOutcome.aiUsed || pdfOutcome.items.length === 0) {
-        return {
-          items: [],
-          surcharges: [],
-          countryZones: [],
-          sheetCatalog: [],
-          ingestionMode: 'AI_UNAVAILABLE',
-          aiUsed: false,
-          aiStatus: pdfOutcome.aiStatus,
-          aiWarning: pdfOutcome.aiWarning,
-        };
-      }
+    // 3. PDF và ảnh (multimodal Vision AI)
+    const isPdf = ext === 'pdf' || mimeType === 'application/pdf';
+    if (isPdf || ['png', 'jpg', 'jpeg', 'webp'].includes(ext || '') || mimeType.startsWith('image/')) {
+      const outcome = await this.aiVisionStrategy.parseImageBuffer(buffer, isPdf ? 'application/pdf' : mimeType, partnerName, partnerId);
       return {
-        items: pdfOutcome.items.map((item) => ({
-          partnerId: item.partnerId,
-          partnerName: item.partnerName,
-          serviceCode: item.serviceCode,
-          serviceName: item.serviceName,
-          regionCode: item.regionCode,
-          destZone: item.destZone,
-          weightFrom: item.weightFrom,
-          weightTo: item.weightTo,
-          rateUnit: item.weightFrom !== item.weightTo ? 'PER_KG' : 'PER_SHIPMENT',
-          baseRate: item.baseRate,
-          fuelStatus: item.fuelStatus,
-          provenanceType: 'PDF_PAGE',
-          sourceSheetOrPage: `PDF Trang ${item.pageNumber}`,
-          sourceBoundingBox: JSON.stringify(item.boundingBox),
-          rawTextValue: item.rawText,
-          footnoteText: `AI Vision trích xuất từ PDF (Mức tin cậy: ${item.confidenceLabel})`,
-        })),
-        surcharges: [],
+        items: outcome.items,
+        surcharges: outcome.surcharges ?? [],
         countryZones: [],
         sheetCatalog: [],
-        ingestionMode: 'AI_VISION',
-        aiUsed: true,
-        aiStatus: pdfOutcome.aiStatus,
-      };
-    }
-
-    // 4. Image files (PNG, JPG, WEBP)
-    if (['png', 'jpg', 'jpeg', 'webp'].includes(ext || '') || mimeType.startsWith('image/')) {
-      const imgOutcome = await this.aiVisionStrategy.parseImageBuffer(
-        buffer,
-        mimeType,
-        partnerName,
-        partnerId,
-      );
-      if (!imgOutcome.aiUsed || imgOutcome.items.length === 0) {
-        return {
-          items: [],
-          surcharges: [],
-          countryZones: [],
-          sheetCatalog: [],
-          ingestionMode: 'AI_UNAVAILABLE',
-          aiUsed: false,
-          aiStatus: imgOutcome.aiStatus,
-          aiWarning: imgOutcome.aiWarning,
-        };
-      }
-      return {
-        items: imgOutcome.items.map((item) => ({
-          partnerId: item.partnerId,
-          partnerName: item.partnerName,
-          serviceCode: item.serviceCode,
-          serviceName: item.serviceName,
-          regionCode: item.regionCode,
-          destZone: item.destZone,
-          weightFrom: item.weightFrom,
-          weightTo: item.weightTo,
-          rateUnit: item.weightFrom !== item.weightTo ? 'PER_KG' : 'PER_SHIPMENT',
-          baseRate: item.baseRate,
-          fuelStatus: item.fuelStatus,
-          provenanceType: 'IMAGE_BBOX',
-          sourceSheetOrPage: `Trang ${item.pageNumber}`,
-          sourceBoundingBox: JSON.stringify(item.boundingBox),
-          rawTextValue: item.rawText,
-          footnoteText: `AI Vision OCR trích xuất từ ảnh (Mức tin cậy: ${item.confidenceLabel})`,
-        })),
-        surcharges: [],
-        countryZones: [],
-        sheetCatalog: [],
-        ingestionMode: 'AI_VISION',
-        aiUsed: true,
-        aiStatus: imgOutcome.aiStatus,
+        ingestionMode: outcome.aiUsed ? 'AI_VISION' : 'AI_UNAVAILABLE',
+        aiUsed: outcome.aiUsed,
+        aiStatus: outcome.aiStatus,
+        aiWarning: outcome.aiWarning,
+        effectiveFromHint: outcome.effectiveFromHint,
       };
     }
 

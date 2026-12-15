@@ -719,6 +719,15 @@ test('tìm theo nước nhận: loại sheet của nước khác, tuyến vùng 
   assert.equal(match('', 'AU', 'Sydney'), 'OK');
 });
 
+test('sheet đứng tên nước thì tìm được bằng tên Việt hoặc Anh', () => {
+  const { sheetNamesCountry } = require('../../src/domain/destination');
+  assert.equal(sheetNamesCountry('CAMPUCHIA-TRUCK', 'Cambodia'), true);
+  assert.equal(sheetNamesCountry('LAOS-TRUCK', 'Lào'), true);
+  assert.equal(sheetNamesCountry('THAILAND - SEA', 'Thái Lan'), true);
+  assert.equal(sheetNamesCountry('MALAYSIA - AIR', 'Lào'), false);
+  assert.equal(sheetNamesCountry('CAMPUCHIA-TRUCK', 'Nhật'), false);
+});
+
 test('vùng xa UK: đọc dải mã quận, BT1 không lẫn sang BT14, sheet chưa đọc phải cảnh báo', () => {
   const { readUkRemoteBlock, expandUkDistricts } = require('../../src/modules/parser/strategies/uk-remote-block');
   const { buildRemoteZipLookupKeys, isUkPostcode } = require('../../src/domain/pricing-engine.service');
@@ -1234,4 +1243,115 @@ test('sheet ẩn có giá: bị hỏi; chọn bỏ thì chỉ sheet ẩn mất g
   assert.equal(await count('SEA US'), 2);
   const after = await prisma.clarificationQuestion.findFirst({ where: { batchId: result.batchId, questionKey: 'HIDDEN_SHEET:BANG CU' } });
   assert.equal(after.status, 'ANSWERED');
+});
+
+test('ảnh bảng giá: giữ tên cột, mức nhỏ là giá cả kiện, kg tiếp theo cộng dồn tới mốc hàng nặng', () => {
+  const { visionItems } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+  const row = (unit, weight_from, weight_to, base_rate) => ({ column_header: 'PHNOM PENH', unit, weight_from, weight_to, base_rate, step_kg: 1 });
+  const out = visionItems({ status: 'SUCCESS', destination_country: 'CAMBODIA', notes: { vat_status: 'EXCL', vat_percent: 8, effective_date: '2026-05-01' },
+    rows: [row('PER_SHIPMENT', 1, 1, 190000), row('PER_SHIPMENT', 5, 5, 390000), row('PER_STEP', 0, 0, 38000), { ...row('PER_KG', 31, 100, 33000), table_title: 'HÀNG NẶNG TRÊN 30KG' }] }, 'VTECO', 'VTECO', 'IMAGE_BBOX');
+  assert.deepEqual(out.items.map((i) => [i.rateUnit, i.weightFrom, i.weightTo]), [['PER_SHIPMENT', 0, 1], ['PER_SHIPMENT', 1, 5], ['PER_KG', 31, 100], ['PER_STEP', 6, 30]]);
+  assert.deepEqual([out.items[0].destZone, out.items[0].vatRatePercent, out.effectiveFromHint], ['PHNOM PENH', 8, '2026-05-01']);
+  const noEnd = visionItems({ status: 'SUCCESS', rows: [row('PER_SHIPMENT', 5, 5, 390000), row('PER_STEP', 0, 0, 38000)] }, 'V', 'V', 'IMAGE_BBOX');
+  assert.equal(noEnd.items.length, 1);
+  assert.equal(noEnd.problems.length, 1);
+});
+
+test('phụ phí đọc từ ảnh được nêu đủ từng dòng ngay cạnh giá', () => {
+  const { quoteCoverage } = require('../../src/domain/quote-coverage');
+  const rule = (commodityNameVi) => ({ sourceSheetName: 'Ảnh · China', commodityNameVi, ruleCategory: 'UNSUPPORTED_RULE', surchargeAmount: 0, tiersJson: null });
+  const { assumptions } = quoteCoverage(
+    { heldRules: [rule('- Bắc Kinh, Vân Nam, Quý Châu, Tứ Xuyên: 5% cước'), rule('- Cam Túc, Tây Tạng, Ninh Hạ, Thanh Hải: 15% cước')], priceSheets: ['Ảnh · China'], unread: [], dimUnknownSheets: [] },
+    'Ảnh · China', { weightKg: 5 },
+  );
+  assert.match(assumptions[0].messageVi, /Bắc Kinh.*5% cước; Cam Túc.*15% cước/);
+});
+
+test('nước nhận là Việt Nam chỉ khớp bảng ảnh ghi đích Việt Nam, không khớp sheet Excel ghi nơi gửi', () => {
+  const { sheetNamesCountry } = require('../../src/domain/destination');
+  assert.equal(sheetNamesCountry('Ảnh · VIETNAM', 'Việt Nam'), true);
+  assert.equal(sheetNamesCountry('Ảnh · CHINA', 'Việt Nam'), false);
+  assert.equal(sheetNamesCountry('Gửi từ Việt Nam', 'Việt Nam'), false);
+});
+
+test('ảnh bảng giá nước khác của cùng đại lý không bị đem so giá với nhau', async () => {
+  const { loadBaseline } = require('../../src/modules/candidate/price-change');
+  const asked = [];
+  const db = {
+    candidateItem: { findMany: async () => [{ sourceSheetName: 'Ảnh · LAOS' }] },
+    candidateBatch: { findFirst: async ({ where }) => { asked.push(where); return null; } },
+  };
+  await loadBaseline(db, 'new', 'VTECO');
+  assert.deepEqual(asked[0].items, { some: { sourceSheetName: { in: ['Ảnh · LAOS'] } } });
+});
+
+test('file trình bày lạ không được mất giá im lặng', () => {
+  const { findSilentSheet } = require('../../src/modules/parser/unread-cells');
+  const grid = (values) => Object.fromEntries(values.map((val, i) => [i + 1, { 0: { val, ref: `A${i + 1}` } }]));
+  assert.equal(findSilentSheet('S', grid(['150k', '250k', '1.2tr', '2 triệu'])).count, 4);
+  assert.equal(findSilentSheet('S', grid(['200', '210', '300', '310'])).count, 4);
+  assert.equal(findSilentSheet('S', grid(['Ghi chú', '0901234567 (Anh A)', 'Điều 1', 'Điều 2'])), null);
+});
+
+test('cột giá ghi loại tiền trong ngoặc không bị coi là cột cân, "CAD-" là tên nước thì vẫn đọc', () => {
+  const AdmZip = require('adm-zip');
+  const read = (rows) => {
+    const zip = new AdmZip();
+    zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>'));
+    const body = rows.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => (typeof v === 'number'
+      ? `<c r="${'ABC'[c]}${r + 1}"><v>${v}</v></c>`
+      : `<c r="${'ABC'[c]}${r + 1}" t="inlineStr"><is><t>${v}</t></is></c>`)).join('')}</row>`).join('');
+    zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${body}</sheetData></worksheet>`));
+    zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'));
+    return new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'X', 'X').items;
+  };
+  const usd = read([['Weight', 'Zone 1 (USD)', 'Zone 2 (USD)'], [1, 5.5, 6.5], [2, 7.5, 8.5], [3, 9.5, 10.5]]);
+  assert.deepEqual(usd.map((i) => i.baseRate).sort((a, b) => a - b), [5.5, 6.5, 7.5, 8.5, 9.5, 10.5]);
+});
+
+test('gõ tên nước không dấu vẫn tìm được bảng riêng của nước đó', () => {
+  const { sheetNamesCountry } = require('../../src/domain/destination');
+  for (const name of ['thai lan', 'Thai Lan', 'Thái Lan', 'Thailand']) assert.equal(sheetNamesCountry('THAILAND - TRUCK', name), true, name);
+  assert.equal(sheetNamesCountry('MALAYSIA - AIR', 'ma lai'), true);
+  assert.equal(sheetNamesCountry('THAILAND - TRUCK', 'ma lai'), false);
+});
+
+test('ảnh lớn và khung chữ dài trong Excel được báo, logo nhỏ thì không', () => {
+  const { findUnreadObjects } = require('../../src/modules/intake/source-workbook');
+  const AdmZip = require('adm-zip');
+  const rels = (target) => Buffer.from(`<Relationships><Relationship Id="rId1" Target="${target}"/></Relationships>`);
+  const anchor = (body) => `<xdr:twoCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:row>4</xdr:row></xdr:from>${body}</xdr:twoCellAnchor>`;
+  const build = (pictureBytes, text) => {
+    const zip = new AdmZip();
+    zip.addFile('xl/workbook.xml', Buffer.from('<workbook><sheets><sheet name="US" r:id="rId1"/></sheets></workbook>'));
+    zip.addFile('xl/_rels/workbook.xml.rels', rels('worksheets/sheet1.xml'));
+    zip.addFile('xl/worksheets/_rels/sheet1.xml.rels', rels('../drawings/drawing1.xml'));
+    zip.addFile('xl/drawings/drawing1.xml', Buffer.from(`<xdr:wsDr>${anchor('<a:blip r:embed="rId1"/>')}${anchor(`<a:t>${text}</a:t>`)}</xdr:wsDr>`));
+    zip.addFile('xl/drawings/_rels/drawing1.xml.rels', rels('../media/image1.png'));
+    zip.addFile('xl/media/image1.png', Buffer.alloc(pictureBytes, 1));
+    return findUnreadObjects(zip.toBuffer());
+  };
+  const note = 'Phụ phí vùng xa áp dụng theo mã ZIP liệt kê bên dưới';
+  assert.deepEqual(build(100000, note), [{ sheetName: 'US', pictures: 1, cellAddress: 'C5', texts: [note] }]);
+  assert.deepEqual(build(2000, 'PRICE LIST'), []);
+});
+
+test('AI trả số rác thì bỏ dòng và nói ra, không thành giá', () => {
+  const { visionItems } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+  const row = (extra) => ({ column_header: 'HN', unit: 'PER_KG', weight_from: 1, weight_to: 10, base_rate: 90000, raw_text: 'r', ...extra });
+  const out = visionItems({ status: 'SUCCESS', notes: {}, rows: [
+    row({}), row({ base_rate: 0 }), row({ base_rate: -5 }), row({ base_rate: 'abc' }), row({ column_header: '' }),
+    row({ unit: 'PER_BOX' }), row({ weight_from: 20, weight_to: 5 }),
+  ] }, 'X', 'X', 'IMAGE_BBOX');
+  assert.equal(out.items.length, 1);
+  assert.equal(out.items[0].baseRate, 90000);
+  assert.equal(out.problems.length, 6);
+});
+
+test('tỷ giá thiếu số 0 bị hỏi lại, xác nhận thì lưu được', () => {
+  const { assertPlausibleRate } = require('../../src/domain/fx-sanity');
+  assert.throws(() => assertPlausibleRate('USD', 25, false), /bất thường/);
+  assert.doesNotThrow(() => assertPlausibleRate('USD', 25, true));
+  assert.doesNotThrow(() => assertPlausibleRate('usd', 26000, false));
+  assert.doesNotThrow(() => assertPlausibleRate('XYZ', 3, false));
 });

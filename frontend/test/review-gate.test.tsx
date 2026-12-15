@@ -63,6 +63,13 @@ describe('màn duyệt bảng giá', () => {
     expect(await screen.findByText('Chưa có bảng giá nào được nạp')).toBeTruthy();
   });
 
+  it('mất máy chủ thì báo lỗi, không nói là chưa có bảng giá', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
+    open();
+    expect(await screen.findByText('Không kết nối được máy chủ')).toBeTruthy();
+    expect(screen.queryByText('Chưa có bảng giá nào được nạp')).toBeNull();
+  });
+
   it('còn câu hỏi bắt buộc thì chưa mở được bước "Đưa vào dùng"', async () => {
     const writes = stubApi({ status: 'PENDING_REVIEW', blockers: 2 });
     open();

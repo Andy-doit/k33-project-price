@@ -1,3 +1,4 @@
+import { assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
@@ -276,6 +277,9 @@ export async function answerClarification(ctx: SkillContext,
       const rateValues = Object.values(ratesRaw).map(Number);
       if (rateValues.length === 0 || rateValues.some((v) => !Number.isFinite(v) || v <= 0)) {
         throw new BadRequestException('Tỷ giá phải là số lớn hơn 0.');
+      }
+      for (const [cur, rate] of Object.entries(ratesRaw)) {
+        assertPlausibleRate(cur, Number(rate), payload.confirm_unusual === true);
       }
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {

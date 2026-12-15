@@ -167,8 +167,8 @@ export class CatalogController {
   @ApiOperation({ summary: 'Cập nhật tỷ giá quy đổi sang VND cho một ngoại tệ' })
   async upsertFxRate(
     @Param('currency') currency: string,
-    @Body() dto: { rate_to_vnd: number; actor_name?: string },
+    @Body() dto: { rate_to_vnd: number; actor_name?: string; confirm_unusual?: boolean },
   ) {
-    return this.catalogService.upsertFxRate(currency, Number(dto?.rate_to_vnd), dto?.actor_name);
+    return this.catalogService.upsertFxRate(currency, Number(dto?.rate_to_vnd), dto?.actor_name, dto?.confirm_unusual === true);
   }
 }

@@ -17,7 +17,7 @@ import { extractHorizontalBands } from './excel/horizontal-bands';
 import { extractRateTablesFromSheet } from './excel/rate-tables';
 import { separateAmbiguousServices } from './excel/service-identity';
 import { readUkRemoteBlock } from './uk-remote-block';
-import { findUnreadPriceCells, findUncapturedMoneyText, findReadbackMismatches } from '../unread-cells';
+import { findUnreadPriceCells, findUncapturedMoneyText, findReadbackMismatches, findSilentSheet } from '../unread-cells';
 
 export type { ExtractedExcelItem, ExtractedSurchargeRule, ExtractedCountryZone, SheetCatalogEntry, SpecialCellMarker, WorkbookParseResult } from './excel/types';
 
@@ -606,7 +606,11 @@ export class ExcelParserStrategy {
         grid,
         items.filter((i) => i.sheetName === sheetName),
       );
-      return [found, uncaptured, readback].flatMap((u) => (u ? [u] : []));
+      const silent =
+        !found && !uncaptured && !items.some((i) => i.sheetName === sheetName) && !surcharges.some((r) => r.sourceSheetName === sheetName)
+          ? findSilentSheet(sheetName, grid)
+          : null;
+      return [found, uncaptured, readback, silent].flatMap((u) => (u ? [u] : []));
     });
 
     // Inherit company-wide VAT policy (CHÍNH SÁCH ĐỀN BÙ Điều 4) onto UNKNOWN-VAT items with FROM_FILE provenance

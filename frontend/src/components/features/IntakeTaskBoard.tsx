@@ -238,7 +238,13 @@ export function IntakeTaskBoard({
       onNotify({ type: 'success', message: `Đã ghi câu trả lời cho ${question.target_sheet || 'câu hỏi'}.` });
       select('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không ghi được câu trả lời.');
+      const message = err instanceof Error ? err.message : '';
+      if (payload.payload?.rates && !payload.payload.confirm_unusual && message.includes('bất thường')
+        && window.confirm(`${message}\n\nVẫn lưu số này?`)) {
+        await submit({ ...payload, payload: { ...payload.payload, confirm_unusual: true } });
+        return;
+      }
+      setError(message || 'Không ghi được câu trả lời.');
     }
   };
 

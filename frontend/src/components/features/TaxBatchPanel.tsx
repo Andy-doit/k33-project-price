@@ -42,6 +42,7 @@ export function TaxBatchPanel({
   const answer = useAnswerClarificationMutation();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [text, setText] = useState('');
+  const [common, setCommon] = useState<Choice>({ mode: '', rate: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const split = useMutation({
@@ -56,6 +57,17 @@ export function TaxBatchPanel({
   const set = (q: ClarificationQuestionItem, next: Partial<Choice>) =>
     setChoices((all) => ({ ...all, [q.id]: { ...(all[q.id] ?? initial(q)), ...next } }));
   const ready = questions.filter((q) => isFilled(choiceOf(q)));
+  const saysExcluded = questions.filter((q) => initial(q).mode === 'EXCL');
+
+  // Chỉ điền vào bảng; sheet file đã ghi "chưa gồm" không bị đổi thành "đã gồm"
+  const setEvery = (next: Partial<Choice>) => {
+    const merged = { ...common, ...next };
+    setCommon(merged);
+    for (const q of questions) {
+      if (merged.mode === 'INCLUDED' && initial(q).mode === 'EXCL') continue;
+      set(q, merged);
+    }
+  };
 
   const read = async () => {
     setError('');
@@ -123,6 +135,37 @@ export function TaxBatchPanel({
       </form>
 
       <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {questions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-2">
+            <span className="min-w-[9rem] flex-1 font-semibold text-slate-900">
+              Tất cả sheet
+              {common.mode === 'INCLUDED' && saysExcluded.length > 0 && (
+                <span className="block font-normal text-slate-500">
+                  Trừ {saysExcluded.length} sheet file ghi chưa gồm
+                </span>
+              )}
+            </span>
+            <Select
+              aria-label="Cách tính cho tất cả sheet"
+              value={common.mode}
+              onChange={(e) => setEvery({ mode: e.target.value as Mode })}
+            >
+              <option value="">Chọn một lần</option>
+              <option value="INCLUDED">Đã gồm trong giá</option>
+              <option value="EXCL">Cộng thêm %</option>
+              {category === 'FUEL' && <option value="HOLD">Chưa biết, giữ khóa</option>}
+            </Select>
+            <Input
+              aria-label="Mức % cho tất cả sheet"
+              className="w-20"
+              inputMode="decimal"
+              disabled={common.mode !== 'EXCL'}
+              value={common.rate}
+              onChange={(e) => setEvery({ rate: e.target.value })}
+              placeholder="%"
+            />
+          </div>
+        )}
         {questions.map((q) => {
           const choice = choiceOf(q);
           const previous = q.suggested_options.find((o) => o.label.includes('giống lần trước'));

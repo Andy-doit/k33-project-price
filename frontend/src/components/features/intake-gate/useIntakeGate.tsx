@@ -1,4 +1,5 @@
 import { isRequiredRule } from '@/lib/rule-review';
+import { parseMoney } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
@@ -178,7 +179,7 @@ export function useIntakeGate({
   const bulkMutation = useBulkEditItemsMutation();
   const reviewRuleMutation = useReviewSurchargeRuleMutation();
   const { data: clarificationData } = useBatchClarifications(selectedBatchId);
-  const requiredQuestionCount = clarificationData?.summary.blocker_open ?? 0;
+  const requiredQuestionCount = clarificationData?.summary?.blocker_open ?? 0;
   const rulesToCheckCount = (batchSummary?.mandatory_surcharges || []).filter(isRequiredRule).length;
 
   const requiredCount = requiredQuestionCount + rulesToCheckCount;
@@ -383,7 +384,7 @@ export function useIntakeGate({
 
   const handleSaveEdit = async () => {
     if (!editingItem) return;
-    const parsedRate = parseFloat(editRate);
+    const parsedRate = parseMoney(editRate);
     if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
       setEditError('Cước gốc phải là số dương lớn hơn 0.');
       return;

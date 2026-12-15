@@ -1,5 +1,6 @@
 'use client';
 
+import { parseMoney } from '@/lib/money';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
 import { applicableCommodities } from '@/lib/commodity-scope';
@@ -47,7 +48,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const simulateMutation = useSimulateQuoteMutation();
   const [showFxDrawer, setShowFxDrawer] = useState<boolean>(false);
   const [fxDraftCurrency, setFxDraftCurrency] = useState<string>('GBP');
-  const [fxDraftRate, setFxDraftRate] = useState<string>('32500');
+  const [fxDraftRate, setFxDraftRate] = useState<string>('');
   const smartQueryMutation = useSmartQueryQuotesMutation();
 
   const regions = regionData?.regions || [];
@@ -674,25 +675,30 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     <option value="EUR">EUR</option>
                   </Select>
                   <Input
-                    type="number"
-                    min={1000}
-                    step={100}
+                    inputMode="decimal"
                     value={fxDraftRate}
                     onChange={(e) => setFxDraftRate(e.target.value)}
-                    placeholder="VD: 32500"
+                    placeholder="VD: 32.500"
                     className="w-32"
                   />
                   <Button variant="secondary" size="1"
                     type="button"
                     disabled={upsertFxMutation.isPending}
                     onClick={async () => {
-                      const val = parseFloat(fxDraftRate);
+                      const val = parseMoney(fxDraftRate);
                       if (!Number.isFinite(val) || val <= 0) {
                         onNotify({ type: 'error', message: 'Nhập tỷ giá hợp lệ (> 0 đ).' });
                         return;
                       }
                       try {
-                        await upsertFxMutation.mutateAsync({ currency: fxDraftCurrency, rate_to_vnd: val });
+                        const rate = { currency: fxDraftCurrency, rate_to_vnd: val };
+                        try {
+                          await upsertFxMutation.mutateAsync(rate);
+                        } catch (err) {
+                          const message = err instanceof Error ? err.message : '';
+                          if (!message.includes('bất thường') || !window.confirm(`${message}\n\nVẫn lưu số này?`)) throw err;
+                          await upsertFxMutation.mutateAsync({ ...rate, confirm_unusual: true });
+                        }
                         onNotify({
                           type: 'success',
                           message: `Đã lưu tỷ giá 1 ${fxDraftCurrency} = ${val.toLocaleString('vi-VN')} đ.`,

@@ -1,3 +1,4 @@
+import { assertIsoDate } from '@domain/iso-date';
 import { activeSiblings, ReplaceMode } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
@@ -541,6 +542,8 @@ export class CandidateService {
       const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
       const effectiveTo = effectiveToInput?.trim() || batch.effectiveTo || null;
 
+      assertIsoDate(effectiveFrom, 'Ngày bắt đầu hiệu lực');
+      assertIsoDate(effectiveTo, 'Ngày hết hạn');
       if (effectiveTo && effectiveTo < effectiveFrom) {
         throw new BadRequestException('Ngày hết hạn phải lớn hơn hoặc bằng ngày bắt đầu hiệu lực.');
       }
@@ -648,8 +651,17 @@ export class CandidateService {
           ? effectiveToInput?.trim() || null
           : batch.effectiveTo || null;
 
+      assertIsoDate(effectiveFrom, 'Ngày bắt đầu hiệu lực');
+      assertIsoDate(effectiveTo, 'Ngày hết hạn');
       if (effectiveTo && effectiveTo < effectiveFrom) {
         throw new BadRequestException('Ngày hết hạn phải lớn hơn hoặc bằng ngày bắt đầu hiệu lực.');
+      }
+
+      // Áp dụng bảng đã hết hạn sẽ đẩy bảng đang dùng ra mà không báo giá được gì
+      if (effectiveTo && effectiveTo < today) {
+        throw new BadRequestException(
+          `Bảng giá này đã hết hạn ngày ${effectiveTo}. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng.`,
+        );
       }
 
       const isScheduledFuture = effectiveFrom > today;

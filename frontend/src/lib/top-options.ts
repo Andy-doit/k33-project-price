@@ -4,7 +4,7 @@
  */
 import type { CompareQuoteOption } from '@/types/pricing';
 
-export type TransportMode = 'AIR' | 'SEA';
+export type TransportMode = 'AIR' | 'SEA' | 'ROAD';
 
 export interface ServiceGroup {
   key: string;
@@ -19,18 +19,25 @@ export interface ServiceGroup {
 
 /** Chữ cái Latin kể cả có dấu tiếng Việt */
 const LETTERS = 'A-Za-zÀ-ỹ';
+const ROAD = new RegExp(`(^|[^${LETTERS}])(TRUCK|TRUCKING|ĐƯỜNG BỘ)(?![${LETTERS}])`, 'i');
 const SEA = new RegExp(`(^|[^${LETTERS}])(SEA|ĐƯỜNG BIỂN)(?![${LETTERS}])`, 'i');
 /** Phần chữ chỉ vùng giá: bỏ đi thì còn lại tên dịch vụ */
 const ZONE_WORDS = /(zip\s*code|zipcode)[\s\d,]*|remote\s*\d*|metro|ngoài\s*cali|bang\s*cali|cali|các\s*bang\s*còn\s*lại|zone\s*[\w/-]+|\d+\s*-\s*\d+\s*(?:ngày|days?)|ups\s*ground|delivery\s*by\s*toll|\d+\s*-\s*\d+\s*kgs?\s*\/\s*kiện|(?<![a-z])usa(?![a-z])/gi;
 
 const priceOf = (o: CompareQuoteOption) => o.sell_price ?? o.level3_final_allin;
 
-export const transportMode = (o: CompareQuoteOption): TransportMode =>
-  SEA.test(`${o.sheet_name ?? ''} ${o.dest_zone ?? ''}`.normalize('NFC')) ? 'SEA' : 'AIR';
+export const transportMode = (o: CompareQuoteOption): TransportMode => {
+  const text = `${o.sheet_name ?? ''} ${o.dest_zone ?? ''}`.normalize('NFC');
+  return SEA.test(text) ? 'SEA' : ROAD.test(text) ? 'ROAD' : 'AIR';
+};
+
+/** Cột "Dịch vụ 3-5 ngày": số ngày là tên dịch vụ, không phải vùng giá */
+const TIER = /^\s*dịch vụ(?=[\s:–-]|\d)[^·]*?(\d+\s*[-–]\s*\d+)\s*(?:ngày|days?)/i;
 
 function serviceKey(o: CompareQuoteOption): string {
+  const tier = TIER.exec((o.dest_zone ?? '').normalize('NFC'))?.[1]?.replace(/\s+/g, '') ?? '';
   const name = (o.dest_zone ?? '').normalize('NFC').replace(ZONE_WORDS, ' ').replace(new RegExp(`[^${LETTERS}]+`, 'g'), ' ').trim().toLowerCase();
-  return [o.partner_id, o.sheet_name ?? '', name, o.currency].join('|');
+  return [o.partner_id, o.sheet_name ?? '', name, tier, o.currency].join('|');
 }
 
 /** Việc lọc theo ZIP do máy chủ làm: phương án không phục vụ ZIP trả về is_quotable = false */
@@ -56,5 +63,6 @@ export function topServices(options: CompareQuoteOption[], limit = 4): Record<Tr
   return {
     AIR: ordered.filter((g) => g.mode === 'AIR').slice(0, limit),
     SEA: ordered.filter((g) => g.mode === 'SEA').slice(0, limit),
+    ROAD: ordered.filter((g) => g.mode === 'ROAD').slice(0, limit),
   };
 }

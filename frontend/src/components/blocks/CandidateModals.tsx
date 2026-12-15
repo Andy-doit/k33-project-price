@@ -2,13 +2,13 @@
 
 import { Button, Input, Select, TextArea, Modal, ModalTitle } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Eye, History, Image as ImageIcon, Download, Edit2 } from 'lucide-react';
 import { useSheetPreview } from '@/hooks/usePricingQueries';
 import type { CandidateItem, CandidateEditLog } from '@/types/pricing';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
 interface EditModalProps {
   item: CandidateItem | null;
@@ -72,13 +72,12 @@ export function EditCandidateModal({
         <div className="space-y-3 text-xs">
           <div>
             <label htmlFor="edit-rate-input" className="font-bold text-slate-700 block mb-1">
-              Cước Gốc (VND):
+              Cước Gốc ({item.currency || 'VND'}):
             </label>
             <Input
               ref={inputRef}
               id="edit-rate-input"
-              type="number"
-              min="1"
+              inputMode="decimal"
               aria-invalid={Boolean(editError)}
               aria-describedby={editError ? 'edit-rate-error' : undefined}
               value={editRate}
@@ -195,16 +194,42 @@ export function EditCandidateModal({
 
 /** Bỏ các thẻ kỹ thuật [XXX:...] trong ghi chú; chỉ giữ phần người đọc hiểu được. */
 function cleanFootnote(raw: string): string {
-  const cliff = /[TIER_CLIFF:(d+(?:.d+)?)kg=(d+)->(d+(?:.d+)?)kg=(d+)]/.exec(raw);
+  const cliff = /\[TIER_CLIFF:(\d+(?:\.\d+)?)kg=(\d+)->(\d+(?:\.\d+)?)kg=(\d+)\]/.exec(raw);
   const note = cliff
     ? ` Giá nhảy bậc: ${cliff[1]}kg là ${Number(cliff[2]).toLocaleString('vi-VN')} đ, ${cliff[3]}kg là ${Number(cliff[4]).toLocaleString('vi-VN')} đ.`
     : '';
   const text = raw
-    .replace(/[[A-Z_]+:[^]]*]/g, ' ')
-    .replace(/[[A-Z_]+]/g, ' ')
-    .replace(/s+/g, ' ')
-    .replace(/^[s|·-]+|[s|·-]+$/g, '');
+    .replace(/\[[A-Z_]+:[^\]]*\]/g, ' ')
+    .replace(/\[[A-Z_]+\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s|·-]+|[\s|·-]+$/g, '');
   return (text + note).trim();
+}
+
+/** Ảnh gốc của bảng giá; bấm để phóng to rồi cuộn xem số. */
+function SourceImage({ src }: { src: string }) {
+  const [zoomed, setZoomed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+        Không mở được ảnh gốc. Bấm &quot;Tải file gốc&quot; để xem.
+      </div>
+    );
+  }
+  return (
+    <div className="max-h-[55vh] overflow-auto rounded-lg border border-slate-200 bg-slate-50">
+      <button
+        type="button"
+        onClick={() => setZoomed((z) => !z)}
+        aria-label={zoomed ? 'Thu nhỏ ảnh gốc' : 'Phóng to ảnh gốc'}
+        className={`block ${zoomed ? 'w-[220%] cursor-zoom-out' : 'w-full cursor-zoom-in'}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- file gốc tải từ API, không tối ưu lại */}
+        <img src={src} alt="Ảnh bảng giá gốc" className="w-full" onError={() => setFailed(true)} />
+      </button>
+    </div>
+  );
 }
 
 export function ProvenanceModal({
@@ -235,22 +260,32 @@ export function ProvenanceModal({
 
   if (!item) return null;
 
+  const isImage = item.provenance_type === 'IMAGE_BBOX' || /\.(jpe?g|png|webp)$/i.test(preview?.source_filename ?? '');
+  const fileUrl = `${API_BASE}/api/v1/intake/batches/${item.batch_id}/download`;
+
   return (
-    <Modal onClose={onClose} className="max-w-3xl space-y-4">
+    <Modal onClose={onClose} className={`${isImage ? 'max-w-5xl' : 'max-w-3xl'} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
             <ModalTitle id="inspect-dialog-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
               <Eye className="w-5 h-5 text-blue-600" aria-hidden="true" />
-              Đối Chiếu Lưới Excel Gốc ↔ Dữ Liệu Bóc Tách
+              {isImage ? 'Đối chiếu ảnh gốc ↔ giá đọc được' : 'Đối Chiếu Lưới Excel Gốc ↔ Dữ Liệu Bóc Tách'}
             </ModalTitle>
             <p className="text-xs text-slate-500 mt-0.5">
-              {item.service_name} · Sheet <strong>{item.source_sheet_name}</strong> · Ô{' '}
-              <strong>{item.source_cell_address}</strong>
+              {item.service_name} · {isImage ? (
+                <strong>
+                  {item.weight_from}–{item.weight_to >= 99999 ? 'trở lên' : item.weight_to} kg
+                </strong>
+              ) : (
+                <>
+                  Sheet <strong>{item.source_sheet_name}</strong> · Ô <strong>{item.source_cell_address}</strong>
+                </>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <a
-              href={`${API_BASE}/api/v1/intake/batches/${item.batch_id}/download`}
+              href={fileUrl}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition"
             >
               <Download className="w-3.5 h-3.5" /> Tải file gốc
@@ -261,7 +296,9 @@ export function ProvenanceModal({
           </div>
         </div>
 
-        {/* Excel Grid Preview */}
+        {isImage ? (
+          <SourceImage src={fileUrl} />
+        ) : (
         <div className="border border-slate-200 rounded-lg overflow-hidden">
           <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
             <span className="font-semibold">
@@ -317,6 +354,7 @@ export function ProvenanceModal({
             </div>
           )}
         </div>
+        )}
 
         {reasonTexts(item.rule_violation_reasons).length > 0 && (
           <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-950">
@@ -332,7 +370,7 @@ export function ProvenanceModal({
         {/* Parsed Comparison */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200">
           <div>
-            <div className="text-slate-500">Chữ gốc ô {item.source_cell_address}</div>
+            <div className="text-slate-500">{isImage ? 'Chữ AI đọc trên ảnh' : `Chữ gốc ô ${item.source_cell_address}`}</div>
             <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
               {item.raw_text_value || item.base_rate.toLocaleString('vi-VN')}
             </div>
@@ -353,7 +391,7 @@ export function ProvenanceModal({
           </div>
         </div>
 
-        {item.source_bounding_box && (
+        {!isImage && item.source_bounding_box && (
           <div className="p-2.5 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-900">
             <div className="flex items-center gap-1 font-bold text-purple-800 mb-0.5">
               <ImageIcon className="w-4 h-4" aria-hidden="true" /> Tọa độ vùng nhận diện ảnh:
@@ -364,7 +402,7 @@ export function ProvenanceModal({
 
         {item.footnote_text && cleanFootnote(item.footnote_text) && (
           <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-            <strong>Ghi chú trích từ Excel:</strong> {cleanFootnote(item.footnote_text)}
+            <strong>{isImage ? 'Ghi chú:' : 'Ghi chú trích từ Excel:'}</strong> {cleanFootnote(item.footnote_text)}
           </div>
         )}
 

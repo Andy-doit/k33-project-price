@@ -17,6 +17,11 @@ describe('top dịch vụ', () => {
     expect(top.AIR.map((g) => [g.min, g.max, g.zones])).toEqual([[300, 320, 2]]);
   });
 
+  it('hai dịch vụ khác số ngày không bị gộp thành hai vùng giá', () => {
+    const top = topServices([option('Ảnh · China', 'Dịch vụ 5-7 ngày', 405), option('Ảnh · China', 'Dịch vụ 3-5 ngày', 469)]);
+    expect(top.AIR.map((g) => [g.min, g.zones])).toEqual([[405, 1], [469, 1]]);
+  });
+
   it('chữ chỉ ghi ở dòng đầu không làm một dịch vụ bị tách đôi', () => {
     const top = topServices(
       [

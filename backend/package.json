@@ -20,6 +20,7 @@
     "samples:make": "nest build && node scripts/sample-quotes.js make",
     "samples:check": "nest build && node scripts/sample-quotes.js check",
     "store:check": "node scripts/store-check.js",
+    "demo": "node scripts/demo.js",
     "db:restore": "node scripts/restore-backup.js",
     "db:push": "prisma db push",
     "flow:check": "node scripts/flow-check.js",

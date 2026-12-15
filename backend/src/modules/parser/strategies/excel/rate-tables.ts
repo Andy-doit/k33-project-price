@@ -82,7 +82,7 @@ export function extractRateTablesFromSheet(
         // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
         const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
         if (
-          !cl.includes('CHƯA BAO GỒM') &&
+          !/CHƯA\s*(?:BAO\s*)?GỒM/.test(cl) &&
           !isCommodityBundleClause &&
           (cl.includes('ĐÃ BAO GỒM PHỤ PHÍ XĂNG DẦU') ||
             cl.includes('ĐÃ BAO GỒM PPXD') ||
@@ -92,7 +92,7 @@ export function extractRateTablesFromSheet(
           sheetHasFuelIncluded = true;
           if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
         }
-        if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b)|EXCL\.?\s*FUEL/i.test(cl)) {
+        if (/CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b)|EXCL\.?\s*FUEL/i.test(cl)) {
           sheetHasFuelExcl = true;
           if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
         }
@@ -115,7 +115,7 @@ export function extractRateTablesFromSheet(
             sheetVatStatus = 'INCLUDED';
             sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
           }
-        } else if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl)) {
+        } else if (/CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl)) {
           if (isAbove21Clause) {
             sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
           } else if (isBelow21Clause) {
@@ -301,8 +301,21 @@ export function extractRateTablesFromSheet(
       segments.length > 0 &&
       segments.every((seg) => seg.rows.every((r) => /^\d{1,2}$/.test((grid[r.rowNum]?.[c]?.val || '').trim()))) &&
       [1, 2, 3, 4].some((up) => /^zone(?:\s*code)?$/i.test((grid[segments[0].rows[0].rowNum - up]?.[c]?.val || '').trim()));
+    // Cột có tiêu đề ghi loại tiền trong ngoặc ("Zone 1 (USD)") mà không nhắc cân/kg là cột giá, không phải cột mức cân
+    const isPriceColumn =
+      !hasHeader &&
+      segments.length > 0 &&
+      // Chỉ loại khi bên trái đã có cột cân cho đúng các dòng này
+      Object.values(weightColScores).some((other) =>
+        other.segments.some((o) => o.rows.some((row) => row.rowNum === segments[0].rows[0].rowNum)),
+      ) &&
+      [1, 2, 3].some((up) => {
+        const above = (grid[segments[0].rows[0].rowNum - up]?.[c]?.val || '').normalize('NFC');
+        // Phải là loại tiền trong ngoặc: "CAD-YEN SAO BH" là tên bảng Canada, cột đó đúng là cột cân
+        return /\(\s*(?:USD|EUR|GBP|AUD|CAD)\s*\)/i.test(above) && !/kg|cân|weight|lượng/i.test(above);
+      });
     if (looksLikeLookup || isZoneColumn) lookupCols.push(c);
-    if (!looksLikeLookup && !isZoneColumn && ((totalMatched >= 2 && (hasHeader || hasAuthenticWeightShape)) || (hasHeader && totalMatched >= 1))) {
+    if (!looksLikeLookup && !isZoneColumn && !isPriceColumn && ((totalMatched >= 2 && (hasHeader || hasAuthenticWeightShape)) || (hasHeader && totalMatched >= 1))) {
       weightColScores[c] = { segments, hasHeader };
     }
   }
@@ -691,7 +704,7 @@ export function extractRateTablesFromSheet(
           let itemVatRate: number | null = sheetVatRatePercent;
           let itemVatCondition: string | null = sheetVatCondition;
           let itemVatSource: string | null = sheetVatSource;
-          if (/CHƯA\s*(?:BAO\s*GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|\bNO\s+VAT\b|EXCL\.?\s*VAT/i.test(colCtx)) {
+          if (/CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|\bNO\s+VAT\b|EXCL\.?\s*VAT/i.test(colCtx)) {
             itemVatStatus = 'EXCL';
             const colVatPct = colCtx.match(/(?:VAT|THUẾ\s*GTGT)\s*(\d+(?:[.,]\d+)?)\s*%/i);
             if (colVatPct) itemVatRate = parseFloat(colVatPct[1].replace(',', '.'));

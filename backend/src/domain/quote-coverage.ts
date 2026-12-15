@@ -76,11 +76,17 @@ export function quoteCoverage(
     return !sheet || same(sheet, sheetName) || !context.priceSheets.some((price) => same(price, sheet));
   });
   if (held.length > 0) {
-    // Chỉ nêu tên ngắn; câu dài trích nguyên từ file thì người báo giá xem ở bảng phụ phí
+    // Chỉ nêu tên ngắn; câu dài trích nguyên từ file thì người báo giá xem ở bảng phụ phí.
+    // Phụ phí đọc từ ảnh/PDF không có ô để tra lại, nên nêu nguyên từng dòng.
+    const fromImage = held.filter((rule) => /^Ảnh( ·|$)/.test(rule.sourceSheetName ?? '') && rule.commodityNameVi);
+    const lines = [...new Set(fromImage.map((rule) => rule.commodityNameVi!.replace(/^[\s\-•*+]+/, '')))];
     const names = [...new Set(held.flatMap((rule) => (rule.commodityNameVi && rule.commodityNameVi.length <= 30 ? [rule.commodityNameVi] : [])))].slice(0, 3);
+    const detail = lines.length
+      ? `: ${lines.slice(0, 5).join('; ')}${lines.length > 5 ? `; và ${lines.length - 5} dòng nữa` : ''}`
+      : names.length ? ` (ví dụ: ${names.join('; ')})` : '';
     assumptions.push({
       code: 'HELD_SURCHARGES_NOT_CHARGED',
-      messageVi: `Còn ${held.length} phụ phí/quy tắc đang giữ, CHƯA cộng vào giá${names.length ? ` (ví dụ: ${names.join('; ')})` : ''}`,
+      messageVi: `Còn ${held.length} phụ phí/quy tắc đang giữ, CHƯA cộng vào giá${detail}`,
       priceImpact: 'RAISES',
       sourceRef,
     });

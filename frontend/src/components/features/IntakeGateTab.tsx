@@ -2,6 +2,7 @@
 
 import { Upload } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { useBatches } from '@/hooks/usePricingQueries';
 import { FindingsPanel } from '@/components/features/FindingsPanel';
 import { useIntakeGate, type IntakeGateTabProps } from './intake-gate/useIntakeGate';
 import { GateHeader } from './intake-gate/GateHeader';
@@ -17,12 +18,32 @@ import { GateModals } from './intake-gate/GateModals';
 
 export function IntakeGateTab(props: IntakeGateTabProps) {
   const model = useIntakeGate(props);
+  const { isError, isPending, refetch } = useBatches();
   const {
     fitScreen, fitTasks,
     onOpenUpload, batches, setSelectedSheet, setViewMode, reviewView, setReviewView, setFocusCell,
     setStep, currentBatch, isBatchLocked, batchSheets, batchSummary, activeStep,
     reviewMutation, handleReview, setPendingEdit,
   } = model;
+
+  // Chưa tải được danh sách thì không được nói là chưa có bảng giá nào
+  if (batches.length === 0 && (isError || isPending)) {
+    return (
+      <div role={isError ? 'alert' : 'status'} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 text-center space-y-4">
+        {isError ? (
+          <>
+            <h2 className="text-lg font-bold text-slate-900">Không kết nối được máy chủ</h2>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Dữ liệu đã lưu không mất. Kiểm tra backend đang chạy rồi bấm thử lại.
+            </p>
+            <Button variant="primary" type="button" onClick={() => void refetch()}>Thử lại</Button>
+          </>
+        ) : (
+          <p className="text-xs text-slate-500">Đang tải danh sách bảng giá…</p>
+        )}
+      </div>
+    );
+  }
 
   if (batches.length === 0) {
     return (

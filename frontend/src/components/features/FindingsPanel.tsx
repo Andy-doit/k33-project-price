@@ -41,6 +41,7 @@ const GUIDE: Record<string, { title: string; todo: string }> = {
   MISSING_ZONE_COVERAGE: { title: 'Một số nước chưa có giá', todo: 'Không cần sửa nếu không gửi tới các nước đó.' },
   TIER_CLIFF: { title: 'Giá nhảy bậc khi qua mốc cân', todo: 'Chỉ để biết. Hệ thống báo đúng như bảng.' },
   TEXT_RATE_NUMBER: { title: 'Giá viết bằng chữ "/kg"', todo: 'Chỉ để biết. Hệ thống đã đọc thành giá theo kg.' },
+  UNREAD_OBJECTS: { title: 'Ảnh hoặc khung chữ hệ thống không đọc', todo: 'Tải file gốc, mở sheet này xem có phụ phí hay mã vùng cần nhớ không.' },
   MERGED_EMPTY: { title: 'Ô gộp để trống', todo: 'Chỉ để biết. Hệ thống không tự điền giá.' },
 };
 

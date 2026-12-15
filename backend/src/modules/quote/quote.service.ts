@@ -1,6 +1,6 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
-import { destinationMatch, isNorthCaliOutside, zipFilter, zipNotServedMessage } from '@domain/destination';
+import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zipNotServedMessage } from '@domain/destination';
 import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { codeSpellings, zonedColumn } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
@@ -1023,6 +1023,8 @@ export class QuoteService {
       }
       return true;
     }
+
+    if (sheetNamesCountry(r.sourceSheetName, country)) return true;
 
     const destUpper = r.destZone.toUpperCase();
     const partnerCarrierZones =

@@ -83,7 +83,15 @@ export function priceChangeFindings(current: DiffRow[], baseline: DiffRow[], bas
 type Db = Pick<Prisma.TransactionClient, 'candidateBatch' | 'candidateItem'>;
 
 export async function loadBaseline(db: Db, batchId: string, partnerId: string) {
-  const where = { id: { not: batchId }, receipt: { partnerId } };
+  // Ảnh: mỗi ảnh là một bảng theo nước (sheet "Ảnh · LAOS"), không đem ảnh nước này so với ảnh nước khác
+  const sheets = (await db.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }))
+    .map((r) => r.sourceSheetName);
+  const imageOnly = sheets.length > 0 && sheets.every((name) => name.startsWith('Ảnh'));
+  const where = {
+    id: { not: batchId },
+    receipt: { partnerId },
+    ...(imageOnly ? { items: { some: { sourceSheetName: { in: sheets } } } } : {}),
+  };
   return (
     (await db.candidateBatch.findFirst({ where: { ...where, batchStatus: 'ACTIVE' }, orderBy: { versionNumber: 'desc' } })) ??
     (await db.candidateBatch.findFirst({

@@ -1,3 +1,4 @@
+import { assertPlausibleRate } from '@domain/fx-sanity';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -113,11 +114,12 @@ export class CatalogService {
     }));
   }
 
-  async upsertFxRate(currency: string, rateToVnd: number, actorName?: string) {
+  async upsertFxRate(currency: string, rateToVnd: number, actorName?: string, confirmed = false) {
     const cur = currency.trim().toUpperCase();
     if (!cur || !Number.isFinite(rateToVnd) || rateToVnd <= 0) {
       throw new BadRequestException('Mã tiền tệ hoặc tỷ giá quy đổi sang VND không hợp lệ.');
     }
+    assertPlausibleRate(cur, rateToVnd, confirmed);
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const updated = await this.prisma.fxRateConfig.upsert({
       where: { currency: cur },

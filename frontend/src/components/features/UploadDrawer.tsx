@@ -299,7 +299,7 @@ export function UploadDrawer({
                 <Upload className="w-6 h-6" aria-hidden="true" />
               )}
             </div>
-            <div className="font-bold text-sm text-slate-800">
+            <div className="font-bold text-sm text-slate-800 w-full break-all line-clamp-2">
               {isUploading ? 'Đang gửi file…' : (pickedLabel ?? 'Kéo & thả một hoặc nhiều file vào đây')}
             </div>
             <p className="text-xs text-slate-500 mt-1">
@@ -343,6 +343,13 @@ export function UploadDrawer({
                 bảng Excel do hệ thống đọc trực tiếp, đổi model không đổi giá.
               </p>
             </fieldset>
+          )}
+
+          {uploadPartnerId === 'AUTO' && pickedFiles.some((file) => /\.(pdf|png|jpe?g)$/i.test(file.name)) && (
+            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              Ảnh/PDF thường <strong>không tự nhận ra nhà cung cấp</strong>. Hãy chọn nhà cung cấp ở trên; ảnh của
+              nhà cung cấp khác thì nạp riêng.
+            </div>
           )}
 
           <Button variant="primary"

@@ -4,6 +4,7 @@ import {
 } from '../strategies/excel-parser.strategy';
 
 export type ValidatorCode =
+  | 'UNREAD_OBJECTS'
   | 'PRICE_DROP'
   | 'TIER_CLIFF'
   | 'TEXT_RATE_NUMBER'

@@ -330,10 +330,10 @@ export function useFxRates() {
 export function useUpsertFxRateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { currency: string; rate_to_vnd: number; actor_name?: string }) =>
+    mutationFn: (payload: { currency: string; rate_to_vnd: number; actor_name?: string; confirm_unusual?: boolean }) =>
       fetchApi<FxRateConfigItem>(`/api/v1/catalog/fx-rates/${encodeURIComponent(payload.currency)}`, {
         method: 'PUT',
-        body: JSON.stringify({ rate_to_vnd: payload.rate_to_vnd, actor_name: payload.actor_name }),
+        body: JSON.stringify({ rate_to_vnd: payload.rate_to_vnd, actor_name: payload.actor_name, confirm_unusual: payload.confirm_unusual }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['fx-rates'] });

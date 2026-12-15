@@ -111,6 +111,32 @@ export function findUncapturedMoneyText({ sheetName, grid, usedCells, rules }: U
     : null;
 }
 
+/** Số, hoặc tiền viết tắt "150k", "1.2tr", "2 triệu" */
+const SHORT_MONEY = /^\s*\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|nghìn|ngàn)(?![\p{L}])/iu;
+const MIN_PRICE_LIKE = 4;
+
+/**
+ * Sheet không đọc được giá nào, không có quy tắc nào, cũng chưa bị báo ô sót, nhưng đầy số: tiền viết tắt,
+ * đơn vị "nghìn đồng" hay bảng lạ. Phải báo, không để cả sheet biến mất im lặng.
+ */
+export function findSilentSheet(sheetName: string, grid: Grid): UnreadSheet | null {
+  const cells = Object.keys(grid)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .flatMap((row) => Object.values(grid[row]))
+    .filter((cell) => {
+      const value = toNumber(cell.val);
+      return SHORT_MONEY.test(cell.val) || (value !== null && value > 0 && !isDateSerial(value));
+    });
+  if (cells.length < MIN_PRICE_LIKE) return null;
+  return {
+    sheetName,
+    count: cells.length,
+    readCount: 0,
+    sample: cells.slice(0, SAMPLE_SIZE).map((cell) => ({ cellAddress: cell.ref, value: cell.val.trim() })),
+  };
+}
+
 export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, suspectCells, ruleCells }: UnreadCellInput): UnreadSheet | null {
   const priceColumns = new Map<number, { count: number; min: number }>();
   for (const rowKey of Object.keys(grid)) {

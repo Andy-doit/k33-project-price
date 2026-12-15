@@ -65,7 +65,7 @@ export function ListTools({ model }: { model: IntakeGateModel }) {
           )}
           {currentBatch && (
             <a
-              href={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1/intake/batches/${currentBatch.id}/download`}
+              href={`${process.env.NEXT_PUBLIC_API_URL || ''}/api/v1/intake/batches/${currentBatch.id}/download`}
               className="ml-auto font-semibold text-blue-700 hover:underline"
             >
               Tải file gốc

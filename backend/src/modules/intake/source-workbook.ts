@@ -115,3 +115,54 @@ export function searchSheets(
     limit,
   };
 }
+
+/** Ảnh và khung chữ nằm đè lên sheet: không phải ô nên bộ đọc không lấy được */
+export interface UnreadObjects {
+  sheetName: string;
+  pictures: number;
+  cellAddress: string;
+  texts: string[];
+}
+
+/** Ảnh nhỏ hơn mức này thường là logo, biểu tượng */
+const SMALL_PICTURE_BYTES = 30 * 1024;
+
+export function findUnreadObjects(buffer: Buffer): UnreadObjects[] {
+  const zip = new AdmZip(buffer);
+  const read = (name: string) => zip.getEntry(name)?.getData().toString('utf8') ?? '';
+  const relations = (part: string) => {
+    const rels = read(part.replace(/([^/]+)$/, '_rels/$1.rels'));
+    return [...rels.matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => {
+      const target = /Target="([^"]+)"/.exec(tag)?.[1] ?? '';
+      const path = target.startsWith('/') ? target.slice(1) : `${part.replace(/[^/]+$/, '')}${target}`;
+      // "xl/worksheets/../drawings/a.xml" -> "xl/drawings/a.xml"
+      return { id: /Id="([^"]+)"/.exec(tag)?.[1] ?? '', path: path.replace(/[^/]+\/\.\.\//g, '') };
+    });
+  };
+  const sheetPaths = new Map(relations('xl/workbook.xml').map((rel) => [rel.id, rel.path]));
+  return [...read('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)].flatMap(([tag]) => {
+    const sheetName = (/name="([^"]*)"/.exec(tag)?.[1] ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    const sheetPath = sheetPaths.get(/r:id="([^"]+)"/.exec(tag)?.[1] ?? '');
+    if (!sheetPath) return [];
+    const found: UnreadObjects = { sheetName, pictures: 0, cellAddress: '', texts: [] };
+    for (const drawing of relations(sheetPath).filter((rel) => /\/drawings\/[^/]+\.xml$/.test(rel.path))) {
+      const xml = read(drawing.path);
+      const media = new Map(relations(drawing.path).map((rel) => [rel.id, rel.path]));
+      for (const [anchor] of xml.matchAll(/<xdr:(?:twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/xdr:(?:twoCellAnchor|oneCellAnchor|absoluteAnchor)>/g)) {
+        const col = /<xdr:from>[\s\S]*?<xdr:col>(\d+)</.exec(anchor)?.[1];
+        const row = /<xdr:from>[\s\S]*?<xdr:row>(\d+)</.exec(anchor)?.[1];
+        const at = col && row ? `${String.fromCharCode(65 + (Number(col) % 26))}${Number(row) + 1}` : '';
+        const embed = /r:embed="([^"]+)"/.exec(anchor)?.[1];
+        const size = embed ? zip.getEntry(media.get(embed) ?? '')?.header.size ?? 0 : 0;
+        const text = [...anchor.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(' ').replace(/\s+/g, ' ').trim();
+        // Khung chữ ngắn là tiêu đề trang trí ("PRICE LIST")
+        const isPicture = size >= SMALL_PICTURE_BYTES;
+        const isNote = text.length >= 40;
+        if (isPicture) found.pictures += 1;
+        if (isNote) found.texts.push(text.slice(0, 300));
+        if ((isPicture || isNote) && !found.cellAddress) found.cellAddress = at;
+      }
+    }
+    return found.pictures || found.texts.length ? [found] : [];
+  });
+}

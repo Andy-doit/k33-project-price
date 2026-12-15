@@ -18,6 +18,14 @@ import { SkillService } from '@modules/skill/skill.service';
 import { DIFF_FIELDS, diffKey, loadBaseline, loadPriceChanges } from '@modules/candidate/price-change';
 import { appendAiRun, estimateCostUsd, IMPORT_MODELS, listAiRuns, type AiRunRecord } from '@infrastructure/ai-gateway/ai-run';
 import * as crypto from 'crypto';
+
+function isWorkbook(buffer: Buffer): boolean {
+  try {
+    return new AdmZip(buffer).getEntry('xl/workbook.xml') !== null;
+  } catch {
+    return false;
+  }
+}
 import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
@@ -172,6 +180,13 @@ export class IntakeService {
     if (fileBuffer.length >= 4 && fileBuffer.readUInt32BE(0) === 0xd0cf11e0) {
       throw new BadRequestException(
         'Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. Hãy mở bằng Excel, bỏ mật khẩu và lưu lại thành .xlsx.',
+      );
+    }
+
+    // Excel thật là file nén có xl/workbook.xml; hỏng hoặc đổi đuôi thì báo ngay, không tạo đợt 0 dòng
+    if (/\.xlsx?$/i.test(filename) && !isWorkbook(fileBuffer)) {
+      throw new BadRequestException(
+        'File Excel bị hỏng hoặc không phải Excel. Hãy mở bằng Excel, lưu lại thành .xlsx rồi nạp lại.',
       );
     }
 

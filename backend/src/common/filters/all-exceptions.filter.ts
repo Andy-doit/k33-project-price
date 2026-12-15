@@ -14,6 +14,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = http.getResponse<Response>();
     const req = http.getRequest<Request>();
 
+    if (exception instanceof HttpException && exception.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE) {
+      res.status(413).json({ statusCode: 413, message: 'File quá lớn: tối đa 25 MB mỗi file.' });
+      return;
+    }
+
     if (exception instanceof HttpException && exception.getStatus() < 500) {
       res.status(exception.getStatus()).json(exception.getResponse());
       return;

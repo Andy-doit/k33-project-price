@@ -160,11 +160,11 @@ function asFlatAboveWrittenPerKg(items: ExtractedExcelItem[]): ExtractedExcelIte
 }
 
 /** "Mỗi kg" mà đắt gấp nhiều lần mức nặng kế tiếp: file không nói rõ trọn lô hay mỗi kg, không tự chọn. */
-function unclearUnit(item: ExtractedExcelItem, items: ExtractedExcelItem[]): boolean {
+function unclearUnit(item: ExtractedExcelItem, items: ExtractedExcelItem[], unclear: Set<ExtractedExcelItem>): boolean {
   // Chỉ xét dòng là một khoảng cân; "1 KG" đầu tiên của bảng bước 1kg không phải trường hợp này
   if (item.rateUnit !== 'PER_KG' || item.weightFrom >= item.weightTo || WRITTEN_PER_KG.test(item.rawValue ?? '')) return false;
   const next = items
-    .filter((o) => sameSeries(o, item) && o.rateUnit === 'PER_KG' && o.weightFrom > item.weightFrom)
+    .filter((o) => !unclear.has(o) && sameSeries(o, item) && o.rateUnit === 'PER_KG' && o.weightFrom > item.weightFrom)
     .sort((a, b) => a.weightFrom - b.weightFrom)[0];
   return Boolean(next) && item.baseRate >= next.baseRate * IMPLAUSIBLE_PER_KG;
 }
@@ -206,9 +206,14 @@ export function repairRateItems(
   const tiers = palletTiers(grid, priced);
   const tiered = priced.map((i) => (tiers.has(i.cellAddress) ? { ...i, rateUnit: 'PER_SHIPMENT' as const } : i));
   const united = asFlatAboveWrittenPerKg(tiered).map((i, _index, all) => asTrailingPerKg(asOpenPerKg(i, all), all));
+  // Xét từ mức nặng xuống: một ô đã bị giữ lại không được làm mốc so sánh, nếu không nó che ô nhẹ hơn
+  const unclear = new Set<ExtractedExcelItem>();
+  for (const item of [...united].sort((a, b) => b.weightFrom - a.weightFrom)) {
+    if (unclearUnit(item, united, unclear)) unclear.add(item);
+  }
   const kept: ExtractedExcelItem[] = [];
   for (const item of united) {
-    if (unclearUnit(item, united)) {
+    if (unclear.has(item)) {
       rejected.push(item.cellAddress);
       continue;
     }

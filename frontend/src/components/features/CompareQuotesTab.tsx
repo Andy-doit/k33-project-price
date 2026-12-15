@@ -312,7 +312,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                       <Table.Cell className="text-center font-bold tabular-nums">
                         {opt.is_quotable ? (
                           isBest ? (
-                            <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px]">
+                            <span className="px-2 py-0.5 whitespace-nowrap rounded bg-emerald-600 text-white text-[11px]">
                               #1 Tốt nhất
                             </span>
                           ) : (

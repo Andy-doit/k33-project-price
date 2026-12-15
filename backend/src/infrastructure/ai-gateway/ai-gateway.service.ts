@@ -7,9 +7,11 @@ import { readCachedReply, writeCachedReply } from './ai-cache';
 import { callLlm, listModels, probeModel, PROVIDERS, PROVIDER_IDS, type LlmReply, type ProviderId } from './llm-providers';
 
 export interface VisionExtractedRow {
-  service_name: string;
-  region_code: string;
-  dest_zone: string;
+  table_title?: string;
+  column_header: string;
+  unit: 'PER_SHIPMENT' | 'PER_KG' | 'PER_STEP';
+  step_kg?: number | null;
+  currency?: string;
   weight_from: number;
   weight_to: number;
   base_rate: number;
@@ -42,6 +44,15 @@ export interface AiConfigStatus {
 export interface VisionExtractionResult {
   status: AiHealthStatus | 'SUCCESS' | 'EMPTY_RESULT';
   rows: VisionExtractedRow[];
+  destination_country?: string;
+  notes?: {
+    effective_date?: string | null;
+    vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+    vat_percent?: number | null;
+    vat_quote?: string | null;
+    dim_divisor?: number | null;
+    extra_fees?: string[];
+  };
   errorMessage?: string;
 }
 
@@ -543,14 +554,22 @@ export class AiGatewayService implements OnApplicationBootstrap {
       };
     }
 
-    const systemPrompt = `Bạn là chuyên gia trích xuất bảng giá logistics vận chuyển quốc tế.
-Nhiệm vụ: Phân tích ảnh chụp hoặc trang PDF bảng giá cước và trích xuất TOÀN BỘ các dòng cước vào danh sách JSON.
-Quy tắc:
-1. weight_from, weight_to: Mức cân tính bằng kg (ví dụ 0.5, 1, 2, 2.5...).
-2. base_rate: Số tiền cước gốc bằng VND (loại bỏ dấu phẩy, dấu chấm ngăn cách). Không tự suy đoán nếu không nhìn thấy số rõ ràng.
-3. fuel_status: Nếu bảng giá ghi rõ "Bao thuế", "Đã gồm PPXD" hoặc "All-in" thì ghi 'INCLUDED'. Nếu ghi chưa gồm PPXD thì ghi 'EXCL'. Nếu không đề cập thì ghi 'UNKNOWN'.
-4. bounding_box: Tọa độ khung bao chứa mức giá trên ảnh theo chuẩn [ymin, xmin, ymax, xmax] với thang đo 0-1000.
-5. raw_text: Chuỗi văn bản gốc nhìn thấy trên ảnh.`;
+    const systemPrompt = `Bạn chép lại bảng giá cước vận chuyển trong ảnh/PDF thành JSON. Chỉ chép những gì nhìn thấy, không suy đoán, không tính toán.
+Trả về ĐÚNG 1 JSON object:
+{
+  "destination_country": "nước đến ghi ở tiêu đề, viết tiếng Anh in hoa (CAMBODIA, THAILAND...), không ghi thì để rỗng",
+  "notes": { "effective_date": "YYYY-MM-DD hoặc null", "vat_status": "INCLUDED | EXCL | UNKNOWN", "vat_percent": số hoặc null, "vat_quote": "nguyên văn câu về VAT hoặc null", "dim_divisor": số chia trọng lượng quy đổi (ví dụ 5000) hoặc null, "extra_fees": ["nguyên văn từng dòng phụ phí, phụ thu (vùng xa, loại hàng...) kèm mức thu"] },
+  "rows": [ mỗi Ô GIÁ là một phần tử ]
+}
+Mỗi ô giá:
+- table_title: tiêu đề bảng nếu ảnh/PDF có nhiều bảng, nếu chỉ một bảng thì để rỗng.
+- column_header: nguyên văn tiêu đề cột của ô (ví dụ tên thành phố, loại hàng). Không được gộp các cột.
+- weight_from, weight_to: kg đúng như nhãn hàng. "3KG" thì 3 và 3. "31 - 100KG" thì 31 và 100. "1 KG TIẾP THEO" thì 0 và 0. "1001+" hay ">3000KG" (không có trần) thì weight_to là null. "Min 1kg" thì 1 và 1. Ô trống hoặc ghi "không áp dụng" thì bỏ.
+- unit: "PER_SHIPMENT" khi số là giá cả kiện cho mốc cân đó (thường là các mức nhỏ 1KG, 2KG... giá tăng dần theo cân); "PER_KG" khi số là đơn giá một kg (thường ở mục hàng nặng, giá giảm dần); "PER_STEP" khi là giá cộng thêm cho mỗi nấc ("kg tiếp theo").
+- step_kg: cỡ nấc của PER_STEP, còn lại null.
+- base_rate: số tiền, bỏ dấu ngăn cách. currency: mã tiền (VND nếu bảng ghi giá kiểu Việt Nam).
+- fuel_status: "INCLUDED" hoặc "EXCL" chỉ khi ảnh ghi rõ về phụ phí xăng dầu, còn lại "UNKNOWN".
+- bounding_box: [ymin, xmin, ymax, xmax] thang 0-1000. raw_text: nhãn hàng và số như trong ảnh.`;
 
     const checkedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -586,14 +605,16 @@ Quy tắc:
         };
       }
 
-      const parsed: unknown = JSON.parse(text);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      const parsed = JSON.parse(text) as Partial<VisionExtractionResult> | null;
+      if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
         this.lastStatus = 'READY';
         this.lastErrorMessage = null;
         this.lastCheckedAt = checkedAt;
         return {
           status: 'SUCCESS',
-          rows: parsed as VisionExtractedRow[],
+          rows: parsed.rows,
+          destination_country: parsed.destination_country,
+          notes: parsed.notes,
         };
       }
 

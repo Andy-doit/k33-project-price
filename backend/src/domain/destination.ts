@@ -19,6 +19,31 @@ function mentions(text: string, term: string): boolean {
   return new RegExp(`(^|[^\\p{L}])${escaped}([^\\p{L}]|$)`, 'u').test(text);
 }
 
+/** Cách gọi Việt và Anh của các nước hay có sheet riêng đứng tên nước */
+const SHEET_COUNTRIES = [
+  ['campuchia', 'cambodia'],
+  ['lào', 'laos', 'lao'],
+  ['thái lan', 'thailand', 'thai lan'],
+  ['myanmar', 'miến điện', 'mien dien'],
+  ['malaysia', 'mã lai', 'ma lai'],
+  ['singapore'],
+  ['indonesia'],
+  ['philippines'],
+  ['trung quốc', 'china', 'trung quoc'],
+];
+
+/** Bảng giá riêng một nước ghi tên nước ở tên sheet ("LAOS-TRUCK"), còn tên cột chỉ là loại hàng */
+export function sheetNamesCountry(sheetName: string, country: string): boolean {
+  const sheet = normalize(sheetName);
+  // Hàng nhập về Việt Nam: chỉ nhận bảng đọc từ ảnh ghi đích là Việt Nam. Tên sheet Excel có chữ
+  // "Việt Nam" thường là nơi gửi đi, không phải nơi đến.
+  const vietnam = ['việt nam', 'vietnam', 'viet nam'];
+  if (vietnam.includes(normalize(country))) return sheet.startsWith('ảnh') && vietnam.some((name) => mentions(sheet, name));
+  const names = SHEET_COUNTRIES.find((group) => group.includes(normalize(country)));
+  if (!names) return false;
+  return names.some((name) => mentions(sheet, name));
+}
+
 export function destinationMatch(country: string, option: { regionCode: string; destZone: string }): DestinationMatch {
   const wanted = normalize(country);
   if (!wanted) return 'OK';

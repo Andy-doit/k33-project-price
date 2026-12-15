@@ -1,4 +1,5 @@
 import { EXCLUDED_FEES } from './quote-coverage';
+import { packageConditionBlock } from './file-limits';
 import { NotFoundException } from '@nestjs/common';
 import {
   QuoteRequestModel,
@@ -446,6 +447,11 @@ export class DomainPricingEngine {
     if (options.preflightBlockReason) {
       setLockReason(options.preflightBlockReason);
     }
+    if (!(baseRateRow.baseRate > 0)) {
+      setLockReason('Giá gốc của mức cân này đang bằng 0. Kiểm tra lại file của nhà cung cấp rồi sửa giá.');
+    }
+    const packageBlock = packageConditionBlock(baseRateRow.destZone || '', req.weightKg, req.packageCount);
+    if (packageBlock) setLockReason(packageBlock);
 
     const addFixedVndFee = (
       code: string,

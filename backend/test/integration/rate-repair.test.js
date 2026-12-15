@@ -92,3 +92,28 @@ test('bậc "< N kg" với số tiền tăng dần là phí trọn gói, không 
   const { items } = repairRateItems(grid, [tier('F1', 1, 590), tier('F2', 2, 1090), tier('F3', 3, 1590)]);
   assert.deepEqual(items.map((i) => i.rateUnit), ['PER_SHIPMENT', 'PER_SHIPMENT', 'PER_SHIPMENT']);
 });
+
+test('mức "dưới 3kg" trọn lô không lọt thành giá mỗi kg khi ô nặng hơn ngay sau cũng đã bị giữ', () => {
+  const kg = (cell, row, from, to, rate) => item(cell, row, 1, from, to, 'Z', { rateUnit: 'PER_KG', baseRate: rate, rawValue: String(rate) });
+  const { items, rejected } = repairRateItems({}, [
+    kg('B10', 10, 0.1, 3, 850000),
+    kg('B11', 11, 4, 10, 1000000),
+    kg('B12', 12, 11, 20, 120000),
+  ]);
+  assert.deepEqual(items.map((i) => i.cellAddress), ['B12']);
+  assert.deepEqual(rejected.sort(), ['B10', 'B11']);
+});
+
+test('cột giá ghi điều kiện cân mỗi kiện chỉ báo giá cho kiện đúng mức đó', () => {
+  const { packageConditionBlock } = require('../../src/domain/file-limits');
+  const pallet = 'Hàng Pallet nặng >90.0kg/ kiện';
+  assert.ok(packageConditionBlock(pallet, 60));
+  assert.ok(packageConditionBlock(pallet, 90));
+  assert.ok(packageConditionBlock(pallet, 200, 4));
+  assert.equal(packageConditionBlock(pallet, 120), null);
+  assert.equal(packageConditionBlock(pallet, 200, 2), null);
+  assert.ok(packageConditionBlock('TOLL · 21-30kg /Kiện - Delivery by Toll', 100, 2));
+  assert.equal(packageConditionBlock('TOLL · 21-30kg /Kiện - Delivery by Toll', 100, 4), null);
+  assert.equal(packageConditionBlock('FREIGHT (>70KG/KIỆN)', 71), null);
+  assert.equal(packageConditionBlock('Zone 1 · Hàng thường', 5), null);
+});
