@@ -12,9 +12,7 @@ import {
 import { MarkupControl } from '@/components/primitives/MarkupControl';
 import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
-import { AREA_NOTE, dependsOnArea, publicDeliveryTime, publicServiceName } from '@/lib/public-quote';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
-import { estimateNote, exportBlockReason, missingForFinalPrice } from '@/lib/export-gate';
 import { TopServices } from '@/components/features/TopServices';
 
 interface CompareQuotesTabProps {
@@ -98,27 +96,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   };
 
   const handleCopyQuote = async (opt: CompareQuoteOption) => {
-    const customerPrice = opt.sell_price ?? opt.level3_final_allin;
-    const finalPrice = customerPrice
-      ? formatAmount(customerPrice, opt.currency)
-      : 'Liên hệ';
-    const mayLackFees = (opt.assumptions ?? []).some((a) => MISSING_COST_CODES.includes(a.code));
-    // Màn so sánh không nhập kích thước nên giá copy từ đây luôn là tạm tính
-    const missing = missingForFinalPrice({ country, destinationZip });
-    const msg = [
-      `[K33 EXPRESS — BÁO GIÁ VẬN CHUYỂN]`,
-      `• Dịch vụ: ${publicServiceName([opt.dest_zone, opt.sheet_name, opt.service_name])}`,
-      publicDeliveryTime(opt.dest_zone) ? `• Thời gian: ${publicDeliveryTime(opt.dest_zone)}` : null,
-      `• Trọng lượng tính cước: ${opt.chargeable_weight_kg} kg`,
-      country.trim() ? `• Quốc gia nhận: ${country.trim()}` : null,
-      destinationZip.trim() ? `• Mã bưu chính: ${destinationZip.trim()}` : null,
-      `• Tổng cước (${requireVat ? 'Đã gồm VAT' : 'Chưa VAT'}): ${finalPrice}`,
-      `• ${estimateNote(missing)}`,
-      dependsOnArea(opt, compareMutation.data?.options ?? []) ? `• ${AREA_NOTE}` : null,
-      mayLackFees ? '• Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có)' : null,
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const msg = opt.customer_message;
+    if (!msg) return;
 
     try {
       await navigator.clipboard.writeText(msg);
@@ -335,8 +314,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                         </div>
                         {opt.is_quotable && (opt.assumptions ?? [])
                           .filter((a) => MISSING_COST_CODES.includes(a.code))
-                          .map((a) => (
-                            <div key={a.code} className="mt-0.5 flex max-w-xs items-start gap-1 text-[11px] text-amber-800">
+                          .map((a, i) => (
+                            <div key={`${a.code}-${i}`} className="mt-0.5 flex max-w-xs items-start gap-1 text-[11px] text-amber-800">
                               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>{a.messageVi}</span>
                             </div>
@@ -393,8 +372,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                         <div className="inline-flex items-center justify-end gap-1">
                           <Button variant="secondary" size="1"
                             type="button"
-                            disabled={exportBlockReason(opt) !== null}
-                            title={exportBlockReason(opt) ?? undefined}
+                            disabled={!opt.customer_message}
+                            title={opt.export_block_reason ?? undefined}
                             onClick={() => void handleCopyQuote(opt)}
                           >
                             {copiedCode === opt.service_code ? (

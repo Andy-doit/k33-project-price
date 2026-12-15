@@ -144,7 +144,7 @@ Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs`.
 | Nạp và xem | `/api/v1/intake/uploads` (nạp nền, tiến độ), `/intake/upload` (nạp chờ kết quả), `/intake/batches/...` |
 | Sửa, duyệt | `/intake/items/:id`, `/intake/batches/:id/approve`, `activate`, `reject`, `clone-revision` |
 | Câu hỏi, skill | `/intake/batches/:id/clarifications`, `/api/v1/skills` |
-| Báo giá | `/api/v1/quotes/simulate`, `smart-query`, `compare`, `snapshots` |
+| Báo giá | `/api/v1/quotes/simulate`, `smart-query`, `compare`, `snapshots`. `compare` và `snapshots` trả `export_block_reason`; bị chặn thì không kèm nội dung gửi khách |
 | Tra cứu | `/api/v1/rates`, `/api/v1/catalog/...` |
 | Cấu hình AI | `/api/v1/system/ai-config` |
 
@@ -152,6 +152,7 @@ Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs`.
 
 | Quyết định | Lý do |
 |---|---|
+| Máy chủ quyết định giá nào được gửi khách | Giao diện chỉ hiển thị, không tự dựng nội dung gửi cho giá bị chặn |
 | Code đọc số, AI chỉ gợi ý | Giá phải lặp lại được và truy được về ô nguồn |
 | Danh sách việc bắt buộc do code lập | AI mỗi lần trả lời một khác |
 | Cache câu trả lời AI theo nội dung | Chạy lại không tốn tiền, kết quả giống |

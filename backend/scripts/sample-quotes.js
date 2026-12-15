@@ -17,7 +17,7 @@ const COLUMNS = [
   'Máy: cân tính cước', 'Máy: cước gốc', 'Tiền', 'ĐÚNG? (gõ x)', 'Cân đúng (nếu máy sai)', 'Cước đúng (nếu máy sai)',
   'Mã dịch vụ (đừng sửa)',
 ];
-const SHEETS_PER_FILE = 2;
+const SHEETS_PER_FILE = Number(process.env.SAMPLES_SHEETS) || 2;
 
 async function openCopy() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-samples-'));

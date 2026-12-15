@@ -4,7 +4,21 @@
 
 Cài đặt và chạy: [README](../README.md). Sơ đồ kiến trúc, trình tự, dữ liệu: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
-## Mới cập nhật (15/12/2026, commit `551e874`)
+## Mới cập nhật (15/12/2026, đợt 2)
+
+| Việc | Tóm tắt | Xem |
+|---|---|---|
+| Khoá gửi khách ở máy chủ | `domain/export-gate.ts` quyết định; bị chặn thì API không trả tin nhắn copy và phiếu khách | mục 7 |
+| Vá lỗ hổng in phiếu | Bản lưu nay giữ mã cảnh báo, nên phiếu bị chặn giống bảng so sánh | mục 7 |
+| Xác nhận nhiều mục một lần | Màn duyệt ghi cả nhóm cùng loại, có danh sách xem trước và tiến trình | mục 6 |
+| Trả lời câu hỏi nhanh hơn | Chỉ đọc cột cần dùng của bảng phụ phí; ghi cả nhóm chỉ tải lại một lần | `clarification-sync.ts` |
+| Bảng đối chiếu giá | `SAMPLES_SHEETS` chỉnh số sheet lấy mẫu mỗi file (mặc định 2) | mục 13 |
+
+**Đổi API** (`quotes/compare`, `quotes/snapshots`): thêm `export_block_reason`; `compare` thêm `customer_message` (null khi bị chặn); `customer_view` của bản lưu là null khi bị chặn. Không đổi cấu trúc DB. Bản lưu báo giá tạo trước đợt này không có mã cảnh báo, chỉ bị chặn theo các dòng trong `breakdown`.
+
+**Sau khi pull:** trong `backend` chạy `npm run build`.
+
+## Cập nhật trước (15/12/2026, commit `551e874`)
 
 | Việc | Tóm tắt | Xem |
 |---|---|---|
@@ -136,6 +150,8 @@ Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều
 - dòng chưa rõ PPXD hoặc VAT (trừ sheet đã được chọn "giữ khoá" PPXD: chốt được bảng nhưng dòng đó không ra báo giá);
 - cảnh báo bắt buộc xác nhận chưa được bấm "Đúng rồi", gồm cả giá thay đổi so với bản trước.
 
+Màn duyệt gộp việc cùng loại: PPXD, VAT, phí vùng xa theo nhóm, và các câu "giữ lại" cùng loại (`frontend/src/lib/bulk-keep.ts`). Nút ghi cả nhóm gọi API từng câu một, hỏng giữa chừng thì báo đã ghi đến đâu.
+
 **Khoản "duyệt khi cần"** (`domain/rule-review.ts`): phụ thu mặt hàng, phí nhập khẩu, điều khoản, miễn trừ, giới hạn. Không chặn duyệt bảng, nhưng chưa duyệt thì không được dùng: loại hàng vẫn hiện với nhãn "(chưa duyệt)" và chọn vào sẽ khoá báo giá.
 
 Dòng bảng mã bưu chính → vùng (`ZIP_ZONE_MAP`) là dữ liệu tra cứu, không phải phụ phí: không cần duyệt, đi cùng bảng khi chốt. `tiersJson` của dòng này ghi mã dịch vụ, không phải bậc tiền.
@@ -169,14 +185,16 @@ Giá gốc bằng 0 thì khoá báo giá; sửa tay cũng không nhập được
 
 **Phí biến động theo nước** (`domain/country-fees.ts`): bảng "nước → phí/kg" nằm trong `tiersJson` của lưu ý phí biến động. Báo giá tới nước có trong bảng thì cảnh báo nêu mức phí và ô nguồn; tiền **không** được cộng, giá vẫn khoá gửi khách.
 
-**Gửi cho khách** (`frontend/src/lib/export-gate.ts`). Không in được khi:
+**Gửi cho khách** (`backend/src/domain/export-gate.ts`, máy chủ quyết định). Khi bị chặn, API trả `export_block_reason`, không dựng tin nhắn copy (`customer_message`) và không dựng phiếu khách (`customer_view`). Không gửi được khi:
 
 - bảng chưa duyệt hoặc giá đang khoá;
 - chưa kiểm được phụ phí vùng xa;
 - cân đúng mốc giữa hai mức mà file không nói thuộc mức nào;
 - còn phí ghi trong file chưa cộng vào giá (phí bắt buộc, biến động/cao điểm, trucking).
 
-Thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá tạm tính". Giá chỉ áp cho một khu vực hoặc loại hàng thì kèm câu nhắc. **Các khoá này mới ở giao diện, máy chủ chưa chặn.**
+Thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá tạm tính". Giá chỉ áp cho một khu vực hoặc loại hàng thì kèm câu nhắc.
+
+Khoá này không che giá với nhân viên: số vẫn hiện trên màn hình nội bộ, gõ tay lại để gửi thì hệ thống không ngăn được.
 
 ## 8. Tra file gốc
 
@@ -216,7 +234,7 @@ Chạy trong `backend`, trừ dòng cuối:
 | `npm run reader:check -- <thư mục>` | Đọc lại XML gốc bằng đường riêng: giá có khớp ô, ô tiền nào bị bỏ, sheet nào mất dòng so với mốc | Hơn 10 phút với khoảng 20 file. Cần `npm run build` trước. `--update` để lưu mốc mới |
 | `npm run flow:check -- <thư mục>` | Đi cả luồng: nạp → trả lời → duyệt → áp dụng → báo giá | Khoảng 30 phút. Cần build trước. DB tạm, không AI, đáp án và tỷ giá là giả. Đừng build trong lúc chạy |
 | `npm run store:check` | Mọi ô của file gốc đã nạp có trong `sheet_rows` | Cần build trước. Chỉ đọc DB |
-| `npm test` trong `frontend` | Khoá xuất báo giá, chữ gửi khách | |
+| `npm test` trong `frontend` | Ghi chú giá tạm tính, chữ gửi khách, đọc số tiền | Khoá gửi khách test ở backend (`export-gate.test.js`) |
 
 Mã thoát 1 của hai lệnh `check` nghĩa là "có điểm cần xem", không nhất thiết là hỏng: đọc danh sách in ra.
 
@@ -241,6 +259,8 @@ Dữ liệu đã nạp **không tự đổi** khi sửa code: phải "đọc l�
 | Xử lý câu trả lời | `modules/skill/lib/clarification-answer.ts` |
 | Skill đại lý | `modules/skill/lib/skill-generate.ts`, `skill-apply.ts`; `modules/skill/rule-memory.ts`, `answer-memory.ts` |
 | Công thức tính giá | `domain/pricing-engine.service.ts` |
+| Điều kiện chặn gửi khách | `domain/export-gate.ts` |
+| Tin nhắn, phiếu gửi khách | `modules/quote/customer-message.ts`, `customer-view.ts` |
 | Cảnh báo phạm vi báo giá | `domain/quote-coverage.ts` |
 | Gọi AI, cache, chọn model | `infrastructure/ai-gateway/` |
 | Sao lưu, khôi phục | `infrastructure/backup/db-backup.ts`, `backend/scripts/restore-backup.js` |
@@ -275,4 +295,4 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 - **Demo / chạy thử:** trong `backend`, `npm run build` rồi `npm run demo` (thêm `-- --reset` để xoá làm lại), bật `frontend` như thường. Dữ liệu ở `data/demo`, không đụng DB thật. Mặc định mọi lệnh gọi ra ngoài máy bị chặn; `-- --ai` mới gửi nội dung file cho nhà cung cấp AI. Tắt backend thường trước vì cùng cổng 3001.
 - **Sao lưu:** lúc khởi động và mỗi 6 giờ khi dữ liệu đổi, vào `data/backups/`, giữ 10 bản.
 - **Khôi phục:** tắt máy chủ, trong `backend` chạy `npm run db:restore -- <tên file>`. Không kèm tên thì liệt kê các bản.
-- **Báo giá mẫu:** `npm run samples:make` tạo `data/bao-gia-mau/mau.csv`; người phụ trách đánh dấu ca đúng; `npm run samples:check` tính lại trên bản sao DB và báo ca lệch.
+- **Báo giá mẫu:** `npm run samples:make` tạo `data/bao-gia-mau/mau.csv`; người phụ trách đánh dấu ca đúng; `npm run samples:check` tính lại trên bản sao DB và báo ca lệch. Muốn nhiều ca hơn thì đặt biến `SAMPLES_SHEETS` (ví dụ 7) trước khi `make`. File cũ phải đổi tên trước, lệnh không ghi đè.

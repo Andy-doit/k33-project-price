@@ -16,6 +16,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { applySheetFixedFx } from '@domain/sheet-fx';
 import { buildCustomerView, isLocalDelivery } from './customer-view';
+import { buildCustomerMessage } from './customer-message';
+import { exportBlockReason } from '@domain/export-gate';
 import { compareOptions, topPerCurrency } from './option-order';
 import {
   QuoteRequestModel,
@@ -52,6 +54,24 @@ const northCaliAssumption = (zip: string): QuoteAssumption => ({
   priceImpact: 'RAISES',
   sourceRef: 'Sheet AIR US (C4/D4)',
 });
+
+interface SnapshotRow {
+  id: string;
+  snapshotCode: string;
+  partnerId: string;
+  serviceCode: string;
+  region: string;
+  actualWeightKg: number;
+  chargeableWeightKg: number;
+  level1RawRate: number;
+  level2Baseline: number | null;
+  level3Final: number | null;
+  isQuotable: number;
+  p0HandoffId: string | null;
+  requestPayload: string | null;
+  breakdownJson: string | null;
+  createdAt: string;
+}
 
 @Injectable()
 export class QuoteService {
@@ -491,6 +511,7 @@ export class QuoteService {
           ...effectiveReq,
           quoteCurrency: result.currency,
           unquotableReason: result.isQuotable ? undefined : result.unquotableReason,
+          assumptionCodes: result.assumptions.map((a) => a.code),
         }),
         breakdownJson: JSON.stringify(result.breakdown),
         createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
@@ -1402,13 +1423,21 @@ export class QuoteService {
 
     // Sort: Quotable cheapest first, then unquotable
     comparisons.sort(compareOptions);
+    const sorted = comparisons.slice();
 
     return {
       target_date: targetDate,
       matched_zones: matchedZones,
       markup_percent: markupPct,
       total_options: comparisons.length,
-      options: comparisons,
+      options: sorted.map((option) => {
+        const blocked = exportBlockReason({ ...option, is_preview: isPreviewMode });
+        return {
+          ...option,
+          export_block_reason: blocked,
+          customer_message: blocked ? null : buildCustomerMessage(option, sorted, input),
+        };
+      }),
     };
   }
 
@@ -1738,33 +1767,9 @@ export class QuoteService {
     const currencies = await this.snapshotCurrencies(rows);
     const byArea = await this.areaDependentServices(rows.map((r) => r.serviceCode));
 
-    return rows.map((r) => ({
-      id: r.id,
-      snapshot_code: r.snapshotCode,
-      is_preview: r.snapshotCode.startsWith('NHAP-'),
-      partner_id: r.partnerId,
-      service_code: r.serviceCode,
-      region: r.region,
-      actual_weight_kg: r.actualWeightKg,
-      chargeable_weight_kg: r.chargeableWeightKg,
-      level1_raw_rate: r.level1RawRate,
-      level2_baseline: r.level2Baseline,
-      level3_final: r.level3Final,
-      is_quotable: r.isQuotable === 1,
-      p0_handoff_id: r.p0HandoffId,
-      currency: currencies.get(r.snapshotCode) ?? null,
-      unquotable_reason: storedUnquotableReason(r.requestPayload),
-      request_payload: JSON.parse(r.requestPayload || '{}'),
-      breakdown: JSON.parse(r.breakdownJson || '[]'),
-      customer_view: buildCustomerView({
-        total: r.level3Final,
-        breakdown: JSON.parse(r.breakdownJson || '[]'),
-        serviceTexts: texts.get(r.serviceCode) ?? [],
-        areaDependent: byArea.has(r.serviceCode),
-        hiddenNames: [r.partnerId],
-      }),
-      created_at: r.createdAt,
-    }));
+    return rows.map((r) =>
+      this.snapshotView(r, currencies.get(r.snapshotCode) ?? null, texts.get(r.serviceCode) ?? [], byArea.has(r.serviceCode)),
+    );
   }
 
   /**
@@ -1833,10 +1838,33 @@ export class QuoteService {
     if (!r) {
       throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
     }
+    return this.snapshotView(
+      r,
+      (await this.snapshotCurrencies([r])).get(r.snapshotCode) ?? null,
+      (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
+      (await this.areaDependentServices([r.serviceCode])).has(r.serviceCode),
+    );
+  }
+
+  private snapshotView(
+    r: SnapshotRow,
+    currency: string | null,
+    serviceTexts: string[],
+    areaDependent: boolean,
+  ) {
+    const payload = JSON.parse(r.requestPayload || '{}') as Record<string, unknown> & { assumptionCodes?: string[] };
+    const breakdown = JSON.parse(r.breakdownJson || '[]');
+    const isPreview = r.snapshotCode.startsWith('NHAP-');
+    const blocked = exportBlockReason({
+      is_preview: isPreview,
+      is_quotable: r.isQuotable === 1,
+      breakdown,
+      assumptions: (payload.assumptionCodes ?? []).map((code) => ({ code })),
+    });
     return {
       id: r.id,
       snapshot_code: r.snapshotCode,
-      is_preview: r.snapshotCode.startsWith('NHAP-'),
+      is_preview: isPreview,
       partner_id: r.partnerId,
       service_code: r.serviceCode,
       region: r.region,
@@ -1847,17 +1875,21 @@ export class QuoteService {
       level3_final: r.level3Final,
       is_quotable: r.isQuotable === 1,
       p0_handoff_id: r.p0HandoffId,
-      currency: (await this.snapshotCurrencies([r])).get(r.snapshotCode) ?? null,
+      currency,
       unquotable_reason: storedUnquotableReason(r.requestPayload),
-      request_payload: JSON.parse(r.requestPayload || '{}'),
-      breakdown: JSON.parse(r.breakdownJson || '[]'),
-      customer_view: buildCustomerView({
-        total: r.level3Final,
-        breakdown: JSON.parse(r.breakdownJson || '[]'),
-        serviceTexts: (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
-        areaDependent: (await this.areaDependentServices([r.serviceCode])).has(r.serviceCode),
-        hiddenNames: [r.partnerId],
-      }),
+      request_payload: payload,
+      breakdown,
+      export_block_reason: blocked,
+      // Bị chặn thì không dựng phiếu khách, nên in bằng cách nào cũng không có nội dung gửi đi
+      customer_view: blocked
+        ? null
+        : buildCustomerView({
+            total: r.level3Final,
+            breakdown,
+            serviceTexts,
+            areaDependent,
+            hiddenNames: [r.partnerId],
+          }),
       created_at: r.createdAt,
     };
   }

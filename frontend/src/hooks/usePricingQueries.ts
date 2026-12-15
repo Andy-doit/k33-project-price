@@ -872,6 +872,8 @@ export function useAnswerClarificationMutation() {
       /** true: chỉ xem hệ thống hiểu câu gõ tay thế nào, chưa ghi */
       preview?: boolean;
       preview_token?: string;
+      /** true khi ghi cả nhóm: chỉ tải lại ở mục cuối, không tải lại sau từng mục */
+      skipRefresh?: boolean;
     }) =>
       fetchApi<BatchClarificationsResponse & Partial<AnswerPreview>>(
         `/api/v1/intake/batches/${batchId}/clarifications/${questionId}/answer`,
@@ -890,7 +892,7 @@ export function useAnswerClarificationMutation() {
         },
       ),
     onSuccess: (_d, vars) => {
-      if (vars.preview) return; // xem trước chưa ghi gì nên không cần tải lại
+      if (vars.preview || vars.skipRefresh) return; // xem trước chưa ghi gì; ghi cả nhóm thì tải lại một lần ở cuối
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['batch-items'] });

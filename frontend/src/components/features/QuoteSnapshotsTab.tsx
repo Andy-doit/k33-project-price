@@ -9,7 +9,7 @@ import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableS
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { QuoteSnapshotItem } from '@/types/pricing';
-import { estimateNote, exportBlockReason, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
+import { estimateNote, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
 
 interface QuoteSnapshotsTabProps {
   initialSnapshotCode?: string;
@@ -126,8 +126,13 @@ export function QuoteSnapshotsTab({
                     <Table.Cell className="text-center whitespace-nowrap">
                       {s.is_preview ? (
                         <span className="text-[11px] font-bold text-red-700">Không gửi khách</span>
-                      ) : s.is_quotable ? (
+                      ) : s.is_quotable && !s.export_block_reason ? (
                         <span className="text-[11px] font-medium text-emerald-700">Hợp lệ</span>
+                      ) : s.is_quotable ? (
+                        <div className="mx-auto max-w-[220px] whitespace-normal">
+                          <span className="text-[11px] font-medium text-amber-800">Chưa gửi khách được</span>
+                          <div className="text-[10px] text-slate-500">{s.export_block_reason}</div>
+                        </div>
                       ) : (
                         <div className="mx-auto max-w-[220px] whitespace-normal">
                           <span className="text-[11px] font-medium text-rose-700">Tạm khóa</span>
@@ -178,7 +183,7 @@ export function QuoteSnapshotsTab({
                 <Button variant="dark"
                   type="button"
                   onClick={handlePrint}
-                  disabled={exportBlockReason(activeSnap) !== null}
+                  disabled={activeSnap.export_block_reason !== null}
                 >
                   <Printer className="w-4 h-4" /> In / Xuất PDF
                 </Button>
@@ -192,16 +197,22 @@ export function QuoteSnapshotsTab({
               </div>
             </div>
 
-            {exportBlockReason(activeSnap) && (
-              <p className="text-xs font-semibold text-rose-700 print:hidden">{exportBlockReason(activeSnap)}</p>
+            {activeSnap.export_block_reason && (
+              <>
+                <p className="text-xs font-semibold text-rose-700 print:hidden">{activeSnap.export_block_reason}</p>
+                {/* Ctrl+P trên phiếu bị chặn chỉ in ra dòng này */}
+                <p className="hidden print:block text-sm font-bold text-red-700">
+                  Báo giá này chưa được phép gửi khách: {activeSnap.export_block_reason}
+                </p>
+              </>
             )}
-            {!exportBlockReason(activeSnap) && missingForFinalPrice(exportInputOf(activeSnap.request_payload)).length > 0 && (
+            {!activeSnap.export_block_reason && missingForFinalPrice(exportInputOf(activeSnap.request_payload)).length > 0 && (
               <p className="text-sm font-bold text-amber-800">
                 {estimateNote(missingForFinalPrice(exportInputOf(activeSnap.request_payload)))}
               </p>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+            <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200 ${activeSnap.export_block_reason ? 'print:hidden' : ''}`}>
               <div>
                 <div className="text-slate-500">Tuyến</div>
                 <div className="font-bold text-slate-900 mt-0.5">{formatRegionName(activeSnap.region)}</div>
@@ -232,12 +243,18 @@ export function QuoteSnapshotsTab({
               </div>
             </div>
 
-            <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
+            <div className={`border border-slate-200 rounded-lg overflow-hidden text-xs ${activeSnap.export_block_reason ? 'print:hidden' : ''}`}>
               <div className="bg-slate-50 px-3 py-2 font-bold text-slate-700 border-b border-slate-200">
                 Chi tiết khoản mục
               </div>
               <div className="divide-y divide-slate-100">
-                {(activeSnap.customer_view?.lines ?? []).map((line, i) => (
+                {(activeSnap.customer_view?.lines
+                  ?? activeSnap.breakdown.filter((b) => ['CHARGED', 'INCLUDED', 'UNKNOWN'].includes(b.status)).map((b) => ({
+                    label: b.labelVi ?? b.label_vi,
+                    amount: b.status === 'CHARGED' ? b.amount : null,
+                    note: b.status === 'INCLUDED' ? 'Đã gồm trong cước' : 'Chưa xác nhận',
+                  }))
+                ).map((line, i) => (
                   <div key={i} className="px-3 py-2 flex items-center justify-between gap-3">
                     <div className="font-medium text-slate-800">{line.label}</div>
                     <div className="font-bold text-slate-900 tabular-nums">

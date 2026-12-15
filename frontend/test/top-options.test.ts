@@ -5,7 +5,7 @@ import type { CompareQuoteOption } from '@/types/pricing';
 const option = (sheet_name: string, dest_zone: string, sell_price: number): CompareQuoteOption => ({
   partner_id: 'P', partner_name: 'P', service_code: `${sheet_name}-${dest_zone}`, service_name: 'S', dest_zone, sheet_name,
   region: 'USA', currency: 'VND', chargeable_weight_kg: 5, level1_raw_rate: sell_price, level2_baseline_allin: sell_price,
-  level3_final_allin: sell_price, sell_price, fuel_status: 'INCLUDED', is_quotable: true, unquotable_reason: null,
+  level3_final_allin: sell_price, sell_price, fuel_status: 'INCLUDED', is_quotable: true, unquotable_reason: null, export_block_reason: null, customer_message: null,
 });
 
 describe('top dịch vụ', () => {

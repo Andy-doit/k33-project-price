@@ -89,6 +89,12 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     ctx.prisma.surchargeRule.findMany({
       where: { receiptId: batch.receiptId },
       orderBy: [{ ruleCategory: 'asc' }, { sourceSheetName: 'asc' }],
+      // Bảng vùng xa có hàng chục nghìn dòng: chỉ đọc cột dùng tới, nếu không mỗi câu trả lời chờ thêm vài giây
+      select: {
+        id: true, ruleCategory: true, sourceSheetName: true, sourceRowIndex: true, zoneType: true, chargeScope: true,
+        surchargeAmount: true, surchargeUnit: true, currency: true, ruleStatus: true, verifiedBy: true, tiersJson: true,
+        commodityCode: true, commodityNameVi: true, notes: true, evidenceNotes: true,
+      },
     }),
     ctx.prisma.fxRateConfig.findMany({
       where: { isActive: 1 },

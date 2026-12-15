@@ -43,7 +43,7 @@ export interface CustomerLine {
   note: string | null;
 }
 
-const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
+export const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
 
 export interface CustomerView {
   service_name: string;

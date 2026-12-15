@@ -3,6 +3,7 @@
 import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
 import { Button, Checkbox, Input } from '@/components/ui';
 import { useRef, useState } from 'react';
+import { bulkKeepGroup } from '@/lib/bulk-keep';
 import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { useAnswerClarificationMutation, useBatchClarifications } from '@/hooks/usePricingQueries';
 import { ANSWER_IN_STEP1 } from '@/components/features/FindingsPanel';
@@ -123,6 +124,9 @@ export function IntakeTaskBoard({
   const [fxDraft, setFxDraft] = useState<Record<string, string>>({});
   const [gridCell, setGridCell] = useState('');
   const [typedPreview, setTypedPreview] = useState<{ token: string; summary: string; scope: string | null; text: string } | null>(null);
+  const [confirmKeep, setConfirmKeep] = useState(false);
+  /** Khác null khi đang ghi cả nhóm: giữ màn hình đứng yên ở tiến trình cho tới khi xong */
+  const [keeping, setKeeping] = useState<{ done: number; total: number } | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
   if (isLoading) return <p className="p-6 text-center text-xs text-slate-500">Đang lập danh sách việc cần làm…</p>;
@@ -206,6 +210,7 @@ export function IntakeTaskBoard({
     setSelectedKey(key);
     setFreeText('');
     setApplyAll(false);
+    setConfirmKeep(false);
     setError('');
     // Màn hẹp: danh sách dài đẩy phần trả lời xuống dưới, nên tự cuộn tới đó
     if (key && typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
@@ -218,6 +223,36 @@ export function IntakeTaskBoard({
     ? open.filter((q) => q.category === question.category).length
     : 0;
   const canApplyAll = Boolean(question && (question.category === 'FUEL' || question.category === 'VAT') && sameCategory > 1);
+  const keepGroup = bulkKeepGroup(question, open.filter((q) => q.severity === question?.severity));
+
+  // Ghi từng câu một để lỗi giữa chừng thì biết đã xong đến đâu
+  const keepAll = async () => {
+    if (!keepGroup) return;
+    setError('');
+    setKeeping({ done: 0, total: keepGroup.questions.length });
+    let done = 0;
+    try {
+      for (const item of keepGroup.questions) {
+        await answer.mutateAsync({
+          batchId,
+          questionId: item.id,
+          selected_option_value: keepGroup.optionValue,
+          save_to_skill: false,
+          skipRefresh: done < keepGroup.questions.length - 1,
+        });
+        done += 1;
+        setKeeping({ done, total: keepGroup.questions.length });
+      }
+      onNotify({ type: 'success', message: `Đã ghi ${done} mục: ${keepGroup.optionLabel}` });
+      select('');
+    } catch (err) {
+      void refetch();
+      setError(`Mới ghi ${done}/${keepGroup.questions.length} mục. ${err instanceof Error ? err.message : 'Không ghi được.'}`);
+    } finally {
+      setKeeping(null);
+      setConfirmKeep(false);
+    }
+  };
 
   const submit = async (payload: {
     selected_option_value?: string;
@@ -353,6 +388,10 @@ export function IntakeTaskBoard({
               </p>
               <BulkRulePanel key="onDemand" batchId={batchId} groups={onDemandGroups} onNotify={onNotify} />
             </div>
+          ) : keeping ? (
+            <p role="status" className="py-10 text-center text-sm font-semibold text-slate-900 tabular-nums">
+              Đang ghi {keeping.done}/{keeping.total} mục. Đừng đóng trang.
+            </p>
           ) : !current ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-slate-600">
               <CheckCircle2 className="h-8 w-8 text-emerald-600" />
@@ -459,6 +498,31 @@ export function IntakeTaskBoard({
                   </Button>
                 ))}
               </div>
+              {keepGroup && (
+                <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-amber-900">
+                  <div className="font-semibold">
+                    Có {keepGroup.questions.length} mục cùng loại. Xem hết danh sách, mục nào sai thì trả lời riêng mục đó trước.
+                  </div>
+                  <ul className="max-h-56 divide-y divide-amber-200 overflow-y-auto rounded border border-amber-200 bg-white text-slate-700" tabIndex={0} aria-label="Các mục cùng loại">
+                    {keepGroup.questions.map((item) => (
+                      <li key={item.id} className="px-2 py-1.5">
+                        <div className="font-semibold text-slate-900">{item.question_vi}</div>
+                        {item.context_vi && <div className="whitespace-pre-line text-[11px]">{item.context_vi}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    variant={confirmKeep ? 'warn' : 'secondary'}
+                    type="button"
+                    disabled={answer.isPending}
+                    onClick={() => (confirmKeep ? void keepAll() : setConfirmKeep(true))}
+                  >
+                    {confirmKeep
+                      ? `Bấm lần nữa để ghi cả ${keepGroup.questions.length} mục`
+                      : `${keepGroup.optionLabel} (cả ${keepGroup.questions.length} mục)`}
+                  </Button>
+                </div>
+              )}
               {current.question.question_key === 'BATCH_FOREIGN_CURRENCY' && (
                 <form
                   className="flex flex-wrap items-end gap-2"

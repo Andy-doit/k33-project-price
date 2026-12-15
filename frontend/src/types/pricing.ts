@@ -379,6 +379,8 @@ export interface ExcelNoteItem {
 }
 
 export interface QuoteBreakdownItem {
+  /** Bản lưu báo giá giữ nguyên tên trường của máy tính giá; API tính giá trả label_vi */
+  labelVi?: string;
   code: string;
   label_vi: string;
   amount: number;
@@ -548,6 +550,10 @@ export interface CompareQuoteOption {
   cell_address?: string;
   /** Gồm cả những khoản file có mà giá chưa tính */
   assumptions?: Array<{ code: string; messageVi: string }>;
+  /** Máy chủ quyết định; khác null thì không được gửi khách */
+  export_block_reason: string | null;
+  /** Tin nhắn gửi khách do máy chủ dựng; null khi bị chặn */
+  customer_message: string | null;
 }
 
 export interface CompareQuotesResponse {
@@ -580,14 +586,16 @@ export interface QuoteSnapshotItem {
   breakdown: QuoteBreakdownItem[];
   /** Thông tin người dùng đã nhập khi tính giá. */
   request_payload?: Record<string, unknown>;
-  /** Nội dung được phép gửi khách (máy chủ dựng, không có tên đại lý hay mã nội bộ). */
-  customer_view?: {
+  /** Máy chủ quyết định; khác null thì không được gửi khách */
+  export_block_reason: string | null;
+  /** Nội dung được phép gửi khách (máy chủ dựng, không có tên đại lý hay mã nội bộ); null khi bị chặn. */
+  customer_view: {
     service_name: string;
     area_note?: string | null;
     delivery_time: string | null;
     total: number | null;
     lines: Array<{ label: string; amount: number | null; note: string | null }>;
-  };
+  } | null;
   created_at: string;
 }
 
