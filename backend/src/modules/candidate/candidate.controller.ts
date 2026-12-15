@@ -1,7 +1,7 @@
 import { REPLACE_MODES, ReplaceMode } from './replace-scope';
 import { Controller, Patch, Put, Post, Get, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive } from 'class-validator';
+import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength } from 'class-validator';
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 
@@ -51,10 +51,12 @@ export class EditItemDto {
 }
 
 export class ApproveBatchDto {
-  @ApiProperty({ default: 'Ops Manager' })
-  @IsOptional()
-  @IsString()
-  reviewer_name?: string;
+  /** Duyệt, kích hoạt, hủy đều phải ghi được ai làm; không tự điền tên mặc định */
+  @ApiProperty({ example: 'Trưởng phòng Ops K33' })
+  @IsString({ message: 'Cần tên người duyệt.' })
+  @Matches(/\S/, { message: 'Cần tên người duyệt.' })
+  @MaxLength(120)
+  reviewer_name: string;
 
   @ApiProperty({ required: false })
   @IsOptional()

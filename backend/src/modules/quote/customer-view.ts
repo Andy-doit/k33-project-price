@@ -36,11 +36,47 @@ export function publicDeliveryTime(text: string | null | undefined): string | nu
   return m ? `${m[1]}–${m[2]} ngày` : null;
 }
 
+/**
+ * Kho đến kho hay giao tận nơi: khách phải biết, nếu không sẽ tưởng giá nào cũng giao đến nhà.
+ * Chỉ nhận hai cụm chữ đã biết, không in chữ của file đại lý; thấy cả hai thì không kết luận.
+ */
+export function publicDeliveryScope(texts: Array<string | null | undefined>): string | null {
+  const all = texts.filter(Boolean).join(' ').normalize('NFC');
+  const warehouse = /KHO\s*[-–]\s*KHO/i.test(all);
+  const door = /GIAO\s*TẬN\s*NƠI/i.test(all);
+  if (warehouse === door) return null;
+  return warehouse ? 'Kho đến kho' : 'Giao tận nơi';
+}
+
 export interface CustomerLine {
   label: string;
   /** null = đã nằm trong giá hoặc chưa xác nhận, xem note */
   amount: number | null;
   note: string | null;
+}
+
+const COMMODITIES: Array<[RegExp, string]> = [
+  [/HÀNG\s*THƯỜNG/i, 'Hàng thường'],
+  [/TẠP\s*H(?:ÓA|OÁ|OA)/i, 'Tạp hóa'],
+  [/THỰC\s*PHẨM\s*CHỨC\s*NĂNG|TPCN/i, 'Thực phẩm chức năng'],
+  [/THỰC\s*PHẨM(?!\s*CHỨC)/i, 'Thực phẩm'],
+  [/MỸ\s*PHẨM/i, 'Mỹ phẩm'],
+  [/THUỐC/i, 'Thuốc'],
+  [/CHẤT\s*LỎNG/i, 'Chất lỏng'],
+  [/(?<![\p{L}])PIN(?![\p{L}])/iu, 'Hàng có pin'],
+  [/ĐIỆN\s*TỬ/i, 'Hàng điện tử'],
+  [/QUẦN\s*ÁO|THỜI\s*TRANG/i, 'Quần áo'],
+  [/TÀI\s*LIỆU|DOCUMENT/i, 'Tài liệu'],
+];
+
+/**
+ * Loại hàng của dòng giá (tên vùng trong file thường ghi "MỸ PHẨM", "TẠP HÓA-THỰC PHẨM").
+ * Chỉ trả tên trong danh sách đã biết, không in nguyên chữ của file đại lý.
+ */
+export function publicCommodity(destZone: string | null | undefined): string | null {
+  const text = (destZone || '').normalize('NFC');
+  const found = COMMODITIES.filter(([re]) => re.test(text)).map(([, name]) => name);
+  return found.length ? found.join(', ') : null;
 }
 
 export const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
@@ -109,7 +145,9 @@ export function buildCustomerView(input: {
   const total = input.total;
   const freight = total === null ? null : Math.round((total - others) * 100) / 100;
   return {
-    service_name: publicServiceName(input.serviceTexts),
+    service_name: [publicServiceName(input.serviceTexts), publicDeliveryScope(input.serviceTexts), publicCommodity(input.serviceTexts[0])]
+      .filter(Boolean)
+      .join(' · '),
     area_note: input.areaDependent ? AREA_NOTE : null,
     delivery_time: input.serviceTexts.map(publicDeliveryTime).find(Boolean) ?? null,
     total,

@@ -1,7 +1,8 @@
 'use client';
 
 import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
-import { Button, Checkbox, Input } from '@/components/ui';
+import { Button, Checkbox, Input, Select } from '@/components/ui';
+import { parseMoney } from '@/lib/money';
 import { useRef, useState } from 'react';
 import { bulkKeepGroup } from '@/lib/bulk-keep';
 import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
@@ -116,6 +117,8 @@ export function IntakeTaskBoard({
   const [showOptional, setShowOptional] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [freeText, setFreeText] = useState('');
+  /** Số đại lý báo, gõ tay: mức % (PPXD, VAT) hoặc mức phí */
+  const [typed, setTyped] = useState({ value: '', unit: '', currency: '' });
   const [applyAll, setApplyAll] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
@@ -209,6 +212,7 @@ export function IntakeTaskBoard({
     setTypedPreview(null);
     setSelectedKey(key);
     setFreeText('');
+    setTyped({ value: '', unit: '', currency: '' });
     setApplyAll(false);
     setConfirmKeep(false);
     setError('');
@@ -298,7 +302,7 @@ export function IntakeTaskBoard({
             className={`block w-full truncate px-3 py-1.5 text-left text-xs ${
               current?.key === task.key ? 'bg-blue-600 font-semibold text-white' : 'text-slate-700 hover:bg-slate-100'
             }`}
-            title={task.title}
+            title={`${group}: ${task.title}`}
           >
             {task.title}
           </Button>
@@ -574,6 +578,75 @@ export function IntakeTaskBoard({
                     Dùng ngày này
                   </Button>
                 </div>
+              )}
+              {current.question.status === 'OPEN' && (current.question.category === 'FUEL' || current.question.category === 'VAT') && (
+                <form
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const rate = Number(typed.value.replace(',', '.'));
+                    if (!typed.value.trim() || !(rate >= 0 && rate <= 100)) {
+                      setError('Nhập mức % từ 0 đến 100, đúng số đại lý báo.');
+                      return;
+                    }
+                    const key = current.question.category === 'FUEL' ? 'fuel' : 'vat';
+                    void submit({ payload: { [`${key}_status`]: 'EXCL', [`${key}_rate_percent`]: rate } });
+                  }}
+                >
+                  <span className="font-semibold">Chưa gồm, cộng thêm</span>
+                  <Input
+                    aria-label="Mức % đại lý báo"
+                    inputMode="decimal"
+                    className="w-20"
+                    value={typed.value}
+                    onChange={(e) => setTyped((t) => ({ ...t, value: e.target.value }))}
+                    placeholder="%"
+                  />
+                  <Button variant="dark" type="submit" disabled={answer.isPending || !typed.value.trim()}>
+                    Ghi mức %
+                  </Button>
+                </form>
+              )}
+              {current.question.status === 'OPEN' && (current.question.category === 'SURCHARGE_AMOUNT' || current.question.category === 'REMOTE_ZIP') && (
+                <form
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const amount = parseMoney(typed.value);
+                    if (!(amount > 0) || !typed.unit || !typed.currency) {
+                      setError('Nhập mức phí lớn hơn 0, chọn đơn vị và loại tiền theo đúng file hoặc lời đại lý.');
+                      return;
+                    }
+                    void submit({
+                      payload: { surcharge_amount: amount, surcharge_unit: typed.unit, currency: typed.currency, rule_status: 'APPROVED' },
+                    });
+                  }}
+                >
+                  <span className="font-semibold">Mức phí đại lý báo</span>
+                  <Input
+                    aria-label="Mức phí"
+                    inputMode="decimal"
+                    className="w-28"
+                    value={typed.value}
+                    onChange={(e) => setTyped((t) => ({ ...t, value: e.target.value }))}
+                    placeholder="VD: 200.000"
+                  />
+                  <Select aria-label="Loại tiền" value={typed.currency} onChange={(e) => setTyped((t) => ({ ...t, currency: e.target.value }))}>
+                    <option value="">Loại tiền</option>
+                    {['VND', 'USD', 'AUD', 'EUR', 'CAD'].map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </Select>
+                  <Select aria-label="Đơn vị tính" value={typed.unit} onChange={(e) => setTyped((t) => ({ ...t, unit: e.target.value }))}>
+                    <option value="">Tính theo</option>
+                    <option value="PER_SHIPMENT">mỗi lô</option>
+                    <option value="PER_PACKAGE">mỗi kiện</option>
+                    <option value="PER_KG">mỗi kg</option>
+                  </Select>
+                  <Button variant="dark" type="submit" disabled={answer.isPending || !typed.value.trim()}>
+                    Ghi mức phí
+                  </Button>
+                </form>
               )}
               {!isAckOnly(current.question) && (
               <form

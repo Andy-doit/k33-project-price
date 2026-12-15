@@ -387,6 +387,16 @@ export class IntakeService {
       warningRows = built.warningRows;
       totalRows = built.candidateRows.length;
 
+      // Không có dòng giá nào thì bảng giá không bao giờ duyệt được: báo ngay, không tạo bảng rỗng
+      // nằm mãi ở "Chờ duyệt". File gốc vẫn được lưu; nạp lại cùng file sẽ đọc lại từ đầu.
+      if (totalRows === 0 && finalStatus !== 'AI_UNAVAILABLE') {
+        const unread = parseOutput.unreadCells?.length ?? 0;
+        throw new BadRequestException(
+          `Không đọc được dòng giá nào trong file "${filename}"${unread ? ` (có ${unread} ô chưa đọc được)` : ''}. ` +
+            'Không tạo bảng giá. Hãy kiểm tra file có đúng là bảng giá không, hoặc chọn model AI khác rồi nạp lại.',
+        );
+      }
+
       await this.prisma.$transaction(async (tx) => {
         const latest = await tx.candidateBatch.findFirst({
           where: { receipt: { partnerId: detectedPid } },

@@ -14,6 +14,16 @@ import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
+import { publicCommodity } from '@/lib/public-quote';
+
+/** Kích thước một kiện (cm): số dương, không thì bỏ qua */
+const cm = (v: string) => {
+  const n = Number(v.replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+
+/** Loại hàng ghi trên dòng giá; dòng không ghi loại hàng là giá chung, luôn giữ lại khi lọc */
+const commoditiesOf = (opt: CompareQuoteOption) => publicCommodity(opt.dest_zone)?.split(', ') ?? [];
 
 interface CompareQuotesTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -37,6 +47,15 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const [creatingCode, setCreatingCode] = useState<string | null>(null);
   /** Giá mua và tên đại lý: gập sẵn; sau này phân quyền chỉ cần tắt khối này. */
   const [showInternal, setShowInternal] = useState<boolean>(false);
+  const [dims, setDims] = useState({ length: '', width: '', height: '' });
+  const [goodsFilter, setGoodsFilter] = useState<string>('ALL');
+  const dimsPayload = {
+    length_cm: cm(dims.length),
+    width_cm: cm(dims.width),
+    height_cm: cm(dims.height),
+  };
+  const dimsComplete = Boolean(dimsPayload.length_cm && dimsPayload.width_cm && dimsPayload.height_cm);
+  const dimsPartial = !dimsComplete && Boolean(dims.length || dims.width || dims.height);
 
   const { data: commoditiesList = [] } = useCommodities();
   const compareMutation = useCompareQuotesMutation();
@@ -52,6 +71,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         region: opt.region,
         weight_kg: weightKg,
         package_count: packageCount,
+        ...(dimsComplete ? dimsPayload : {}),
         country: country.trim() || undefined,
         commodity_code: commodityCode,
         destination_zip: destinationZip.trim() || undefined,
@@ -76,12 +96,18 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   };
 
   const handleCompare = async () => {
+    if (dimsPartial) {
+      onNotify({ type: 'error', message: 'Nhập đủ Dài, Rộng, Cao (cm) của một kiện, hoặc để trống cả ba.' });
+      return;
+    }
+    setGoodsFilter('ALL');
     try {
       await compareMutation.mutateAsync({
         region,
         country: country.trim() || undefined,
         weight_kg: weightKg,
         package_count: packageCount,
+        ...(dimsComplete ? dimsPayload : {}),
         destination_zip: destinationZip.trim() || undefined,
         commodity_code: commodityCode,
         require_vat: requireVat,
@@ -110,6 +136,12 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   };
 
   const result = compareMutation.data;
+  const goodsKinds = Array.from(new Set((result?.options ?? []).flatMap(commoditiesOf))).sort((a, b) => a.localeCompare(b, 'vi'));
+  const shownOptions = (result?.options ?? []).filter((o) => {
+    if (goodsFilter === 'ALL') return true;
+    const kinds = commoditiesOf(o);
+    return kinds.length === 0 || kinds.includes(goodsFilter);
+  });
 
   return (
     <div className="space-y-4">
@@ -201,7 +233,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
           <div>
             <label htmlFor="cmp-comm" className="font-semibold text-slate-700 block mb-1">
-              Loại hàng:
+              Phụ thu mặt hàng:
             </label>
             <Select
               id="cmp-comm"
@@ -228,16 +260,33 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
               />
               Gồm VAT
             </label>
-            <Button variant="dark"
-              type="submit"
-              disabled={compareMutation.isPending}
-              className="w-full"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5" />
-              {compareMutation.isPending ? 'Đang so sánh...' : 'So sánh giá'}
-            </Button>
           </div>
         </div>
+
+        <fieldset className="text-xs">
+          <legend className="font-semibold text-slate-700 mb-1">
+            Kích thước mỗi kiện (cm), các kiện cùng cỡ. Có đủ thì tính cân quy đổi, giá không còn là tạm tính:
+          </legend>
+          <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+            {(['length', 'width', 'height'] as const).map((k) => (
+              <Input
+                key={k}
+                inputMode="decimal"
+                aria-label={k === 'length' ? 'Dài (cm)' : k === 'width' ? 'Rộng (cm)' : 'Cao (cm)'}
+                placeholder={k === 'length' ? 'Dài' : k === 'width' ? 'Rộng' : 'Cao'}
+                value={dims[k]}
+                onChange={(e) => setDims((d) => ({ ...d, [k]: e.target.value }))}
+                aria-invalid={dimsPartial && !cm(dims[k])}
+              />
+            ))}
+          </div>
+          {dimsPartial && <p className="mt-1 text-rose-700">Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba.</p>}
+        </fieldset>
+
+        <Button variant="dark" type="submit" disabled={compareMutation.isPending} className="w-full sm:w-56">
+          <ArrowUpDown className="w-3.5 h-3.5" />
+          {compareMutation.isPending ? 'Đang so sánh...' : 'So sánh giá'}
+        </Button>
 
         {result && result.matched_zones.length > 0 && (
           <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg">
@@ -247,7 +296,25 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         )}
       </form>
 
-      {result && <TopServices options={result.options} showInternal={showInternal} />}
+      {result && goodsKinds.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="group" aria-label="Lọc theo loại hàng">
+          <span className="font-semibold">Bảng giá có giá riêng theo loại hàng. Chọn đúng loại hàng của khách:</span>
+          {['ALL', ...goodsKinds].map((k) => (
+            <Button
+              key={k}
+              type="button"
+              variant={goodsFilter === k ? 'dark' : 'secondary'}
+              size="1"
+              aria-pressed={goodsFilter === k}
+              onClick={() => setGoodsFilter(k)}
+            >
+              {k === 'ALL' ? 'Tất cả' : k}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {result && <TopServices options={shownOptions} showInternal={showInternal} />}
 
       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
         <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
@@ -277,14 +344,14 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                     Nhập thông số kiện hàng ở trên rồi bấm <strong>So sánh giá</strong> để xếp hạng các hãng từ rẻ nhất.
                   </Table.Cell>
                 </Table.Row>
-              ) : result.options.length === 0 ? (
+              ) : shownOptions.length === 0 ? (
                 <Table.Row>
                   <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-400 italic">
-                    Không tìm thấy tuyến phù hợp trong Kho P0. Vui lòng kiểm tra lại tuyến hoặc phê duyệt bảng giá.
+                    Không tìm thấy tuyến phù hợp trong bảng giá đang dùng. Vui lòng kiểm tra lại tuyến hoặc phê duyệt bảng giá.
                   </Table.Cell>
                 </Table.Row>
               ) : (
-                result.options.map((opt, idx) => {
+                shownOptions.map((opt, idx) => {
                   const isBest = idx === 0 && opt.is_quotable;
                   return (
                     <Table.Row key={opt.service_code} className={isBest ? 'bg-emerald-50/40' : 'hover:bg-slate-50'}>
@@ -310,14 +377,28 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                         <div className="font-semibold text-slate-800">{opt.dest_zone || opt.service_name}</div>
                         <div className="text-[11px] text-slate-500">
                           {formatRegionName(opt.region)}
+                          {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''}
                           {showInternal ? ` · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}
                         </div>
+                        {!opt.is_quotable && opt.unquotable_reason && (
+                          <div className="mt-0.5 flex max-w-md items-start gap-1 text-[11px] text-rose-700">
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>{opt.unquotable_reason}</span>
+                          </div>
+                        )}
                         {opt.is_quotable && (opt.assumptions ?? [])
                           .filter((a) => MISSING_COST_CODES.includes(a.code))
                           .map((a, i) => (
                             <div key={`${a.code}-${i}`} className="mt-0.5 flex max-w-xs items-start gap-1 text-[11px] text-amber-800">
                               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>{a.messageVi}</span>
+                            </div>
+                          ))}
+                        {opt.is_quotable && (opt.assumptions ?? [])
+                          .filter((a) => a.code === 'BREAK_WEIGHT_CHEAPER')
+                          .map((a, i) => (
+                            <div key={`${a.code}-${i}`} className="mt-0.5 max-w-md text-[11px] text-blue-800">
+                              Gợi ý: {a.messageVi}
                             </div>
                           ))}
                       </Table.Cell>

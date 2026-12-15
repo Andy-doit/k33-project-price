@@ -2,7 +2,10 @@
  * Tin nhắn báo giá gửi khách (Zalo/Email) từ màn so sánh. Máy chủ dựng sẵn để giá bị chặn
  * thì không có nội dung nào để copy.
  */
-import { AREA_NOTE, publicDeliveryTime, publicServiceName } from './customer-view';
+import { AREA_NOTE, publicCommodity, publicDeliveryScope, publicDeliveryTime, publicServiceName } from './customer-view';
+
+/** Báo giá gửi khách giữ giá trong 7 ngày, không quá ngày hết hạn của bảng giá đại lý. */
+export const QUOTE_VALID_DAYS = 7;
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
 const MISSING_COST_CODES = [
@@ -28,6 +31,10 @@ export interface MessageOption {
   sell_price: number | null;
   level3_final_allin: number | null;
   assumptions?: Array<{ code: string }>;
+  /** Ngày hết hạn bảng giá đại lý (YYYY-MM-DD), null nếu file không ghi */
+  price_list_valid_to?: string | null;
+  /** Nơi nhận hàng đã nhận ra từ tên file / tiêu đề bảng (TP.HCM, Hà Nội) */
+  origin?: string | null;
 }
 
 export interface MessageRequest {
@@ -37,6 +44,18 @@ export interface MessageRequest {
   widthCm?: number;
   heightCm?: number;
   requireVat?: boolean;
+  /** Ngày lập báo giá (YYYY-MM-DD) */
+  today?: string;
+}
+
+const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+export function quoteValidUntil(today: string, priceListValidTo?: string | null): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + QUOTE_VALID_DAYS);
+  const week = d.toISOString().slice(0, 10);
+  const listEnd = priceListValidTo?.slice(0, 10);
+  return listEnd && listEnd < week ? listEnd : week;
 }
 
 export function buildCustomerMessage(option: MessageOption, all: MessageOption[], request: MessageRequest): string {
@@ -54,10 +73,15 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
     (o) => o.partner_name === option.partner_name && o.sheet_name === option.sheet_name && o.dest_zone !== option.dest_zone,
   );
   const deliveryTime = publicDeliveryTime(option.dest_zone);
+  const scope = publicDeliveryScope([option.dest_zone, option.sheet_name, option.service_name]);
+  const commodity = publicCommodity(option.dest_zone);
 
   return [
     '[K33 EXPRESS — BÁO GIÁ VẬN CHUYỂN]',
     `• Dịch vụ: ${publicServiceName([option.dest_zone, option.sheet_name, option.service_name])}`,
+    scope ? `• Hình thức: ${scope}` : null,
+    option.origin ? `• Nhận hàng tại: kho ${option.origin}` : null,
+    commodity ? `• Loại hàng áp dụng: ${commodity}` : null,
     deliveryTime ? `• Thời gian: ${deliveryTime}` : null,
     `• Trọng lượng tính cước: ${option.chargeable_weight_kg} kg`,
     country ? `• Quốc gia nhận: ${country}` : null,
@@ -70,6 +94,7 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
     (option.assumptions ?? []).some((a) => MISSING_COST_CODES.includes(a.code))
       ? '• Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có)'
       : null,
+    request.today ? `• Báo giá có hiệu lực đến: ${ddmmyyyy(quoteValidUntil(request.today, option.price_list_valid_to))}` : null,
   ]
     .filter(Boolean)
     .join('\n');

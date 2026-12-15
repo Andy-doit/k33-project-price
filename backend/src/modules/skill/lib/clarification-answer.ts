@@ -24,6 +24,17 @@ export function takePreview(ctx: SkillContext, token: string, batchId: string, q
   return hit.interpreted;
 }
 
+/** Đơn vị gõ tay được cho một khoản phụ phí. */
+const SURCHARGE_UNITS = ['PER_SHIPMENT', 'PER_KG', 'PER_PACKAGE'];
+
+/** "Cộng thêm %" phải có mức, trong khoảng 0–100. */
+function assertPercent(status: string, rate: number | null) {
+  if (status !== 'EXCL') return;
+  if (rate === null || !Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new BadRequestException('Mức % phải là số từ 0 đến 100.');
+  }
+}
+
 export async function answerClarification(ctx: SkillContext, 
   batchId: string,
   questionId: string,
@@ -310,6 +321,7 @@ export async function answerClarification(ctx: SkillContext,
           : typeof payload.fuel_rate_percent === 'number'
             ? payload.fuel_rate_percent
             : null;
+      assertPercent(nextFuel, nextFuelPct);
 
       // "Chưa biết" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được
       const targetItems = nextFuel === 'UNKNOWN' ? [] : await tx.candidateItem.findMany({
@@ -400,6 +412,7 @@ export async function answerClarification(ctx: SkillContext,
           : typeof payload.vat_rate_percent === 'number'
             ? payload.vat_rate_percent
             : null;
+      assertPercent(nextVat, nextVatPct);
 
       const targetItems = await tx.candidateItem.findMany({
         // Trả lời cho đúng một sheet được ghi đè sheet đó; áp rộng hơn chỉ điền dòng còn thiếu
@@ -479,6 +492,17 @@ export async function answerClarification(ctx: SkillContext,
         typeof payload.surcharge_amount === 'number' ? payload.surcharge_amount : undefined;
       const nextUnit =
         typeof payload.surcharge_unit === 'string' ? payload.surcharge_unit : undefined;
+      const nextCurrency =
+        typeof payload.currency === 'string' ? payload.currency.toUpperCase() : undefined;
+      if (nextAmt !== undefined && !(Number.isFinite(nextAmt) && nextAmt > 0)) {
+        throw new BadRequestException('Mức phí phải là số lớn hơn 0.');
+      }
+      if (nextUnit !== undefined && !SURCHARGE_UNITS.includes(nextUnit)) {
+        throw new BadRequestException('Đơn vị tính phí không hợp lệ.');
+      }
+      if (nextCurrency !== undefined && !/^[A-Z]{3}$/.test(nextCurrency)) {
+        throw new BadRequestException('Loại tiền không hợp lệ.');
+      }
 
       if (question.questionKey.startsWith('REMOTE_ZIP_GROUP:')) {
         const parts = question.questionKey.split(':');
@@ -496,6 +520,7 @@ export async function answerClarification(ctx: SkillContext,
             ruleStatus,
             ...(nextAmt !== undefined ? { surchargeAmount: nextAmt } : {}),
             ...(nextUnit !== undefined ? { surchargeUnit: nextUnit } : {}),
+            ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
             evidenceNotes: answerDisplay,
             verifiedBy: editor,
             verifiedAt: nowIso,
@@ -537,6 +562,7 @@ export async function answerClarification(ctx: SkillContext,
             ruleStatus,
             ...(nextAmt !== undefined ? { surchargeAmount: nextAmt } : {}),
             ...(nextUnit !== undefined ? { surchargeUnit: nextUnit } : {}),
+            ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
             evidenceNotes: answerDisplay,
             verifiedBy: editor,
             verifiedAt: nowIso,

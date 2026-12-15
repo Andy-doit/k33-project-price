@@ -13,7 +13,7 @@ export function MandatoryFeesCard() {
 
   return (
     <section
-      aria-label="Phụ phí bắt buộc đang áp dụng nhưng chưa gồm trong đơn giá P0"
+      aria-label="Phụ phí bắt buộc đang áp dụng nhưng chưa gồm trong đơn giá"
       className="bg-amber-50/70 border border-amber-200 rounded-lg p-4 space-y-2.5 text-xs"
     >
       <div className="flex items-start gap-2">

@@ -188,7 +188,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   }) => {
     const svc = override?.serviceCode || selectedService;
     if (!svc) {
-      onNotify({ type: 'error', message: 'Chưa có dịch vụ nào đang áp dụng trong Kho P0.' });
+      onNotify({ type: 'error', message: 'Chưa có dịch vụ nào đang áp dụng trong bảng giá đang dùng.' });
       return;
     }
 
@@ -260,7 +260,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
     } catch (err) {
       onNotify({
         type: 'error',
-        message: `Không thể lọc thông minh từ Kho P0: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
+        message: `Không thể lọc thông minh từ bảng giá đang dùng: ${err instanceof Error ? err.message : 'Lỗi không xác định'}`,
       });
     }
   };
@@ -302,7 +302,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
 
         {isRegionsError ? (
           <div className="p-4 text-xs text-rose-800 bg-rose-50 rounded-lg border border-rose-200 flex items-center justify-between gap-3">
-            <span>Không thể tải danh sách dịch vụ từ Kho P0.</span>
+            <span>Không thể tải danh sách dịch vụ từ bảng giá đang dùng.</span>
             <Button variant="danger"
               type="button"
               onClick={() => void refetchRegions()}
@@ -339,7 +339,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
               <label htmlFor="quote-smart-search" className="font-bold text-slate-700 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>Tìm nhanh dịch vụ / Hỏi AI lọc đại lý từ Kho P0 (100% data thật):</span>
+                <span>Tìm nhanh dịch vụ / Hỏi AI lọc đại lý từ bảng giá đang dùng (chỉ dữ liệu thật):</span>
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
@@ -366,7 +366,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                   className="shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {smartQueryMutation.isPending ? 'Đang lọc P0...' : 'AI Lọc P0'}
+                  {smartQueryMutation.isPending ? 'Đang lọc...' : 'AI lọc'}
                 </Button>
               </div>
 
@@ -386,7 +386,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
 
                   {smartQueryMutation.data.options.length === 0 ? (
                     <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
-                      Không tìm thấy bảng giá đang ACTIVE trong Kho P0 khớp yêu cầu này (Hệ thống không tự bịa giá).
+                      Không tìm thấy bảng giá đang dùng khớp yêu cầu này (Hệ thống không tự bịa giá).
                     </div>
                   ) : (
                     <div className="space-y-1.5 max-h-56 overflow-y-auto">

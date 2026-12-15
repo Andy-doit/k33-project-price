@@ -93,7 +93,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
           <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-lg text-xs text-amber-950">
             <div>
               <strong>
-                Bảng giá này đang ở trạng thái &ldquo;{formatBatchStatus(currentBatch.batch_status)}&rdquo;
+                Bảng giá này đang ở trạng thái &ldquo;{formatBatchStatus(currentBatch.batch_status, currentBatch)}&rdquo;
               </strong>{' '}
               nên đã khóa sửa trực tiếp.
             </div>

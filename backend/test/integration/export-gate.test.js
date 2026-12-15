@@ -95,3 +95,12 @@ test('tin nhắn gửi khách không có tên đại lý, giá mua và ghi rõ g
   assert.match(message, /GIÁ TẠM TÍNH: .*mã bưu chính, kích thước kiện/);
   assert.doesNotMatch(message, /PARTNERX|1\.000\.000|CALIFORNIA/);
 });
+
+test('tin nhắn gửi khách nói rõ kho đến kho hay giao tận nơi', () => {
+  const option = (service_name) => ({ service_name, chargeable_weight_kg: 30, currency: 'VND', sell_price: 1000, level3_final_allin: 1000 });
+  const message = (name) => buildCustomerMessage(option(name), [], {});
+  assert.match(message('ĐẠI LÝ X · THAILAND - TRUCK (KHO - KHO (VND/KG))'), /Hình thức: Kho đến kho/);
+  assert.match(message('THAILAND - TRUCK (BANGKOK (GIAO TẬN NƠI))'), /Hình thức: Giao tận nơi/);
+  assert.doesNotMatch(message('SEA US · SEA US TRUCKING (KHO CALIFORNIA)'), /Hình thức/);
+  assert.doesNotMatch(message('KHO - KHO và GIAO TẬN NƠI'), /Hình thức/);
+});

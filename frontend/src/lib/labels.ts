@@ -1,4 +1,18 @@
-export function formatBatchStatus(status: string): string {
+type BatchDates = { effective_from?: string | null; effective_to?: string | null };
+
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/**
+ * Trạng thái bảng giá. Bảng ACTIVE nhưng đã qua ngày hết hạn (hoặc chưa tới ngày hiệu lực) thì
+ * hệ thống không dùng để báo giá, nên không được ghi "Đang áp dụng". So ngày theo UTC như server.
+ */
+export function formatBatchStatus(status: string, dates?: BatchDates, today = new Date().toISOString().slice(0, 10)): string {
+  if (status === 'ACTIVE' && dates?.effective_to && dates.effective_to.slice(0, 10) < today) {
+    return `Hết hạn từ ${ddmm(dates.effective_to.slice(0, 10))}, không dùng báo giá`;
+  }
+  if (status === 'ACTIVE' && dates?.effective_from && dates.effective_from.slice(0, 10) > today) {
+    return `Chờ hiệu lực từ ${ddmm(dates.effective_from.slice(0, 10))}`;
+  }
   switch (status) {
     case 'ACTIVE':
       return 'Đang áp dụng (P0)';

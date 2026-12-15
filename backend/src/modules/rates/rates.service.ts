@@ -1,6 +1,8 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
+import { PARTNER_CATALOG } from '@domain/partner-code';
+import { unitAllin } from '@domain/unit-allin';
 
 @Injectable()
 export class RatesService {
@@ -17,19 +19,14 @@ export class RatesService {
     };
   }
 
-  private resolvePartnerDisplayName(partnerId: string): string {
-    const partnerMap: Record<string, string> = {
-      NAM_DE: 'NAM ĐẾ LOGISTICS',
-      KANGO: 'KANGO LOGISTICS',
-      LOGASIA: 'LOGASIA LOGISTICS',
-      SPT: 'SPT EXPRESS',
-    };
-    return partnerMap[partnerId] || partnerId;
+  private resolvePartnerDisplayName(partnerId: string, receiptName?: string | null): string {
+    return PARTNER_CATALOG[partnerId] || receiptName?.trim() || partnerId;
   }
 
   async getRates(region = 'ALL', maxWeight = 50, partnerId?: string) {
     const whereClause: Record<string, unknown> = {
-      weightTo: { lte: maxWeight },
+      // Lọc theo cân bắt đầu của nấc: nấc "1001+" (lưu tới 99999) vẫn phải hiện
+      weightFrom: { lte: maxWeight },
       ruleCheckStatus: { not: 'ERROR' },
       batch: this.buildActiveBatchFilter(),
     };
@@ -45,12 +42,13 @@ export class RatesService {
     const items = await this.prisma.candidateItem.findMany({
       where: whereClause,
       orderBy: [{ weightFrom: 'asc' }, { partnerId: 'asc' }],
+      include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
     });
 
-    return items.map((r) => ({
+    return items.map(({ batch, ...r }) => ({
       id: r.id,
       partner_id: r.partnerId,
-      partner_name: this.resolvePartnerDisplayName(r.partnerId),
+      partner_name: this.resolvePartnerDisplayName(r.partnerId, batch?.receipt?.partnerName),
       carrier_code: r.carrierCode || 'SPECIAL_LINE',
       service_code: r.serviceCode,
       service_name: r.serviceName,
@@ -65,6 +63,10 @@ export class RatesService {
       vat_status: r.vatStatus || 'UNKNOWN',
       vat_rate_percent: r.vatRatePercent,
       baseline_allin: r.baselineAllinRate,
+      ...(() => {
+        const u = unitAllin(r, new Date().toISOString().slice(0, 10));
+        return { unit_allin: u.value, allin_lock_reason: u.lockReason };
+      })(),
       provenance: {
         type: r.provenanceType || 'EXCEL_CELL',
         sheet_name: r.sourceSheetName,

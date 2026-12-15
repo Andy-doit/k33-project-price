@@ -210,6 +210,9 @@ export interface RateItem {
   vat_status?: string | null;
   vat_rate_percent?: number | null;
   baseline_allin?: number | null;
+  /** Đơn giá gồm PPXD + VAT; null khi thiếu thông tin (xem allin_lock_reason) */
+  unit_allin?: number | null;
+  allin_lock_reason?: string | null;
   provenance?: {
     type?: string;
     sheet_name?: string;
@@ -554,6 +557,10 @@ export interface CompareQuoteOption {
   export_block_reason: string | null;
   /** Tin nhắn gửi khách do máy chủ dựng; null khi bị chặn */
   customer_message: string | null;
+  /** Ngày hết hạn bảng giá đại lý (YYYY-MM-DD) */
+  price_list_valid_to?: string | null;
+  /** Nơi nhận hàng (TP.HCM, Hà Nội) nếu nhận ra được */
+  origin?: string | null;
 }
 
 export interface CompareQuotesResponse {

@@ -304,18 +304,6 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           payload: { fuel_status: 'INCLUDED', fuel_rate_percent: 0 },
         },
         {
-          label: 'Chưa gồm PPXD — 18%',
-          value: 'FUEL_EXCL_18',
-          action: 'SET_FUEL',
-          payload: { fuel_status: 'EXCL', fuel_rate_percent: 18 },
-        },
-        {
-          label: 'Chưa gồm PPXD — 22%',
-          value: 'FUEL_EXCL_22',
-          action: 'SET_FUEL',
-          payload: { fuel_status: 'EXCL', fuel_rate_percent: 22 },
-        },
-        {
           label: 'Miễn PPXD (0%)',
           value: 'FUEL_EXCL_0',
           action: 'SET_FUEL',
@@ -492,18 +480,6 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
                 action: 'SET_SURCHARGE_AMOUNT',
                 payload: { rule_status: 'HOLD' },
               },
-              {
-                label: '650.000đ / lô (PER_SHIPMENT)',
-                value: 'AMT_650000_SHIP',
-                action: 'SET_SURCHARGE_AMOUNT',
-                payload: { surcharge_amount: 650000, surcharge_unit: 'PER_SHIPMENT', rule_status: 'APPROVED' },
-              },
-              {
-                label: '25.000đ / kg (PER_KG)',
-                value: 'AMT_25000_KG',
-                action: 'SET_SURCHARGE_AMOUNT',
-                payload: { surcharge_amount: 25000, surcharge_unit: 'PER_KG', rule_status: 'APPROVED' },
-              },
             ],
         isResolvedNow: rule.ruleStatus === 'HOLD' || (rule.surchargeAmount > 0 && rule.surchargeUnit !== 'UNKNOWN_AMOUNT'),
       });
@@ -590,22 +566,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
             action: 'SET_SURCHARGE_AMOUNT',
             payload: { rule_status: 'HOLD' },
           },
-          ...(grp.fees.size === 0
-            ? [
-                {
-                  label: '650.000đ / lô (PER_SHIPMENT)',
-                  value: 'AMT_650000_SHIP',
-                  action: 'SET_SURCHARGE_AMOUNT' as const,
-                  payload: { surcharge_amount: 650000, surcharge_unit: 'PER_SHIPMENT', rule_status: 'APPROVED' },
-                },
-                {
-                  label: '25.000đ / kg (PER_KG)',
-                  value: 'AMT_25000_KG',
-                  action: 'SET_SURCHARGE_AMOUNT' as const,
-                  payload: { surcharge_amount: 25000, surcharge_unit: 'PER_KG', rule_status: 'APPROVED' },
-                },
-              ]
-            : grp.missingFee === 0
+          ...(grp.fees.size > 0 && grp.missingFee === 0
               ? [
                   {
                     label: 'Đúng với file — duyệt cả nhóm',

@@ -40,7 +40,7 @@ export function OfflineStatusBar() {
     >
       <WifiOff className="w-4 h-4 shrink-0" />
       <span>
-        Mất kết nối mạng — Giá cước và Kho P0 không dùng dữ liệu cũ (NetworkOnly) để đảm bảo an toàn báo giá.
+        Mất kết nối mạng — hệ thống không dùng giá cũ đã lưu, để tránh báo sai giá.
       </span>
     </div>
   );

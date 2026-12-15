@@ -17,6 +17,7 @@ import { decodeParserMeta } from '@modules/intake/intake.service';
 import { applySheetFixedFx } from '@domain/sheet-fx';
 import { buildCustomerView, isLocalDelivery } from './customer-view';
 import { buildCustomerMessage } from './customer-message';
+import { originOf, ORIGIN_LABEL } from '@domain/origin';
 import { exportBlockReason } from '@domain/export-gate';
 import { compareOptions, topPerCurrency } from './option-order';
 import {
@@ -1120,9 +1121,13 @@ export class QuoteService {
 
     const allRates = await this.prisma.candidateItem.findMany({
       where: whereRates,
-      include: { batch: { select: { receiptId: true } } },
+      include: { batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true } } } } },
       orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
     });
+    // Hạn bảng giá và nơi nhận hàng của từng đợt, để tin nhắn khách ghi hạn báo giá và kho nhận
+    const batchInfo = new Map(
+      allRates.map((r) => [r.batchId, { validTo: r.batch?.effectiveTo ?? null, filename: r.batch?.receipt?.sourceFilename ?? '' }]),
+    );
     // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
     const rawRates = allRates.filter(
       (r) => !isLocalDelivery(r.destZone) && destinationMatch(input.country || '', r) !== 'OTHER_COUNTRY',
@@ -1376,6 +1381,11 @@ export class QuoteService {
           assumptions: res.assumptions,
           sheet_name: res.provenance.sheetName,
           cell_address: res.provenance.cellAddress,
+          price_list_valid_to: batchInfo.get(svcRates[0].batchId)?.validTo ?? null,
+          origin: (() => {
+            const o = originOf(`${batchInfo.get(svcRates[0].batchId)?.filename ?? ''} ${res.serviceName} ${res.provenance.sheetName ?? ''}`);
+            return o ? ORIGIN_LABEL[o] : null;
+          })(),
         });
       } catch {
         // Skip unmatched service
@@ -1435,7 +1445,7 @@ export class QuoteService {
         return {
           ...option,
           export_block_reason: blocked,
-          customer_message: blocked ? null : buildCustomerMessage(option, sorted, input),
+          customer_message: blocked ? null : buildCustomerMessage(option, sorted, { ...input, today: new Date().toISOString().slice(0, 10) }),
         };
       }),
     };
@@ -1804,10 +1814,10 @@ export class QuoteService {
     const items = await this.prisma.candidateItem.findMany({
       where: { serviceCode: { in: Array.from(new Set(codes)) } },
       distinct: ['serviceCode'],
-      select: { serviceCode: true, carrierCode: true, destZone: true, sourceSheetName: true },
+      select: { serviceCode: true, serviceName: true, carrierCode: true, destZone: true, sourceSheetName: true },
     });
     return new Map(
-      items.map((i) => [i.serviceCode, [i.destZone, i.sourceSheetName, i.carrierCode].filter((t): t is string => Boolean(t))]),
+      items.map((i) => [i.serviceCode, [i.destZone, i.sourceSheetName, i.carrierCode, i.serviceName].filter((t): t is string => Boolean(t))]),
     );
   }
 

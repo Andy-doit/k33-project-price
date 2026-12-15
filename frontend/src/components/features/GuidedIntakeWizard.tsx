@@ -258,7 +258,7 @@ export function GuidedIntakeWizard({
       setGeneratedSkill(skill);
       onNotify({
         type: 'success',
-        message: `Đã tạo ${skill.skill_code} ở dạng Nháp. Bộ này chưa tự điền cho file sau cho đến khi bạn vào Skill đại lý → Hệ thống tự ghi nhớ và bấm "Kích hoạt".`,
+        message: `Đã tạo ${skill.skill_code} ở dạng Nháp. Bộ này chưa tự điền cho file sau cho đến khi bạn vào Ghi nhớ theo đại lý → Hệ thống tự ghi nhớ và bấm "Kích hoạt".`,
       });
     } catch (err) {
       onNotify({
@@ -682,7 +682,7 @@ export function GuidedIntakeWizard({
                         onClick={() => void onActivateBatch()}
                       >
                         <Play className="w-3.5 h-3.5" />
-                        {isActivating ? 'Đang kích hoạt...' : 'Kích hoạt lên Kho P0'}
+                        {isActivating ? 'Đang kích hoạt...' : 'Áp dụng bảng giá'}
                       </Button>
                     )}
                   </div>

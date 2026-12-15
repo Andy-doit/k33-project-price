@@ -4,7 +4,28 @@
 
 Cài đặt và chạy: [README](../README.md). Sơ đồ kiến trúc, trình tự, dữ liệu: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
-## Mới cập nhật (15/12/2026, đợt 2)
+## Mới cập nhật (15/12/2026, đợt 3: sửa lỗi tồn đọng)
+
+| Việc | Tóm tắt | Xem |
+|---|---|---|
+| Bảng P0 gồm VAT | `domain/unit-allin.ts`: đơn giá trọn gói = gốc + PPXD + VAT; thiếu gì thì trả `allin_lock_reason`, không đoán. Phí cố định theo lô không quy ra đơn giá (báo giá theo lô mới cộng) | `rates.service.ts` |
+| Không ẩn nấc cân lớn | `GET /rates` lọc theo cân **bắt đầu** của nấc, nấc "1001+" (lưu tới 99999) vẫn hiện | `rates.service.ts` |
+| Tên đại lý | Lấy từ danh mục, không có thì lấy tên lúc nạp, không hiện mã | `rates.service.ts` |
+| File 0 dòng giá | Báo lỗi ngay, không tạo bảng rỗng nằm mãi ở "Chờ duyệt"; file gốc vẫn lưu | `intake.service.ts` |
+| Tên người duyệt | Duyệt, kích hoạt, hủy qua API bắt buộc `reviewer_name` khác rỗng | `ApproveBatchDto` |
+| Nhãn bảng hết hạn | `formatBatchStatus(status, dates)`: ACTIVE quá hạn ghi "Hết hạn từ…", chưa tới ngày ghi "Chờ hiệu lực từ…" | `lib/labels.ts` |
+| Thẻ "rẻ nhất" | Tên = hãng + hình thức giao; trùng tên thì đánh "phương án 1, 2…" | `TopServices.tsx` |
+| Nặng hơn mà rẻ hơn | `domain/break-weight.ts`: nấc trên rẻ hơn thì thêm gợi ý `BREAK_WEIGHT_CHEAPER` cho sales; **không tự đổi giá** (đại lý có thể vẫn thu theo nấc) | mục 7 |
+| VAT 8% sau 2026 | `domain/vat-policy.ts`: ngày gửi từ 01/01/2027 mà sheet ghi 8% thì khóa, không tự đổi 10%. Có văn bản gia hạn thì sửa `REDUCED_VAT_UNTIL` | mục 7 |
+| Tin nhắn gửi khách | Thêm "Nhận hàng tại: kho …" (`domain/origin.ts` trên tên file + tiêu đề bảng), "Loại hàng áp dụng" (`publicCommodity`, chỉ từ danh sách đã biết), "Báo giá có hiệu lực đến" = hôm nay + 7 ngày, không quá hạn bảng giá | `customer-message.ts` |
+| Màn so sánh: kích thước, lọc loại hàng | Ô Dài/Rộng/Cao mỗi kiện (đủ cả ba mới gửi); bảng giá có giá riêng theo loại hàng thì hiện nút lọc, dòng không ghi loại hàng là giá chung nên luôn giữ | `CompareQuotesTab.tsx` |
+| Chữ trên menu | Bỏ "P0/P1", "Skill": So sánh giá, Bảng giá đang dùng, Ghi nhớ theo đại lý, Phiên bản & vùng giá, Cài đặt AI. Ô chọn phụ thu đổi tên "Phụ thu mặt hàng" | `app/page.tsx` |
+| Lý do khóa ở màn so sánh | Dòng bị khóa hiện lý do; thông báo ngoài phạm vi ghi tên sheet thay mã dịch vụ | `CompareQuotesTab.tsx` |
+| Nhập mức % / mức phí | Câu hỏi PPXD, VAT, phụ phí không còn mức gợi ý sẵn; gõ tay có kiểm (0–100%, phí > 0, đơn vị, tiền tệ). "Điền theo file trước" chỉ điền sẵn, vẫn phải xác nhận | mục 6 |
+
+**Đổi API** `GET /rates`: thêm `unit_allin`, `allin_lock_reason`. `quotes/compare`: mỗi phương án thêm `price_list_valid_to`, `origin`. `POST /intake/batches/:id/(approve|activate|reject)`: `reviewer_name` bắt buộc. Không đổi cấu trúc DB.
+
+## Đợt 2 (15/12/2026)
 
 | Việc | Tóm tắt | Xem |
 |---|---|---|
@@ -150,6 +171,8 @@ Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều
 - dòng chưa rõ PPXD hoặc VAT (trừ sheet đã được chọn "giữ khoá" PPXD: chốt được bảng nhưng dòng đó không ra báo giá);
 - cảnh báo bắt buộc xác nhận chưa được bấm "Đúng rồi", gồm cả giá thay đổi so với bản trước.
 
+Hệ thống không gợi ý sẵn mức % PPXD hay mức phí: người duyệt gõ đúng số đại lý báo (mức % từ 0 đến 100; phí lớn hơn 0, kèm đơn vị và loại tiền), hoặc chọn giữ khoá. Sheet trùng tên với file trước của cùng đại lý có nút "Điền theo file trước" (chỉ điền, người duyệt vẫn bấm xác nhận).
+
 Màn duyệt gộp việc cùng loại: PPXD, VAT, phí vùng xa theo nhóm, và các câu "giữ lại" cùng loại (`frontend/src/lib/bulk-keep.ts`). Nút ghi cả nhóm gọi API từng câu một, hỏng giữa chừng thì báo đã ghi đến đâu.
 
 **Khoản "duyệt khi cần"** (`domain/rule-review.ts`): phụ thu mặt hàng, phí nhập khẩu, điều khoản, miễn trừ, giới hạn. Không chặn duyệt bảng, nhưng chưa duyệt thì không được dùng: loại hàng vẫn hiện với nhãn "(chưa duyệt)" và chọn vào sẽ khoá báo giá.
@@ -193,6 +216,8 @@ Giá gốc bằng 0 thì khoá báo giá; sửa tay cũng không nhập được
 - còn phí ghi trong file chưa cộng vào giá (phí bắt buộc, biến động/cao điểm, trucking).
 
 Thiếu nước nhận, mã bưu chính hoặc kích thước thì ghi "giá tạm tính". Giá chỉ áp cho một khu vực hoặc loại hàng thì kèm câu nhắc.
+
+Tin nhắn và phiếu ghi "Kho đến kho" hoặc "Giao tận nơi" khi tên dịch vụ trong file nói rõ (`publicDeliveryScope`).
 
 Khoá này không che giá với nhân viên: số vẫn hiện trên màn hình nội bộ, gõ tay lại để gửi thì hệ thống không ngăn được.
 
@@ -274,15 +299,17 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 
 ## 12. Hạn chế đã biết
 
-- Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai. Chỉ chạy nội bộ.
+- Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai (bắt buộc có, nhưng không kiểm là ai). Chỉ chạy nội bộ.
+- Ảnh, PDF không tự nhận ra nhà cung cấp (tên file thường là số); phải chọn trong danh sách khi nạp.
 - Bộ đọc đoán bố cục bằng quy tắc rút từ các file đã có. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
 - Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa dùng để tính; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
 - Giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam chưa báo giá được (chỉ tra ở file gốc).
 - Ảnh bảng giá chỉ đọc được khi bật AI. Ảnh, khung chữ chèn **trong file Excel** không được đọc, chỉ cảnh báo.
 - Hai người sửa cùng một dòng thì người sau thắng (lịch sử vẫn ghi đủ).
-- Bảng quá hạn vẫn hiện "Đang áp dụng", chỉ là không ra giá.
-- File đọc ra 0 dòng vẫn tạo một đợt (không chốt duyệt được).
+- Cân lẻ rơi vào khe giữa hai nấc (vd 30,2 kg giữa 2–30 và 31–100) vẫn bị khóa; quy tắc làm tròn của từng đại lý chưa chốt.
+- VAT chưa tách theo ngày: từ 01/01/2027 Ops phải tạo bản chỉnh sửa để đổi mức VAT các sheet đang 8%. VAT trên hóa đơn K33 (có thể khác VAT đại lý, cước quốc tế có thể 0%) chờ kế toán chốt.
+- Loại hàng chỉ nhận theo danh sách tên đã biết (`publicCommodity`); tên lạ thì dòng đó coi như giá chung.
 - Chưa thử: ảnh mờ hoặc nghiêng, file PDF thật, hết ổ đĩa.
 - Giá mới đối chiếu với file gốc, **chưa có người nắm giá xác nhận**.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.

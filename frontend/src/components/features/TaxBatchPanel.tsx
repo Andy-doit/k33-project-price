@@ -58,6 +58,17 @@ export function TaxBatchPanel({
     setChoices((all) => ({ ...all, [q.id]: { ...(all[q.id] ?? initial(q)), ...next } }));
   const ready = questions.filter((q) => isFilled(choiceOf(q)));
   const saysExcluded = questions.filter((q) => initial(q).mode === 'EXCL');
+  const key = category === 'FUEL' ? 'fuel' : 'vat';
+  /** Đáp án người duyệt đã chọn ở file trước của cùng đại lý, cho sheet cùng tên */
+  const previousOf = (q: ClarificationQuestionItem) => q.suggested_options.find((o) => o.label.includes('giống lần trước'));
+  const withPrevious = questions.filter((q) => previousOf(q));
+  const usePrevious = (q: ClarificationQuestionItem) => {
+    const payload = previousOf(q)?.payload as Record<string, unknown> | undefined;
+    if (!payload) return;
+    set(q, { mode: payload[`${key}_status`] as Mode, rate: String(payload[`${key}_rate_percent`] ?? '') });
+  };
+  // Chỉ điền vào bảng; người duyệt xem lại rồi mới bấm Xác nhận
+  const usePreviousAll = () => withPrevious.forEach(usePrevious);
 
   // Chỉ điền vào bảng; sheet file đã ghi "chưa gồm" không bị đổi thành "đã gồm"
   const setEvery = (next: Partial<Choice>) => {
@@ -87,7 +98,6 @@ export function TaxBatchPanel({
     setError('');
     setSaving(true);
     let done = 0;
-    const key = category === 'FUEL' ? 'fuel' : 'vat';
     try {
       for (const q of ready) {
         const choice = choiceOf(q);
@@ -133,6 +143,17 @@ export function TaxBatchPanel({
           {split.isPending ? 'Đang đọc…' : 'Điền vào bảng'}
         </Button>
       </form>
+
+      {withPrevious.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-blue-950">
+          <span className="flex-1">
+            {withPrevious.length}/{questions.length} sheet đã có đáp án ở file trước của đại lý này. Điền vào bảng để xem lại, chưa ghi gì.
+          </span>
+          <Button variant="secondary" type="button" onClick={usePreviousAll}>
+            Điền theo file trước ({withPrevious.length} sheet)
+          </Button>
+        </div>
+      )}
 
       <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
         {questions.length > 1 && (
@@ -196,11 +217,7 @@ export function TaxBatchPanel({
                 <Button
                   variant="link"
                   type="button"
-                  onClick={() => {
-                    const payload = previous.payload as Record<string, unknown>;
-                    const key = category === 'FUEL' ? 'fuel' : 'vat';
-                    set(q, { mode: payload[`${key}_status`] as Mode, rate: String(payload[`${key}_rate_percent`] ?? '') });
-                  }}
+                  onClick={() => usePrevious(q)}
                 >
                   Dùng {previous.label}
                 </Button>

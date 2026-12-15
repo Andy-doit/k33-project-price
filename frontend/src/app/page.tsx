@@ -43,19 +43,19 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     subtitle: 'Kiểm tra giá đọc từ file của nhà cung cấp trước khi dùng để báo giá.',
   },
   skills: {
-    title: 'Bộ Skill Đại Lý',
-    subtitle: 'Quản lý, kiểm tra và xuất file (.md / .json) các bộ Skill đã học từ quy trình hỏi-đáp.',
+    title: 'Ghi Nhớ Theo Đại Lý',
+    subtitle: 'Câu trả lời đã duyệt của từng đại lý, dùng để điền sẵn cho file sau.',
   },
   catalog: {
-    title: 'Phiên Bản & Bản Đồ Zone',
-    subtitle: 'Theo dõi lịch sử phiên bản bảng giá đối tác và tra cứu Zone DHL/UPS theo quốc gia.',
+    title: 'Phiên Bản & Vùng Giá',
+    subtitle: 'Lịch sử các bản bảng giá của đại lý và tra nước nào thuộc vùng (zone) giá nào.',
   },
   rates: {
-    title: 'Kho Bảng Giá P0',
-    subtitle: 'Tra cứu các bảng cước đang áp dụng theo từng tuyến và mức cân.',
+    title: 'Bảng Giá Đang Dùng',
+    subtitle: 'Đơn giá trọn gói (gồm PPXD + VAT) của các bảng giá đang áp dụng, theo tuyến và mức cân.',
   },
   compare: {
-    title: 'So Sánh Giá Đa Hãng (P1)',
+    title: 'So Sánh Giá',
     subtitle: 'Tìm tuyến rẻ nhất giữa các hãng theo nước nhận và copy báo giá gửi khách.',
   },
   quote: {
@@ -67,7 +67,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     subtitle: 'Tra cứu lại các phiếu báo giá đã phát hành và in/xuất PDF gửi khách.',
   },
   'ai-settings': {
-    title: 'Quản Lý API Key & AI',
+    title: 'Cài Đặt AI',
     subtitle: 'Chọn AI đọc bảng giá và nhập API Key.',
   },
 };
@@ -150,15 +150,15 @@ export default function Home() {
           icon: FileSpreadsheet,
           badge: pendingBatchesCount > 0 ? pendingBatchesCount : undefined,
         },
-        { id: 'skills', label: 'Skill đại lý', icon: BookOpen },
-        { id: 'catalog', label: 'Phiên bản & Zone', icon: Globe },
+        { id: 'skills', label: 'Ghi nhớ theo đại lý', icon: BookOpen },
+        { id: 'catalog', label: 'Phiên bản & vùng giá', icon: Globe },
       ],
     },
     {
       group: 'Kinh doanh (Sales)',
       items: [
-        { id: 'compare', label: 'So sánh giá (P1)', icon: ArrowUpDown },
-        { id: 'rates', label: 'Kho bảng giá P0', icon: Layers },
+        { id: 'compare', label: 'So sánh giá', icon: ArrowUpDown },
+        { id: 'rates', label: 'Bảng giá đang dùng', icon: Layers },
         { id: 'quote', label: 'Tính giá nhanh', icon: Calculator },
         { id: 'snapshots', label: 'Lịch sử báo giá', icon: History },
       ],
@@ -168,7 +168,7 @@ export default function Home() {
       items: [
         {
           id: 'ai-settings',
-          label: 'Quản lý API Key (AI)',
+          label: 'Cài đặt AI',
           icon: KeyRound,
           badge: !isAiReady ? 'Thiếu Key' : undefined,
         },

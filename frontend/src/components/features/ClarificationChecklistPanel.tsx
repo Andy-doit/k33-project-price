@@ -40,7 +40,7 @@ export function UnifiedSkillHeaderControls({
       setGeneratedSkill(skill);
       onNotify({
         type: 'success',
-        message: `Đã tạo ${skill.skill_code} ở dạng Nháp. Bộ này chưa tự điền cho file sau cho đến khi bạn vào Skill đại lý → Hệ thống tự ghi nhớ và bấm "Kích hoạt".`,
+        message: `Đã tạo ${skill.skill_code} ở dạng Nháp. Bộ này chưa tự điền cho file sau cho đến khi bạn vào Ghi nhớ theo đại lý → Hệ thống tự ghi nhớ và bấm "Kích hoạt".`,
       });
     } catch (err) {
       onNotify({

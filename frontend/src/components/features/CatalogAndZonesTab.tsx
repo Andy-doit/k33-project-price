@@ -58,8 +58,8 @@ export function CatalogAndZonesTab() {
               <div key={b.id} className="p-4 bg-slate-50 border border-slate-200 rounded-xl h-full flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-sm text-slate-900 min-w-0 truncate">{b.partner_name}</span>
-                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${badgeClass(b.batch_status)}`}>
-                    {formatBatchStatus(b.batch_status)}
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold shrink-0 ${badgeClass(b.batch_status === 'ACTIVE' && !formatBatchStatus(b.batch_status, b).startsWith('Đang') ? 'NOT_IN_EFFECT' : b.batch_status)}`}>
+                    {formatBatchStatus(b.batch_status, b)}
                   </span>
                 </div>
                 <div className="text-slate-600 text-[11px] tabular-nums">

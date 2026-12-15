@@ -274,6 +274,14 @@ test('đại lý không nhận ra thì bị hỏi lại; "VIETNAM" không bị n
   assert.equal(receipt.partnerName, 'Đại Phát Express');
   assert(created.batchId);
 });
+test('file không có dòng giá nào thì báo rõ, không tạo bảng giá rỗng', async () => {
+  const batches = await prisma.candidateBatch.count();
+  await assert.rejects(
+    () => intakeService().processUpload(Buffer.from('ghi chu\nxin chao\n'), 'khong-co-gia.csv', 'text/csv', 'MKLOG'),
+    /Không đọc được dòng giá nào/,
+  );
+  assert.equal(await prisma.candidateBatch.count(), batches);
+});
 test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏi, duyệt thẳng bị chặn', async () => {
   const tn = path.resolve(root, '../tn');
   const buffer = fs.readFileSync(path.join(tn, 'MKLOG.xlsx'));
@@ -1354,4 +1362,28 @@ test('tỷ giá thiếu số 0 bị hỏi lại, xác nhận thì lưu được'
   assert.doesNotThrow(() => assertPlausibleRate('USD', 25, true));
   assert.doesNotThrow(() => assertPlausibleRate('usd', 26000, false));
   assert.doesNotThrow(() => assertPlausibleRate('XYZ', 3, false));
+});
+
+test('không có mức phí, mức % gợi ý sẵn; số gõ tay phải hợp lệ', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await addItem(id, { sourceSheetName: 'FUELSHEET', fuelStatus: 'UNKNOWN' });
+  await addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', chargeScope: 'MANDATORY_BASELINE', commodityCode: 'ZIP1',
+    surchargeAmount: 0, surchargeUnit: 'UNKNOWN_AMOUNT', ruleStatus: 'PENDING_REVIEW', zoneType: 'REMOTE', sourceSheetName: 'ZONE' });
+  const list = await skill.syncAndListClarifications(id);
+  const fuel = list.questions.find((q) => q.question_key === 'SHEET_FUEL:FUELSHEET');
+  const remote = list.questions.find((q) => q.question_key === 'REMOTE_ZIP_GROUP:ZONE:REMOTE');
+  assert.deepEqual(fuel.suggested_options.filter((o) => o.payload.fuel_rate_percent > 0), []);
+  assert.deepEqual(remote.suggested_options.map((o) => o.value), ['HOLD_RULE']);
+
+  await assert.rejects(() => skill.answerClarification(id, fuel.id, { payload: { fuel_status: 'EXCL', fuel_rate_percent: 150 } }), /0 đến 100/);
+  await assert.rejects(() => skill.answerClarification(id, fuel.id, { payload: { fuel_status: 'EXCL' } }), /0 đến 100/);
+  await skill.answerClarification(id, fuel.id, { payload: { fuel_status: 'EXCL', fuel_rate_percent: 12.5 } });
+  const item = await prisma.candidateItem.findFirst({ where: { batchId: id, sourceSheetName: 'FUELSHEET' } });
+  assert.equal(item.fuelRatePercent, 12.5);
+
+  await assert.rejects(() => skill.answerClarification(id, remote.id, { payload: { surcharge_amount: -5, surcharge_unit: 'PER_PACKAGE', rule_status: 'APPROVED' } }), /lớn hơn 0/);
+  await assert.rejects(() => skill.answerClarification(id, remote.id, { payload: { surcharge_amount: 5, surcharge_unit: 'PER_MOON', rule_status: 'APPROVED' } }), /Đơn vị/);
+  await skill.answerClarification(id, remote.id, { payload: { surcharge_amount: 3.5, surcharge_unit: 'PER_KG', currency: 'aud', rule_status: 'APPROVED' } });
+  const rule = await prisma.surchargeRule.findFirst({ where: { receiptId: id, ruleCategory: 'REMOTE_ZIPCODE' } });
+  assert.deepEqual([rule.surchargeAmount, rule.surchargeUnit, rule.currency, rule.ruleStatus], [3.5, 'PER_KG', 'AUD', 'APPROVED']);
 });

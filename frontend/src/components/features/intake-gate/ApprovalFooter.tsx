@@ -55,7 +55,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
           <div className="text-xs font-semibold text-slate-600">
             Trạng thái:{' '}
             <span className="font-bold text-slate-900">
-              {formatBatchStatus(currentBatch?.batch_status || '')}
+              {formatBatchStatus(currentBatch?.batch_status || '', currentBatch ?? undefined)}
             </span>
             {currentBatch?.effective_from && (
               <span className="ml-2 text-slate-500 tabular-nums">

@@ -8,8 +8,22 @@ import { Search, Download, Calculator } from 'lucide-react';
 import { useRates } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatFuelStatus, formatRegionName } from '@/lib/labels';
+import type { RateItem } from '@/types/pricing';
 
 const PAGE_SIZE = 100;
+
+function unitLabel(r: RateItem): string {
+  const cur = r.currency && r.currency !== 'VND' ? r.currency : 'đ';
+  if (r.rate_unit === 'PER_KG') return `${cur}/kg`;
+  if (r.rate_unit === 'PER_STEP') return 'mỗi 0,5 kg thêm';
+  return 'Theo mốc';
+}
+
+function vatLabel(r: RateItem): string {
+  if (r.vat_status === 'INCLUDED') return 'Đã gồm VAT';
+  if (r.vat_status === 'EXCL') return r.vat_rate_percent === null || r.vat_rate_percent === undefined ? 'Thiếu % VAT' : `VAT +${r.vat_rate_percent}%`;
+  return 'Chưa rõ VAT';
+}
 const REGIONS = ['ALL', 'USA', 'AU', 'CANADA', 'UK', 'EU', 'MULTI_ZONE'] as const;
 
 interface RatesMatrixTabProps {
@@ -45,40 +59,37 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
 
   const handleExportCsv = () => {
     const header = [
-      'Doi Tac',
-      'Tuyen',
-      'Dich Vu',
-      'Muc Can (kg)',
-      'Don Vi',
-      'Cuoc Goc (VND)',
+      'Đối tác',
+      'Tuyến',
+      'Dịch vụ / Vùng',
+      'Mức cân đến (kg)',
+      'Đơn vị',
+      'Cước gốc',
       'PPXD',
-      'Trang Thai',
-      'Gia Xuat (VND)',
-      'Sheet Nguon',
+      'VAT',
+      'Đơn giá trọn gói (gồm PPXD + VAT)',
+      exportMarkup ? `Giá bán (+${exportMarkup}%)` : 'Giá bán',
+      'Tiền tệ',
+      'Ghi chú',
+      'Vị trí trong file',
     ];
     const lines = [header.join(',')];
     for (const r of filteredRates) {
-      const base = r.base_rate ?? 0;
-      const isEligible =
-        r.fuel_status !== 'UNKNOWN' && r.baseline_allin !== null && r.baseline_allin !== undefined;
-      const statusLabel = isEligible
-        ? 'Du dieu kien su dung'
-        : r.fuel_status === 'UNKNOWN'
-          ? 'Tam khoa - Chua ro PPXD'
-          : 'Tam khoa - Thieu % PPXD';
-      const exportPriceLabel = isEligible
-        ? String(Math.round((r.baseline_allin ?? base) * (1 + exportMarkup / 100)))
-        : 'Tam khoa (Chua du dieu kien)';
+      const allin = r.unit_allin ?? null;
+      const sell = allin === null ? '' : String(Math.round(allin * (1 + exportMarkup / 100) * 100) / 100);
       const cells = [
         r.partner_name,
         formatRegionName(r.region),
         r.dest_zone || r.service_name,
         String(r.weight_kg),
-        r.rate_unit === 'PER_KG' ? 'VND/kg' : r.rate_unit === 'PER_STEP' ? 'VND moi 0,5kg them' : 'Theo moc',
-        String(base),
+        unitLabel(r),
+        String(r.base_rate ?? ''),
         formatFuelStatus(r.fuel_status),
-        statusLabel,
-        exportPriceLabel,
+        vatLabel(r),
+        allin === null ? '' : String(allin),
+        sell,
+        r.currency || 'VND',
+        allin === null ? `Tạm khóa: ${r.allin_lock_reason || 'chưa đủ thông tin'}` : 'Chưa gồm phí cố định theo lô (nếu có)',
         `${r.provenance?.sheet_name || ''} (${r.provenance?.cell_address || ''})`,
       ].map((c) => `"${String(c).replace(/"/g, '""')}"`);
       lines.push(cells.join(','));
@@ -136,7 +147,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
             value={exportMarkup}
             onChange={(e) => setExportMarkup(parseFloat(e.target.value) || 0)}
           >
-            <option value={0}>Xuất giá P0 (0%)</option>
+            <option value={0}>Giá vốn (0%)</option>
             <option value={8}>Xuất B2B (+8%)</option>
             <option value={15}>Xuất Khách lẻ (+15%)</option>
           </Select>
@@ -178,7 +189,9 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
               <Table.ColumnHeaderCell scope="col" className="text-right">Cước Gốc</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell scope="col" className="text-center">Đơn Vị</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell scope="col" className="text-center">PPXD</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell scope="col" className="text-right">ALL-IN Cơ Bản</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col" className="text-right" title="Giá gốc + PPXD + VAT. Chưa gồm phí cố định theo lô (phí giao, chứng từ…)">
+                Đơn giá trọn gói
+              </Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell scope="col" className="text-center">Vị Trí File</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell scope="col" className="text-right">Thao Tác</Table.ColumnHeaderCell>
             </Table.Row>
@@ -221,11 +234,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                   </Table.Cell>
                   <Table.Cell className="text-center whitespace-nowrap">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                      {r.rate_unit === 'PER_KG'
-                        ? `${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}/kg`
-                        : r.rate_unit === 'PER_STEP'
-                          ? 'mỗi 0,5 kg thêm'
-                          : 'Theo mốc'}
+                      {unitLabel(r)}
                     </span>
                   </Table.Cell>
                   <Table.Cell className="text-center whitespace-nowrap">
@@ -249,14 +258,16 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                       />
                       {formatFuelStatus(r.fuel_status)}
                     </span>
-                    {r.vat_status === 'UNKNOWN' && (
-                      <div className="text-[10px] font-medium text-amber-700 mt-0.5">Chưa rõ VAT</div>
-                    )}
+                    <div className={`text-[10px] font-medium mt-0.5 ${r.vat_status === 'UNKNOWN' ? 'text-amber-700' : 'text-slate-500'}`}>
+                      {vatLabel(r)}
+                    </div>
                   </Table.Cell>
                   <Table.Cell className="text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                    {r.baseline_allin
-                      ? `${r.baseline_allin.toLocaleString('vi-VN')} ${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}`
-                      : 'Tạm khóa'}
+                    {r.unit_allin !== null && r.unit_allin !== undefined ? (
+                      `${r.unit_allin.toLocaleString('vi-VN')} ${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}`
+                    ) : (
+                      <span className="font-semibold text-amber-700">Tạm khóa: {r.allin_lock_reason || 'chưa đủ thông tin'}</span>
+                    )}
                   </Table.Cell>
                   <Table.Cell className="text-center text-[11px] text-slate-500 whitespace-nowrap">
                     {r.provenance?.sheet_name} ({r.provenance?.cell_address})

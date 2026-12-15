@@ -1,4 +1,6 @@
 import { EXCLUDED_FEES } from './quote-coverage';
+import { cheaperNextBand } from './break-weight';
+import { reducedVatExpired, REDUCED_VAT_EXPIRED_REASON } from './vat-policy';
 import { packageConditionBlock } from './file-limits';
 import { NotFoundException } from '@nestjs/common';
 import {
@@ -217,7 +219,7 @@ export class DomainPricingEngine {
               const range = Number.isFinite(lo)
                 ? ` Dịch vụ này chỉ có giá từ ${lo}kg đến ${hi >= 9999 ? 'không giới hạn' : hi + 'kg'} — hãy chọn dịch vụ khác hoặc đổi cân nặng.`
                 : '';
-              return `Mức cân ${weightAndDim}kg nằm ngoài phạm vi bảng cước ${req.serviceCode}.${range}`;
+              return `Mức cân ${weightAndDim}kg nằm ngoài phạm vi bảng cước "${baseRateRow.provenance.sheetName || req.serviceCode}" (${baseRateRow.destZone}).${range}`;
             })();
       return {
         partnerId: baseRateRow.partnerId,
@@ -344,6 +346,17 @@ export class DomainPricingEngine {
           });
         }
       }
+    }
+
+    // Nặng hơn mà rẻ hơn: chỉ gợi ý con số, không tự đổi giá
+    const breakHint = cheaperNextBand(selectedRate, chargeableWeightKg, level1Raw, kgRates);
+    if (breakHint) {
+      assumptions.push({
+        code: 'BREAK_WEIGHT_CHEAPER',
+        messageVi: `Tính theo ${breakHint.weightKg} kg (nấc ${breakHint.rate.weightFrom}–${breakHint.rate.weightTo} kg) thì cước gốc rẻ hơn: ${formatMoney(roundMoney(breakHint.rawAmount, rateCurrency), rateCurrency)} so với ${formatMoney(level1Raw, rateCurrency)}. Giá trên vẫn theo đúng nấc của file; hỏi đại lý có tính theo nấc trên không trước khi báo giá thấp hơn.`,
+        priceImpact: 'LOWERS',
+        sourceRef: provPrefix,
+      });
     }
 
     const breakdown: PriceBreakdownItem[] = [];
@@ -1124,6 +1137,17 @@ export class DomainPricingEngine {
         confidence: rateConfidence,
         sourceRef: vatSrcRef,
         notes: 'Đã bao gồm VAT trong đơn giá',
+      });
+    } else if (shouldApplyVat && selectedRate.vatStatus === 'EXCL' && reducedVatExpired(selectedRate.vatRatePercent, req.shipDate)) {
+      setLockReason(REDUCED_VAT_EXPIRED_REASON);
+      breakdown.push({
+        code: 'TAX_VAT',
+        labelVi: 'Thuế GTGT (VAT)',
+        amount: 0,
+        status: 'UNKNOWN',
+        confidence: 'FROM_FILE',
+        sourceRef: vatSrcRef,
+        notes: REDUCED_VAT_EXPIRED_REASON,
       });
     } else if (selectedRate.vatStatus !== 'EXCL' ||
       (shouldApplyVat && (selectedRate.vatRatePercent === undefined || selectedRate.vatRatePercent === null))) {

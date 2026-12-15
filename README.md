@@ -17,7 +17,7 @@ cd backend
 npm ci
 cp .env.example .env        # điền khoá AI nếu có
 npm run prisma:generate
-npm run db:push             # tạo data/k33_pricing.db rỗng
+npm run db:push             # tạo data/k33_pricing.db rỗng (Windows: tắt backend trước, nếu không sẽ lỗi khoá file query_engine)
 npm run build
 npm run start:prod
 
