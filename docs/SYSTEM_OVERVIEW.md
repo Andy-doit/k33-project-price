@@ -4,18 +4,18 @@
 
 Cài đặt và chạy: [README](../README.md). Sơ đồ kiến trúc, trình tự, dữ liệu: [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 
-## Mới cập nhật (14/12/2026)
+## Mới cập nhật (15/12/2026, commit `551e874`)
 
 | Việc | Tóm tắt | Xem |
 |---|---|---|
-| Chọn cột giá theo nước, mã bưu chính | Bảng zone UPS theo nước; bảng mã bưu chính Úc, New Zealand; lọc cột châu Âu theo nước nhận | mục 7 |
-| Tên cột, hãng giao | Cột "Zone 2, 3…" nằm sau cột ghi tên UPS/DHL được giữ đúng hãng; dòng phụ phí không còn bị đọc thành số vùng | `rate-repair.ts`, `rate-tables.ts` |
-| Dòng cân | Đọc được "21kg trở lên" và dải gõ nhầm "11.-20" | `cells.ts` |
-| Phí biến động theo nước | Lưu đủ từng nước, nêu trên cảnh báo báo giá, không tự cộng | mục 7 |
-| Tra file gốc | Tìm và xem mọi dòng của file Excel ngay trên màn duyệt | mục 8 |
-| Lưu đủ dữ liệu | Mọi dòng của mọi sheet vào bảng mới `sheet_rows` | mục 8 |
+| Ảnh, PDF bảng giá | Lời nhắc mới: AI chép từng ô giá, code ghép thành mức cân. Phụ phí trên ảnh được giữ lại | mục 4 |
+| Không mất thông tin âm thầm | Báo sheet có giá mà bộ đọc không hiểu; cảnh báo ảnh, khung chữ chèn trong Excel | mục 5 |
+| Đọc đúng hơn | Giá cả kiện không bị đọc thành giá mỗi kg; cột giá không bị coi là cột cân; "chưa gồm VAT" không có chữ "bao" | `rate-repair.ts`, `rate-tables.ts` |
+| Chặn đầu vào sai | Giá 0, tỷ giá gõ nhầm, ngày hiệu lực bậy, áp dụng bảng hết hạn, file Excel hỏng | mục 4, 6, 7 |
+| Báo giá | Cột điều kiện theo cân mỗi kiện; bảng riêng một nước ghi ở tên sheet; hàng về Việt Nam từ bảng ảnh | mục 7 |
+| Chạy thử | `npm run demo`: dữ liệu riêng, mặc định không gửi gì ra ngoài | mục 13 |
 
-**Sau khi pull:** DB có thêm bảng `sheet_rows`: trong `backend` chạy `npx prisma db push` rồi `npm run build`. Không có biến môi trường mới. DB to gần gấp đôi (13 file: khoảng 290 MB lên 540 MB), bản sao lưu cũng vậy. Dữ liệu đã nạp từ trước phải nạp lại hoặc "đọc lại" mới có các cải tiến của bộ đọc.
+**Sau khi pull:** không đổi cấu trúc DB, không có biến môi trường mới. Trong `backend` chạy `npm run build`. Dữ liệu đã nạp từ trước phải nạp lại hoặc "đọc lại" mới có các cải tiến của bộ đọc. Nếu DB của bạn còn từ trước 14/12 thì chạy thêm `npx prisma db push` (bảng `sheet_rows`, mục 8).
 
 ## 1. Bài toán
 
@@ -72,6 +72,7 @@ Giao diện gọi `POST /api/v1/intake/uploads`. File vào hàng đợi (`intake
 `IntakeService.processUpload` làm theo thứ tự:
 
 1. **Nhận diện NCC** theo tham số, tên file, rồi nội dung. Không nhận ra thì từ chối, không gộp vào mã chung.
+   File `.xlsx` hỏng hoặc không phải Excel, file `.xls` cũ hay đặt mật khẩu, file quá 25 MB bị từ chối kèm lý do, không tạo đợt 0 dòng.
 2. **Chống nạp trùng** bằng SHA-256. File gốc lưu ở `storage/raw/` và không bao giờ sửa.
 3. **Code đọc file** (xem mục 5). Mọi con số giá đều do code đọc.
 4. **AI rà thêm**: hiểu cấu trúc sheet và ghi chú. Kết quả về PPXD/VAT chỉ được nhận khi câu trích có thật trong file (`verify-ai-quote.ts`). Phụ phí chỉ AI thấy được để ở `HOLD`, không cộng vào giá.
@@ -83,6 +84,14 @@ Giao diện gọi `POST /api/v1/intake/uploads`. File vào hàng đợi (`intake
 > **Chú ý về AI:** bước 4 tự chạy khi `backend/.env` có khoá. Lúc đó nội dung file được gửi ra ngoài. Muốn chạy không AI thì bỏ trống các khoá.
 
 CSV đọc bằng code. **PDF và ảnh thì AI đọc cả con số**, nên người duyệt phải soi kỹ hơn.
+
+Với ảnh và PDF (`strategies/ai-vision.strategy.ts`): AI chỉ chép lại từng ô giá (tên cột, dải cân, đơn vị, số), còn `visionItems` ghép thành mức cân bằng code.
+
+- Dòng thiếu cột, sai đơn vị, giá không dương hoặc dải cân ngược bị bỏ và nêu trong cảnh báo AI.
+- Một cột có hai giá cho cùng một mốc cân thì bỏ cả cột.
+- Phụ phí ghi trên ảnh lưu thành quy tắc `UNSUPPORTED_RULE`: báo giá liệt kê là **chưa cộng**.
+- Ảnh thường không tự nhận ra NCC: người nạp phải chọn.
+- Mỗi ảnh là một bảng theo nước (sheet `Ảnh · <NƯỚC>`); khi so giá với bản trước chỉ so ảnh cùng nước (`candidate/price-change.ts`).
 
 ## 5. Bộ đọc Excel
 
@@ -110,6 +119,13 @@ Với bảng cước, thứ tự là:
 
 Bước 7 quan trọng nhất khi sửa bộ đọc: **ô không đọc được phải được báo ra, không được biến mất.** Mỗi sheet còn ô chưa đọc sinh một câu hỏi `BLOCKER`.
 
+Hai lưới đỡ thêm cho file bố cục lạ:
+
+- `findSilentSheet`: sheet không ra dòng giá, không ra phụ phí, không có ô chưa đọc nào, nhưng có từ 4 ô trông như tiền ("150k", "1.2tr", số trơn) thì vẫn báo.
+- `findUnreadObjects` (`intake/source-workbook.ts`): ảnh từ 30 KB và khung chữ từ 40 ký tự nằm đè lên sheet không phải là ô, bộ đọc không lấy được. Mỗi file sinh một cảnh báo `UNREAD_OBJECTS` (không chặn duyệt) nêu tên sheet, để người duyệt mở file gốc xem.
+
+Kiểu chưa đọc ra giá: bảng xoay ngang cân ở hàng trên, giá theo thùng, giá viết "150k" hay đơn vị nghìn đồng, bảng tiếng Anh nhiều dòng tiêu đề. Dữ liệu vẫn lưu và được báo là chưa đọc.
+
 ## 6. Điều kiện để duyệt
 
 Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều nào:
@@ -123,6 +139,8 @@ Trong `CandidateService.approveBatch`. Từ chối nếu còn bất kỳ điều
 **Khoản "duyệt khi cần"** (`domain/rule-review.ts`): phụ thu mặt hàng, phí nhập khẩu, điều khoản, miễn trừ, giới hạn. Không chặn duyệt bảng, nhưng chưa duyệt thì không được dùng: loại hàng vẫn hiện với nhãn "(chưa duyệt)" và chọn vào sẽ khoá báo giá.
 
 Dòng bảng mã bưu chính → vùng (`ZIP_ZONE_MAP`) là dữ liệu tra cứu, không phải phụ phí: không cần duyệt, đi cùng bảng khi chốt. `tiersJson` của dòng này ghi mã dịch vụ, không phải bậc tiền.
+
+Ngày hiệu lực phải đúng dạng `YYYY-MM-DD` và có thật (`domain/iso-date.ts`), vì ngày được so sánh bằng chuỗi. Áp dụng bảng đã hết hạn bị từ chối, để không đẩy bảng đang dùng ra.
 
 Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có ba cách (`candidate/replace-scope.ts`):
 
@@ -138,10 +156,16 @@ Duyệt chưa phải là dùng. Phải bấm "Áp dụng" (`activateBatch`), có
    - **Vùng theo nước** (`domain/country-zone-match.ts`): chỉ chiều gửi đi; bảng Saver chỉ áp cho giá Saver của đúng nhóm sheet.
    - **Cột châu Âu** (`domain/europe.ts`): sheet gắn vùng chung `EU`, cột được lọc theo tên nước trong tên cột, rồi theo bảng vùng của sheet. Cột không ghi nước mà sheet cũng không có bảng vùng thì vẫn hiện. "Áo", "Ý" chỉ nhận khi người dùng gõ, không dò trong tên cột ("QUẦN ÁO", "LƯU Ý").
    - **Vùng theo mã bưu chính** (`domain/postcode-zone.ts`): chỉ áp khi đại lý gửi bảng tra cho đúng mã dịch vụ của cột giá (Úc, ví dụ `AIR-AU`) hoặc bảng "Zone Guide" (New Zealand). Sai vùng, không có trong bảng, hoặc một mã ghi nhiều vùng thì khoá và nêu lý do. Mã dịch vụ đảo hai đuôi cuối (`…-BH-TOLL` và `…-TOLL-BH`) coi là một.
+   - **Bảng riêng một nước** (`sheetNamesCountry` trong `domain/destination.ts`): tên sheet ghi nước ("LAOS-TRUCK") thì cột loại hàng trong sheet đó phục vụ nước đó. Gõ có dấu, không dấu hay tiếng Anh đều được. Hỏi giá đi Việt Nam chỉ lấy bảng đọc từ ảnh ghi đích là Việt Nam.
+   - **Điều kiện theo kiện** (`packageConditionBlock` trong `domain/file-limits.ts`): cột ghi ">90 kg/kiện" mà lô hàng không thoả thì khoá.
 2. Cân tính cước = max(cân thật, cân thể tích). Kích thước nhập cho **mỗi kiện**.
 3. Ba mức giá: cước gốc → cộng PPXD → cộng phụ phí và VAT (giá vốn). Markup cộng sau cùng.
 4. Thiếu thứ bắt buộc (PPXD, tỷ giá, vùng...) thì trả **"không báo giá được" kèm lý do**, không trả số.
 5. Mỗi lần tính lưu một `QuoteSnapshot` không sửa được.
+
+Giá gốc bằng 0 thì khoá báo giá; sửa tay cũng không nhập được giá 0 hay âm.
+
+**Tỷ giá** (`domain/fx-sanity.ts`): số ngoài khoảng hợp lý (ví dụ USD dưới 15.000) bị từ chối với câu "Tỷ giá bất thường", giao diện hỏi lại rồi gửi `confirm_unusual`. Khoảng này chỉ để bắt lỗi gõ, không phải tỷ giá tham chiếu. Ô tiền trên giao diện đọc bằng `parseMoney` (`frontend/src/lib/money.ts`).
 
 **Phí biến động theo nước** (`domain/country-fees.ts`): bảng "nước → phí/kg" nằm trong `tiersJson` của lưu ý phí biến động. Báo giá tới nước có trong bảng thì cảnh báo nêu mức phí và ô nguồn; tiền **không** được cộng, giá vẫn khoá gửi khách.
 
@@ -180,6 +204,7 @@ Không phải bảng nào cũng thành giá. Màn duyệt có nút **"Tra file g
 5. Chữ đưa cho khách không được lộ tên đại lý, giá vốn, biên lãi (`frontend/src/lib/public-quote.ts`, `backend/src/modules/quote/customer-view.ts`).
 6. Không thêm `any`, `@ts-ignore`, `eslint-disable`, `it.skip`.
 7. Đổi cách đọc file thì làm đủ mục 10.
+8. Tiền người dùng gõ vào đọc bằng `parseMoney`, không dùng `parseFloat` (đọc "25.000" thành 25).
 
 ## 10. Kiểm sau khi sửa
 
@@ -219,6 +244,8 @@ Dữ liệu đã nạp **không tự đổi** khi sửa code: phải "đọc l�
 | Cảnh báo phạm vi báo giá | `domain/quote-coverage.ts` |
 | Gọi AI, cache, chọn model | `infrastructure/ai-gateway/` |
 | Sao lưu, khôi phục | `infrastructure/backup/db-backup.ts`, `backend/scripts/restore-backup.js` |
+| Đọc ảnh, PDF | `modules/parser/strategies/ai-vision.strategy.ts`; lời nhắc ở `infrastructure/ai-gateway/ai-gateway.service.ts` |
+| Chạy demo | `backend/scripts/demo.js` |
 | Cấu trúc DB | `backend/prisma/schema.prisma` |
 | Màn duyệt | `frontend/src/components/features/IntakeGateTab.tsx` và `intake-gate/` (state ở `useIntakeGate.tsx`) |
 | Gọi API từ giao diện | `frontend/src/hooks/usePricingQueries.ts` |
@@ -232,7 +259,12 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
 - Danh sách vùng xa toàn cầu dạng dải mã (UPS, FedEx: nước, từ mã, đến mã) chưa dùng để tính; báo giá liên quan vẫn cảnh báo "chưa kiểm được vùng xa". Cần bảng dữ liệu riêng.
 - Giá theo mặt hàng và theo vùng cùng lúc, giá nguyên container, hàng nhập về Việt Nam chưa báo giá được (chỉ tra ở file gốc).
-- Ảnh bảng giá chỉ đọc được khi bật AI.
+- Ảnh bảng giá chỉ đọc được khi bật AI. Ảnh, khung chữ chèn **trong file Excel** không được đọc, chỉ cảnh báo.
+- Hai người sửa cùng một dòng thì người sau thắng (lịch sử vẫn ghi đủ).
+- Bảng quá hạn vẫn hiện "Đang áp dụng", chỉ là không ra giá.
+- File đọc ra 0 dòng vẫn tạo một đợt (không chốt duyệt được).
+- Chưa thử: ảnh mờ hoặc nghiêng, file PDF thật, hết ổ đĩa.
+- Giá mới đối chiếu với file gốc, **chưa có người nắm giá xác nhận**.
 - Nhiều file không ghi PPXD hoặc VAT nên phải hỏi NCC mới báo giá được.
 - Đọc file chạy chung tiến trình với API, tốn bộ nhớ (khoảng 1,5 GB khi nạp liền nhiều file).
 - `clarification-sync.ts`, `quote.service.ts`, `ai-gateway.service.ts`, `intake.service.ts` còn lớn.
@@ -240,6 +272,7 @@ Danh sách API: `http://127.0.0.1:3001/api/docs`.
 
 ## 13. Vận hành
 
+- **Demo / chạy thử:** trong `backend`, `npm run build` rồi `npm run demo` (thêm `-- --reset` để xoá làm lại), bật `frontend` như thường. Dữ liệu ở `data/demo`, không đụng DB thật. Mặc định mọi lệnh gọi ra ngoài máy bị chặn; `-- --ai` mới gửi nội dung file cho nhà cung cấp AI. Tắt backend thường trước vì cùng cổng 3001.
 - **Sao lưu:** lúc khởi động và mỗi 6 giờ khi dữ liệu đổi, vào `data/backups/`, giữ 10 bản.
 - **Khôi phục:** tắt máy chủ, trong `backend` chạy `npm run db:restore -- <tên file>`. Không kèm tên thì liệt kê các bản.
 - **Báo giá mẫu:** `npm run samples:make` tạo `data/bao-gia-mau/mau.csv`; người phụ trách đánh dấu ca đúng; `npm run samples:check` tính lại trên bản sao DB và báo ca lệch.

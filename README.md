@@ -45,6 +45,7 @@ cd frontend && npm test     # không cần file mẫu
 Chạy trong `backend`:
 
 ```bash
+npm run demo                   # chạy thử trên dữ liệu riêng data/demo, không gọi AI (cần build trước)
 npm run db:restore -- <file>   # tắt máy chủ trước; không kèm tên thì liệt kê bản sao lưu
 npm run samples:make           # tạo data/bao-gia-mau/mau.csv để đánh dấu ca đúng
 npm run samples:check          # tính lại các ca đã đánh dấu
