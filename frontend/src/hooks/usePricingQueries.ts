@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { fetchApi, isEditConflict } from '@/lib/api-client';
+import { trackUpload } from '@/lib/upload-tray';
 import { actorName } from '@/lib/assistant';
 import type {
   ReadinessResponse,
@@ -460,7 +461,11 @@ export function useUploadFileMutation() {
         { method: 'POST', body: formData },
       );
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['upload-jobs'] }),
+    onSuccess: (job, { file }) => {
+      // Mọi lượt gửi đều hiện ở khung tiến độ góc dưới phải, kể cả khi người dùng chuyển màn
+      trackUpload(job.id, file);
+      return queryClient.invalidateQueries({ queryKey: ['upload-jobs'] });
+    },
   });
 }
 

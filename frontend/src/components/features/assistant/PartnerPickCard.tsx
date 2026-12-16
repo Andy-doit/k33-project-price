@@ -13,22 +13,27 @@ interface Props {
   busy: boolean;
   onSend: (partnerId: string) => void;
   onDrop: () => void;
+  /** Trong khung tiến độ: không viền riêng, theo dòng của danh sách */
+  compact?: boolean;
 }
 
 /**
  * File không tự nhận ra đại lý (thường là ảnh, PDF): hỏi ngay ở màn đầu, giữ sẵn file để đọc lại
  * mà không phải chọn file lần nữa.
  */
-export function PartnerPickCard({ file, reason, busy, onSend, onDrop }: Props) {
+export function PartnerPickCard({ file, reason, busy, onSend, onDrop, compact }: Props) {
   const { data: partners = [] } = usePartners();
   const [partnerId, setPartnerId] = useState('');
   const [newName, setNewName] = useState('');
   const chosen = partnerId === NEW ? newName.trim() : partnerId;
   const fileName = file.name.normalize('NFC');
   return (
-    <li className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm">
+    <li className={`space-y-2 bg-amber-50 px-4 py-3 text-left text-sm ${compact ? '' : 'rounded-xl border border-amber-300'}`}>
       <p className="font-semibold text-slate-900">
-        File này của đại lý nào? <span className="font-normal text-slate-600 [overflow-wrap:anywhere]">{fileName}</span>
+        File này của đại lý nào?{' '}
+        <span className={`font-normal text-slate-600 ${compact ? 'block truncate' : '[overflow-wrap:anywhere]'}`} title={fileName}>
+          {fileName}
+        </span>
       </p>
       <p className="text-xs text-slate-700">{reason}</p>
       <div className="flex flex-wrap items-center gap-2">

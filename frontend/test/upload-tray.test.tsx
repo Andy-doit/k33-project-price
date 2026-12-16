@@ -1,0 +1,68 @@
+import React from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Theme } from '@radix-ui/themes';
+import { UploadTray } from '@/components/features/UploadTray';
+import { trackUpload } from '@/lib/upload-tray';
+import type { UploadJob } from '@/types/pricing';
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+const job = (over: Partial<UploadJob>): UploadJob => ({
+  id: 'j', filename: 'bang-gia.xlsx', status: 'DONE', created_at: new Date().toISOString(),
+  started_at: null, finished_at: null, error: null, result: null, ...over,
+});
+
+const mount = (jobs: UploadJob[], onOpen = vi.fn()) => {
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(String(url).includes('/intake/uploads') ? jobs : [])),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Theme>
+        <UploadTray onOpen={onOpen} onNotify={() => undefined} />
+      </Theme>
+    </QueryClientProvider>,
+  );
+  return onOpen;
+};
+
+describe('khung tiến độ đọc file', () => {
+  it('hiện file đang đọc ở mọi màn, thu gọn vẫn thấy tiến độ', async () => {
+    trackUpload('a');
+    mount([job({ id: 'a', status: 'RUNNING', started_at: new Date().toISOString(), filename: 'KANGO.xlsx' }), job({ id: 'b', filename: 'khac.xlsx' })]);
+    await screen.findByText('KANGO.xlsx');
+    // file 'b' không gửi từ tab này và đã xong: không hiện
+    expect(screen.queryByText('khac.xlsx')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Thu gọn'));
+    expect(screen.getByRole('button', { name: /Đang đọc 1 file/ })).toBeTruthy();
+    expect(screen.queryByText('KANGO.xlsx')).toBeNull();
+  });
+
+  it('đọc xong có nút Mở, không tự chuyển màn; đóng thì ẩn file đã xong', async () => {
+    trackUpload('a');
+    const onOpen = mount([job({ id: 'a', result: { batchId: 'B1', totalRows: 120 } as never })]);
+    await screen.findByText('Xong: 120 giá');
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mở' }));
+    expect(onOpen).toHaveBeenCalledWith('B1');
+    fireEvent.click(screen.getByLabelText('Đóng'));
+    expect(screen.queryByText('bang-gia.xlsx')).toBeNull();
+  });
+
+  it('file không nhận ra đại lý: hỏi đại lý ngay trong khung', async () => {
+    trackUpload('c', new File(['x'], 'anh.jpg', { type: 'image/jpeg' }));
+    mount([job({ id: 'c', status: 'FAILED', filename: 'anh.jpg', error: 'Không nhận ra nhà cung cấp từ file. Hãy chọn nhà cung cấp, hoặc ...' })]);
+    await screen.findByText(/File này của đại lý nào/);
+    expect(screen.getByText('1 file cần chọn đại lý')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Đọc file này' })).toBeTruthy();
+  });
+});

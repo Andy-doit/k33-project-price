@@ -23,6 +23,7 @@ import {
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
 import { UploadDrawer } from '@/components/features/UploadDrawer';
+import { UploadTray } from '@/components/features/UploadTray';
 import { SkillsScreen } from '@/components/features/SkillsScreen';
 import { AppSidebar } from '@/components/blocks/AppSidebar';
 import { AiConfigModal } from '@/components/blocks/AiConfigModal';
@@ -306,7 +307,7 @@ export default function Home() {
                       : 'bg-blue-50 border-blue-200 text-blue-900'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   {notice.type === 'success' ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   ) : notice.type === 'error' ? (
@@ -314,7 +315,7 @@ export default function Home() {
                   ) : (
                     <Info className="w-4 h-4 text-blue-600 shrink-0" />
                   )}
-                  <span>{notice.message}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{notice.message}</span>
                 </div>
                 <Button variant="icon"
                   type="button"
@@ -407,6 +408,14 @@ export default function Home() {
         onOpenAiConfig={() => {
           setUploadOpen(false);
           navigateTo('ai-settings');
+        }}
+        onNotify={setNotice}
+      />
+
+      <UploadTray
+        onOpen={(batchId) => {
+          setSelectedBatchId(batchId);
+          navigateTo('assistant');
         }}
         onNotify={setNotice}
       />

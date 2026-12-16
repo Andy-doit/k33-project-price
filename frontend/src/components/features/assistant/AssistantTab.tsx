@@ -12,7 +12,6 @@ import {
   useExpiringTables,
   useReparseBatchMutation,
   useUploadFileMutation,
-  useUploadJobs,
 } from '@/hooks/usePricingQueries';
 import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
 import { answeredQuestions, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
@@ -23,7 +22,6 @@ import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
-import { PartnerPickCard } from './PartnerPickCard';
 
 interface Props {
   selectedBatchId: string;
@@ -56,55 +54,29 @@ const NOT_READ = ['AI_UNAVAILABLE', 'INGESTING'];
 
 function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
   const upload = useUploadFileMutation();
-  const { data: jobs = [] } = useUploadJobs();
   const { data: batches = [] } = useBatches();
   const { data: expiring = [] } = useExpiringTables(7);
   const { data: aiConfig } = useAiConfig();
-  const [watching, setWatching] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Giữ file đang đọc để hỏi đại lý rồi đọc lại khi máy chủ không tự nhận ra
-  const sentFiles = useRef(new Map<string, File>());
-  const [askPartner, setAskPartner] = useState<Array<{ id: string; file: File; reason: string }>>([]);
-
-  // File vừa nạp đọc xong: một file thì mở hội thoại luôn, nhiều file thì để trong danh sách
-  useEffect(() => {
-    const done = jobs.filter((j) => watching.includes(j.id) && (j.status === 'DONE' || j.status === 'FAILED'));
-    if (done.length === 0) return;
-    setWatching((w) => w.filter((id) => !done.some((j) => j.id === id)));
-    for (const j of done) {
-      const file = sentFiles.current.get(j.id);
-      sentFiles.current.delete(j.id);
-      if (j.result) continue;
-      if (file && /chọn nhà cung cấp/i.test(j.error ?? '')) {
-        setAskPartner((list) => [...list, { id: j.id, file, reason: j.error ?? '' }]);
-        continue;
-      }
-      onNotify({ type: 'error', message: `Không đọc được ${j.filename}: ${j.error ?? 'lỗi không xác định'}` });
-    }
-    const ok = done.filter((j) => j.result);
-    // Còn file chờ chọn đại lý thì ở lại màn này, không thì thẻ hỏi mất khi chuyển sang hội thoại
-    if (ok.length === 1 && watching.length === 1 && askPartner.length === 0) onSelectBatch(ok[0].result!.batchId);
-    else if (ok.length > 0) onNotify({ type: 'success', message: `Đã đọc xong ${ok.length} file. Chọn bảng trong danh sách để làm tiếp.` });
-  }, [jobs, watching, askPartner.length, onSelectBatch, onNotify]);
+  const [sent, setSent] = useState(0);
 
   const send = async (files: File[], partnerId = 'AUTO') => {
     setError('');
     const failed: string[] = [];
     for (const file of files) {
       try {
-        const job = await upload.mutateAsync({ file, partnerId });
-        sentFiles.current.set(job.id, file);
-        setWatching((w) => [...w, job.id]);
+        // Máy chủ đọc ngầm; tiến độ, kết quả và câu hỏi đại lý hiện ở khung góc dưới phải
+        await upload.mutateAsync({ file, partnerId });
       } catch (err) {
         failed.push(`${file.name}: ${err instanceof Error ? err.message : 'không gửi được'}`);
       }
     }
     if (failed.length) setError(failed.join(' · '));
+    setSent(files.length - failed.length);
   };
 
-  const reading = jobs.filter((j) => watching.includes(j.id));
   const waiting = batches.filter((b) => ['PENDING_REVIEW', 'APPROVED', 'AI_UNAVAILABLE', 'INGESTING'].includes(b.batch_status));
 
   return (
@@ -139,12 +111,10 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
         <Button variant="dark" size="3" type="button" className="mt-4" disabled={upload.isPending} onClick={() => inputRef.current?.click()}>
           {upload.isPending ? 'Đang gửi…' : 'Chọn file'}
         </Button>
-        {reading.length > 0 && (
-          <ul className="mt-3 space-y-1 text-sm text-slate-700" aria-live="polite">
-            {reading.map((j) => (
-              <li key={j.id}>Đang đọc {j.filename}…</li>
-            ))}
-          </ul>
+        {sent > 0 && (
+          <p className="mt-3 text-sm text-slate-600" aria-live="polite">
+            Đã gửi {sent} file. Em đọc ngầm, tiến độ ở góc dưới phải; anh/chị cứ làm việc khác.
+          </p>
         )}
         {error && (
           <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">
@@ -152,24 +122,6 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
           </p>
         )}
       </div>
-
-      {askPartner.length > 0 && (
-        <ul className="space-y-2" aria-label="File chưa biết đại lý">
-          {askPartner.map((a) => (
-            <PartnerPickCard
-              key={a.id}
-              file={a.file}
-              reason={a.reason}
-              busy={upload.isPending}
-              onSend={(partnerId) => {
-                setAskPartner((list) => list.filter((x) => x.id !== a.id));
-                void send([a.file], partnerId);
-              }}
-              onDrop={() => setAskPartner((list) => list.filter((x) => x.id !== a.id))}
-            />
-          ))}
-        </ul>
-      )}
 
       {expiring.length > 0 && (
         <section className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
@@ -205,9 +157,9 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
                   onClick={() => onSelectBatch(b.id)}
                   className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
                 >
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-900">{b.partner_name}</span>
-                    <span className="block text-xs text-slate-500">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-900">{b.partner_name}</span>
+                    <span className="block truncate text-xs text-slate-500" title={b.source_filename ?? b.batch_code}>
                       {b.source_filename ?? b.batch_code} · {b.total_rows_extracted.toLocaleString('vi-VN')} giá
                     </span>
                   </span>

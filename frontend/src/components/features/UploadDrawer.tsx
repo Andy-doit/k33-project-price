@@ -72,19 +72,12 @@ export function UploadDrawer({
     if (!watched || (watched.status !== 'DONE' && watched.status !== 'FAILED')) return;
     setWatchedJobId('');
     const data = watched.result;
-    if (!data) {
-      onNotify({ type: 'error', message: `Không đọc được ${watched.filename}: ${watched.error ?? 'lỗi không xác định'}` });
-      return;
-    }
-    if (open) {
+    // Báo xong/lỗi do khung tiến độ góc dưới phải lo, ở đây chỉ hiện kết quả khi ngăn còn mở
+    if (data && open) {
       setUploadResult(data);
       onUploaded(data.batchId);
     }
-    onNotify({
-      type: data.ingestionMode === 'AI_UNAVAILABLE' ? 'error' : data.aiStatus === 'MISSING_KEY' ? 'info' : 'success',
-      message: data.message,
-    });
-  }, [watched, open, onUploaded, onNotify]);
+  }, [watched, open, onUploaded]);
   const { data: aiConfig } = useAiConfig();
 
   useEffect(() => {
@@ -374,6 +367,9 @@ export function UploadDrawer({
             </div>
           )}
 
+          {jobs.some((j) => j.status === 'QUEUED' || j.status === 'RUNNING') && (
+            <p className="text-xs text-slate-600">Có thể đóng khung này: file vẫn đọc ngầm, tiến độ hiện ở góc dưới phải.</p>
+          )}
           <UploadJobList
             jobs={jobs}
             now={now}
