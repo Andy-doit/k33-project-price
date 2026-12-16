@@ -127,7 +127,8 @@ export class RateTableValidator {
               titleVi: `Giá giảm cục bộ tại ${curr.destZone} (${curr.weightFrom}kg)`,
               detailVi: `Ô ${curr.cellAddress} (${curr.weightFrom}kg = ${curr.baseRate.toLocaleString('vi-VN')}) thấp hơn mốc nhẹ hơn ${maxPrevShipmentCell} (${maxPrevShipmentWeight}kg = ${maxPrevShipmentRate.toLocaleString('vi-VN')}, lệch -${delta.toLocaleString('vi-VN')}). Nghi lỗi nhập liệu; tạm áp sàn ${maxPrevShipmentRate.toLocaleString('vi-VN')}.${perKgHint}`,
               sourceQuote: `${maxPrevShipmentCell}=${maxPrevShipmentRate} > ${curr.cellAddress}=${curr.baseRate}`,
-              meta: { prevCell: maxPrevShipmentCell, floorRate: maxPrevShipmentRate, delta },
+              // Đủ số để màn hình dựng bảng so sánh, không phải tách lại từ câu chữ
+              meta: { prevCell: maxPrevShipmentCell, prevWeight: maxPrevShipmentWeight, floorRate: maxPrevShipmentRate, delta, weight: curr.weightFrom, rate: curr.baseRate, perKgHint: perKgHint !== '' },
             });
           } else {
             maxPrevShipmentRate = curr.baseRate;

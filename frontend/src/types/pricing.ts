@@ -348,6 +348,8 @@ export interface BatchSummaryResponse {
     answered: boolean;
     /** Chưa xử lý thì máy chủ không cho chốt duyệt. */
     must_confirm: boolean;
+    /** Số liệu đi kèm (vd. giá giảm cục bộ: weight, rate, prevCell, prevWeight, floorRate, delta) */
+    meta?: Record<string, unknown>;
   }>;
 }
 

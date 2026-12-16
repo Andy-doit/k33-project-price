@@ -3,11 +3,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { actorName, answeredQuestions, diffChips, loadReviewers, planQuestions, rememberReviewer, surchargeCounts } from '@/lib/assistant';
+import { actorName, answeredQuestions, diffChips, groupFindings, loadReviewers, planQuestions, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
+import { FindingsCard } from '@/components/features/assistant/FindingsCard';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
 import { DraftTablePanel } from '@/components/features/assistant/DraftTablePanel';
-import type { AssistantSummary, ClarificationQuestionItem } from '@/types/pricing';
+import type { AssistantSummary, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
@@ -230,5 +231,75 @@ describe('tên ghi vào nhật ký', () => {
     rememberReviewer('Lan');
     rememberReviewer('Khoa');
     expect(actorName()).toBe('Khoa');
+  });
+});
+
+type VF = NonNullable<BatchSummaryResponse['validator_findings']>[number];
+const drop = (cell: string, weight: number, rate: number, prev: number, over: Partial<VF> = {}): VF => ({
+  code: 'PRICE_DROP',
+  severity: 'WARNING',
+  sheetName: 'Sheet A',
+  cellAddress: cell,
+  titleVi: 'Giá giảm khi cân nặng hơn',
+  detailVi: '',
+  key: `PRICE_DROP|Sheet A|${cell}`,
+  reviewed: false,
+  answered: false,
+  must_confirm: true,
+  meta: { weight, rate, floorRate: prev, prevCell: 'C1', prevWeight: weight - 1 },
+  ...over,
+});
+
+describe('gom cảnh báo giá giảm', () => {
+  it('đọc số từ meta, hoặc từ câu mô tả khi bảng cũ chưa có meta; lệch từ 20% phải xem riêng', () => {
+    const old = drop('E9', 0, 0, 0, {
+      meta: undefined,
+      detailVi: 'Ô E9 (5,5kg = 80.000) thấp hơn mốc nhẹ hơn E8 (5kg = 100.000)',
+    });
+    const [g, other] = groupFindings([
+      drop('E7', 3, 95, 100),
+      old,
+      { ...drop('X1', 1, 1, 1), code: 'PRICE_CHANGED', key: 'PC|X1' },
+      drop('E5', 2, 90, 100),
+    ]);
+    expect(g.drops.map((d) => d.cell)).toEqual(['E5', 'E7', 'E9']);
+    expect(g.drops.map((d) => d.dropPercent)).toEqual([10, 5, 20]);
+    expect(g.drops.map((d) => d.lookAlone)).toEqual([false, false, true]);
+    expect(g.drops[2]).toMatchObject({ weight: 5.5, rate: 80000, prevCell: 'E8', prevRate: 100000 });
+    expect(other.code).toBe('PRICE_CHANGED');
+    expect(other.drops).toHaveLength(0);
+
+    const text = supplierQuestion(g, 'NCC Mẫu');
+    expect(text).toContain('bên NCC Mẫu');
+    expect(text).toContain('- Ô E9 (5.5 kg) giá 80.000, thấp hơn ô E8 (5 kg) giá 100.000');
+  });
+
+  it('nút nhóm chỉ xác nhận các ô lệch nhỏ, kèm tên người xác nhận; ô lệch lớn bấm riêng', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response('{}');
+    });
+    rememberReviewer('Người thử');
+    const shown: Array<string | undefined> = [];
+    wrap(
+      <FindingsCard
+        batchId="b1"
+        findings={[drop('E5', 2, 90, 100), drop('E7', 3, 95, 100), drop('E9', 4, 50, 100)]}
+        onShowSheet={(_s, cell) => shown.push(cell)}
+        onOpenDetail={() => undefined}
+        onNotify={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText('Xem ô E9 trong bảng'));
+    expect(shown).toEqual(['E9']);
+
+    fireEvent.click(screen.getByText('Đúng như file (2 ô)'));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({ keys: ['PRICE_DROP|Sheet A|E5', 'PRICE_DROP|Sheet A|E7'], done: true, reviewer_name: 'Người thử' });
+
+    fireEvent.click(screen.getByLabelText('Ô E9 đúng như file'));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].keys).toEqual(['PRICE_DROP|Sheet A|E9']);
   });
 });

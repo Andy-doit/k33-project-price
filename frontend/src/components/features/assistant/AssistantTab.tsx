@@ -356,6 +356,7 @@ function AssistantChat({
             <FindingsCard
               batchId={batchId}
               findings={findings}
+              partnerName={s.partner_name}
               onShowSheet={showTable}
               onOpenDetail={onOpenDetail}
               onNotify={onNotify}

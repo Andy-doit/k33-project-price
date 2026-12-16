@@ -471,7 +471,8 @@ export function useFindingReviewMutation() {
       fetchApi<{ updated: number; done: boolean }>(`/api/v1/intake/batches/${batchId}/finding-reviews`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys, done }),
+        // Ghi ai đã xác nhận; chưa có đăng nhập nên lấy tên gõ gần nhất trên máy này
+        body: JSON.stringify({ keys, done, reviewer_name: actorName() }),
       }),
     onSuccess: (_res, { batchId }) =>
       queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(batchId) }),

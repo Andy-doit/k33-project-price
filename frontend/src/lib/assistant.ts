@@ -126,3 +126,94 @@ export function rememberReviewer(name: string, storage: Pick<Storage, 'getItem' 
   const next = [clean, ...loadReviewers(storage).filter((n) => n !== clean)].slice(0, 10);
   storage.setItem(REVIEWERS_KEY, JSON.stringify(next));
 }
+
+/* ---------------- Gom cảnh báo phải xác nhận thành nhóm ---------------- */
+
+type ValidatorFinding = NonNullable<BatchSummaryResponse['validator_findings']>[number];
+
+/** Giá thấp hơn mốc trước từ mức này (bằng ngưỡng "tăng mạnh") thì phải xem riêng từng ô, không xác nhận theo nhóm. */
+export const BIG_DROP_PERCENT = 20;
+
+export interface DropRow {
+  finding: ValidatorFinding;
+  cell: string;
+  weight: number | null;
+  rate: number | null;
+  prevCell: string | null;
+  prevWeight: number | null;
+  prevRate: number | null;
+  /** % thấp hơn mốc trước */
+  dropPercent: number | null;
+  /** Đại lý có thể ghi giá mỗi kg ở dòng này */
+  perKg: boolean;
+  /** Lệch lớn hoặc có thể là giá mỗi kg: phải xem riêng */
+  lookAlone: boolean;
+}
+
+export interface FindingGroup {
+  id: string;
+  code: string;
+  sheetName: string;
+  findings: ValidatorFinding[];
+  /** Chỉ có với "cân nặng hơn mà giá rẻ hơn" */
+  drops: DropRow[];
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const viNumber = (t: string | undefined) => (t === undefined ? null : Number(t.replace(/\./g, '').replace(',', '.')));
+
+/** Đọc số của một cảnh báo giá giảm: ưu tiên meta; bảng đọc từ bản cũ chưa có meta thì đọc từ câu mô tả. */
+export function dropRow(f: ValidatorFinding): DropRow {
+  const m = f.meta ?? {};
+  const text = f.detailVi || '';
+  const parsed = /Ô (\w+) \(([\d.,]+)kg = ([\d.]+)\) thấp hơn mốc nhẹ hơn (\w+) \(([\d.,]+)kg = ([\d.]+)/.exec(text);
+  const weight = num(m.weight) ?? (parsed ? Number(parsed[2].replace(',', '.')) : null);
+  const rate = num(m.rate) ?? (parsed ? viNumber(parsed[3]) : null);
+  const prevWeight = num(m.prevWeight) ?? (parsed ? Number(parsed[5].replace(',', '.')) : null);
+  const prevRate = num(m.floorRate) ?? (parsed ? viNumber(parsed[6]) : null);
+  const prevCell = (typeof m.prevCell === 'string' ? m.prevCell : null) ?? parsed?.[4] ?? null;
+  const dropPercent = rate !== null && prevRate ? Math.round(((prevRate - rate) / prevRate) * 1000) / 10 : null;
+  const perKg = m.perKgHint === true || /giá MỖI KG/.test(text);
+  return {
+    finding: f,
+    cell: f.cellAddress,
+    weight,
+    rate,
+    prevCell,
+    prevWeight,
+    prevRate,
+    dropPercent,
+    perKg,
+    // Không đọc được số thì cũng không cho xác nhận theo nhóm
+    lookAlone: perKg || dropPercent === null || dropPercent >= BIG_DROP_PERCENT,
+  };
+}
+
+/** Gom theo loại cảnh báo + sheet, giữ thứ tự xuất hiện; ô trong nhóm xếp theo mức cân. */
+export function groupFindings(findings: ValidatorFinding[]): FindingGroup[] {
+  const groups = new Map<string, FindingGroup>();
+  for (const f of findings) {
+    const id = `${f.code}|${f.sheetName}`;
+    const g = groups.get(id) ?? { id, code: f.code, sheetName: f.sheetName, findings: [], drops: [] };
+    g.findings.push(f);
+    if (f.code === 'PRICE_DROP') g.drops.push(dropRow(f));
+    groups.set(id, g);
+  }
+  const list = Array.from(groups.values());
+  list.forEach((g) => g.drops.sort((a, b) => (a.weight ?? 0) - (b.weight ?? 0)));
+  return list;
+}
+
+const vnd = (v: number | null) => (v === null ? '?' : v.toLocaleString('vi-VN'));
+
+/** Câu hỏi gửi đại lý cho một nhóm giá giảm, để dán vào Zalo/email. */
+export function supplierQuestion(group: FindingGroup, partnerName?: string | null): string {
+  const lines = group.drops.map(
+    (d) => `- Ô ${d.cell} (${d.weight ?? '?'} kg) giá ${vnd(d.rate)}, thấp hơn ô ${d.prevCell ?? '?'} (${d.prevWeight ?? '?'} kg) giá ${vnd(d.prevRate)}`,
+  );
+  return [
+    `Nhờ ${partnerName ? `bên ${partnerName}` : 'anh/chị'} kiểm tra giúp sheet "${group.sheetName}": các mức cân nặng hơn lại có giá thấp hơn mức nhẹ hơn.`,
+    ...lines,
+    'Đây là giá đúng hay nhập nhầm? Nếu nhầm, nhờ gửi lại giá đúng. Cảm ơn!',
+  ].join('\n');
+}
