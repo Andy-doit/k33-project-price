@@ -1292,6 +1292,8 @@ export class IntakeService {
         { sourceSheetName: { contains: q } },
         { regionCode: { contains: q } },
         { destZone: { contains: q } },
+        // "E20": nhảy thẳng tới ô gốc
+        { sourceCellAddress: q.toUpperCase() },
       ];
     }
 

@@ -6,10 +6,12 @@ import { Theme } from '@radix-ui/themes';
 import { answeredQuestions, diffChips, loadReviewers, planQuestions, rememberReviewer, surchargeCounts } from '@/lib/assistant';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
+import { DraftTablePanel } from '@/components/features/assistant/DraftTablePanel';
 import type { AssistantSummary, ClarificationQuestionItem } from '@/types/pricing';
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+  Element.prototype.scrollIntoView ??= () => undefined;
 });
 afterEach(() => {
   cleanup();
@@ -191,5 +193,33 @@ describe('duyệt trong hội thoại', () => {
     expect(activate?.body.reviewer_name).toBe('Khoa');
     expect(calls.findIndex((c) => c.url.endsWith('/approve'))).toBeLessThan(calls.findIndex((c) => c.url.endsWith('/activate')));
     expect(loadReviewers()).toEqual(['Khoa']);
+  });
+});
+
+describe('bảng giá mở khi cần', () => {
+  it('chỉ vào một ô thì tìm đúng ô đó, tô và mở sẵn dòng; có nút đóng', async () => {
+    const urls: string[] = [];
+    const item = (cell: string) => ({
+      id: cell, service_name: 'Dịch vụ thử', service_code: 'S', dest_zone: 'Vùng thử', weight_from: 3, weight_to: 3,
+      base_rate: 1000, currency: 'VND', source_sheet_name: 'Sheet A', source_cell_address: cell,
+      rule_check_status: 'VALID', rule_violation_reasons: null, raw_text_value: null,
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url);
+      if (url.includes('/sheets')) return new Response(JSON.stringify([{ sheetName: 'Sheet A', total: 2, validCount: 2, warningCount: 0, errorCount: 0 }, { sheetName: 'Sheet B', total: 1, validCount: 1, warningCount: 0, errorCount: 0 }]));
+      if (url.includes('/diff')) return new Response(JSON.stringify({ baselineBatchCode: null, diffs: {} }));
+      return new Response(JSON.stringify({ items: [item('E20')], total: 1 }));
+    });
+    const onClose = vi.fn();
+    wrap(<DraftTablePanel batchId="b1" batchStatus="PENDING_REVIEW" focus={{ sheet: 'Sheet A', cell: 'e20', n: 1 }} onOpenDetail={() => undefined} onClose={onClose} />);
+
+    // Dòng được chỉ tới mở sẵn: thấy ô gốc đầy đủ
+    await screen.findByText('Sheet A!E20');
+    const itemUrl = urls.find((u) => u.includes('/items?'))!;
+    expect(itemUrl).toContain('search=e20');
+    expect(itemUrl).toContain('sheet_name=Sheet+A');
+    expect((screen.getByLabelText('Tìm trong bảng') as HTMLInputElement).value).toBe('e20');
+    fireEvent.click(screen.getByText('Đóng'));
+    expect(onClose).toHaveBeenCalled();
   });
 });

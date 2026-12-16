@@ -11,7 +11,8 @@ type Finding = NonNullable<BatchSummaryResponse['validator_findings']>[number];
 interface Props {
   batchId: string;
   findings: Finding[];
-  onShowSheet: (sheet: string) => void;
+  /** Mở bảng giá ở sheet đó, chỉ vào ô của cảnh báo */
+  onShowSheet: (sheet: string, cell?: string) => void;
   onOpenDetail: () => void;
   onNotify: (notice: ToastNotice) => void;
 }
@@ -69,7 +70,7 @@ export function FindingsCard({ batchId, findings, onShowSheet, onOpenDetail, onN
                   </Button>
                 )}
                 {f.sheetName && (
-                  <Button variant="secondary" type="button" onClick={() => onShowSheet(f.sheetName)}>
+                  <Button variant="secondary" type="button" onClick={() => onShowSheet(f.sheetName, f.cellAddress || undefined)}>
                     Xem trong bảng
                   </Button>
                 )}

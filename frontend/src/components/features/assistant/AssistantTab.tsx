@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui';
+import { Button, Modal, ModalTitle } from '@/components/ui';
 import {
   useAiConfig,
   useAssistantSummary,
@@ -19,7 +19,7 @@ import type { ApprovalBlocker, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { ApproveCard } from './ApproveCard';
-import { DraftTablePanel } from './DraftTablePanel';
+import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
 
 interface Props {
   selectedBatchId: string;
@@ -223,7 +223,9 @@ function AssistantChat({
   const assistant = useAssistantSummary(batchId);
   const clar = useBatchClarifications(batchId);
   const batchSummary = useBatchSummary(batchId);
-  const [focusSheet, setFocusSheet] = useState('');
+  // null: bảng đóng. Bảng chỉ mở khi cần, để hội thoại có đủ bề ngang
+  const [table, setTable] = useState<TableFocus | null>(null);
+  const showTable = (sheet = '', cell?: string) => setTable((t) => ({ sheet, cell, n: (t?.n ?? 0) + 1 }));
   const [editing, setEditing] = useState('');
   const { refetch } = assistant;
 
@@ -258,19 +260,23 @@ function AssistantChat({
   let n = 0;
 
   return (
-    // Mỗi bên cuộn trong khung riêng: kéo bảng dài không làm trôi mất hội thoại
-    <div className="grid gap-4 lg:h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-h-0 flex-col gap-3 pb-24 lg:overflow-y-auto lg:pr-1">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="mx-auto w-full max-w-3xl">
+      <div className="flex flex-col gap-3 pb-24">
+        <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 bg-slate-50/95 px-1 py-2 backdrop-blur">
           <Button variant="secondary" type="button" onClick={onBack}>
             ← Danh sách
           </Button>
-          <span className="text-sm font-semibold text-slate-900">
+          <span className="min-w-0 truncate text-sm font-semibold text-slate-900">
             {s.partner_name ?? 'Đại lý'} · {s.batch_code} (bản {s.version_number})
           </span>
-          <Button variant="link" type="button" className="ml-auto" onClick={onOpenDetail}>
-            Mở màn chi tiết ↗
-          </Button>
+          <span className="ml-auto flex items-center gap-2">
+            <Button variant="dark" type="button" onClick={() => showTable()}>
+              Xem bảng giá ({s.total_items.toLocaleString('vi-VN')})
+            </Button>
+            <Button variant="link" type="button" onClick={onOpenDetail}>
+              Màn chi tiết ↗
+            </Button>
+          </span>
         </div>
 
         <div className="flex flex-col gap-3" aria-live="polite">
@@ -347,7 +353,7 @@ function AssistantChat({
             <FindingsCard
               batchId={batchId}
               findings={findings}
-              onShowSheet={setFocusSheet}
+              onShowSheet={showTable}
               onOpenDetail={onOpenDetail}
               onNotify={onNotify}
             />
@@ -416,7 +422,19 @@ function AssistantChat({
         </div>
       </div>
 
-      <DraftTablePanel className="h-[70vh] lg:h-auto" batchId={batchId} batchStatus={s.batch_status} focusSheet={focusSheet} onOpenDetail={onOpenDetail} />
+      {table && (
+        <Modal onClose={() => setTable(null)} side="drawer" className="flex !max-w-[min(72rem,94vw)] flex-col">
+          <DraftTablePanel
+            className="h-dvh rounded-none border-0"
+            batchId={batchId}
+            batchStatus={s.batch_status}
+            focus={table}
+            onOpenDetail={onOpenDetail}
+            onClose={() => setTable(null)}
+            Title={ModalTitle}
+          />
+        </Modal>
+      )}
     </div>
   );
 }
