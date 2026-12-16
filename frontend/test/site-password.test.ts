@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { middleware } from '@/middleware';
+
+const req = (path: string, password?: string) =>
+  new NextRequest(`http://localhost${path}`, {
+    headers: password === undefined ? {} : { authorization: `Basic ${btoa(`k33:${password}`)}` },
+  });
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('mật khẩu chung của trang', () => {
+  it('đúng mật khẩu thì vào được, cả trang lẫn /api', () => {
+    vi.stubEnv('SITE_PASSWORD', 'dung-mat-khau');
+    expect(middleware(req('/', 'dung-mat-khau')).status).toBe(200);
+    expect(middleware(req('/api/v1/rates', 'dung-mat-khau')).status).toBe(200);
+  });
+
+  it('thiếu hoặc sai mật khẩu thì bị hỏi mật khẩu, kể cả gọi thẳng /api', () => {
+    vi.stubEnv('SITE_PASSWORD', 'dung-mat-khau');
+    const none = middleware(req('/api/v1/rates'));
+    expect(none.status).toBe(401);
+    expect(none.headers.get('WWW-Authenticate')).toContain('Basic');
+    expect(middleware(req('/', 'sai')).status).toBe(401);
+    expect(middleware(req('/', 'dung-mat-khau-')).status).toBe(401);
+  });
+
+  it('bản production chưa đặt mật khẩu thì khóa hẳn, không mở trống', () => {
+    vi.stubEnv('SITE_PASSWORD', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(middleware(req('/')).status).toBe(503);
+  });
+
+  it('chạy ở máy không đặt mật khẩu thì dùng bình thường', () => {
+    vi.stubEnv('SITE_PASSWORD', '');
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(middleware(req('/')).status).toBe(200);
+  });
+});
