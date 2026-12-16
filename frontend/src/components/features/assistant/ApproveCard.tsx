@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Checkbox, Input } from '@/components/ui';
+import { Button, Checkbox, Input, Select } from '@/components/ui';
 import {
   useActivateBatchMutation,
   useApproveBatchMutation,
+  useBatchSummary,
   useGeneratePartnerSkillMutation,
-  useReplacePreview,
 } from '@/hooks/usePricingQueries';
-import { loadReviewers, rememberReviewer } from '@/lib/assistant';
-import { formatPlainDate } from '@/lib/datetime';
-import type { AssistantSummary, ToastNotice } from '@/types/pricing';
+import { ReplaceWarning } from '@/components/features/intake-gate/ReplaceWarning';
+import { loadReviewers, rememberReviewer, surchargeCounts } from '@/lib/assistant';
+import type { AssistantSummary, ReplaceMode, ToastNotice } from '@/types/pricing';
 
 interface Props {
   summary: AssistantSummary;
@@ -26,11 +26,13 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   const approve = useApproveBatchMutation();
   const activate = useActivateBatchMutation();
   const saveSkill = useGeneratePartnerSkillMutation();
-  const { data: replace } = useReplacePreview(summary.batch_id);
+  const { data: batchSummary } = useBatchSummary(summary.batch_id);
   const [reviewers, setReviewers] = useState<string[]>([]);
   const [reviewer, setReviewer] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [from, setFrom] = useState(summary.effective_from ?? '');
+  const [to, setTo] = useState(summary.effective_to ?? '');
+  const [mode, setMode] = useState<ReplaceMode>('REPLACE_SAME');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -41,19 +43,22 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
 
   const approved = summary.batch_status === 'APPROVED';
   const busy = approve.isPending || activate.isPending;
-  const canSubmit = reviewer.trim().length > 0 && agreed && !busy;
+  const datesOk = !from || !to || to >= from;
+  const canSubmit = reviewer.trim().length > 0 && agreed && datesOk && !busy;
+  const counts = surchargeCounts(batchSummary?.mandatory_surcharges);
 
   const run = async () => {
     setError('');
     const name = reviewer.trim();
     rememberReviewer(name);
+    const dates = { effectiveFrom: from || undefined, effectiveTo: to || undefined };
     try {
       if (!approved) {
-        await approve.mutateAsync({ batchId: summary.batch_id, replaceMode: 'REPLACE_SAME', effectiveFrom: from || undefined, reviewerName: name });
+        await approve.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name });
         // Ghi nhớ cách trả lời cho file sau của đại lý; lỗi ở đây không chặn việc áp dụng
         saveSkill.mutate({ batchId: summary.batch_id, created_by: name }, { onError: () => undefined });
       }
-      const res = await activate.mutateAsync({ batchId: summary.batch_id, replaceMode: 'REPLACE_SAME', effectiveFrom: from || undefined, reviewerName: name });
+      const res = await activate.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name });
       onNotify({ type: 'success', message: res.handoff_message });
       onActivated();
     } catch (err) {
@@ -61,28 +66,57 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
     }
   };
 
-  const replacing = replace?.same ?? [];
+  const rows: Array<[string, number, boolean]> = [
+    ['Dòng giá sẽ dùng để báo giá', summary.total_items, false],
+    ['Phụ phí đã duyệt', counts.approved, false],
+    ['Khoản giữ lại, không dùng để báo giá', counts.held, counts.held > 0],
+    ['Phụ phí "duyệt khi cần", chưa duyệt', counts.needReview, counts.needReview > 0],
+  ];
 
   return (
-    <div className="max-w-[92%] space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-3 text-sm">
+    <div className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-3 text-sm">
       <p className="text-base font-bold text-slate-900">{approved ? 'Đã duyệt, còn bước áp dụng' : 'Đủ điều kiện duyệt'}</p>
-      <ul className="list-disc space-y-1 pl-5 text-slate-800">
-        <li>
-          {summary.total_items.toLocaleString('vi-VN')} giá · {summary.sheet_count} sheet
-        </li>
-        <li>
-          {replacing.length > 0
-            ? `Thay bảng đang dùng: ${replacing.slice(0, 3).join(', ')}${replacing.length > 3 ? ` và ${replacing.length - 3} bảng khác` : ''}`
-            : 'Không thay bảng nào đang dùng (đại lý hoặc dịch vụ mới)'}
-        </li>
-        {summary.effective_to && <li>Hết hạn {formatPlainDate(summary.effective_to)}</li>}
-      </ul>
-      {!approved && (
-        <label className="flex max-w-[14rem] flex-col gap-1 text-xs text-slate-700">
-          Áp dụng từ ngày (trống = hôm nay)
-          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
+      <dl className="divide-y divide-emerald-100 rounded-lg border border-emerald-200 bg-white">
+        {rows.map(([label, value, warn]) => (
+          <div key={label} className="flex items-center justify-between gap-3 px-3 py-1.5">
+            <dt className="text-slate-700">{label}</dt>
+            <dd className={`font-bold tabular-nums ${warn ? 'text-amber-700' : 'text-slate-900'}`}>{value.toLocaleString('vi-VN')}</dd>
+          </div>
+        ))}
+      </dl>
+      {(counts.held > 0 || counts.needReview > 0) && (
+        <p className="text-xs text-slate-600">Khoản giữ lại và phụ phí chưa duyệt sẽ không được cộng vào giá. Muốn duyệt thì mở màn chi tiết.</p>
       )}
+
+      {!approved && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1 text-xs text-slate-700">
+              Áp dụng từ (trống = hôm nay)
+              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-700">
+              Hết hạn (trống = tới khi có bản mới)
+              <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+            </label>
+          </div>
+          {!datesOk && (
+            <p role="alert" className="text-xs font-semibold text-rose-700">
+              Ngày hết hạn phải sau ngày áp dụng.
+            </p>
+          )}
+          <label className="flex flex-col gap-1 text-xs text-slate-700">
+            Bảng cũ của đại lý này
+            <Select value={mode} onChange={(e) => setMode(e.target.value as ReplaceMode)} aria-label="Bảng cũ của đại lý này">
+              <option value="REPLACE_SAME">Thay bảng cũ cùng dịch vụ</option>
+              <option value="REPLACE_ALL">Thay mọi bảng của đại lý này</option>
+              <option value="KEEP_OLD">Giữ song song bảng cũ</option>
+            </Select>
+          </label>
+          <ReplaceWarning batchId={summary.batch_id} mode={mode} />
+        </>
+      )}
+
       <label className="flex max-w-[20rem] flex-col gap-1 text-xs text-slate-700">
         Người duyệt
         <Input

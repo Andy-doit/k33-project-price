@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox } from '@/components/ui';
 import { useBatchDiff, useBatchItems, useBatchSheets } from '@/hooks/usePricingQueries';
+import { reasonTexts } from '@/components/blocks/PriceMatrix';
 import type { BatchItemDiff, CandidateItem } from '@/types/pricing';
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   /** Sheet muốn xem, do hội thoại yêu cầu (bấm "Xem trong bảng") */
   focusSheet: string;
   onOpenDetail: () => void;
+  className?: string;
 }
 
 const PAGE = 200;
@@ -32,7 +34,7 @@ function changeLabel(d: BatchItemDiff | undefined): { text: string; cls: string 
  * Bảng giá nháp đọc từ file. Mọi con số do máy chủ trả về, hiển thị nguyên;
  * bấm một dòng để xem ô gốc và giá cũ. Sửa thì sang màn chi tiết (có kiểm tra xung đột).
  */
-export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail }: Props) {
+export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail, className = '' }: Props) {
   const { data: sheets = [] } = useBatchSheets(batchId);
   const [sheet, setSheet] = useState('');
   const [offset, setOffset] = useState(0);
@@ -61,10 +63,12 @@ export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail
   }, [page, changedOnly, diff]);
 
   const draft = batchStatus === 'PENDING_REVIEW';
+  // Tên dịch vụ dài và lặp ý cột "Vùng": chỉ hiện khi mở một dòng
+  const cols = 4;
   const total = page?.total ?? 0;
 
   return (
-    <section aria-label="Bảng giá đọc từ file" className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white">
+    <section aria-label="Bảng giá đọc từ file" className={`flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white ${className}`}>
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2.5">
         <h2 className="text-sm font-bold text-slate-900">Bảng giá đọc từ file</h2>
         {draft && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">BẢN NHÁP · chưa dùng để báo giá</span>}
@@ -104,7 +108,6 @@ export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail
         <table className="w-full text-xs">
           <thead className="sticky top-0 bg-slate-50 text-left text-slate-600">
             <tr>
-              <th className="px-2 py-1.5 font-semibold">Dịch vụ</th>
               <th className="px-2 py-1.5 font-semibold">Vùng</th>
               <th className="px-2 py-1.5 font-semibold">Cân</th>
               <th className="px-2 py-1.5 text-right font-semibold">Giá file</th>
@@ -114,14 +117,14 @@ export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={5} className="px-2 py-6 text-center text-slate-500">
+                <td colSpan={cols} className="px-2 py-6 text-center text-slate-500">
                   Đang tải…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-2 py-6 text-center text-slate-500">
+                <td colSpan={cols} className="px-2 py-6 text-center text-slate-500">
                   {changedOnly ? 'Trang này không có giá nào đổi.' : 'Sheet này chưa có giá.'}
                 </td>
               </tr>
@@ -138,16 +141,18 @@ export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail
                     }`}
                     onClick={() => setOpenRow(isOpen ? '' : it.id)}
                   >
-                    <td className="px-2 py-1.5 text-slate-800">{it.service_name || it.service_code}</td>
-                    <td className="px-2 py-1.5 text-slate-800">{it.dest_zone}</td>
-                    <td className="px-2 py-1.5 tabular-nums text-slate-700">{weight(it)}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">{money(it.base_rate, it.currency)}</td>
+                    <td className="max-w-[22rem] truncate px-2 py-1.5 text-slate-800" title={it.dest_zone}>{it.dest_zone}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-slate-700">{weight(it)}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">{money(it.base_rate, it.currency)}</td>
                     <td className={`px-2 py-1.5 text-right tabular-nums ${mark?.cls ?? 'text-slate-400'}`}>{mark?.text ?? ''}</td>
                   </tr>
                   {isOpen && (
                     <tr className="bg-blue-50">
-                      <td colSpan={5} className="px-3 pb-2.5 pt-1 text-xs text-slate-700">
+                      <td colSpan={cols} className="px-3 pb-2.5 pt-1 text-xs text-slate-700">
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
+                          <span>
+                            Dịch vụ: <b>{it.service_name || it.service_code}</b>
+                          </span>
                           <span>
                             Ô gốc: <b>{it.source_sheet_name}!{it.source_cell_address}</b>
                           </span>
@@ -155,7 +160,7 @@ export function DraftTablePanel({ batchId, batchStatus, focusSheet, onOpenDetail
                           {it.raw_text_value && <span>Chữ trong file: “{it.raw_text_value}”</span>}
                           {it.rule_check_status !== 'VALID' && (
                             <span className="text-rose-700">
-                              {Array.isArray(it.rule_violation_reasons) ? it.rule_violation_reasons.join('; ') : it.rule_violation_reasons || 'Cần kiểm tra'}
+                              {reasonTexts(it.rule_violation_reasons).join('; ') || 'Cần kiểm tra'}
                             </span>
                           )}
                         </div>

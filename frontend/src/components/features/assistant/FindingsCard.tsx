@@ -38,7 +38,7 @@ export function FindingsCard({ batchId, findings, onShowSheet, onOpenDetail, onN
   };
 
   return (
-    <div className="max-w-[92%] space-y-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
+    <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
       <p className="font-semibold text-slate-900">
         Cần anh/chị đối chiếu {findings.length} chỗ với file gốc rồi xác nhận
       </p>

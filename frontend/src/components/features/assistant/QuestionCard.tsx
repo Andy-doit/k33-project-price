@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
-import { acceptsFreeText } from '@/lib/assistant';
+import { SourceGrid } from '@/components/blocks/SourceGrid';
+import { acceptsFreeText, cellsOf, isCheckOnly } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
 
@@ -12,27 +13,34 @@ interface Props {
   question: ClarificationQuestionItem;
   index: number;
   onNotify: (notice: ToastNotice) => void;
+  /** Ghi xong (dùng khi mở lại một câu đã trả lời để sửa) */
+  onDone?: () => void;
 }
 
 /**
  * Một câu hỏi trong hội thoại. Bấm nút là ghi ngay (lựa chọn do hệ thống đưa ra);
  * câu gõ tay thì AI diễn giải trước, người dùng phải bấm "Đúng, lưu" mới ghi.
  */
-export function QuestionCard({ batchId, question, index, onNotify }: Props) {
+export function QuestionCard({ batchId, question, index, onNotify, onDone }: Props) {
   const answer = useAnswerClarificationMutation();
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<{ token: string; summary: string; scope: string | null; text: string } | null>(null);
   const [date, setDate] = useState(vnTodayIso());
   const [error, setError] = useState('');
+  const cells = question.target_sheet ? cellsOf(question) : [];
+  const [cell, setCell] = useState(cells[0] ?? '');
+  const check = isCheckOnly(question);
   const busy = answer.isPending;
 
   const send = async (payload: Parameters<typeof answer.mutateAsync>[0], done: string) => {
     setError('');
     try {
-      await answer.mutateAsync(payload);
+      // Câu chỉ đối chiếu là việc của riêng file này, không lưu làm kinh nghiệm cho lần sau
+      await answer.mutateAsync(check ? { ...payload, save_to_skill: false } : payload);
       setPreview(null);
       setText('');
       onNotify({ type: 'success', message: done });
+      onDone?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không ghi được câu trả lời.');
     }
@@ -51,12 +59,43 @@ export function QuestionCard({ batchId, question, index, onNotify }: Props) {
   };
 
   return (
-    <div className="max-w-[92%] space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
+    <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
       <p className="font-semibold text-slate-900">
         {index}. {question.question_vi}
       </p>
-      {question.context_vi && <p className="text-xs text-slate-700">{question.context_vi}</p>}
-      {(question.target_sheet || question.target_cell_or_ref) && (
+      {question.context_vi && <Context text={question.context_vi} />}
+      {question.status !== 'OPEN' && (
+        <p className="text-xs text-slate-700">
+          Đang ghi: <b>{question.answer_raw || 'đã xác nhận'}</b>
+          {question.answered_by ? ` · ${question.answered_by}` : ''}. Chọn lại bên dưới để sửa.
+        </p>
+      )}
+      {cells.length > 0 && question.target_sheet ? (
+        <div className="space-y-1.5">
+          {cells.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] text-slate-500">Xem ô:</span>
+              {cells.map((address) => (
+                <button
+                  key={address}
+                  type="button"
+                  aria-pressed={cell === address}
+                  onClick={() => setCell(address)}
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${cell === address ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 ring-1 ring-blue-200'}`}
+                >
+                  {address}
+                </button>
+              ))}
+            </div>
+          )}
+          <SourceGrid key={cell} batchId={batchId} sheet={question.target_sheet} cell={cell} />
+          {question.question_key.startsWith('UNREAD_CELLS:') && (
+            <p className="text-xs font-semibold text-amber-900">
+              Nhìn kỹ hàng và cột của ô tô vàng: nếu đó là một mức giá (VD mức cân nhỏ nhất) thì chọn "cần dùng", đừng bỏ qua.
+            </p>
+          )}
+        </div>
+      ) : (question.target_sheet || question.target_cell_or_ref) && (
         <p className="text-xs text-slate-600">
           Nguồn: {[question.target_sheet && `sheet ${question.target_sheet}`, question.target_cell_or_ref && `ô ${question.target_cell_or_ref}`]
             .filter(Boolean)
@@ -160,6 +199,22 @@ export function QuestionCard({ batchId, question, index, onNotify }: Props) {
         <p role="alert" className="text-xs font-semibold text-rose-700">
           {error}
         </p>
+      )}
+    </div>
+  );
+}
+
+/** Phần giải thích dài (nhiều số thô) thu gọn 2 dòng, bấm mới mở hết */
+function Context({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 220;
+  return (
+    <div className="text-xs text-slate-700">
+      <p className={long && !open ? 'line-clamp-2' : undefined}>{text}</p>
+      {long && (
+        <button type="button" className="mt-0.5 font-semibold text-blue-700" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Thu gọn' : 'Xem thêm'}
+        </button>
       )}
     </div>
   );

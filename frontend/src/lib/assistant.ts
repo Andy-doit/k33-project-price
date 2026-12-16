@@ -16,7 +16,22 @@ export interface QuestionPlan {
   detail: ClarificationQuestionItem[];
 }
 
-const DETAIL_KEY = /^(UNREAD_CELLS|UNREAD_TEXT|READBACK_MISMATCH|REMOTE_ZIP_GROUP):/;
+/** Vùng xa: cần bảng mã bưu chính, chỉ làm được ở màn chi tiết */
+const DETAIL_KEY = /^REMOTE_ZIP_GROUP:/;
+
+/** Chỉ cần nhìn file gốc rồi xác nhận: không gõ tay, không lưu thành kinh nghiệm */
+export const isCheckOnly = (q: Pick<ClarificationQuestionItem, 'question_key'>) =>
+  /^(UNREAD_CELLS|UNREAD_TEXT|READBACK_MISMATCH):/.test(q.question_key || '');
+
+/** Các địa chỉ ô nêu trong câu hỏi ("O5=169000, …") để mở lưới file gốc */
+export function cellsOf(q: Pick<ClarificationQuestionItem, 'context_vi' | 'target_cell_or_ref'>): string[] {
+  const found: string[] = [];
+  const pattern = /(?:^|[\s,])([A-Z]{1,3}\d{1,6})=/g;
+  let hit: RegExpExecArray | null;
+  while ((hit = pattern.exec(q.context_vi || '')) !== null) found.push(hit[1]);
+  if (q.target_cell_or_ref && /^[A-Z]{1,3}\d{1,6}$/.test(q.target_cell_or_ref)) found.unshift(q.target_cell_or_ref);
+  return found.filter((a, i) => found.indexOf(a) === i).slice(0, 12);
+}
 
 /** Câu hỏi bắt buộc còn mở, chia theo cách trả lời */
 export function planQuestions(questions: ClarificationQuestionItem[]): QuestionPlan {
@@ -30,7 +45,7 @@ export function planQuestions(questions: ClarificationQuestionItem[]): QuestionP
       const list = byTax.get(q.category) ?? [];
       list.push(q);
       byTax.set(q.category, list);
-    } else if (q.category === 'EFFECTIVE_DATE' || q.suggested_options.length > 0) {
+    } else if (q.category === 'EFFECTIVE_DATE' || q.suggested_options.length > 0 || isCheckOnly(q)) {
       plan.inline.push(q);
     } else {
       plan.detail.push(q);
@@ -44,7 +59,23 @@ export function planQuestions(questions: ClarificationQuestionItem[]): QuestionP
 }
 
 /** Câu trả lời gõ tay được: cần AI diễn giải và người dùng bấm xác nhận */
-export const acceptsFreeText = (q: ClarificationQuestionItem) => q.category !== 'EFFECTIVE_DATE';
+export const acceptsFreeText = (q: ClarificationQuestionItem) => q.category !== 'EFFECTIVE_DATE' && !isCheckOnly(q);
+
+/** Câu đã trả lời (người hoặc tự điền theo lần trước), mới nhất trước, để xem lại và sửa trước khi duyệt */
+export function answeredQuestions(questions: ClarificationQuestionItem[]): ClarificationQuestionItem[] {
+  return questions
+    .filter((q) => q.status === 'ANSWERED' || q.status === 'AUTO_RESOLVED_BY_SKILL')
+    .sort((a, b) => (b.answered_at || '').localeCompare(a.answered_at || ''));
+}
+
+type Surcharge = { rule_category?: string; rule_status: string };
+
+/** Đếm phụ phí theo trạng thái, giống bước "Đưa vào dùng" của màn chi tiết (bỏ bảng mã vùng xa) */
+export function surchargeCounts(rules: Surcharge[] | undefined) {
+  const list = (rules ?? []).filter((r) => !['ZIP_ZONE_MAP', 'REMOTE_ZIPCODE'].includes(r.rule_category || ''));
+  const count = (status: string[]) => list.filter((r) => status.includes(r.rule_status)).length;
+  return { approved: count(['APPROVED', 'ACTIVE']), held: count(['HOLD']), needReview: count(['NEED_REVIEW']) };
+}
 
 type Finding = NonNullable<BatchSummaryResponse['validator_findings']>[number];
 

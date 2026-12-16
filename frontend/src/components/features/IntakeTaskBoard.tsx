@@ -9,6 +9,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react
 import { useAnswerClarificationMutation, useBatchClarifications } from '@/hooks/usePricingQueries';
 import { ANSWER_IN_STEP1 } from '@/components/features/FindingsPanel';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
+import { cellsOf, isCheckOnly } from '@/lib/assistant';
 import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
 import { BulkRulePanel } from '@/components/features/BulkRulePanel';
 import { TaxBatchPanel, type TaxCategory } from '@/components/features/TaxBatchPanel';
@@ -65,18 +66,7 @@ const questionTask = (q: ClarificationQuestionItem): Task => ({
   question: q,
 });
 
-/** Các địa chỉ ô nêu trong câu hỏi ("O5=169000, …") để mở lưới file gốc. */
-function cellsOf(q: ClarificationQuestionItem): string[] {
-  const found: string[] = [];
-  const pattern = /(?:^|[\s,])([A-Z]{1,3}\d{1,6})=/g;
-  let hit: RegExpExecArray | null;
-  while ((hit = pattern.exec(q.context_vi || '')) !== null) found.push(hit[1]);
-  if (q.target_cell_or_ref && /^[A-Z]{1,3}\d{1,6}$/.test(q.target_cell_or_ref)) found.unshift(q.target_cell_or_ref);
-  return found.filter((a, i) => found.indexOf(a) === i).slice(0, 12);
-}
-
-/** Loại câu hỏi chỉ cần đối chiếu rồi xác nhận: không có ô gõ tay, không lưu thành kinh nghiệm. */
-const isAckOnly = (q: ClarificationQuestionItem) => /^(UNREAD_CELLS|UNREAD_TEXT|READBACK_MISMATCH):/.test(q.question_key || '');
+const isAckOnly = isCheckOnly;
 
 /** Cảnh báo giá chỉ cần xác nhận đã nằm ở tab "Cần kiểm tra"; bước này không liệt kê lại. */
 function onlyAcknowledge(q: ClarificationQuestionItem): boolean {

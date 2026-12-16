@@ -13,7 +13,7 @@ import {
   useUploadJobs,
 } from '@/hooks/usePricingQueries';
 import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
-import { diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
+import { answeredQuestions, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import type { ApprovalBlocker, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
@@ -197,7 +197,7 @@ function Bubble({ from, children }: { from: 'me' | 'bot'; children: React.ReactN
   return from === 'me' ? (
     <div className="ml-auto max-w-[80%] rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm text-white">{children}</div>
   ) : (
-    <div className="max-w-[92%] rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800">{children}</div>
+    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800">{children}</div>
   );
 }
 
@@ -224,6 +224,7 @@ function AssistantChat({
   const clar = useBatchClarifications(batchId);
   const batchSummary = useBatchSummary(batchId);
   const [focusSheet, setFocusSheet] = useState('');
+  const [editing, setEditing] = useState('');
   const { refetch } = assistant;
 
   // Trả lời hay xác nhận xong thì danh sách việc còn lại phải tính lại ở máy chủ
@@ -247,6 +248,7 @@ function AssistantChat({
   }
 
   const plan = planQuestions(clar.data?.questions ?? []);
+  const answered = answeredQuestions(clar.data?.questions ?? []);
   const findings = pendingFindings(batchSummary.data);
   const editable = s.batch_status === 'PENDING_REVIEW';
   const taxOpen = plan.taxGroups.length > 0 || plan.inline.some((q) => q.category === 'VAT' || q.category === 'FUEL');
@@ -256,8 +258,9 @@ function AssistantChat({
   let n = 0;
 
   return (
-    <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex min-h-0 flex-col gap-3">
+    // Mỗi bên cuộn trong khung riêng: kéo bảng dài không làm trôi mất hội thoại
+    <div className="grid gap-4 lg:h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col gap-3 pb-24 lg:overflow-y-auto lg:pr-1">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" type="button" onClick={onBack}>
             ← Danh sách
@@ -310,7 +313,7 @@ function AssistantChat({
 
           {editable &&
             plan.taxGroups.map((g) => (
-              <div key={g.category} className="max-w-[92%] rounded-xl border border-slate-200 bg-white p-3">
+              <div key={g.category} className="rounded-xl border border-slate-200 bg-white p-3">
                 <p className="mb-2 text-sm font-semibold text-slate-900">
                   {++n}. {g.category === 'VAT' ? 'VAT' : 'Phụ phí xăng dầu (PPXD)'} của {g.questions.length} sheet
                 </p>
@@ -321,7 +324,7 @@ function AssistantChat({
           {editable && plan.inline.map((q) => <QuestionCard key={q.id} batchId={batchId} question={q} index={++n} onNotify={onNotify} />)}
 
           {editable && (plan.detail.length > 0 || detailBlockers.length > 0) && (
-            <div className="max-w-[92%] space-y-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm">
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm">
               <p className="font-semibold text-slate-900">Mấy việc này cần làm ở màn chi tiết (có bảng và ô gốc để đối chiếu):</p>
               <ul className="list-disc space-y-1 pl-5 text-slate-800">
                 {plan.detail.map((q) => (
@@ -350,6 +353,52 @@ function AssistantChat({
             />
           )}
 
+          {answered.length > 0 && (
+            <details className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" open={Boolean(editing)}>
+              <summary className="cursor-pointer font-semibold text-slate-900">
+                Đã trả lời ({answered.length}) · xem lại trước khi duyệt
+              </summary>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {answered.map((q) => (
+                  <li key={q.id} className="py-2">
+                    {editing === q.id ? (
+                      <div className="space-y-2">
+                        <QuestionCard batchId={batchId} question={q} index={0} onNotify={onNotify} onDone={() => setEditing('')} />
+                        <Button variant="secondary" type="button" onClick={() => setEditing('')}>
+                          Thôi, giữ như cũ
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 text-xs">
+                          <p className="text-slate-600">
+                            {q.target_sheet ? `${q.target_sheet}: ` : ''}
+                            {q.question_vi}
+                          </p>
+                          <p className="mt-0.5 text-slate-900">
+                            → <b>{q.answer_raw || 'đã xác nhận'}</b>
+                            <span className="text-slate-500">
+                              {q.status === 'AUTO_RESOLVED_BY_SKILL' || (q.answered_by || '').includes(' · theo ')
+                                ? ' · tự điền theo lần trước'
+                                : q.answered_by
+                                  ? ` · ${q.answered_by}`
+                                  : ''}
+                            </span>
+                          </p>
+                        </div>
+                        {editable && !q.question_key.startsWith('REMOTE_ZIP_GROUP:') && (
+                          <Button variant="link" type="button" onClick={() => setEditing(q.id)}>
+                            Sửa
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
           {(s.ready_to_approve || s.batch_status === 'APPROVED') && (
             <ApproveCard summary={s} onNotify={onNotify} onActivated={() => void refetch()} />
           )}
@@ -367,7 +416,7 @@ function AssistantChat({
         </div>
       </div>
 
-      <DraftTablePanel batchId={batchId} batchStatus={s.batch_status} focusSheet={focusSheet} onOpenDetail={onOpenDetail} />
+      <DraftTablePanel className="h-[70vh] lg:h-auto" batchId={batchId} batchStatus={s.batch_status} focusSheet={focusSheet} onOpenDetail={onOpenDetail} />
     </div>
   );
 }

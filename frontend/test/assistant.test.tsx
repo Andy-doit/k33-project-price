@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { diffChips, loadReviewers, planQuestions, rememberReviewer } from '@/lib/assistant';
+import { answeredQuestions, diffChips, loadReviewers, planQuestions, rememberReviewer, surchargeCounts } from '@/lib/assistant';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
 import type { AssistantSummary, ClarificationQuestionItem } from '@/types/pricing';
@@ -46,7 +46,7 @@ const wrap = (ui: React.ReactElement) =>
   );
 
 describe('chia câu hỏi trong hội thoại', () => {
-  it('VAT nhiều sheet gộp một khung; một sheet hỏi thẳng; câu không có lựa chọn sang màn chi tiết', () => {
+  it('VAT nhiều sheet gộp một khung; một sheet hỏi thẳng; ô chưa đọc hỏi ngay; vùng xa sang màn chi tiết', () => {
     const plan = planQuestions([
       q({ id: 'v1', category: 'VAT' }),
       q({ id: 'v2', category: 'VAT' }),
@@ -55,12 +55,13 @@ describe('chia câu hỏi trong hội thoại', () => {
       q({ id: 'o', suggested_options: [{ value: 'A', label: 'A' }] as never }),
       q({ id: 'x' }),
       q({ id: 'ack', question_key: 'UNREAD_CELLS:1', suggested_options: [{ value: 'A', label: 'A' }] as never }),
+      q({ id: 'zip', question_key: 'REMOTE_ZIP_GROUP:1', suggested_options: [{ value: 'A', label: 'A' }] as never }),
       q({ id: 'done', category: 'VAT', status: 'ANSWERED' }),
       q({ id: 'soft', severity: 'RECOMMENDED', suggested_options: [{ value: 'A', label: 'A' }] as never }),
     ]);
     expect(plan.taxGroups.map((g) => [g.category, g.questions.map((x) => x.id)])).toEqual([['VAT', ['v1', 'v2']]]);
-    expect(plan.inline.map((x) => x.id).sort()).toEqual(['d', 'f1', 'o']);
-    expect(plan.detail.map((x) => x.id).sort()).toEqual(['ack', 'x']);
+    expect(plan.inline.map((x) => x.id).sort()).toEqual(['ack', 'd', 'f1', 'o']);
+    expect(plan.detail.map((x) => x.id).sort()).toEqual(['x', 'zip']);
   });
 
   it('tóm tắt giá đổi tách riêng mức tăng mạnh', () => {
@@ -70,6 +71,27 @@ describe('chia câu hỏi trong hội thoại', () => {
     } as never).map((c) => c.text);
     expect(chips).toEqual(['10 giá không đổi', '2 giá giảm', '3 giá tăng', '2 giá tăng từ 20%', '1 dòng mới']);
     expect(diffChips(null)[0].text).toContain('lần đầu');
+  });
+
+  it('câu đã trả lời: mới nhất trước, gồm cả câu tự điền theo lần trước', () => {
+    const list = answeredQuestions([
+      q({ id: 'a', status: 'ANSWERED', answered_at: '2026-12-16 01:00:00' }),
+      q({ id: 'open' }),
+      q({ id: 'b', status: 'AUTO_RESOLVED_BY_SKILL', answered_at: '2026-12-16 02:00:00' }),
+    ]);
+    expect(list.map((x) => x.id)).toEqual(['b', 'a']);
+  });
+
+  it('đếm phụ phí như bước "Đưa vào dùng" cũ, bỏ bảng mã vùng xa', () => {
+    expect(
+      surchargeCounts([
+        { rule_status: 'APPROVED' },
+        { rule_status: 'HOLD' },
+        { rule_status: 'NEED_REVIEW' },
+        { rule_status: 'NEED_REVIEW' },
+        { rule_status: 'HOLD', rule_category: 'ZIP_ZONE_MAP' },
+      ]),
+    ).toEqual({ approved: 1, held: 1, needReview: 2 });
   });
 
   it('nhớ tên người duyệt, mới nhất lên đầu, không trùng', () => {
@@ -104,6 +126,33 @@ describe('câu gõ tay phải được xác nhận', () => {
   });
 });
 
+describe('ô chưa đọc: đối chiếu trong hội thoại', () => {
+  it('không có ô gõ tay; bấm lựa chọn thì ghi và không lưu làm kinh nghiệm', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') bodies.push(JSON.parse(String(init.body)));
+      if (url.includes('/sheet-preview') || url.includes('/preview')) return new Response(JSON.stringify({ is_spreadsheet: false, rows: [], message: 'x' }));
+      return new Response('{}');
+    });
+    const check = q({
+      id: 'u',
+      question_key: 'UNREAD_CELLS:LOG_EU',
+      context_vi: 'C7=144659, D7=179862',
+      suggested_options: [
+        { value: 'IGNORE', label: 'Đã đối chiếu: không phải giá' },
+        { value: 'NEED', label: 'Có cần dùng' },
+      ] as never,
+    });
+    wrap(<QuestionCard batchId="b1" question={check} index={1} onNotify={() => undefined} />);
+    expect(screen.queryByLabelText('Trả lời câu 1 bằng lời')).toBeNull();
+    expect(screen.getByRole('button', { name: 'D7' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Có cần dùng'));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].selected_option_value).toBe('NEED');
+    expect(bodies[0].save_to_skill).toBe(false);
+  });
+});
+
 describe('duyệt trong hội thoại', () => {
   const summary: AssistantSummary = {
     batch_id: 'b1', batch_code: 'B-2', version_number: 2, batch_status: 'PENDING_REVIEW', partner_name: 'Đại lý A',
@@ -114,7 +163,10 @@ describe('duyệt trong hội thoại', () => {
   it('chưa ghi tên và chưa cam kết thì không bấm được; bấm thì duyệt rồi áp dụng với đúng tên', async () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (!init?.method || init.method === 'GET') return new Response(JSON.stringify({ same: ['B-1'], other: [] }));
+      if (!init?.method || init.method === 'GET') {
+        if (url.includes('replace-preview')) return new Response(JSON.stringify({ same: ['B-1'], other: [] }));
+        return new Response(JSON.stringify({ mandatory_surcharges: [{ rule_status: 'HOLD' }] }));
+      }
       const body = JSON.parse(String(init.body));
       calls.push({ url, body });
       return new Response(JSON.stringify({ status: 'OK', handoff_message: 'Đã áp dụng' }));
@@ -128,7 +180,8 @@ describe('duyệt trong hội thoại', () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox'));
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    await screen.findByText(/Thay bảng đang dùng: B-1/);
+    await screen.findByText('B-1');
+    expect(screen.getByText('Khoản giữ lại, không dùng để báo giá').nextElementSibling?.textContent).toBe('1');
 
     fireEvent.click(button);
     await waitFor(() => expect(activated).toBe(true));
