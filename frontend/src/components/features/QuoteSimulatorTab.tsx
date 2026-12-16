@@ -378,6 +378,11 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                         {smartQueryMutation.data.parsed_intent.parsed_by === 'AI' ? 'AI' : 'Quy tắc'}
                       </span>
                       {smartQueryMutation.data.parsed_intent.intent_summary} (Cân: {smartQueryMutation.data.parsed_intent.effective_weight_kg} kg)
+                      {smartQueryMutation.data.goods_filter && (
+                        <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
+                          Chỉ hiện giá cho: {smartQueryMutation.data.goods_filter.join(', ')}
+                        </span>
+                      )}
                     </div>
                     <span className="text-slate-500 tabular-nums">
                       Đủ ĐK: <strong>{smartQueryMutation.data.total_quotable}</strong>/{smartQueryMutation.data.total_candidates} gói
@@ -414,7 +419,9 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                                   const unit = opt.currency && opt.currency !== 'VND' ? opt.currency : 'đ';
                                   return opt.is_quotable && (opt.sell_price ?? opt.level3_final_allin)
                                     ? `${(opt.sell_price ?? opt.level3_final_allin ?? 0).toLocaleString('vi-VN')} ${unit}`
-                                    : `Gốc: ${opt.level1_raw_rate.toLocaleString('vi-VN')} ${unit}`;
+                                    : opt.level1_raw_rate > 0
+                                      ? `Gốc: ${opt.level1_raw_rate.toLocaleString('vi-VN')} ${unit}`
+                                      : 'Chưa có giá';
                                 })()}
                               </div>
                               <div className="text-[10px] text-slate-500">

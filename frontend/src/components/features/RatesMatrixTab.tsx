@@ -7,7 +7,7 @@ import { isLocalDelivery } from '@/lib/public-quote';
 import { Search, Download, Calculator } from 'lucide-react';
 import { useRates } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
-import { formatFuelStatus, formatRegionName } from '@/lib/labels';
+import { formatFuelStatus, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateItem } from '@/types/pricing';
 
 const PAGE_SIZE = 100;
@@ -15,7 +15,7 @@ const PAGE_SIZE = 100;
 function unitLabel(r: RateItem): string {
   const cur = r.currency && r.currency !== 'VND' ? r.currency : 'đ';
   if (r.rate_unit === 'PER_KG') return `${cur}/kg`;
-  if (r.rate_unit === 'PER_STEP') return 'mỗi 0,5 kg thêm';
+  if (r.rate_unit === 'PER_STEP') return perStepLabel(r.weight_step);
   return 'Theo mốc';
 }
 

@@ -1370,7 +1370,20 @@ Câu người dùng: "${cleanQ}"`;
     let country: string | null = null;
     let region: string | null = 'ALL';
 
-    if (hasWord('MỸ|USA|HOA KỲ|NƯỚC MỸ|UNITED STATES|US|(?:ĐI|ĐẾN|SANG|QUA|TỚI)\\s+MY')) {
+    if (hasWord('MALAYSIA|MALAI|MÃ\\s*LAI')) {
+      country = 'Malaysia';
+    } else if (hasWord('THÁI\\s*LAN|THÁI|THAILAND')) {
+      country = 'Thailand';
+    } else if (hasWord('CAMPUCHIA|CAMBODIA|CAM\\s*BỐT')) {
+      country = 'Cambodia';
+    } else if (hasWord('LÀO|LAOS')) {
+      country = 'Laos';
+    } else if (hasWord('MYANMAR|MIẾN\\s*ĐIỆN')) {
+      country = 'Myanmar';
+    } else if (hasWord('NEW\\s*ZEALAND|NZ|NIU\\s*DI-?LÂN')) {
+      country = 'New Zealand';
+    } else if (hasWord('(?:NƯỚC\\s+)?MỸ(?!\\s*PHẨM)|USA|HOA KỲ|UNITED STATES|US|(?:ĐI|ĐẾN|SANG|QUA|TỚI)\\s+MY')) {
+      // "mỹ phẩm" là loại hàng, không phải nước Mỹ
       country = 'USA';
       region = 'USA';
     } else if (hasWord('UK|UNITED KINGDOM|NƯỚC ANH|ANH QUỐC|(?:ĐI|ĐẾN|SANG|QUA|TỚI)\\s+ANH')) {

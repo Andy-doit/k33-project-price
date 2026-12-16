@@ -86,6 +86,8 @@ export interface CandidateItem {
   dest_zone: string;
   weight_from: number;
   weight_to: number;
+  /** Cỡ nấc của giá "cộng thêm theo nấc" (kg) */
+  weight_step?: number | null;
   min_billable_weight?: number | null;
   rate_unit?: 'PER_SHIPMENT' | 'PER_KG' | string;
   currency?: string;
@@ -202,6 +204,8 @@ export interface RateItem {
   region: string;
   dest_zone: string;
   weight_kg: number;
+  /** Cỡ nấc của giá "cộng thêm theo nấc" (kg) */
+  weight_step?: number | null;
   min_billable_weight?: number | null;
   rate_unit?: 'PER_SHIPMENT' | 'PER_KG' | string;
   currency?: string;
@@ -452,6 +456,8 @@ export interface SmartQueryResponse {
   };
   total_candidates: number;
   total_quotable: number;
+  /** Loại hàng đã lọc theo câu hỏi ("Mỹ phẩm"); null khi không lọc */
+  goods_filter?: string[] | null;
   options: Array<{
     partner_id: string;
     partner_name: string;
@@ -602,6 +608,11 @@ export interface QuoteSnapshotItem {
     delivery_time: string | null;
     total: number | null;
     lines: Array<{ label: string; amount: number | null; note: string | null }>;
+    /** Phiếu lưu trước 16/12/2026 không có các trường dưới */
+    destination_country?: string | null;
+    origin?: string | null;
+    valid_until?: string | null;
+    extra_costs_possible?: boolean;
   } | null;
   created_at: string;
 }

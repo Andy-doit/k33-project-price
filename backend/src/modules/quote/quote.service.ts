@@ -15,10 +15,11 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { applySheetFixedFx } from '@domain/sheet-fx';
-import { buildCustomerView, isLocalDelivery } from './customer-view';
-import { buildCustomerMessage } from './customer-message';
-import { originOf, ORIGIN_LABEL } from '@domain/origin';
+import { buildCustomerView, filterByAskedGoods, isLocalDelivery } from './customer-view';
+import { buildCustomerMessage, MISSING_COST_CODES, quoteValidUntil, vnToday } from './customer-message';
+import { originFromTitleLines, originOf, ORIGIN_LABEL, type Origin } from '@domain/origin';
 import { exportBlockReason } from '@domain/export-gate';
+import { PARTNER_CATALOG } from '@domain/partner-code';
 import { compareOptions, topPerCurrency } from './option-order';
 import {
   QuoteRequestModel,
@@ -73,6 +74,9 @@ interface SnapshotRow {
   breakdownJson: string | null;
   createdAt: string;
 }
+
+/** Tiêu đề bảng giá nằm ở các dòng đầu sheet */
+const TITLE_ROWS = 15;
 
 @Injectable()
 export class QuoteService {
@@ -206,7 +210,7 @@ export class QuoteService {
   }
 
   async simulateQuote(req: QuoteRequestModel & { markupPercent?: number }) {
-    const targetDate = req.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const targetDate = req.shipDate?.trim() || vnToday();
     const markupPct = req.markupPercent && req.markupPercent > 0 ? req.markupPercent : 0;
 
     // 1. Chỉ lấy bảng ACTIVE. Bảng chưa duyệt chỉ được dùng khi người dùng chủ động chọn (batchId).
@@ -492,8 +496,19 @@ export class QuoteService {
 
     // 6. Persist immutable QuoteSnapshot
     const now = new Date();
+    // Phiếu gửi khách cần nơi nhận hàng và hạn hiệu lực chốt ngay lúc lập phiếu
+    const sourceBatch = await this.prisma.candidateBatch.findUnique({
+      where: { id: firstBatchId },
+      select: { effectiveTo: true, receipt: { select: { sourceFilename: true } } },
+    });
+    const originCode =
+      originOf(`${sourceBatch?.receipt?.sourceFilename ?? ''} ${rates[0].serviceName ?? ''} ${targetSheetName ?? ''}`) ??
+      (await this.titleOrigins([{ receiptId: rates[0].receiptId, sheetName: targetSheetName }])).get(`${rates[0].receiptId}|${targetSheetName}`) ??
+      null;
     // Mã bắt đầu bằng NHAP- để dấu nháp đi theo bản lưu, danh sách và bản in
-    const snapshotCode = `${isPreviewMode ? 'NHAP-' : ''}QT-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}-${uuidv4().slice(0, 6).toUpperCase()}`;
+    // Số trong mã theo giờ Việt Nam để khớp ngày lập in trên phiếu
+    const vnStamp = new Date(now.getTime() + 7 * 3600_000).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+    const snapshotCode = `${isPreviewMode ? 'NHAP-' : ''}QT-${vnStamp}-${uuidv4().slice(0, 6).toUpperCase()}`;
     await this.prisma.quoteSnapshot.create({
       data: {
         id: uuidv4(),
@@ -513,6 +528,8 @@ export class QuoteService {
           quoteCurrency: result.currency,
           unquotableReason: result.isQuotable ? undefined : result.unquotableReason,
           assumptionCodes: result.assumptions.map((a) => a.code),
+          originLabel: originCode ? ORIGIN_LABEL[originCode] : null,
+          quoteValidUntil: quoteValidUntil(vnToday(now), sourceBatch?.effectiveTo ?? null),
         }),
         breakdownJson: JSON.stringify(result.breakdown),
         createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
@@ -1085,7 +1102,7 @@ export class QuoteService {
     cliffPolicy?: CliffPolicy;
     markupPercent?: number;
   }) {
-    const targetDate = input.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const targetDate = input.shipDate?.trim() || vnToday();
     const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
 
     const previewBatchId = input.batchId?.trim() || undefined;
@@ -1262,6 +1279,7 @@ export class QuoteService {
       [...byService.values()].map((r) => r[0].batchId),
       await this.loadActiveFxRatesMap(),
     );
+    const sheetOrigins = await this.titleOrigins([...byService.values()].map((r) => ({ receiptId: r[0].receiptId, sheetName: r[0].provenance.sheetName })));
     for (const [svcCode, svcRates] of byService.entries()) {
       try {
         const sheetName = svcRates[0].provenance.sheetName || '';
@@ -1383,7 +1401,9 @@ export class QuoteService {
           cell_address: res.provenance.cellAddress,
           price_list_valid_to: batchInfo.get(svcRates[0].batchId)?.validTo ?? null,
           origin: (() => {
-            const o = originOf(`${batchInfo.get(svcRates[0].batchId)?.filename ?? ''} ${res.serviceName} ${res.provenance.sheetName ?? ''}`);
+            const o =
+              originOf(`${batchInfo.get(svcRates[0].batchId)?.filename ?? ''} ${res.serviceName} ${res.provenance.sheetName ?? ''}`) ??
+              sheetOrigins.get(`${svcRates[0].receiptId}|${svcRates[0].provenance.sheetName}`);
             return o ? ORIGIN_LABEL[o] : null;
           })(),
         });
@@ -1445,7 +1465,7 @@ export class QuoteService {
         return {
           ...option,
           export_block_reason: blocked,
-          customer_message: blocked ? null : buildCustomerMessage(option, sorted, { ...input, today: new Date().toISOString().slice(0, 10) }),
+          customer_message: blocked ? null : buildCustomerMessage(option, sorted, { ...input, today: vnToday() }),
         };
       }),
     };
@@ -1464,7 +1484,7 @@ export class QuoteService {
   }) {
     const intent = await this.aiGateway.parseNaturalQuoteQuery(input.query);
     const effectiveWeightKg = intent.weight_kg ?? input.weightKg ?? 2.0;
-    const targetDate = input.shipDate?.trim() || new Date().toISOString().slice(0, 10);
+    const targetDate = input.shipDate?.trim() || vnToday();
     const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
 
     const { countryTerms, matchedZones, carrierMatchedZones } =
@@ -1496,13 +1516,19 @@ export class QuoteService {
 
     const allRates = await this.prisma.candidateItem.findMany({
       where: whereRates,
-      include: { batch: { select: { receiptId: true } } },
+      include: { batch: { select: { receiptId: true, receipt: { select: { partnerName: true } } } } },
       orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
     });
     // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
     const rawRates = allRates.filter(
       (r) => !isLocalDelivery(r.destZone) && destinationMatch(intent.country || '', r) !== 'OTHER_COUNTRY',
     );
+    // Tên đại lý cho người đọc ("Happy Trains"), không phải mã nội bộ ("HAPPY_TRAINS")
+    const partnerDisplay = new Map<string, string>();
+    for (const r of rawRates) {
+      const name = PARTNER_CATALOG[r.partnerId] || r.batch?.receipt?.partnerName?.trim();
+      if (name && !partnerDisplay.has(r.partnerId)) partnerDisplay.set(r.partnerId, name);
+    }
 
     const [rawComms, rawMandatory, rawBlocking, rawNotes] = await Promise.all([
       this.prisma.surchargeRule.findMany({
@@ -1622,7 +1648,9 @@ export class QuoteService {
       if (intent.service_variant === 'DOC' && !/TÀI LIỆU|_DOC_/i.test(`${r.serviceName} ${r.serviceCode}`)) {
         continue;
       }
-      if (intent.service_variant === 'PKG' && !/HÀNG HÓA|_PKG_/i.test(`${r.serviceName} ${r.serviceCode}`)) {
+      // Hỏi gửi hàng/kiện: chỉ loại dịch vụ riêng cho tài liệu. Đa số bảng giá không ghi chữ "HÀNG HÓA",
+      // nên bắt buộc có chữ đó sẽ làm mất hết kết quả (VD: "Malaysia 30kg mỹ phẩm" ra 0 gói)
+      if (intent.service_variant === 'PKG' && /TÀI LIỆU|_DOC_/i.test(`${r.serviceName} ${r.serviceCode}`)) {
         continue;
       }
       allMapped.push(this.mapRawCandidateItem(r));
@@ -1713,7 +1741,7 @@ export class QuoteService {
 
         evaluated.push({
           partner_id: res.partnerId,
-          partner_name: res.partnerName,
+          partner_name: partnerDisplay.get(res.partnerId) || res.partnerName,
           service_code: res.serviceCode,
           service_name: res.serviceName,
           dest_zone: svcRates[0].destZone,
@@ -1742,7 +1770,9 @@ export class QuoteService {
     // Sort quotable cheapest first, then unquotable cheapest raw rate
     evaluated.sort(compareOptions);
 
-    const finalOptions = topPerCurrency(evaluated, intent.top_n, intent.group_by_partner);
+    const { options: pool, goods: goodsFilter } = filterByAskedGoods(evaluated, intent.commodity_hint || input.query);
+
+    const finalOptions = topPerCurrency(pool, intent.top_n, intent.group_by_partner);
 
     return {
       parsed_intent: {
@@ -1750,8 +1780,10 @@ export class QuoteService {
         effective_weight_kg: effectiveWeightKg,
         matched_zones: matchedZones,
       },
-      total_candidates: evaluated.length,
-      total_quotable: evaluated.filter((o) => o.is_quotable).length,
+      total_candidates: pool.length,
+      total_quotable: pool.filter((o) => o.is_quotable).length,
+      /** Loại hàng đã dùng để lọc; null khi câu hỏi không nêu hoặc không lọc được */
+      goods_filter: goodsFilter,
       options: finalOptions,
     };
   }
@@ -1899,9 +1931,42 @@ export class QuoteService {
             serviceTexts,
             areaDependent,
             hiddenNames: [r.partnerId],
+            country: typeof payload.countryHint === 'string' ? payload.countryHint : null,
+            origin: typeof payload.originLabel === 'string' ? payload.originLabel : null,
+            validUntil: typeof payload.quoteValidUntil === 'string' ? payload.quoteValidUntil : null,
+            extraCostsPossible: (payload.assumptionCodes ?? []).some((c) => MISSING_COST_CODES.includes(c)),
           }),
       created_at: r.createdAt,
     };
+  }
+
+  /**
+   * Nơi gửi theo dòng tiêu đề của sheet (các dòng đầu sheet đã lưu trong sheet_rows),
+   * dùng khi tên file / tên dịch vụ không nêu. Khoá: "receiptId|sheetName".
+   */
+  private async titleOrigins(sheets: Array<{ receiptId?: string | null; sheetName?: string | null }>): Promise<Map<string, Origin | null>> {
+    const wanted = sheets.filter((x): x is { receiptId: string; sheetName: string } => Boolean(x.receiptId && x.sheetName));
+    const out = new Map<string, Origin | null>();
+    if (wanted.length === 0) return out;
+    const rows = await this.prisma.sheetRow.findMany({
+      where: { receiptId: { in: [...new Set(wanted.map((x) => x.receiptId))] }, rowIndex: { lte: TITLE_ROWS } },
+      select: { receiptId: true, sheetName: true, cellsJson: true },
+    });
+    const lines = new Map<string, string[]>();
+    for (const r of rows) {
+      const key = `${r.receiptId}|${r.sheetName}`;
+      try {
+        const cells = Object.values(JSON.parse(r.cellsJson) as Record<string, unknown>).map(String);
+        lines.set(key, [...(lines.get(key) ?? []), ...cells]);
+      } catch {
+        // Dòng lưu hỏng thì bỏ qua, không đoán nơi gửi
+      }
+    }
+    for (const x of wanted) {
+      const key = `${x.receiptId}|${x.sheetName}`;
+      out.set(key, originFromTitleLines(lines.get(key) ?? []));
+    }
+    return out;
   }
 
   /** Tỷ giá cho từng dịch vụ khi so nhiều bảng: ưu tiên số ghi trên sheet của chính bảng đó. */

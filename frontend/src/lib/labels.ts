@@ -1,12 +1,14 @@
+import { vnTodayIso } from './datetime';
+
 type BatchDates = { effective_from?: string | null; effective_to?: string | null };
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /**
  * Trạng thái bảng giá. Bảng ACTIVE nhưng đã qua ngày hết hạn (hoặc chưa tới ngày hiệu lực) thì
- * hệ thống không dùng để báo giá, nên không được ghi "Đang áp dụng". So ngày theo UTC như server.
+ * hệ thống không dùng để báo giá, nên không được ghi "Đang áp dụng". So ngày theo giờ Việt Nam như máy chủ.
  */
-export function formatBatchStatus(status: string, dates?: BatchDates, today = new Date().toISOString().slice(0, 10)): string {
+export function formatBatchStatus(status: string, dates?: BatchDates, today = vnTodayIso()): string {
   if (status === 'ACTIVE' && dates?.effective_to && dates.effective_to.slice(0, 10) < today) {
     return `Hết hạn từ ${ddmm(dates.effective_to.slice(0, 10))}, không dùng báo giá`;
   }
@@ -110,4 +112,13 @@ export function formatRegionName(region: string): string {
     default:
       return region;
   }
+}
+
+/**
+ * Giá "cộng thêm theo nấc": cỡ nấc lấy theo file ("+1KG TIẾP THEO" là 1 kg, "+0.5KG" là 0,5 kg).
+ * Dòng cũ không lưu cỡ nấc thì máy tính theo 0,5 kg, nên chữ cũng ghi 0,5 kg cho khớp.
+ */
+export function perStepLabel(step?: number | null): string {
+  const size = step && step > 0 ? step : 0.5;
+  return `mỗi ${size.toLocaleString('vi-VN')} kg thêm`;
 }

@@ -42,6 +42,12 @@ before(async () => {
     requestPayload: JSON.stringify({ quoteCurrency: 'VND', assumptionCodes: ['WEIGHT_BOUNDARY_AMBIGUOUS'] }),
   }) });
   await prisma.quoteSnapshot.create({ data: snapshot('s3', 'NHAP-QT-DRAFT') });
+  await prisma.quoteSnapshot.create({ data: snapshot('s4', 'QT-FULL', {
+    requestPayload: JSON.stringify({
+      quoteCurrency: 'VND', countryHint: 'Thailand', originLabel: 'TP.HCM', quoteValidUntil: '2026-12-22',
+      assumptionCodes: ['HELD_SURCHARGES_NOT_CHARGED'],
+    }),
+  }) });
 });
 after(async () => {
   if (prisma) await prisma.$disconnect();
@@ -52,6 +58,23 @@ test('bản lưu đủ điều kiện thì có phiếu khách', async () => {
   const found = await service.getSnapshotByCode('QT-OK');
   assert.equal(found.export_block_reason, null);
   assert.equal(found.customer_view.total, 1000);
+});
+
+test('phiếu khách có nước nhận, nơi nhận hàng, hạn hiệu lực và nhắc phụ phí chưa cộng', async () => {
+  const view = (await service.getSnapshotByCode('QT-FULL')).customer_view;
+  assert.equal(view.destination_country, 'Thailand');
+  assert.equal(view.origin, 'TP.HCM');
+  assert.equal(view.valid_until, '2026-12-22');
+  assert.equal(view.extra_costs_possible, true);
+  // Phiếu lưu trước khi có các trường này: để trống, không bịa
+  const old = (await service.getSnapshotByCode('QT-OK')).customer_view;
+  assert.deepEqual([old.destination_country, old.origin, old.valid_until, old.extra_costs_possible], [null, null, null, false]);
+});
+
+test('ngày báo giá theo giờ Việt Nam', () => {
+  const { vnToday } = dist('modules/quote/customer-message');
+  assert.equal(vnToday(new Date('2026-12-15T18:30:00Z')), '2026-12-16');
+  assert.equal(vnToday(new Date('2026-12-15T16:59:00Z')), '2026-12-15');
 });
 
 test('cảnh báo đã lưu cùng bản báo giá vẫn chặn phiếu in', async () => {

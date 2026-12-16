@@ -55,6 +55,7 @@ export class RatesService {
       region: r.regionCode,
       dest_zone: r.destZone,
       weight_kg: r.weightTo,
+      weight_step: r.weightStep ?? null,
       min_billable_weight: r.minBillableWeight ?? null,
       rate_unit: r.rateUnit || 'PER_SHIPMENT',
       currency: r.currency || 'VND',

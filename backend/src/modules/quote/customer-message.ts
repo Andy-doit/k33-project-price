@@ -8,7 +8,7 @@ import { AREA_NOTE, publicCommodity, publicDeliveryScope, publicDeliveryTime, pu
 export const QUOTE_VALID_DAYS = 7;
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
-const MISSING_COST_CODES = [
+export const MISSING_COST_CODES = [
   'HELD_SURCHARGES_NOT_CHARGED',
   'UNREAD_FEE_TEXT',
   'UNREAD_FEE_CELLS',
@@ -46,6 +46,11 @@ export interface MessageRequest {
   requireVat?: boolean;
   /** Ngày lập báo giá (YYYY-MM-DD) */
   today?: string;
+}
+
+/** Ngày hôm nay theo giờ Việt Nam (YYYY-MM-DD): máy chủ chạy giờ UTC thì 0h–7h sáng vẫn là hôm qua */
+export function vnToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
 const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;

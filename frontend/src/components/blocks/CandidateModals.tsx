@@ -7,6 +7,7 @@ import { Eye, History, Image as ImageIcon, Download, Edit2 } from 'lucide-react'
 import { useSheetPreview } from '@/hooks/usePricingQueries';
 import type { CandidateItem, CandidateEditLog } from '@/types/pricing';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
+import { perStepLabel } from '@/lib/labels';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -378,7 +379,7 @@ export function ProvenanceModal({
           <div>
             <div className="text-slate-500">Hệ thống đọc (Cước gốc)</div>
             <div className="font-bold text-blue-700 mt-0.5 tabular-nums">
-              {item.base_rate.toLocaleString('vi-VN')} đ ({item.rate_unit === 'PER_KG' ? 'đ/kg' : item.rate_unit === 'PER_STEP' ? 'mỗi 0,5 kg thêm' : 'Theo mốc'})
+              {item.base_rate.toLocaleString('vi-VN')} đ ({item.rate_unit === 'PER_KG' ? 'đ/kg' : item.rate_unit === 'PER_STEP' ? perStepLabel(item.weight_step) : 'Theo mốc'})
             </div>
           </div>
           <div>

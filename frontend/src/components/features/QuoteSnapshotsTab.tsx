@@ -10,6 +10,7 @@ import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { QuoteSnapshotItem } from '@/types/pricing';
 import { estimateNote, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
+import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 
 interface QuoteSnapshotsTabProps {
   initialSnapshotCode?: string;
@@ -48,6 +49,9 @@ export function QuoteSnapshotsTab({
       onConsumedInitialCode?.();
     }
   }, [initialSnapshotCode, snapshots, onConsumedInitialCode]);
+
+  // Nội dung được phép gửi khách của phiếu đang mở (null khi bị chặn)
+  const view = activeSnap?.customer_view ?? null;
 
   const handlePrint = () => {
     window.print();
@@ -143,7 +147,7 @@ export function QuoteSnapshotsTab({
                       )}
                     </Table.Cell>
                     <Table.Cell className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
-                      {s.created_at}
+                      {formatStoredUtc(s.created_at)}
                     </Table.Cell>
                     <Table.Cell className="text-right whitespace-nowrap">
                       <Button variant="secondary" size="1"
@@ -176,8 +180,13 @@ export function QuoteSnapshotsTab({
                   </div>
                 )}
                 <div className="text-xs text-slate-500 mt-1 tabular-nums">
-                  Mã phiếu: <strong>{activeSnap.snapshot_code}</strong> · Ngày lập: {activeSnap.created_at}
+                  Mã phiếu: <strong>{activeSnap.snapshot_code}</strong> · Ngày lập: {formatStoredUtc(activeSnap.created_at)}
                 </div>
+                {view?.valid_until && (
+                  <div className="text-sm font-semibold text-slate-900 mt-1 tabular-nums">
+                    Báo giá có hiệu lực đến: {formatPlainDate(view.valid_until)}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2 print:hidden">
                 <Button variant="dark"
@@ -212,10 +221,12 @@ export function QuoteSnapshotsTab({
               </p>
             )}
 
-            <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200 ${activeSnap.export_block_reason ? 'print:hidden' : ''}`}>
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200 ${activeSnap.export_block_reason ? 'print:hidden' : ''}`}>
               <div>
-                <div className="text-slate-500">Tuyến</div>
-                <div className="font-bold text-slate-900 mt-0.5">{formatRegionName(activeSnap.region)}</div>
+                <div className="text-slate-500">Nước nhận</div>
+                <div className="font-bold text-slate-900 mt-0.5">
+                  {view?.destination_country ?? (view ? '—' : formatRegionName(activeSnap.region))}
+                </div>
               </div>
               <div>
                 <div className="text-slate-500">Dịch vụ</div>
@@ -227,6 +238,12 @@ export function QuoteSnapshotsTab({
                   <div className="text-[11px] text-amber-800">{activeSnap.customer_view.area_note}</div>
                 )}
               </div>
+              {view?.origin && (
+                <div>
+                  <div className="text-slate-500">Nhận hàng tại</div>
+                  <div className="font-bold text-slate-900 mt-0.5">Kho {view.origin}</div>
+                </div>
+              )}
               <div>
                 <div className="text-slate-500">Cân tính cước</div>
                 <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
@@ -234,7 +251,9 @@ export function QuoteSnapshotsTab({
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">Tổng cước</div>
+                <div className="text-slate-500">
+                  Tổng cước{view ? (activeSnap.request_payload?.requireVat === false ? ' (chưa gồm VAT)' : ' (đã gồm VAT)') : ''}
+                </div>
                 <div className="font-bold text-emerald-700 mt-0.5 tabular-nums">
                   {activeSnap.is_quotable && activeSnap.level3_final !== null
                     ? formatAmount(activeSnap.level3_final, activeSnap.currency)
@@ -268,6 +287,11 @@ export function QuoteSnapshotsTab({
                 ))}
               </div>
             </div>
+            {view?.extra_costs_possible && (
+              <p className="text-xs text-slate-600">
+                * Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có).
+              </p>
+            )}
           </Modal>
       )}
     </div>

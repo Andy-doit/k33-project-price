@@ -79,6 +79,20 @@ export function publicCommodity(destZone: string | null | undefined): string | n
   return found.length ? found.join(', ') : null;
 }
 
+/**
+ * Câu hỏi có nêu loại hàng ("mỹ phẩm"): bỏ dòng giá riêng cho loại hàng khác (tạp hóa…).
+ * Dòng không ghi loại hàng là giá chung nên giữ. Lọc xong không còn gì, hoặc không bỏ được dòng nào, thì không lọc.
+ */
+export function filterByAskedGoods<T extends { dest_zone: string }>(options: T[], askedText: string | null | undefined): { options: T[]; goods: string[] | null } {
+  const asked = publicCommodity(askedText)?.split(', ') ?? [];
+  if (asked.length === 0) return { options, goods: null };
+  const kept = options.filter((o) => {
+    const kinds = publicCommodity(o.dest_zone)?.split(', ') ?? [];
+    return kinds.length === 0 || kinds.some((k) => asked.includes(k));
+  });
+  return kept.length > 0 && kept.length < options.length ? { options: kept, goods: asked } : { options, goods: null };
+}
+
 export const AREA_NOTE = 'Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế';
 
 export interface CustomerView {
@@ -88,6 +102,14 @@ export interface CustomerView {
   delivery_time: string | null;
   total: number | null;
   lines: CustomerLine[];
+  /** Nước nhận người báo giá đã nhập; null khi chưa nhập (phiếu cũ cũng null) */
+  destination_country: string | null;
+  /** Kho nhận hàng ghi trong file đại lý (TP.HCM, Hà Nội); null khi file không ghi */
+  origin: string | null;
+  /** Ngày hết hiệu lực báo giá (YYYY-MM-DD), chốt lúc lập phiếu */
+  valid_until: string | null;
+  /** Còn phụ phí có thể phát sinh chưa cộng vào tổng */
+  extra_costs_possible: boolean;
 }
 
 interface StoredLine {
@@ -97,6 +119,8 @@ interface StoredLine {
   amount?: number;
   status?: string;
 }
+
+const ALL_IN_LABEL = 'Cước vận chuyển trọn gói';
 
 const LABEL_BY_CODE: Record<string, string> = {
   BASE_FREIGHT: 'Cước vận chuyển',
@@ -116,8 +140,8 @@ function lineLabel(line: StoredLine, hidden: string[]): string {
 }
 
 /**
- * Tổng khách trả có thể đã cộng lãi: dòng cước vận chuyển = tổng trừ các khoản phụ phí,
- * để phiếu luôn cộng khớp và không lộ giá mua.
+ * Phiếu khách chỉ có một số tiền: cước trọn gói = tổng khách trả (đã gồm lãi, phụ phí, VAT).
+ * Không ghi tiền từng khoản: VAT hay phụ phí % tính trên giá mua, ghi ra là khách chia ngược ra được giá mua.
  */
 export function buildCustomerView(input: {
   total: number | null;
@@ -126,24 +150,23 @@ export function buildCustomerView(input: {
   /** Tên/mã đại lý không được phép xuất hiện trên phiếu. */
   hiddenNames?: string[];
   areaDependent?: boolean;
+  country?: string | null;
+  origin?: string | null;
+  validUntil?: string | null;
+  extraCostsPossible?: boolean;
 }): CustomerView {
   const hidden = (input.hiddenNames ?? []).flatMap((n) => [n.toLowerCase(), n.split('_')[0].toLowerCase()]).filter((n) => n.length > 2);
   const lines: CustomerLine[] = [];
-  let others = 0;
   for (const line of input.breakdown) {
     if (line.code === 'BASE_FREIGHT') continue;
     const amount = line.amount ?? 0;
-    if (line.status === 'CHARGED' && amount > 0) {
-      others += amount;
-      lines.push({ label: lineLabel(line, hidden), amount, note: null });
-    } else if (line.status === 'INCLUDED') {
+    if ((line.status === 'CHARGED' && amount > 0) || line.status === 'INCLUDED') {
       lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Đã gồm trong cước' });
     } else if (line.status === 'UNKNOWN') {
       lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Chưa xác nhận' });
     }
   }
   const total = input.total;
-  const freight = total === null ? null : Math.round((total - others) * 100) / 100;
   return {
     service_name: [publicServiceName(input.serviceTexts), publicDeliveryScope(input.serviceTexts), publicCommodity(input.serviceTexts[0])]
       .filter(Boolean)
@@ -151,6 +174,10 @@ export function buildCustomerView(input: {
     area_note: input.areaDependent ? AREA_NOTE : null,
     delivery_time: input.serviceTexts.map(publicDeliveryTime).find(Boolean) ?? null,
     total,
-    lines: [{ label: LABEL_BY_CODE.BASE_FREIGHT, amount: freight, note: null }, ...lines],
+    lines: [{ label: ALL_IN_LABEL, amount: total, note: null }, ...lines],
+    destination_country: input.country?.trim() || null,
+    origin: input.origin ?? null,
+    valid_until: input.validUntil ?? null,
+    extra_costs_possible: input.extraCostsPossible ?? false,
   };
 }

@@ -2,7 +2,7 @@ import { PriceMatrix, reasonTexts } from '@/components/blocks/PriceMatrix';
 import { Table } from '@radix-ui/themes';
 import { Checkbox, Button } from '@/components/ui';
 import { QueryErrorRow, TableSkeletonRows } from '@/components/primitives/TableSkeletonRows';
-import { formatRegionName, formatFuelStatus, formatVatStatus, formatRuleStatus } from '@/lib/labels';
+import { formatRegionName, formatFuelStatus, formatVatStatus, formatRuleStatus, perStepLabel } from '@/lib/labels';
 import { Sparkles, AlertTriangle, Eye, Edit2, History } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
 
@@ -209,7 +209,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                         {item.rate_unit === 'PER_KG'
                           ? `${item.currency && item.currency !== 'VND' ? item.currency : 'đ'}/kg`
                           : item.rate_unit === 'PER_STEP'
-                          ? 'mỗi 0,5 kg thêm'
+                          ? perStepLabel(item.weight_step)
                           : 'Theo mốc'}
                       </span>
                     </Table.Cell>

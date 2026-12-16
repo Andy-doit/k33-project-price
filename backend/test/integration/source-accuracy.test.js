@@ -231,12 +231,56 @@ test('phiếu gửi khách: không có tên đại lý, mã dịch vụ hay đ�
       { code: 'FUEL_SURCHARGE', labelVi: 'PPXD', amount: 100_000, status: 'CHARGED' },
       { code: 'MANDATORY_1', labelVi: 'Phí KANGO sheet UPS ô B16', amount: 50_000, status: 'CHARGED' },
       { code: 'VAT', labelVi: 'VAT', amount: 0, status: 'INCLUDED' },
+      { code: 'VAT_8', labelVi: 'Thuế GTGT (VAT 8%)', amount: 84_000, status: 'CHARGED' },
     ],
   });
   assert.equal(view.service_name, 'UPS');
   assert.equal(view.delivery_time, '3–5 ngày');
   assert.equal(view.lines.reduce((sum, l) => sum + (l.amount ?? 0), 0), 1_200_000);
+  // Chỉ một dòng có tiền: tiền VAT/phụ phí % tính trên giá mua, ghi ra là lộ giá mua
+  assert.deepEqual(view.lines.filter((l) => l.amount !== null).map((l) => l.amount), [1_200_000]);
+  assert.ok(view.lines.filter((l) => l.amount === null).every((l) => l.note === 'Đã gồm trong cước'));
   assert.doesNotMatch(JSON.stringify(view), /KANGO|B16|sheet|_MZ_/i);
   assert.equal(isLocalDelivery('PHÍ GIAO NỘI ĐỊA US / TRUCKING · Zipcode 3 , 4'), true);
   assert.equal(isLocalDelivery('PALLET / TRUCKING · Phí Trucking Check Case'), false);
+});
+
+test('hỏi nhanh có nêu loại hàng: bỏ dòng giá riêng loại hàng khác, giữ giá chung', () => {
+  const { filterByAskedGoods } = dist('modules/quote/customer-view');
+  const rows = [
+    { id: 'tap-hoa', dest_zone: 'MALAYSIA SEA · TẠP HÓA - THỰC PHẨM' },
+    { id: 'my-pham', dest_zone: 'MALAYSIA SEA · MỸ PHẨM' },
+    { id: 'chung', dest_zone: 'MALAYSIA AIR' },
+  ];
+  const asked = filterByAskedGoods(rows, 'Malaysia 30kg mỹ phẩm');
+  assert.deepEqual(asked.options.map((r) => r.id), ['my-pham', 'chung']);
+  assert.deepEqual(asked.goods, ['Mỹ phẩm']);
+  assert.equal(filterByAskedGoods(rows, 'Malaysia 30kg').goods, null);
+  // Không có dòng nào khớp thì không giấu hết kết quả
+  assert.equal(filterByAskedGoods([rows[0]], 'mỹ phẩm').options.length, 1);
+});
+
+test('nơi gửi lấy theo dòng tiêu đề bảng, bỏ dòng địa chỉ văn phòng và ghi chú', () => {
+  const { originFromTitleLines } = dist('domain/origin');
+  const sea = [
+    'CÔNG TY TNHH TMDV XUẤT NHẬP KHẨU HAPPY TRANS',
+    '🏢 VP HCM: 40 đường 3D, KDC Vĩnh Lộc, TP. Hồ Chí Minh',
+    '🏢 VP Hà Nội: 92 Trần Vỹ, Cầu Giấy, TP. Hà Nội',
+    'BẢNG BÁO GIÁ VẬN CHUYỂN ĐƯỜNG BIỂN CHÍNH NGẠCH HCM ĐI THÁI LAN',
+    '7. Hàng đi từ Hà Nội phí nội địa +5000 VNĐ/kg',
+  ];
+  assert.equal(originFromTitleLines(sea), 'HCM');
+  // Tiêu đề không nêu nơi gửi: không đoán theo địa chỉ văn phòng
+  assert.equal(originFromTitleLines([sea[1], sea[2], 'BẢNG BÁO GIÁ VẬN CHUYỂN ĐƯỜNG BỘ ĐI LÀO']), null);
+});
+
+test('hỏi nhanh khi không có AI: "mỹ phẩm" là loại hàng, không phải nước Mỹ; nhận ra các nước Đông Nam Á', () => {
+  const { AiGatewayService } = dist('infrastructure/ai-gateway/ai-gateway.service');
+  const parse = (q) => new AiGatewayService()['fallbackParseNaturalQuoteQuery'](q);
+  assert.equal(parse('Malaysia 30kg mỹ phẩm').country, 'Malaysia');
+  assert.equal(parse('gửi 30kg mỹ phẩm').country, null);
+  assert.equal(parse('đi Mỹ 5kg').country, 'USA');
+  assert.equal(parse('Thái 30.2kg').country, 'Thailand');
+  assert.equal(parse('Campuchia 2kg').country, 'Cambodia');
+  assert.equal(parse('gửi 5kg đi New Zealand').country, 'New Zealand');
 });
