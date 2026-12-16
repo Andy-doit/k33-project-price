@@ -101,12 +101,13 @@ export function parseWeightToken(val: string): { from: number; to: number; unitH
   if (/^\d{2,3}[.,]000$/.test(clean)) return null;
   if (/^\d+([.,]\d+)?$/.test(clean)) {
     const n = parseFloat(clean.replace(',', '.'));
-    if (n >= 0.1 && n <= 1000) return { from: n, to: n, unitHint: 'KG' };
+    // Mức cân nhỏ nhất của hàng nhẹ có thể là 0.05 kg (50 g): không bỏ sót
+    if (n >= 0.01 && n <= 1000) return { from: n, to: n, unitHint: 'KG' };
     return null;
   }
   if (/^\d+([.,]\d+)?KGS?$/.test(clean)) {
     const n = parseFloat(clean.replace(/KGS?/, '').replace(',', '.'));
-    if (n >= 0.1 && n <= 50000) return { from: n, to: n, unitHint: 'KG' };
+    if (n >= 0.01 && n <= 50000) return { from: n, to: n, unitHint: 'KG' };
     return null;
   }
 

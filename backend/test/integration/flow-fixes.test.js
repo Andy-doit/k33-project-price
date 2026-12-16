@@ -260,3 +260,12 @@ test('chọn ngày hiệu lực: ngày thật được ghi, ngày không tồn t
   await send('2026-09-28');
   assert.equal(await saved(), '2026-09-28');
 });
+
+test('mức cân nhỏ nhất 0.05 kg (50 g) được đọc, không bị bỏ sót', () => {
+  const { parseWeightToken } = dist('modules/parser/strategies/excel/cells');
+  assert.deepEqual(parseWeightToken('0.05'), { from: 0.05, to: 0.05, unitHint: 'KG' });
+  assert.deepEqual(parseWeightToken('0,05kg'), { from: 0.05, to: 0.05, unitHint: 'KG' });
+  assert.deepEqual(parseWeightToken('0.1'), { from: 0.1, to: 0.1, unitHint: 'KG' });
+  // Số quá nhỏ không phải mức cân
+  assert.equal(parseWeightToken('0.005'), null);
+});
