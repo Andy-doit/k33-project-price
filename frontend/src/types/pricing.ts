@@ -29,6 +29,8 @@ export interface AiProviderInfo {
 }
 
 export interface AiConfigStatus {
+  /** Công tắc AI của máy chủ; false = không gửi gì ra ngoài dù đã có key */
+  enabled?: boolean;
   configured: boolean;
   provider: AiProviderId;
   providers: AiProviderInfo[];

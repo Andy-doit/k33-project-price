@@ -16,6 +16,7 @@ import {
   useAiModels,
   useClearAiKeyMutation,
   useSaveAiKeyMutation,
+  useSetAiEnabledMutation,
   useTestAiConfigMutation,
 } from '@/hooks/usePricingQueries';
 import type { AiProviderId, ToastNotice } from '@/types/pricing';
@@ -31,6 +32,8 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
   const saveMutation = useSaveAiKeyMutation();
   const testMutation = useTestAiConfigMutation();
   const clearMutation = useClearAiKeyMutation();
+  const switchMutation = useSetAiEnabledMutation();
+  const aiOn = aiConfig?.enabled !== false;
 
   const [picked, setPicked] = useState<AiProviderId | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState<string>('');
@@ -99,6 +102,21 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
     }
   };
 
+  const handleSwitch = async () => {
+    setLocalError(null);
+    try {
+      const res = await switchMutation.mutateAsync(!aiOn);
+      onNotify({
+        type: 'info',
+        message: res.enabled
+          ? 'Đã bật AI. Key đã lưu được dùng lại.'
+          : 'Đã tắt AI. Hệ thống chỉ đọc file bằng quy tắc, không gửi dữ liệu ra ngoài.',
+      });
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Không đổi được trạng thái AI.');
+    }
+  };
+
   const handleClear = async () => {
     if (!window.confirm(`Gỡ API Key của ${selected?.label} khỏi máy chủ?`)) return;
     setLocalError(null);
@@ -112,6 +130,30 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
 
   return (
     <div className="space-y-4 text-sm">
+      {aiConfig && (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <div>
+            <p id={`${fieldPrefix}-switch-label`} className="font-semibold text-slate-900">AI đọc file</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Tắt: chỉ đọc Excel/CSV bằng quy tắc, không gửi dữ liệu ra ngoài. Key vẫn giữ nguyên.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={aiOn}
+            aria-labelledby={`${fieldPrefix}-switch-label`}
+            disabled={switchMutation.isPending}
+            onClick={handleSwitch}
+            className={`inline-flex h-7 min-w-[4.5rem] shrink-0 items-center justify-center rounded-full px-3 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60 ${
+              aiOn ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+            }`}
+          >
+            {switchMutation.isPending ? '...' : aiOn ? 'BẬT' : 'TẮT'}
+          </button>
+        </div>
+      )}
+
       <div
         role="status"
         className={`rounded-lg border px-3 py-2.5 ${
@@ -128,7 +170,9 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
             ? 'Đang kiểm tra...'
             : isReady
               ? `Đang dùng ${activeLabel} · ${aiConfig?.model}`
-              : 'AI chưa chạy được. Hệ thống vẫn đọc file bằng quy tắc.'}
+              : !aiOn
+                ? 'AI đang tắt. Hệ thống đọc file bằng quy tắc.'
+                : 'AI chưa chạy được. Hệ thống vẫn đọc file bằng quy tắc.'}
         </p>
         {aiConfig?.lastErrorMessage && <p className="mt-1 text-xs">{aiConfig.lastErrorMessage}</p>}
       </div>

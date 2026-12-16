@@ -171,7 +171,9 @@ export function UploadDrawer({
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="font-bold">
-                    Cảnh báo: Chưa có AI Key — Hệ thống chạy chế độ tự làm (Không có AI)
+                    {aiConfig.enabled === false
+                      ? 'AI đang tắt — ảnh và PDF chưa đọc được'
+                      : 'Cảnh báo: Chưa có AI Key — Hệ thống chạy chế độ tự làm (Không có AI)'}
                   </div>
                   <p className="text-[11px] leading-relaxed text-amber-900">
                     Excel/CSV vẫn bóc được bằng bộ Quy tắc chuẩn nhưng <strong>chưa có AI đọc ghi chú</strong>.
@@ -185,7 +187,11 @@ export function UploadDrawer({
                   onClick={() => setShowInlineAiForm((v) => !v)}
                 >
                   <KeyRound className="w-3.5 h-3.5" />
-                  {showInlineAiForm ? 'Ẩn ô nhập API Key' : 'Nhập AI API Key ngay tại đây'}
+                  {showInlineAiForm
+                    ? 'Ẩn cài đặt AI'
+                    : aiConfig.enabled === false
+                      ? 'Bật AI ngay tại đây'
+                      : 'Nhập AI API Key ngay tại đây'}
                 </Button>
                 <Button variant="secondary" size="1"
                   type="button"

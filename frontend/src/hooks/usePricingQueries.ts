@@ -107,6 +107,21 @@ export function useTestAiConfigMutation() {
   });
 }
 
+export function useSetAiEnabledMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      fetchApi<AiConfigStatus>('/api/v1/system/ai-config/enabled', {
+        method: 'PUT',
+        body: JSON.stringify({ enabled }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+      void queryClient.invalidateQueries({ queryKey: ['import-models'] });
+    },
+  });
+}
+
 export function useClearAiKeyMutation() {
   const queryClient = useQueryClient();
   return useMutation({

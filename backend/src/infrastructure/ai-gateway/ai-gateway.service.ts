@@ -29,6 +29,8 @@ export type AiHealthStatus =
   | 'UPSTREAM_ERROR';
 
 export interface AiConfigStatus {
+  /** Công tắc AI của máy chủ; tắt thì không gửi gì ra ngoài dù đã có key */
+  enabled: boolean;
   configured: boolean;
   provider: ProviderId;
   providers: Array<{ id: ProviderId; label: string; model: string; keyHint: string; configured: boolean; maskedKey: string | null }>;
@@ -222,9 +224,12 @@ export class AiGatewayService implements OnApplicationBootstrap {
   private quotaCooldownUntil = 0;
   /** AI dự phòng: chỉ được gọi khi Gemini hết hạn mức. */
   private groqKey: string | null = null;
+  /** Công tắc AI (AI_ENABLED=off để tắt). Tắt thì coi như chưa có key, không gọi ra ngoài. */
+  private disabled = false;
   private groqCooldownUntil = 0;
 
   constructor() {
+    this.disabled = this.readSetting('AI_ENABLED') === 'off';
     this.loadActiveProvider();
     this.groqKey = process.env.GROQ_API_KEY?.trim() || this.readKeyFromEnvFile('GROQ_API_KEY');
   }
@@ -252,6 +257,7 @@ export class AiGatewayService implements OnApplicationBootstrap {
   }
 
   private get apiKey(): string | null {
+    if (this.disabled) return null;
     const run = this.runs?.getStore();
     return run ? run.apiKey : this.defaultKey;
   }
@@ -292,6 +298,7 @@ export class AiGatewayService implements OnApplicationBootstrap {
       json: options.json,
       file: options.file,
     };
+    if (this.disabled) throw new Error('AI đang tắt trên máy chủ: không gửi dữ liệu ra ngoài.');
     const cached = readCachedReply(request);
     if (cached !== null) {
       if (run) run.usage.cachedCalls = (run.usage.cachedCalls ?? 0) + 1;
@@ -318,6 +325,7 @@ export class AiGatewayService implements OnApplicationBootstrap {
 
   /** Model chọn được khi nạp file; chỉ liệt kê cái máy chủ đang có key. */
   public importModels(): Array<{ id: string; label: string; tier: string; inputUsd: number | null; outputUsd: number | null }> {
+    if (this.disabled) return [];
     const models: Array<{ id: string; label: string; tier: string; inputUsd: number | null; outputUsd: number | null }> =
       IMPORT_MODELS.filter((m) => this.keyOf(m.provider)).map(({ id, label, tier, inputUsd, outputUsd }) => ({ id, label, tier, inputUsd, outputUsd }));
     if (this.defaultKey) {
@@ -335,7 +343,8 @@ export class AiGatewayService implements OnApplicationBootstrap {
     if (choice && choice !== DEFAULT_MODEL_CHOICE && !picked) {
       throw new BadRequestException('Model AI không nằm trong danh sách được chọn.');
     }
-    const apiKey = picked ? this.keyOf(picked.provider) : this.defaultKey;
+    if (picked && this.disabled) throw new BadRequestException('AI đang tắt trên máy chủ. Bật AI trong phần cài đặt rồi thử lại.');
+    const apiKey = this.disabled ? null : picked ? this.keyOf(picked.provider) : this.defaultKey;
     if (picked && !apiKey) throw new BadRequestException(`Chưa cấu hình API Key cho ${picked.label}.`);
     const provider = picked?.provider ?? this.defaultProvider;
     const run: AiRun = {
@@ -407,6 +416,7 @@ export class AiGatewayService implements OnApplicationBootstrap {
   public getStatus(): AiConfigStatus {
     const configured = this.isConfigured();
     return {
+      enabled: !this.disabled,
       configured,
       provider: this.provider,
       providers: PROVIDER_IDS.map((id) => {
@@ -426,7 +436,9 @@ export class AiGatewayService implements OnApplicationBootstrap {
       lastStatus: configured ? this.lastStatus : 'MISSING_KEY',
       lastErrorMessage: configured
         ? this.lastErrorMessage
-        : 'Chưa cấp API Key cho AI — Hệ thống đang chạy chế độ tự bóc bằng Quy tắc (không có AI đọc ghi chú/ảnh).',
+        : this.disabled
+          ? 'AI đang tắt trên máy chủ: hệ thống tự đọc bằng quy tắc, không gửi dữ liệu ra ngoài.'
+          : 'Chưa cấp API Key cho AI — Hệ thống đang chạy chế độ tự bóc bằng Quy tắc (không có AI đọc ghi chú/ảnh).',
       lastCheckedAt: this.lastCheckedAt,
       fallbackModeLabel: configured
         ? 'AI Hybrid sẵn sàng: Ảnh/PDF Vision + AI rà cấu trúc & ghi chú từng Sheet Excel'
@@ -514,6 +526,15 @@ export class AiGatewayService implements OnApplicationBootstrap {
     this.lastErrorMessage = probe?.message ?? null;
     this.lastCheckedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
     this.logger.log(`AI đang dùng: ${label}, mô hình ${model}.`);
+    return this.getStatus();
+  }
+
+  /** Bật/tắt AI cho cả máy chủ; giữ nguyên key đã lưu, ghi vào .env để khởi động lại vẫn nhớ. */
+  public setEnabled(enabled: boolean): AiConfigStatus {
+    this.disabled = !enabled;
+    process.env.AI_ENABLED = enabled ? 'on' : 'off';
+    this.writeEnvValue('AI_ENABLED', enabled ? 'on' : 'off');
+    this.logger.warn(enabled ? 'Đã BẬT AI trên máy chủ.' : 'Đã TẮT AI trên máy chủ: không gửi dữ liệu ra ngoài.');
     return this.getStatus();
   }
 
@@ -992,7 +1013,7 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
     digestText: string,
   ): Promise<{ insights: ExcelSheetAiInsight[]; errorStatus?: AiHealthStatus; errorMessage?: string }> {
     const quota = { insights: [], errorStatus: 'QUOTA_EXCEEDED' as AiHealthStatus, errorMessage: QUOTA_EXCEEDED_MESSAGE };
-    if (!this.groqKey || Date.now() < this.groqCooldownUntil) return quota;
+    if (this.disabled || !this.groqKey || Date.now() < this.groqCooldownUntil) return quota;
     const insights: ExcelSheetAiInsight[] = [];
     const sheets = digestText.split(/(?=^=== SHEET )/m).filter((p) => p.trim());
     for (const sheetText of sheets) {

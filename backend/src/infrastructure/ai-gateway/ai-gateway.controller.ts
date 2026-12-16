@@ -22,6 +22,11 @@ export class SaveAiConfigDto {
   validateConnection?: boolean;
 }
 
+export class SetAiEnabledDto {
+  @IsBoolean()
+  enabled: boolean;
+}
+
 @ApiTags('Module M01: AI Gateway & Fallback Control (BE-31)')
 @Controller('api/v1/system/ai-config')
 export class AiGatewayController {
@@ -49,6 +54,12 @@ export class AiGatewayController {
   @ApiOperation({ summary: 'Lưu key/mô hình và chọn nhà cung cấp AI' })
   saveConfig(@Body() dto: SaveAiConfigDto) {
     return this.aiGateway.saveConfig(dto);
+  }
+
+  @Put('enabled')
+  @ApiOperation({ summary: 'Bật/tắt AI cho cả máy chủ (giữ nguyên key đã lưu)' })
+  setEnabled(@Body() dto: SetAiEnabledDto) {
+    return this.aiGateway.setEnabled(dto.enabled);
   }
 
   @Post('test')
