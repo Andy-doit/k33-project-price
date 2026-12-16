@@ -1,7 +1,8 @@
 import { assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { v4 as uuidv4 } from 'uuid';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { vnShortTime } from '../../candidate/expected-values';
 import { safeJsonParse } from './shared';
 import { SuggestedOption, SkillQaEntry, SkillAutoApplyResult } from '../skill.types';
 import { inferActionFromCategory, buildAnswerScope } from './skill-generate';
@@ -50,6 +51,8 @@ export async function answerClarification(ctx: SkillContext,
     preview?: boolean;
     /** mã của lần xem trước; dùng đúng cách hiểu đã cho người dùng xem, không hỏi AI lần nữa */
     preview_token?: string;
+    /** answered_at người trả lời đang thấy (null = chưa ai trả lời); khác trên máy chủ thì không lưu (409) */
+    expected_answered_at?: string | null;
   },
 ) {
   const batch = await ctx.prisma.candidateBatch.findUnique({
@@ -69,6 +72,17 @@ export async function answerClarification(ctx: SkillContext,
   });
   if (!question) {
     throw new NotFoundException('Không tìm thấy câu hỏi làm rõ!');
+  }
+  if (dto.expected_answered_at !== undefined && (dto.expected_answered_at ?? null) !== (question.answeredAt ?? null)) {
+    const by = question.answeredBy ? `${question.answeredBy} ` : '';
+    const at = question.answeredAt ? ` lúc ${vnShortTime(question.answeredAt)}` : '';
+    throw new ConflictException({
+      statusCode: 409,
+      code: 'EDIT_CONFLICT',
+      message: question.answeredAt
+        ? `Câu này vừa được ${by}trả lời${at}: "${question.answerRaw ?? ''}". Chưa lưu câu trả lời của bạn. Tải lại để xem trước khi trả lời tiếp.`
+        : 'Câu trả lời trước của câu này vừa được bỏ. Chưa lưu câu trả lời của bạn. Tải lại để xem trước khi trả lời tiếp.',
+    });
   }
 
   const options = safeJsonParse<SuggestedOption[]>(question.suggestedOptionsJson, []);

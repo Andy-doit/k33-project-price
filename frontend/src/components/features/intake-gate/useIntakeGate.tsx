@@ -1,7 +1,7 @@
 import { isRequiredRule } from '@/lib/rule-review';
 import { parseMoney } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
-import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation } from '@/hooks/usePricingQueries';
+import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation, type ItemExpectedValues } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
@@ -252,6 +252,20 @@ export function useIntakeGate({
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const expectedForSelected = () => {
+    const seen: Record<string, ItemExpectedValues> = {};
+    for (const it of candidateItems) {
+      if (!selectedIds.includes(it.id)) continue;
+      seen[it.id] = {
+        fuel_status: it.fuel_status,
+        fuel_rate_percent: it.fuel_rate_percent ?? null,
+        vat_status: it.vat_status ?? null,
+        vat_rate_percent: it.vat_rate_percent ?? null,
+      };
+    }
+    return seen;
+  };
+
   const handleBulkUpdate = async (
     fuelStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
     targetSheet?: string,
@@ -270,6 +284,8 @@ export function useIntakeGate({
         fuelRatePercent,
         vatStatus,
         vatRatePercent,
+        // chỉ sửa các dòng đã chọn mới so được với giá trị đang thấy; cả sheet thì không có danh sách để so
+        expectedItems: targetSheet ? undefined : expectedForSelected(),
       });
       setSelectedIds([]);
       const parts: string[] = [];
@@ -406,6 +422,14 @@ export function useIntakeGate({
         vat_status: editVat as 'INCLUDED' | 'EXCL' | 'UNKNOWN',
         vat_rate_percent: Number.isFinite(parsedVatPct as number) ? parsedVatPct : null,
         notes: editNotes,
+        // giá trị lúc mở ô: người khác vừa đổi thì máy chủ từ chối, không ghi đè
+        expected: {
+          base_rate: editingItem.base_rate,
+          fuel_status: editingItem.fuel_status,
+          fuel_rate_percent: editingItem.fuel_rate_percent ?? null,
+          vat_status: editingItem.vat_status ?? null,
+          vat_rate_percent: editingItem.vat_rate_percent ?? null,
+        },
       });
       closeModals();
       onNotify({ type: 'success', message: 'Đã lưu chỉnh sửa và ghi nhận lịch sử.' });

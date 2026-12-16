@@ -64,6 +64,12 @@ export class AnswerClarificationDto {
   @IsOptional()
   @IsString()
   preview_token?: string;
+
+  /** answered_at người trả lời đang thấy; null = đang thấy câu chưa ai trả lời */
+  @ApiProperty({ required: false, nullable: true })
+  @IsOptional()
+  @IsString()
+  expected_answered_at?: string | null;
 }
 
 export class TaxSentenceDto {

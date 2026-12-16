@@ -59,6 +59,8 @@ export class SkillService {
       preview?: boolean;
       /** mã của lần xem trước; dùng đúng cách hiểu đã cho người dùng xem, không hỏi AI lần nữa */
       preview_token?: string;
+      /** answered_at người trả lời đang thấy (null = chưa ai trả lời); khác trên máy chủ thì không lưu (409) */
+      expected_answered_at?: string | null;
     },
   ) {
     const answer = () => answerClarification(this.context(), batchId, questionId, dto);

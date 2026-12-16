@@ -4,6 +4,7 @@ import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength } from 'class-validator';
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
+import { ExpectedItemValues } from './expected-values';
 
 export class EditItemDto {
   @ApiProperty({ required: false })
@@ -48,6 +49,12 @@ export class EditItemDto {
   @IsOptional()
   @IsString()
   reason?: string;
+
+  /** Giá trị người sửa đang thấy trên màn hình; nếu trên máy chủ đã khác thì trả 409 */
+  @ApiProperty({ required: false, type: Object })
+  @IsOptional()
+  @IsObject()
+  expected?: ExpectedItemValues;
 }
 
 export class ApproveBatchDto {
@@ -122,6 +129,12 @@ export class BulkEditItemsDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  /** Theo từng id dòng: giá trị người sửa đang thấy; dòng nào đã bị đổi thì không lưu cả đợt (409) */
+  @ApiProperty({ required: false, type: Object })
+  @IsOptional()
+  @IsObject()
+  expected_items?: Record<string, ExpectedItemValues>;
 }
 
 export class ReviewSurchargeRuleDto {
@@ -227,6 +240,7 @@ export class CandidateController {
       dto.fuel_rate_percent,
       dto.vat_status,
       dto.vat_rate_percent,
+      dto.expected_items,
     );
   }
 

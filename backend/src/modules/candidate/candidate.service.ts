@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
+import { assertUnchanged, ExpectedItemValues } from './expected-values';
 
 export interface EditCandidateItemInput {
   base_rate?: number;
@@ -31,6 +32,8 @@ export interface EditCandidateItemInput {
   notes?: string;
   editor_name?: string;
   reason?: string;
+  /** Giá trị người sửa đang thấy; khác trên máy chủ thì không lưu (409) */
+  expected?: ExpectedItemValues;
 }
 
 export interface ReviewSurchargeRuleInput {
@@ -129,6 +132,10 @@ export class CandidateService {
           `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${item.batch.batchStatus}.`,
         );
       }
+
+      await assertUnchanged([item], dto.expected ? { [item.id]: dto.expected } : null, (itemId, fieldName) =>
+        tx.candidateEditLog.findFirst({ where: { itemId, fieldName }, orderBy: { editedAt: 'desc' } }),
+      );
 
       const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
       const editor = dto.editor_name || 'Ops Reviewer';
@@ -292,6 +299,7 @@ export class CandidateService {
     fuelRatePercent?: number,
     vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN',
     vatRatePercent?: number | null,
+    expectedItems?: Record<string, ExpectedItemValues>,
   ) {
     if ((!itemIds || itemIds.length === 0) && !sheetName?.trim()) {
       return { status: 'UPDATED', updatedCount: 0 };
@@ -319,6 +327,17 @@ export class CandidateService {
       }
 
       const items = await tx.candidateItem.findMany({ where: whereTarget });
+
+      await assertUnchanged(
+        items,
+        expectedItems,
+        (itemId, fieldName) =>
+          tx.candidateEditLog.findFirst({ where: { itemId, fieldName }, orderBy: { editedAt: 'desc' } }),
+        (item) => {
+          const row = items.find((i) => i.id === item.id);
+          return row ? `dòng ${row.sourceRowIndex}, sheet ${row.sourceSheetName}` : undefined;
+        },
+      );
 
       const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
       const editor = editorName || 'Ops Reviewer';

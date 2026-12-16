@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { fetchApi } from '@/lib/api-client';
+import { fetchApi, isEditConflict } from '@/lib/api-client';
 import type {
   ReadinessResponse,
   AiConfigStatus,
@@ -442,6 +442,23 @@ export function useFindingReviewMutation() {
   });
 }
 
+/** Giá trị một dòng cước người sửa đang thấy (gửi kèm để máy chủ phát hiện sửa đè) */
+export interface ItemExpectedValues {
+  base_rate?: number | null;
+  fuel_status?: string | null;
+  fuel_rate_percent?: number | null;
+  vat_status?: string | null;
+  vat_rate_percent?: number | null;
+}
+
+/** Người khác vừa sửa: tải lại dữ liệu đợt để màn hình hiện giá trị mới */
+function refreshBatchData(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
+  void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
+  void queryClient.invalidateQueries({ queryKey: ['batch-summary'] });
+  void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+}
+
 export function useEditItemMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -453,6 +470,7 @@ export function useEditItemMutation() {
       vat_status,
       vat_rate_percent,
       notes,
+      expected,
     }: {
       id: string;
       base_rate: number;
@@ -461,6 +479,8 @@ export function useEditItemMutation() {
       vat_status?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
       vat_rate_percent?: number | null;
       notes: string;
+      /** Giá trị đang thấy trên màn hình; máy chủ từ chối (409) nếu người khác vừa đổi */
+      expected?: ItemExpectedValues;
     }) =>
       fetchApi<{ status: string }>(`/api/v1/intake/items/${id}`, {
         method: 'PATCH',
@@ -472,8 +492,12 @@ export function useEditItemMutation() {
           vat_rate_percent,
           notes,
           editor_name: 'Ops Reviewer K33',
+          expected,
         }),
       }),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
       void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
@@ -495,6 +519,7 @@ export function useBulkEditItemsMutation() {
       fuelRatePercent,
       vatStatus,
       vatRatePercent,
+      expectedItems,
     }: {
       batchId: string;
       itemIds?: string[];
@@ -503,6 +528,8 @@ export function useBulkEditItemsMutation() {
       fuelRatePercent?: number;
       vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
       vatRatePercent?: number | null;
+      /** Theo id dòng: giá trị đang thấy; máy chủ từ chối cả đợt (409) nếu có dòng vừa bị đổi */
+      expectedItems?: Record<string, ItemExpectedValues>;
     }) =>
       fetchApi<{ status: string; updatedCount: number }>(
         `/api/v1/intake/batches/${batchId}/items/bulk`,
@@ -516,9 +543,13 @@ export function useBulkEditItemsMutation() {
             vat_status: vatStatus,
             vat_rate_percent: vatRatePercent,
             editor_name: 'Ops Reviewer K33',
+            expected_items: expectedItems,
           }),
         },
       ),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
       void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
@@ -861,6 +892,7 @@ export function useAnswerClarificationMutation() {
       payload,
       preview,
       preview_token,
+      expected_answered_at,
     }: {
       batchId: string;
       questionId: string;
@@ -874,6 +906,8 @@ export function useAnswerClarificationMutation() {
       preview_token?: string;
       /** true khi ghi cả nhóm: chỉ tải lại ở mục cuối, không tải lại sau từng mục */
       skipRefresh?: boolean;
+      /** answered_at của câu đang thấy (null = chưa ai trả lời); máy chủ từ chối (409) nếu vừa có người trả lời */
+      expected_answered_at?: string | null;
     }) =>
       fetchApi<BatchClarificationsResponse & Partial<AnswerPreview>>(
         `/api/v1/intake/batches/${batchId}/clarifications/${questionId}/answer`,
@@ -888,9 +922,21 @@ export function useAnswerClarificationMutation() {
             editor_name: 'Ops Reviewer K33',
             preview,
             preview_token,
+            // mặc định lấy đúng câu hỏi màn hình đang hiện (trong bộ nhớ đệm) để máy chủ phát hiện người khác vừa trả lời
+            expected_answered_at:
+              expected_answered_at !== undefined
+                ? expected_answered_at
+                : queryClient
+                    .getQueryData<BatchClarificationsResponse>(pricingKeys.batchClarifications(batchId))
+                    ?.questions.find((q) => q.id === questionId)?.answered_at,
           }),
         },
       ),
+    onError: (err, vars) => {
+      if (!isEditConflict(err)) return;
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       if (vars.preview || vars.skipRefresh) return; // xem trước chưa ghi gì; ghi cả nhóm thì tải lại một lần ở cuối
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
