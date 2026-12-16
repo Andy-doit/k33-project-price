@@ -7,6 +7,7 @@ import { Upload } from 'lucide-react';
 import { fetchApi } from '@/lib/api-client';
 import { PartnerSkillsTab } from '@/components/features/PartnerSkillsTab';
 import type { ToastNotice } from '@/types/pricing';
+import { actorName } from '@/lib/assistant';
 
 interface GuidanceDoc {
   id: string;
@@ -72,7 +73,7 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
           scope,
           partner_name: scope === 'PARTNER' ? chosenPartner : undefined,
           content: await file.text(),
-          created_by: 'Ops K33',
+          created_by: actorName(),
         }),
       });
     },

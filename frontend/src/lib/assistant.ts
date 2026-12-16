@@ -112,6 +112,14 @@ export function loadReviewers(storage: Pick<Storage, 'getItem'> | undefined = gl
   }
 }
 
+/**
+ * Tên ghi vào nhật ký sửa giá, duyệt phụ phí... khi màn đó không hỏi tên: người gõ tên gần nhất trên máy này.
+ * Chưa ai gõ thì ghi đúng là chưa có tên, không bịa một chức danh.
+ */
+export function actorName(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): string {
+  return loadReviewers(storage)[0] ?? 'Chưa ghi tên';
+}
+
 export function rememberReviewer(name: string, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
   const clean = name.trim();
   if (!clean || !storage) return;

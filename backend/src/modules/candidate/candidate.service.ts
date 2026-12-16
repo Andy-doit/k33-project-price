@@ -140,7 +140,7 @@ export class CandidateService {
       );
 
       const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      const editor = dto.editor_name || 'Ops Reviewer';
+      const editor = dto.editor_name || 'Chưa ghi tên';
       const logs: Array<{
         id: string;
         itemId: string;
@@ -408,7 +408,7 @@ export class CandidateService {
       );
 
       const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      const editor = editorName || 'Ops Reviewer';
+      const editor = editorName || 'Chưa ghi tên';
       const logs: Array<{
         id: string;
         itemId: string;
@@ -549,7 +549,7 @@ export class CandidateService {
       }
 
       const reviewedAt = now.toISOString().replace('T', ' ').slice(0, 19);
-      const reviewer = reviewerName || 'Ops Manager';
+      const reviewer = reviewerName || 'Chưa ghi tên';
 
       await tx.candidateBatch.update({
         where: { id },
@@ -667,7 +667,7 @@ export class CandidateService {
       const isScheduledFuture = effectiveFrom > today;
       const targetStatus = isScheduledFuture ? 'SCHEDULED' : 'ACTIVE';
       const activatedAt = now.toISOString().replace('T', ' ').slice(0, 19);
-      const activator = activatorName || 'Ops Manager';
+      const activator = activatorName || 'Chưa ghi tên';
       const p0VersionId = isScheduledFuture
         ? null
         : `P0-VER-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
@@ -807,7 +807,7 @@ export class CandidateService {
       }
 
       const reviewedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      const reviewer = reviewerName || 'Ops Manager';
+      const reviewer = reviewerName || 'Chưa ghi tên';
 
       await tx.candidateBatch.update({
         where: { id },
@@ -1103,7 +1103,7 @@ export class CandidateService {
     ruleStatus: 'APPROVED' | 'HOLD',
     reviewerName?: string,
   ) {
-    const reviewer = reviewerName?.trim() || 'Ops Manager';
+    const reviewer = reviewerName?.trim() || 'Chưa ghi tên';
     const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const ids = [...new Set(ruleIds)];
 
@@ -1214,7 +1214,7 @@ export class CandidateService {
     ].filter(Boolean);
 
     const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
-    const reviewer = dto.reviewer_name?.trim() || 'Ops Manager';
+    const reviewer = dto.reviewer_name?.trim() || 'Chưa ghi tên';
 
     const updated = await this.prisma.surchargeRule.update({
       where: { id: ruleId },

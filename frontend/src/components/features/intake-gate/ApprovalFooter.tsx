@@ -5,6 +5,7 @@ import { type ReplaceMode } from '@/types/pricing';
 import { PAGE_LIMIT } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
 import { ReplaceWarning } from './ReplaceWarning';
+import { ReviewerFields } from '@/components/blocks/ReviewerFields';
 
 export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
   const {
@@ -14,6 +15,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
     setConfirmAction, currentBatch, isBatchLocked, batchSummary, showMatrix, requiredQuestionCount,
     rulesToCheckCount, requiredCount, mustConfirmCount, activeStep, approveMutation, rejectMutation,
     totalItems, totalPages, handleApproveBatch, handleRejectBatch,
+    reviewerName, setReviewerName, agreed, setAgreed, signer,
   } = model;
   return (
     <>
@@ -179,6 +181,8 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
             </Select>
             {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
 
+            <ReviewerFields name={reviewerName} onNameChange={setReviewerName} agreed={agreed} onAgreedChange={setAgreed} />
+
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
             {confirmAction === 'REJECT' ? (
               <div className="flex items-center gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg text-xs">
@@ -200,6 +204,8 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
             ) : (
               <Button variant="softDanger"
                 type="button"
+                disabled={!signer}
+                title={!signer ? 'Gõ tên người duyệt trước' : undefined}
                 onClick={() => setConfirmAction('REJECT')}
               >
                 <XCircle className="w-4 h-4" /> Từ chối
@@ -237,7 +243,8 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
                 )}
                 <Button variant="success"
                   type="button"
-                  disabled={requiredQuestionCount + rulesToCheckCount > 0 || mustConfirmCount > 0}
+                  disabled={requiredQuestionCount + rulesToCheckCount > 0 || mustConfirmCount > 0 || !signer || !agreed}
+                  title={!signer || !agreed ? 'Gõ tên người duyệt và tick cam kết trước' : undefined}
                   onClick={() => setConfirmAction('APPROVE')}
                 >
                   <ShieldCheck className="w-4 h-4" /> Chốt duyệt

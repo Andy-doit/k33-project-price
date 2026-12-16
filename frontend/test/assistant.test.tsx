@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { answeredQuestions, diffChips, loadReviewers, planQuestions, rememberReviewer, surchargeCounts } from '@/lib/assistant';
+import { actorName, answeredQuestions, diffChips, loadReviewers, planQuestions, rememberReviewer, surchargeCounts } from '@/lib/assistant';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
 import { DraftTablePanel } from '@/components/features/assistant/DraftTablePanel';
@@ -221,5 +221,14 @@ describe('bảng giá mở khi cần', () => {
     expect((screen.getByLabelText('Tìm trong bảng') as HTMLInputElement).value).toBe('e20');
     fireEvent.click(screen.getByText('Đóng'));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('tên ghi vào nhật ký', () => {
+  it('chưa ai gõ tên thì ghi "Chưa ghi tên"; có rồi thì ghi tên gần nhất', () => {
+    expect(actorName()).toBe('Chưa ghi tên');
+    rememberReviewer('Lan');
+    rememberReviewer('Khoa');
+    expect(actorName()).toBe('Khoa');
   });
 });

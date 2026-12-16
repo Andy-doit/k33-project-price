@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Button, Checkbox, Input, Select } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Input, Select } from '@/components/ui';
 import {
   useActivateBatchMutation,
   useApproveBatchMutation,
@@ -9,7 +9,8 @@ import {
   useGeneratePartnerSkillMutation,
 } from '@/hooks/usePricingQueries';
 import { ReplaceWarning } from '@/components/features/intake-gate/ReplaceWarning';
-import { loadReviewers, rememberReviewer, surchargeCounts } from '@/lib/assistant';
+import { rememberReviewer, surchargeCounts } from '@/lib/assistant';
+import { ReviewerFields } from '@/components/blocks/ReviewerFields';
 import type { AssistantSummary, ReplaceMode, ToastNotice } from '@/types/pricing';
 
 interface Props {
@@ -27,19 +28,12 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   const activate = useActivateBatchMutation();
   const saveSkill = useGeneratePartnerSkillMutation();
   const { data: batchSummary } = useBatchSummary(summary.batch_id);
-  const [reviewers, setReviewers] = useState<string[]>([]);
   const [reviewer, setReviewer] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [from, setFrom] = useState(summary.effective_from ?? '');
   const [to, setTo] = useState(summary.effective_to ?? '');
   const [mode, setMode] = useState<ReplaceMode>('REPLACE_SAME');
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const names = loadReviewers();
-    setReviewers(names);
-    setReviewer((cur) => cur || names[0] || '');
-  }, []);
 
   const approved = summary.batch_status === 'APPROVED';
   const busy = approve.isPending || activate.isPending;
@@ -117,26 +111,7 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
         </>
       )}
 
-      <label className="flex max-w-[20rem] flex-col gap-1 text-xs text-slate-700">
-        Người duyệt
-        <Input
-          value={reviewer}
-          onChange={(e) => setReviewer(e.target.value)}
-          list="k33-reviewers"
-          maxLength={120}
-          placeholder="Gõ tên của bạn"
-          required
-        />
-        <datalist id="k33-reviewers">
-          {reviewers.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-      </label>
-      <label className="flex cursor-pointer items-start gap-2 text-slate-800">
-        <Checkbox checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-        <span>Tôi đã kiểm tra và chịu trách nhiệm về bảng giá này.</span>
-      </label>
+      <ReviewerFields name={reviewer} onNameChange={setReviewer} agreed={agreed} onAgreedChange={setAgreed} />
       <Button variant="success" size="3" type="button" disabled={!canSubmit} onClick={() => void run()}>
         {busy ? 'Đang duyệt…' : approved ? 'Áp dụng bảng giá' : 'Duyệt & áp dụng'}
       </Button>

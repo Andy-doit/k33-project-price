@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { fetchApi, isEditConflict } from '@/lib/api-client';
+import { actorName } from '@/lib/assistant';
 import type {
   ReadinessResponse,
   AssistantSummary,
@@ -526,7 +527,7 @@ export function useEditItemMutation() {
           vat_status,
           vat_rate_percent,
           notes,
-          editor_name: 'Ops Reviewer K33',
+          editor_name: actorName(),
           expected,
         }),
       }),
@@ -577,7 +578,7 @@ export function useBulkEditItemsMutation() {
             fuel_rate_percent: fuelRatePercent,
             vat_status: vatStatus,
             vat_rate_percent: vatRatePercent,
-            editor_name: 'Ops Reviewer K33',
+            editor_name: actorName(),
             expected_items: expectedItems,
           }),
         },
@@ -629,7 +630,7 @@ export function useReviewSurchargeRuleMutation() {
             min_surcharge_amount,
             tier_amounts,
             notes,
-            reviewer_name: 'Ops Reviewer K33',
+            reviewer_name: actorName(),
           }),
         },
       ),
@@ -648,7 +649,7 @@ export function useBulkReviewRulesMutation() {
     mutationFn: ({ batchId, rule_ids, rule_status }: { batchId: string; rule_ids: string[]; rule_status: 'APPROVED' | 'HOLD' }) =>
       fetchApi<{ updated: number; skipped: Array<{ id: string; name: string; reason: string }> }>(
         `/api/v1/intake/batches/${batchId}/surcharges/bulk`,
-        { method: 'PATCH', body: JSON.stringify({ rule_ids, rule_status, reviewer_name: 'Ops Reviewer K33' }) },
+        { method: 'PATCH', body: JSON.stringify({ rule_ids, rule_status, reviewer_name: actorName() }) },
       ),
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
@@ -674,13 +675,13 @@ export function useApproveBatchMutation() {
       replaceMode: ReplaceMode;
       effectiveFrom?: string;
       effectiveTo?: string;
-      /** Người duyệt chọn trên màn; bỏ trống thì giữ tên mặc định cũ */
-      reviewerName?: string;
+      /** Người duyệt gõ trên màn; không tự điền tên thay người dùng */
+      reviewerName: string;
     }) =>
       fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/approve`, {
         method: 'POST',
         body: JSON.stringify({
-          reviewer_name: reviewerName?.trim() || 'Trưởng phòng Ops K33',
+          reviewer_name: reviewerName.trim(),
           replace_mode: replaceMode,
           effective_from: effectiveFrom || undefined,
           effective_to: effectiveTo || undefined,
@@ -708,12 +709,12 @@ export function useActivateBatchMutation() {
       replaceMode: ReplaceMode;
       effectiveFrom?: string;
       effectiveTo?: string;
-      reviewerName?: string;
+      reviewerName: string;
     }) =>
       fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/activate`, {
         method: 'POST',
         body: JSON.stringify({
-          reviewer_name: reviewerName?.trim() || 'Trưởng phòng Ops K33',
+          reviewer_name: reviewerName.trim(),
           replace_mode: replaceMode,
           effective_from: effectiveFrom || undefined,
           effective_to: effectiveTo || undefined,
@@ -749,10 +750,10 @@ export function useCloneRevisionMutation() {
 export function useRejectBatchMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (batchId: string) =>
+    mutationFn: ({ batchId, reviewerName }: { batchId: string; reviewerName: string }) =>
       fetchApi<{ message: string }>(`/api/v1/intake/batches/${batchId}/reject`, {
         method: 'POST',
-        body: JSON.stringify({ reviewer_name: 'Trưởng phòng Ops K33' }),
+        body: JSON.stringify({ reviewer_name: reviewerName.trim() }),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
@@ -959,7 +960,7 @@ export function useAnswerClarificationMutation() {
             payload,
             save_to_skill,
             apply_to_all_same_category,
-            editor_name: 'Ops Reviewer K33',
+            editor_name: actorName(),
             preview,
             preview_token,
             // mặc định lấy đúng câu hỏi màn hình đang hiện (trong bộ nhớ đệm) để máy chủ phát hiện người khác vừa trả lời
@@ -991,7 +992,7 @@ export function useAnswerClarificationMutation() {
 export function useGeneratePartnerSkillMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ batchId, created_by = 'Ops Manager' }: { batchId: string; created_by?: string }) =>
+    mutationFn: ({ batchId, created_by = actorName() }: { batchId: string; created_by?: string }) =>
       fetchApi<PartnerSkillItem>(`/api/v1/intake/batches/${batchId}/clarifications/generate-skill`, {
         method: 'POST',
         body: JSON.stringify({ created_by }),

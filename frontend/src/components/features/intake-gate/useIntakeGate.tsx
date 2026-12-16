@@ -7,6 +7,7 @@ import { Button } from '@/components/ui';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 import { type RuleEdits } from '../PolicyRuleActions';
 import { PAGE_LIMIT } from './constants';
+import { rememberReviewer } from '@/lib/assistant';
 
 export interface IntakeGateTabProps {
   selectedBatchId: string;
@@ -59,6 +60,11 @@ export function useIntakeGate({
   const [effectiveFrom, setEffectiveFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [effectiveTo, setEffectiveTo] = useState<string>('');
   const [confirmAction, setConfirmAction] = useState<'APPROVE' | 'ACTIVATE' | 'REJECT' | null>(null);
+  // Ai duyệt / áp dụng / từ chối: người dùng tự gõ, không ghi tên thay
+  const [reviewerName, setReviewerName] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => setAgreed(false), [selectedBatchId]);
+  const signer = reviewerName.trim();
 
   const [editingItem, setEditingItem] = useState<CandidateItem | null>(null);
   const [editRate, setEditRate] = useState<string>('');
@@ -444,16 +450,19 @@ export function useIntakeGate({
   const handleApproveBatch = async (): Promise<boolean> => {
     if (!selectedBatchId) return false;
     try {
+      if (!signer || !agreed) return false;
       const res = await approveMutation.mutateAsync({
         batchId: selectedBatchId,
         replaceMode,
         effectiveFrom: effectiveFrom || undefined,
         effectiveTo: effectiveTo || undefined,
+        reviewerName: signer,
       });
+      rememberReviewer(signer);
       setConfirmAction(null);
       onNotify({ type: 'success', message: res.handoff_message });
       generateSkillMutation.mutate(
-        { batchId: selectedBatchId },
+        { batchId: selectedBatchId, created_by: signer },
         { onError: () => onNotify({ type: 'info', message: 'Đã duyệt, nhưng chưa ghi nhớ được cách đọc cho lần sau.' }) },
       );
       return true;
@@ -470,12 +479,15 @@ export function useIntakeGate({
   const handleActivateBatch = async () => {
     if (!selectedBatchId) return;
     try {
+      if (!signer) return;
       const res = await activateMutation.mutateAsync({
         batchId: selectedBatchId,
         replaceMode,
         effectiveFrom: effectiveFrom || undefined,
         effectiveTo: effectiveTo || undefined,
+        reviewerName: signer,
       });
+      rememberReviewer(signer);
       setConfirmAction(null);
       onNotify({ type: 'success', message: res.handoff_message });
     } catch (err) {
@@ -490,7 +502,9 @@ export function useIntakeGate({
   const handleRejectBatch = async () => {
     if (!selectedBatchId) return;
     try {
-      const res = await rejectMutation.mutateAsync(selectedBatchId);
+      if (!signer) return;
+      const res = await rejectMutation.mutateAsync({ batchId: selectedBatchId, reviewerName: signer });
+      rememberReviewer(signer);
       setConfirmAction(null);
       onNotify({ type: 'info', message: res.message });
     } catch (err) {
@@ -530,6 +544,7 @@ export function useIntakeGate({
     allOnPageSelected, toggleSelectAllPage, toggleRow, handleBulkUpdate, handleReviewRule,
     handleBulkReview, reviewMutation, handleReview, openEdit, pendingEdit, setPendingEdit,
     editSheetItems, handleSaveEdit, handleApproveBatch, handleActivateBatch, handleRejectBatch,
+    reviewerName, setReviewerName, agreed, setAgreed, signer,
   };
 }
 

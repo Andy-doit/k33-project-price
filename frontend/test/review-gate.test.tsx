@@ -1,7 +1,7 @@
 // Khoá an toàn của màn duyệt: còn việc thì chưa được đưa giá vào dùng; bảng đã khoá thì không sửa nữa.
 import React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
 import { IntakeGateTab } from '@/components/features/IntakeGateTab';
@@ -11,7 +11,7 @@ type Scenario = { status: string; blockers: number; feeStatus?: string } | null;
 function stubApi(scenario: Scenario) {
   const writes: string[] = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (init?.method && init.method !== 'GET') writes.push(`${init.method} ${url}`);
+    if (init?.method && init.method !== 'GET') writes.push(`${init.method} ${url} ${init.body ?? ''}`);
     const path = url.split('?')[0];
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (!scenario) return json([]);
@@ -31,6 +31,7 @@ function stubApi(scenario: Scenario) {
           answered: 0, auto_resolved: 0, ready_to_approve: scenario.blockers === 0 } });
     if (path.endsWith('/items')) return json({ items: [], total: 0 });
     if (path.endsWith('/sheets')) return json([]);
+    if (path.endsWith('/replace-preview')) return json({ same: [], other: [] });
     return json({});
   });
   return writes;
@@ -54,7 +55,10 @@ const isDisabled = (el: HTMLElement) => el.hasAttribute('disabled') || el.getAtt
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 describe('màn duyệt bảng giá', () => {
   it('chưa có file nào thì mời nạp bảng giá đầu tiên', async () => {
@@ -95,5 +99,26 @@ describe('màn duyệt bảng giá', () => {
     stubApi({ status: 'ACTIVE', blockers: 0 });
     open();
     await vi.waitFor(async () => expect(isDisabled(await stepTab(1))).toBe(true));
+  });
+
+  it('chốt duyệt phải có tên người duyệt và cam kết; tên gửi lên là tên người gõ', async () => {
+    const writes = stubApi({ status: 'PENDING_REVIEW', blockers: 0, feeStatus: 'APPROVED' });
+    open();
+    const tab = await stepTab(3);
+    await vi.waitFor(() => expect(isDisabled(tab)).toBe(false));
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    const approve = await screen.findByRole('button', { name: /Chốt duyệt/ });
+    expect(isDisabled(approve)).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('Gõ tên của bạn'), { target: { value: 'Lan' } });
+    expect(isDisabled(approve)).toBe(true);
+    fireEvent.click(screen.getByText('Tôi đã kiểm tra và chịu trách nhiệm về bảng giá này.'));
+    await vi.waitFor(() => expect(isDisabled(approve)).toBe(false));
+    fireEvent.click(approve);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+    await vi.waitFor(() => expect(writes.some((w) => w.includes('/approve'))).toBe(true));
+    const sent = writes.find((w) => w.includes('/approve'))!;
+    expect(sent).toContain('"reviewer_name":"Lan"');
+    expect(sent).not.toContain('Trưởng phòng');
   });
 });

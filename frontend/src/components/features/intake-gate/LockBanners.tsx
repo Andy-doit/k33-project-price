@@ -4,12 +4,13 @@ import { type ReplaceMode } from '@/types/pricing';
 import { formatBatchStatus } from '@/lib/labels';
 import type { IntakeGateModel } from './useIntakeGate';
 import { ReplaceWarning } from './ReplaceWarning';
+import { ReviewerFields } from '@/components/blocks/ReviewerFields';
 
 export function LockBanners({ model }: { model: IntakeGateModel }) {
   const {
     replaceMode, setReplaceMode, effectiveFrom, setEffectiveFrom, confirmAction, setConfirmAction,
     currentBatch, isBatchLocked, activateMutation, cloneMutation, handleCloneRevision,
-    handleActivateBatch,
+    handleActivateBatch, reviewerName, setReviewerName, signer,
   } = model;
   return (
     <>
@@ -49,6 +50,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
                 </Select>
               </div>
               {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
+              <ReviewerFields name={reviewerName} onNameChange={setReviewerName} className="bg-white/80 rounded-lg border border-blue-200 px-2.5 py-1.5" />
               {confirmAction === 'ACTIVATE' ? (
                 <div className="flex items-center gap-2 bg-white border border-blue-300 px-3 py-1.5 rounded-lg">
                   <span className="font-bold text-blue-900">Áp dụng bảng giá này?</span>
@@ -69,6 +71,8 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
               ) : (
                 <Button variant="primary"
                   type="button"
+                  disabled={!signer}
+                  title={!signer ? 'Gõ tên người áp dụng trước' : undefined}
                   onClick={() => setConfirmAction('ACTIVATE')}
                 >
                   <Play className="w-3.5 h-3.5" /> Áp dụng bảng giá
