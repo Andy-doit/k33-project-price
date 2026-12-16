@@ -8,7 +8,7 @@ import { isCountryZoneSheet, extractCountryZonesFromSheet, hasEmbeddedCountryZon
 import { extractPostcodeZones, extractTitledPostcodeZones } from './excel/postcode-zones';
 import { isSurchargeSheet, detectCarrierCode } from './excel/money-detect';
 import { extractItemFeeTable } from './excel/item-fee-table';
-import { dropChargedFees, extractFluctuationNotes } from './excel/fluctuation-notes';
+import { dropChargedFees, extractFluctuationNotes, truckColumnNotes } from './excel/fluctuation-notes';
 import { extractSurchargesFromSheet, extractFeeScheduleSheet, extractUkRemoteRules } from './excel/fee-sheets';
 import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
@@ -552,6 +552,7 @@ export class ExcelParserStrategy {
     }
 
     separateAmbiguousServices(items);
+    surcharges.push(...truckColumnNotes(items, surcharges, partnerId));
 
     const unreadCells = sheetGrids.flatMap(({ sheetName, grid }) => {
       const category = sheetCatalog.find((c) => c.sheetName === sheetName)?.category;

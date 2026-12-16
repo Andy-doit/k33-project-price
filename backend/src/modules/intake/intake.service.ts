@@ -62,7 +62,7 @@ export interface BatchParserMetadata {
 }
 
 /** Tăng khi bộ đọc file có sửa lỗi ảnh hưởng kết quả; bản đọc bằng số cũ hơn sẽ được nhắc đọc lại. */
-export const READER_VERSION = 4;
+export const READER_VERSION = 5;
 
 export function encodeParserMeta(meta: BatchParserMetadata): string {
   return JSON.stringify({ ...meta, readerVersion: READER_VERSION });

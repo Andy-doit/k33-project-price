@@ -269,3 +269,11 @@ test('mức cân nhỏ nhất 0.05 kg (50 g) được đọc, không bị bỏ s
   // Số quá nhỏ không phải mức cân
   assert.equal(parseWeightToken('0.005'), null);
 });
+
+test('mức cân ghi đơn vị "WL" (300WL+) được đọc như kg', () => {
+  const { parseWeightToken } = dist('modules/parser/strategies/excel/cells');
+  assert.deepEqual(parseWeightToken('300WL+'), { from: 300, to: 9999, unitHint: 'KG' });
+  assert.deepEqual(parseWeightToken('21-44WL'), { from: 21, to: 44, unitHint: 'KG' });
+  // Chữ có "WL" mà không đứng sau con số thì không phải mức cân
+  assert.equal(parseWeightToken('WL300'), null);
+});

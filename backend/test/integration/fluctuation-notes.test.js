@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('ts-node').register({ transpileOnly: true });
-const { extractFluctuationNotes } = require('../../src/modules/parser/strategies/excel/fluctuation-notes');
+const { extractFluctuationNotes, truckColumnNotes } = require('../../src/modules/parser/strategies/excel/fluctuation-notes');
 const { quoteCoverage, FLUCTUATION_RULE_NAME, TRUCKING_RULE_NAME } = require('../../src/domain/quote-coverage');
 
 const grid = (cells) =>
@@ -83,4 +83,24 @@ test('phí giao, lấy hàng để ngoài giá thành lưu ý; "phí phát sinh"
   ]) assert.deepEqual(names(text), [TRUCKING_RULE_NAME], text);
   assert.deepEqual(names('Giá chưa bao gồm phí phát sinh nếu có'), []);
   assert.deepEqual(names('chưa bao gồm VAT, GIÁ ĐÃ BAO GỒM PHÍ SHIP NỘI ĐỊA'), []);
+});
+
+test('cột ghi "+ phí truck" chỉ khóa báo giá của đúng dịch vụ cột đó', () => {
+  const item = (serviceCode, destZone, rowIndex) => ({ sheetName: 'AIR EU', serviceCode, destZone, rowIndex, cellAddress: `B${rowIndex}` });
+  const rules = truckColumnNotes(
+    [item('EU_DHL', 'Germany (DE)', 49), item('EU_TRUCK', 'AIR-EU-TRUCKING · CƯỚC /KG + PHÍ TRUCK', 50), item('EU_TRUCK', 'AIR-EU-TRUCKING · CƯỚC /KG + PHÍ TRUCK', 49)],
+    [],
+    'WL',
+  );
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0].serviceCode, 'EU_TRUCK');
+  assert.equal(rules[0].sourceRowIndex, 49);
+  assert.equal(rules[0].commodityNameVi, TRUCKING_RULE_NAME);
+  // Sheet đã có lưu ý trucking chung thì không cần thêm
+  assert.equal(truckColumnNotes([item('EU_TRUCK', 'CƯỚC /KG + PHÍ TRUCK', 50)], [{ ...rules[0], serviceCode: undefined }], 'WL').length, 0);
+
+  const context = { heldRules: [], priceSheets: ['AIR EU'], unread: [], dimUnknownSheets: [], limitRules: rules };
+  const codes = (svc) => quoteCoverage(context, 'AIR EU', { weightKg: 30 }, 5000, 'EU', undefined, svc).assumptions.map((a) => a.code);
+  assert.ok(codes('EU_TRUCK').includes('TRUCKING_FEE_NOT_INCLUDED'));
+  assert.ok(!codes('EU_DHL').includes('TRUCKING_FEE_NOT_INCLUDED'));
 });

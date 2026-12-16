@@ -187,7 +187,7 @@ export class QuoteService {
         }),
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
-          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true, tiersJson: true },
+          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true, tiersJson: true, serviceCode: true },
         }),
       ]);
       const meta = decodeParserMeta(batch.parserVersion);
@@ -354,7 +354,10 @@ export class QuoteService {
     const conditionalMayIncur: MayIncurFee[] = [];
     // Khoản chưa duyệt của bảng khác (bản cũ, bản nháp) không được lẫn vào ghi chú của bảng này
     const ofThisSource = allPartnerRules.filter(
-      (r) => r.ruleStatus === 'ACTIVE' || !r.receiptId || r.receiptId === targetReceiptId,
+      (r) =>
+        (r.ruleStatus === 'ACTIVE' || !r.receiptId || r.receiptId === targetReceiptId) &&
+        // Quy tắc gắn một dịch vụ (vd. cột đi xe tải) không thuộc báo giá của cột khác cùng sheet
+        (!r.serviceCode || r.serviceCode === rates[0].serviceCode),
     );
     for (const r of ofThisSource) {
       if (!['CONDITION_NOTE', 'UNSUPPORTED_RULE', 'LIMIT'].includes(r.ruleCategory)) continue;
@@ -468,7 +471,7 @@ export class QuoteService {
     const fxRates = sheetFx.rates;
     destCtx.assumptions.push(...sheetFx.assumptions);
     const coverageContext = (await this.loadCoverage([firstBatchId])).get(firstBatchId);
-    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode, req.countryHint) : null;
+    const coverage = coverageContext ? quoteCoverage(coverageContext, targetSheetName, effectiveReq, rates[0].dimDivisor, rates[0].regionCode, req.countryHint, rates[0].serviceCode) : null;
     destCtx.assumptions.push(...(coverage?.assumptions ?? []));
     const byPostcode = await this.postcodeZone(rates[0], req.destinationZip);
     const zipBlock = (await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip)) || byPostcode.block;
@@ -1311,7 +1314,7 @@ export class QuoteService {
           ? byPostcode.block
           : zipNotServedMessage(input.destinationZip!);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode, input.country)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: input.weightKg, lengthCm: input.lengthCm, widthCm: input.widthCm, heightCm: input.heightCm, packageCount: input.packageCount }, svcRates[0].dimDivisor, svcRates[0].regionCode, input.country, svcRates[0].serviceCode)
           : null;
         const request: QuoteRequestModel = {
           serviceCode: svcCode,
@@ -1695,7 +1698,7 @@ export class QuoteService {
       try {
         const context = coverageByBatch.get(svcRates[0].batchId);
         const coverage = context
-          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor, svcRates[0].regionCode)
+          ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor, svcRates[0].regionCode, undefined, svcRates[0].serviceCode)
           : null;
         const res = this.engine.calculateQuote(
           {

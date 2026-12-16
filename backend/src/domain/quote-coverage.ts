@@ -42,7 +42,7 @@ export interface CoverageContext {
   /** Sheet file không ghi hệ số DIM và chưa ai chọn hệ số */
   dimUnknownSheets: string[];
   /** Giới hạn cân/kiện, cân/bill ghi trong file */
-  limitRules?: Array<LimitRule & { commodityNameVi?: string | null; tiersJson?: string | null }>;
+  limitRules?: Array<LimitRule & { commodityNameVi?: string | null; tiersJson?: string | null; serviceCode?: string | null }>;
 }
 
 /** Hệ số nhỏ nhất được phép chọn: cho ra cân quy đổi lớn nhất */
@@ -64,6 +64,8 @@ export function quoteCoverage(
   rateRegion?: string,
   /** Nước nhận, để nêu đúng mức phí file ghi theo nước */
   country?: string,
+  /** Dịch vụ của dòng giá: lưu ý chỉ gắn cho một cột (vd. cột đi xe tải) không áp cho cột khác */
+  serviceCode?: string,
 ): { assumptions: QuoteAssumption[]; blockReason: string | null } {
   const assumptions: QuoteAssumption[] = [];
   const sourceRef = `Sheet ${sheetName}`;
@@ -117,7 +119,12 @@ export function quoteCoverage(
 
   // Xét mọi trạng thái: người duyệt lưu ý thì khoản phí vẫn chưa nằm trong giá
   for (const fee of EXCLUDED_FEES) {
-    const found = (context.limitRules ?? []).filter((rule) => rule.commodityNameVi === fee.ruleName && same(rule.sourceSheetName || '', sheetName));
+    const found = (context.limitRules ?? []).filter(
+      (rule) =>
+        rule.commodityNameVi === fee.ruleName &&
+        same(rule.sourceSheetName || '', sheetName) &&
+        (!rule.serviceCode || !serviceCode || rule.serviceCode === serviceCode),
+    );
     if (found.length === 0) continue;
     const note = found.map((rule) => countryFeeNote(rule.tiersJson, country)).find(Boolean) ?? '';
     assumptions.push({ code: fee.code, messageVi: `${fee.message}${note}`, priceImpact: 'RAISES', sourceRef });

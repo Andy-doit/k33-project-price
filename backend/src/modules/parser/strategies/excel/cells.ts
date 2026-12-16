@@ -87,7 +87,13 @@ export function detectCurrencyToken(upperText: string): string | null {
 
 export function parseWeightToken(val: string): { from: number; to: number; unitHint?: 'KG' | 'CBM' } | null {
   // "11.-20": gõ thừa dấu chấm trước gạch nối
-  const clean = val.normalize('NFC').replace(/\s+/g, '').toUpperCase().replace(/(\d)[.,](?=[-–])/, '$1');
+  const clean = val
+    .normalize('NFC')
+    .replace(/\s+/g, '')
+    .toUpperCase()
+    .replace(/(\d)[.,](?=[-–])/, '$1')
+    // "300WL+": có file đặt tên cột cân là "WEIGHT (WL)", WL sau con số là đơn vị cân
+    .replace(/(\d)WL(?=$|\+|[-–])/g, '$1KG');
 
   // "21kg trở lên"
   const andUp = clean.match(/^(\d+(?:[.,]\d+)?)(?:KGS?)?TRỞLÊN$/);

@@ -136,3 +136,42 @@ export function dropChargedFees(rules: ExtractedSurchargeRule[]): ExtractedSurch
     (r) => r.commodityNameVi !== FLUCTUATION_RULE_NAME || !peakSheets.has(r.sourceSheetName) || /biến\s*đ(?:ộ|ô)ng|môi\s*trường/iu.test(r.notes || ''),
   );
 }
+
+/** Tiêu đề cột giá ghi phí xe tải nằm ngoài cước: "CƯỚC /KG + PHÍ TRUCK", "check phí giao hàng xe tải". */
+const TRUCK_IN_HEADER = /\+\s*phí\s*(?:truck(?:ing)?|xe\s*tải)(?![\p{L}])|check\s*phí\s*giao\s*hàng\s*xe\s*tải/iu;
+
+/**
+ * Cột giá mà tiêu đề nói còn cộng phí xe tải: gắn lưu ý cho đúng dịch vụ của cột đó, để báo giá
+ * dịch vụ ấy bị khóa gửi khách, còn các cột khác cùng sheet thì không.
+ */
+export function truckColumnNotes(
+  items: Array<{ sheetName: string; serviceCode: string; destZone?: string; serviceName?: string; rowIndex: number; cellAddress: string }>,
+  rules: ExtractedSurchargeRule[],
+  partnerId: string,
+): ExtractedSurchargeRule[] {
+  const sheetWide = new Set(rules.filter((r) => r.commodityNameVi === TRUCKING_RULE_NAME && !r.serviceCode).map((r) => r.sourceSheetName));
+  const first = new Map<string, (typeof items)[number]>();
+  for (const item of items) {
+    if (sheetWide.has(item.sheetName)) continue;
+    if (!TRUCK_IN_HEADER.test(`${item.destZone || ''} ${item.serviceName || ''}`.normalize('NFC'))) continue;
+    const key = `${item.sheetName}\u0000${item.serviceCode}`;
+    const seen = first.get(key);
+    if (!seen || item.rowIndex < seen.rowIndex) first.set(key, item);
+  }
+  return [...first.values()].map((item) => ({
+    partnerId,
+    ruleCategory: 'UNSUPPORTED_RULE',
+    chargeScope: 'SHIPMENT_CONDITIONAL',
+    targetRegion: 'MULTI_ZONE',
+    serviceCode: item.serviceCode,
+    commodityCode: `TRUCKING_${item.serviceCode.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase().slice(-40)}`,
+    commodityNameVi: TRUCKING_RULE_NAME,
+    surchargeAmount: 0,
+    surchargeUnit: 'NOTE_ONLY',
+    currency: 'VND',
+    ruleStatusOverride: 'NEED_REVIEW',
+    sourceSheetName: item.sheetName,
+    sourceRowIndex: item.rowIndex,
+    notes: `Cột của ô ${item.cellAddress} ghi: ${(item.destZone || item.serviceName || '').slice(0, 200)}. Giá cột này chưa gồm phí xe tải.`,
+  }));
+}
