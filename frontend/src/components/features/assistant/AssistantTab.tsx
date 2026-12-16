@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ExternalLink, Paperclip } from 'lucide-react';
 import { Button, Modal, ModalTitle } from '@/components/ui';
 import {
   useAiConfig,
@@ -16,6 +17,7 @@ import {
 import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
 import { answeredQuestions, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
+import { formatBatchStatus } from '@/lib/labels';
 import type { ApprovalBlocker, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
@@ -235,7 +237,7 @@ function Bubble({ from, children }: { from: 'me' | 'bot'; children: React.ReactN
   return from === 'me' ? (
     <div className="ml-auto max-w-[80%] rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm text-white">{children}</div>
   ) : (
-    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800">{children}</div>
+    <div className={`${CARD} text-slate-800`}>{children}</div>
   );
 }
 
@@ -244,6 +246,70 @@ const TONE: Record<'ok' | 'warn' | 'info', string> = {
   warn: 'bg-amber-50 text-amber-900 border-amber-300',
   info: 'bg-slate-50 text-slate-700 border-slate-200',
 };
+
+/** Một kiểu thẻ cho mọi khối trong hội thoại: cùng viền, bo góc, đệm 16 px */
+const CARD = 'rounded-xl border border-slate-200 bg-white p-4 text-sm';
+
+const STATUS_DOT: Record<'ok' | 'warn' | 'info', string> = { ok: 'bg-emerald-500', warn: 'bg-amber-500', info: 'bg-slate-400' };
+const STATUS_TEXT: Record<'ok' | 'warn' | 'info', string> = { ok: 'text-emerald-800', warn: 'text-amber-800', info: 'text-slate-700' };
+
+/** Dòng trạng thái đầu thẻ tóm tắt */
+function summaryState(s: {
+  batch_status: string;
+  ready_to_approve: boolean;
+  blockers: unknown[];
+  effective_from?: string | null;
+  effective_to?: string | null;
+}): { tone: 'ok' | 'warn' | 'info'; text: string } {
+  if (s.batch_status === 'ACTIVE') {
+    const label = formatBatchStatus('ACTIVE', { effective_from: s.effective_from, effective_to: s.effective_to });
+    return label.startsWith('Đang áp dụng') ? { tone: 'ok', text: 'Bảng giá này đang được dùng để báo giá.' } : { tone: 'warn', text: label };
+  }
+  if (s.batch_status === 'APPROVED') return { tone: 'ok', text: 'Đã duyệt, chờ áp dụng' };
+  if (s.batch_status === 'PENDING_REVIEW') {
+    return s.ready_to_approve
+      ? { tone: 'ok', text: 'Đủ điều kiện duyệt' }
+      : { tone: 'warn', text: `Chờ duyệt · còn ${s.blockers.length} việc` };
+  }
+  return { tone: 'info', text: formatBatchStatus(s.batch_status) };
+}
+
+/** Thanh trên cùng: tên đại lý, file gốc, các nút; hẹp thì nút xuống dòng */
+function ChatHeader({
+  partner,
+  fileName,
+  version,
+  batchCode,
+  onBack,
+  children,
+}: {
+  partner: string;
+  fileName: string;
+  version?: number | null;
+  batchCode: string;
+  onBack: () => void;
+  children?: React.ReactNode;
+}) {
+  const file = fileName.normalize('NFC');
+  return (
+    <div className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/95 px-2 py-3 backdrop-blur">
+      <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
+        <Button variant="icon" type="button" aria-label="Về danh sách" title="Về danh sách" onClick={onBack}>
+          <ArrowLeft className="size-4" />
+        </Button>
+        <div className="min-w-0">
+          <p className="truncate text-base font-semibold leading-6 text-slate-900">{partner}</p>
+          <p className="flex min-w-0 items-center gap-1 text-xs leading-5 text-slate-500" title={`${file} · ${batchCode}`}>
+            <Paperclip aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{file}</span>
+            {version ? <span className="shrink-0">· bản {version}</span> : null}
+          </p>
+        </div>
+      </div>
+      {children && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
+    </div>
+  );
+}
 
 function AssistantChat({
   batchId,
@@ -291,7 +357,9 @@ function AssistantChat({
     return (
       <NotReadChat
         batchId={batchId}
-        title={`${s.partner_name ?? 'Đại lý'} · ${s.batch_code} (bản ${s.version_number})`}
+        partner={s.partner_name ?? 'Đại lý'}
+        version={s.version_number}
+        batchCode={s.batch_code}
         fileName={s.source_filename ?? s.batch_code}
         interrupted={s.batch_status === 'INGESTING'}
         onBack={onBack}
@@ -310,46 +378,44 @@ function AssistantChat({
     (b) => DETAIL_BLOCKERS.includes(b.code) || (b.code === 'UNVERIFIED_TAX' && !taxOpen) || b.code === 'NO_ROWS',
   );
   let n = 0;
+  const state = summaryState(s);
 
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <div className="flex flex-col gap-3 pb-24">
-        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-slate-50/95 px-1 py-2 backdrop-blur">
-          <Button variant="secondary" type="button" onClick={onBack}>
-            ← Danh sách
+      <div className="flex flex-col gap-4 pb-24">
+        <ChatHeader
+          partner={s.partner_name ?? 'Đại lý'}
+          fileName={s.source_filename ?? s.batch_code}
+          version={s.version_number}
+          batchCode={s.batch_code}
+          onBack={onBack}
+        >
+          <Button variant="secondary" type="button" onClick={() => showTable()}>
+            Xem bảng giá ({s.total_items.toLocaleString('vi-VN')})
           </Button>
-          <span
-            className="min-w-0 truncate text-sm font-semibold text-slate-900"
-            title={`${s.partner_name ?? 'Đại lý'} · ${s.batch_code} (bản ${s.version_number})`}
-          >
-            {s.partner_name ?? 'Đại lý'} · {s.batch_code} (bản {s.version_number})
-          </span>
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            <Button variant="dark" type="button" onClick={() => showTable()}>
-              Xem bảng giá ({s.total_items.toLocaleString('vi-VN')})
-            </Button>
-            <Button variant="link" type="button" onClick={onOpenDetail}>
-              Màn chi tiết ↗
-            </Button>
-          </span>
-        </div>
+          <Button variant="secondary" type="button" onClick={onOpenDetail}>
+            Màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
+          </Button>
+        </ChatHeader>
 
-        <div className="flex flex-col gap-3" aria-live="polite">
-          <Bubble from="me">📎 {s.source_filename ?? s.batch_code}</Bubble>
-
-          <Bubble from="bot">
-            <p>
+        <div className="flex flex-col gap-4" aria-live="polite">
+          <section aria-label="Tóm tắt bảng giá" className={CARD}>
+            <p className={`flex items-start gap-2 font-semibold ${STATUS_TEXT[state.tone]}`}>
+              <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${STATUS_DOT[state.tone]}`} />
+              {state.text}
+            </p>
+            <p className="mt-1 text-slate-700">
               Em đọc được <b className="tabular-nums">{s.total_items.toLocaleString('vi-VN')}</b> giá trong{' '}
               <b className="tabular-nums">{s.sheet_count}</b> sheet của <b>{s.partner_name ?? 'đại lý'}</b>
               {s.effective_from ? `, áp dụng từ ${formatPlainDate(s.effective_from)}` : ''}
               {s.effective_to ? ` đến ${formatPlainDate(s.effective_to)}` : ''}.
             </p>
             {s.diff && (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-slate-500">
                 So với bản đang dùng {s.diff.baseline_batch_code} (bản {s.diff.baseline_version}):
               </p>
             )}
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className={`${s.diff ? 'mt-2' : 'mt-3'} flex flex-wrap items-center gap-2`}>
               {diffChips(s.diff).map((c) => (
                 <span key={c.text} className={`rounded-full border px-2 py-0.5 text-xs ${TONE[c.tone]}`}>
                   {c.text}
@@ -357,35 +423,31 @@ function AssistantChat({
               ))}
             </div>
             {s.autofilled_answers > 0 && (
-              <p className="mt-1.5 text-xs text-slate-600">
+              <p className="mt-3 text-xs text-slate-600">
                 Em đã điền sẵn {s.autofilled_answers} câu theo cách anh/chị trả lời lần trước cho đại lý này. Xem lại ở màn chi tiết nếu cần.
               </p>
             )}
-          </Bubble>
-
-          {s.batch_status === 'ACTIVE' && (
-            <Bubble from="bot">
-              <p className="font-semibold text-emerald-800">Bảng giá này đang được dùng để báo giá.</p>
-              <Button variant="secondary" type="button" className="mt-2" onClick={onOpenRates}>
+            {s.batch_status === 'ACTIVE' && (
+              <Button variant="secondary" type="button" className="mt-4" onClick={onOpenRates}>
                 Xem bảng giá đang dùng →
               </Button>
-            </Bubble>
-          )}
+            )}
+          </section>
 
           {editable &&
             plan.taxGroups.map((g) => (
-              <div key={g.category} className="rounded-xl border border-slate-200 bg-white p-3">
-                <p className="mb-2 text-sm font-semibold text-slate-900">
+              <section key={g.category} className={CARD}>
+                <p className="mb-3 font-semibold text-slate-900">
                   {++n}. {g.category === 'VAT' ? 'VAT' : 'Phụ phí xăng dầu (PPXD)'} của {g.questions.length} sheet
                 </p>
                 <TaxBatchPanel batchId={batchId} category={g.category} questions={g.questions} onNotify={onNotify} />
-              </div>
+              </section>
             ))}
 
           {editable && plan.inline.map((q) => <QuestionCard key={q.id} batchId={batchId} question={q} index={++n} onNotify={onNotify} />)}
 
           {editable && (plan.detail.length > 0 || detailBlockers.length > 0) && (
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm">
+            <div className={`space-y-3 ${CARD}`}>
               <p className="font-semibold text-slate-900">Mấy việc này cần làm ở màn chi tiết (có bảng và ô gốc để đối chiếu):</p>
               <ul className="list-disc space-y-1 pl-5 text-slate-800">
                 {plan.detail.map((q) => (
@@ -399,7 +461,7 @@ function AssistantChat({
                 ))}
               </ul>
               <Button variant="secondary" type="button" onClick={onOpenDetail}>
-                Mở màn chi tiết ↗
+                Mở màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
               </Button>
             </div>
           )}
@@ -416,11 +478,11 @@ function AssistantChat({
           )}
 
           {answered.length > 0 && (
-            <details className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm" open={Boolean(editing)}>
+            <details className={`${CARD} py-3`} open={Boolean(editing)}>
               <summary className="cursor-pointer font-semibold text-slate-900">
-                Đã trả lời ({answered.length}) · xem lại trước khi duyệt
+                {editable ? `Đã trả lời (${answered.length}) · xem lại trước khi duyệt` : `Câu đã trả lời (${answered.length})`}
               </summary>
-              <ul className="mt-2 divide-y divide-slate-100">
+              <ul className="mt-3 divide-y divide-slate-100">
                 {answered.map((q) => (
                   <li key={q.id} className="py-2">
                     {editing === q.id ? (
@@ -498,7 +560,9 @@ function AssistantChat({
 /** File chưa đọc được giá nào: nói rõ vì sao và cách làm tiếp, không báo "đọc được 0 giá". */
 function NotReadChat({
   batchId,
-  title,
+  partner,
+  version,
+  batchCode,
   fileName,
   interrupted,
   onBack,
@@ -506,7 +570,9 @@ function NotReadChat({
   onNotify,
 }: {
   batchId: string;
-  title: string;
+  partner: string;
+  version?: number | null;
+  batchCode: string;
   fileName: string;
   interrupted: boolean;
   onBack: () => void;
@@ -532,21 +598,12 @@ function NotReadChat({
   };
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <div className="flex flex-col gap-3 pb-24">
-        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-slate-50/95 px-1 py-2 backdrop-blur">
-          <Button variant="secondary" type="button" onClick={onBack}>
-            ← Danh sách
+      <div className="flex flex-col gap-4 pb-24">
+        <ChatHeader partner={partner} fileName={fileName} version={version} batchCode={batchCode} onBack={onBack}>
+          <Button variant="secondary" type="button" onClick={onOpenDetail}>
+            Màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
           </Button>
-          <span className="min-w-0 truncate text-sm font-semibold text-slate-900" title={title}>
-            {title}
-          </span>
-          <span className="ml-auto shrink-0">
-            <Button variant="link" type="button" onClick={onOpenDetail}>
-              Màn chi tiết ↗
-            </Button>
-          </span>
-        </div>
-        <Bubble from="me">📎 {fileName.normalize('NFC')}</Bubble>
+        </ChatHeader>
         <Bubble from="bot">
           <div role="alert" className="space-y-2">
             <p className="font-semibold text-rose-800">

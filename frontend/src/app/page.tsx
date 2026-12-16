@@ -258,9 +258,11 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <Button variant="secondary"
                 type="button"
+                className="max-w-full"
+                title={isAiReady ? 'AI Sẵn sàng' : aiStatusLabel}
                 onClick={() => setAiConfigOpen(true)}
               >
                 {isAiReady ? (
@@ -270,8 +272,8 @@ export default function Home() {
                   </>
                 ) : (
                   <>
-                    <KeyRound className="w-3.5 h-3.5 text-amber-700" />
-                    <span>{aiStatusLabel}</span>
+                    <KeyRound className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                    <span className="min-w-0 truncate">{aiStatusLabel}</span>
                   </>
                 )}
               </Button>

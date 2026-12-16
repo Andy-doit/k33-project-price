@@ -237,7 +237,7 @@ export function TaxBatchPanel({
         <Button variant="success" type="button" disabled={ready.length === 0 || saving} onClick={() => void save()}>
           {saving ? 'Đang ghi…' : `Xác nhận ${ready.length} sheet`}
         </Button>
-        <span className="text-slate-500">Sheet để trống vẫn được hỏi tiếp.</span>
+        <span className="text-xs text-slate-500">Sheet để trống vẫn được hỏi tiếp.</span>
         {badSheets.length > 0 && (
           <span role="alert" className="font-semibold text-rose-700">
             Nhập mức % từ 0 đến 100, đúng số đại lý báo. Đang sai ở: {badSheets.slice(0, 3).join(', ')}

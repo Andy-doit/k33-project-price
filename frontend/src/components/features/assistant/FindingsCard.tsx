@@ -57,7 +57,7 @@ export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOp
   };
 
   return (
-    <section aria-label="Cần xác nhận" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
+    <section aria-label="Cần xác nhận" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
       <p className="font-semibold text-slate-900">
         Còn {findings.length} chỗ cần anh/chị xem rồi xác nhận
         {groups.length > 1 && <span className="font-normal text-slate-600"> · {groups.length} nhóm</span>}

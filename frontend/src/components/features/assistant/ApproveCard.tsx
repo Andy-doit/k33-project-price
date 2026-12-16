@@ -68,7 +68,7 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   ];
 
   return (
-    <div className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-3 text-sm">
+    <div className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm">
       <p className="text-base font-bold text-slate-900">{approved ? 'Đã duyệt, còn bước áp dụng' : 'Đủ điều kiện duyệt'}</p>
       <dl className="divide-y divide-emerald-100 rounded-lg border border-emerald-200 bg-white">
         {rows.map(([label, value, warn]) => (

@@ -59,7 +59,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm">
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
       <p className="font-semibold text-slate-900">
         {index}. {question.question_vi}
       </p>
