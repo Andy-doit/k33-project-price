@@ -1282,15 +1282,35 @@ test('nước nhận là Việt Nam chỉ khớp bảng ảnh ghi đích Việt 
   assert.equal(sheetNamesCountry('Gửi từ Việt Nam', 'Việt Nam'), false);
 });
 
-test('ảnh bảng giá nước khác của cùng đại lý không bị đem so giá với nhau', async () => {
+test('bản cũ để so giá là bản cùng dịch vụ, không so chéo sang file dịch vụ khác của cùng đại lý', async () => {
   const { loadBaseline } = require('../../src/modules/candidate/price-change');
-  const asked = [];
-  const db = {
-    candidateItem: { findMany: async () => [{ sourceSheetName: 'Ảnh · LAOS' }] },
-    candidateBatch: { findFirst: async ({ where }) => { asked.push(where); return null; } },
+  const partner = randomUUID();
+  const make = async (status, sheet, version, filename = `${sheet}.xlsx`) => {
+    const id = await seedBatch(status);
+    await prisma.sourceReceipt.update({ where: { id }, data: { partnerId: partner, sourceFilename: filename } });
+    await prisma.candidateBatch.update({ where: { id }, data: { versionNumber: version } });
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: sheet } });
+    return id;
   };
-  await loadBaseline(db, 'new', 'VTECO');
-  assert.deepEqual(asked[0].items, { some: { sourceSheetName: { in: ['Ảnh · LAOS'] } } });
+  const baselineOf = async (id) => (await loadBaseline(prisma, id, partner))?.id ?? null;
+
+  const oldParcel = await make('SUPERSEDED', 'LOG_US', 1);
+  const epacket = await make('ACTIVE', 'LOG_US Epacket', 2);
+  const newParcel = await make('PENDING_REVIEW', 'LOG_US', 3);
+  // Epacket đang dùng và mới hơn, nhưng khác dịch vụ: so với Parcel cũ
+  assert.equal(await baselineOf(newParcel), oldParcel);
+  // Dịch vụ chưa từng có bản nào: không so với gì, không báo "dòng không còn"
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'LOG_AU', 4)), null);
+  // Cùng dịch vụ mà đang áp dụng thì ưu tiên bản đang áp dụng
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'LOG_US Epacket', 5)), epacket);
+  // Ảnh nước này không so với ảnh nước khác; cùng nước thì so
+  const laos = await make('ACTIVE', 'Ảnh · LAOS', 6, 'laos.jpg');
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'Ảnh · CHINA', 7, 'china.jpg')), null);
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'Ảnh · LAOS', 8, 'laos2.jpg')), laos);
+  // Trùng tên sheet nhưng khác nơi gửi (Hà Nội / TP.HCM) là hai bảng độc lập
+  const hanoi = await make('ACTIVE', 'SEA US', 9, 'HAN-FWD sea.xlsx');
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'SEA US', 10, 'HCM-FWD sea.xlsx')), null);
+  assert.equal(await baselineOf(await make('PENDING_REVIEW', 'SEA US', 11, 'HAN-FWD sea moi.xlsx')), hanoi);
 });
 
 test('file trình bày lạ không được mất giá im lặng', () => {

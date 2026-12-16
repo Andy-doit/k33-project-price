@@ -5,6 +5,7 @@
 import { createHash } from 'crypto';
 import type { Prisma } from '@prisma/client';
 import type { ValidatorFinding } from '@modules/parser/validators/rate-table.validator';
+import { sameService, serviceScopes } from './service-scope';
 
 /** Hai dòng chỉ là "cùng một giá" khi trùng cả sheet, dịch vụ và mốc cân, không chỉ vùng. */
 export const DIFF_FIELDS = {
@@ -82,23 +83,29 @@ export function priceChangeFindings(current: DiffRow[], baseline: DiffRow[], bas
 
 type Db = Pick<Prisma.TransactionClient, 'candidateBatch' | 'candidateItem'>;
 
+/**
+ * Bản cũ để so giá: bản cùng dịch vụ gần nhất (ưu tiên bản đang áp dụng), theo đúng quy tắc thay bảng khi áp dụng.
+ * Đại lý gửi nhiều file khác dịch vụ (Epacket và Parcel, ảnh nước này và nước khác) thì không đem so chéo,
+ * vì so chéo vừa báo sai "dòng không còn" vừa che mất giá đổi so với bản cũ thật của dịch vụ.
+ */
 export async function loadBaseline(db: Db, batchId: string, partnerId: string) {
-  // Ảnh: mỗi ảnh là một bảng theo nước (sheet "Ảnh · LAOS"), không đem ảnh nước này so với ảnh nước khác
-  const sheets = (await db.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }))
-    .map((r) => r.sourceSheetName);
-  const imageOnly = sheets.length > 0 && sheets.every((name) => name.startsWith('Ảnh'));
-  const where = {
-    id: { not: batchId },
-    receipt: { partnerId },
-    ...(imageOnly ? { items: { some: { sourceSheetName: { in: sheets } } } } : {}),
-  };
-  return (
-    (await db.candidateBatch.findFirst({ where: { ...where, batchStatus: 'ACTIVE' }, orderBy: { versionNumber: 'desc' } })) ??
-    (await db.candidateBatch.findFirst({
-      where: { ...where, batchStatus: { in: ['APPROVED', 'SUPERSEDED'] } },
+  const current = await db.candidateBatch.findUnique({ where: { id: batchId }, include: { receipt: true } });
+  for (const statuses of [['ACTIVE'], ['APPROVED', 'SUPERSEDED']]) {
+    const candidates = await db.candidateBatch.findMany({
+      where: { id: { not: batchId }, receipt: { partnerId }, batchStatus: { in: statuses } },
+      include: { receipt: true },
       orderBy: { versionNumber: 'desc' },
-    }))
-  );
+    });
+    if (candidates.length === 0) continue;
+    const scopes = await serviceScopes(db, [
+      { id: batchId, sourceFilename: current?.receipt?.sourceFilename },
+      ...candidates.map((c) => ({ id: c.id, sourceFilename: c.receipt?.sourceFilename })),
+    ]);
+    const mine = scopes.get(batchId)!;
+    const found = candidates.find((c) => sameService(mine, scopes.get(c.id)!));
+    if (found) return found;
+  }
+  return null;
 }
 
 export async function loadPriceChanges(db: Db, batchId: string): Promise<ValidatorFinding[]> {

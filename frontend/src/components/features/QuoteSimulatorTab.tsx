@@ -857,7 +857,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
               <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-1.5 text-xs text-amber-950">
                 <div className="font-bold flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>Giả định &amp; Cảnh báo ({quoteResult.assumptions.length} mục — giá có thể thay đổi sau khi Ops/MKLOG chốt):</span>
+                  <span>Giả định &amp; Cảnh báo ({quoteResult.assumptions.length} mục — giá có thể thay đổi sau khi chốt với đại lý):</span>
                 </div>
                 <ul className="space-y-1 pl-1">
                   {quoteResult.assumptions.map((a, aIdx) => (

@@ -14,10 +14,10 @@ import {
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
 import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
-import { answeredQuestions, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
+import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
-import type { ApprovalBlocker, ToastNotice } from '@/types/pricing';
+import type { ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { ApproveCard } from './ApproveCard';
@@ -183,8 +183,6 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
 /* ---------------- Hội thoại cho một bảng giá ---------------- */
 
 /** Việc phải làm ở màn chi tiết (sửa hàng loạt, xem ô gốc, khai vùng) */
-const DETAIL_BLOCKERS: ApprovalBlocker['code'][] = ['ERROR_ROWS', 'SURCHARGE_RULES', 'REMOTE_ZIPS'];
-
 function Bubble({ from, children }: { from: 'me' | 'bot'; children: React.ReactNode }) {
   return from === 'me' ? (
     <div className="ml-auto max-w-[80%] rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm text-white">{children}</div>
@@ -326,9 +324,7 @@ function AssistantChat({
   const findings = pendingFindings(batchSummary.data);
   const editable = s.batch_status === 'PENDING_REVIEW';
   const taxOpen = plan.taxGroups.length > 0 || plan.inline.some((q) => q.category === 'VAT' || q.category === 'FUEL');
-  const detailBlockers = s.blockers.filter(
-    (b) => DETAIL_BLOCKERS.includes(b.code) || (b.code === 'UNVERIFIED_TAX' && !taxOpen) || b.code === 'NO_ROWS',
-  );
+  const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen));
   let n = 0;
   const state = summaryState(s);
 
@@ -409,7 +405,7 @@ function AssistantChat({
                   </li>
                 ))}
                 {detailBlockers.map((b) => (
-                  <li key={b.code}>{b.message}</li>
+                  <li key={b.code}>{blockerText(b, taxOpen)}</li>
                 ))}
               </ul>
               <Button variant="secondary" type="button" onClick={onOpenDetail}>
@@ -484,7 +480,7 @@ function AssistantChat({
               <p className="font-semibold">Còn {s.blockers.length} việc trước khi duyệt:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-slate-700">
                 {s.blockers.map((b) => (
-                  <li key={b.code}>{b.message}</li>
+                  <li key={b.code}>{blockerText(b, taxOpen)}</li>
                 ))}
               </ul>
             </Bubble>

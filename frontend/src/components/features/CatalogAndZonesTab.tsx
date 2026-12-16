@@ -91,15 +91,15 @@ export function CatalogAndZonesTab() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" aria-hidden="true" />
               <Input
                 type="text"
                 value={countrySearch}
                 onChange={(e) => setCountrySearch(e.target.value)}
                 placeholder="Tìm tên nước (VD: Australia, France)..."
-                className="pl-8 w-56"
+                className="pl-8 w-full sm:w-56"
               />
             </div>
             <Select

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { actorName, answeredQuestions, diffChips, groupFindings, loadReviewers, planQuestions, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
+import { actorName, answeredQuestions, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, planQuestions, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
 import { FindingsCard } from '@/components/features/assistant/FindingsCard';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
@@ -73,7 +73,7 @@ describe('chia câu hỏi trong hội thoại', () => {
       added: 1, removed: 0, currency_changed: 0, strong_threshold_percent: 20,
     } as never).map((c) => c.text);
     expect(chips).toEqual(['10 giá không đổi', '2 giá giảm', '3 giá tăng', '2 giá tăng từ 20%', '1 dòng mới']);
-    expect(diffChips(null)[0].text).toContain('lần đầu');
+    expect(diffChips(null)[0].text).toContain('Chưa có bản cũ');
   });
 
   it('câu đã trả lời: mới nhất trước, gồm cả câu tự điền theo lần trước', () => {
@@ -315,5 +315,32 @@ describe('gom cảnh báo giá giảm', () => {
     fireEvent.click(screen.getByText('Chép câu hỏi gửi đại lý'));
     const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
     expect(box.value.split('\n')).toHaveLength(3);
+  });
+});
+
+describe('việc chặn duyệt nói theo màn trợ lý', () => {
+  const blocker = (code: Parameters<typeof blockerText>[0]['code'], count = 4) => ({ code, count, message: `câu máy chủ ${code}` });
+
+  it('việc làm trong hội thoại chỉ đúng nút ở đây, không nhắc màn cũ', () => {
+    const text = blockerText(blocker('UNCONFIRMED_FINDINGS'), false);
+    expect(text).toContain('Đúng như file');
+    expect(text).not.toMatch(/bước 2|Đúng rồi/);
+    expect(blockerInChat(blocker('UNCONFIRMED_FINDINGS'), false)).toBe(true);
+  });
+
+  it('PPXD/VAT: còn câu hỏi ở đây thì làm ở đây, hết câu thì sang màn chi tiết', () => {
+    expect(blockerInChat(blocker('UNVERIFIED_TAX'), true)).toBe(true);
+    expect(blockerInChat(blocker('UNVERIFIED_TAX'), false)).toBe(false);
+    expect(blockerText(blocker('UNVERIFIED_TAX', 2164), false)).toContain('2.164');
+  });
+
+  it('việc ở màn chi tiết và mã mới giữ nguyên câu của máy chủ', () => {
+    expect(blockerInChat(blocker('REMOTE_ZIPS'), true)).toBe(false);
+    expect(blockerText(blocker('REMOTE_ZIPS'), true)).toBe('câu máy chủ REMOTE_ZIPS');
+    expect(blockerText({ code: 'MA_MOI' as never, count: 1, message: 'câu mới' }, true)).toBe('câu mới');
+  });
+
+  it('chưa có bản cùng dịch vụ thì không gọi là đại lý lần đầu', () => {
+    expect(diffChips(null)[0].text).toBe('Chưa có bản cũ cùng dịch vụ để so');
   });
 });

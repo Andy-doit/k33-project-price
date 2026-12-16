@@ -1,4 +1,4 @@
-import type { AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
+import type { ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 /**
  * Trợ lý bảng giá: chia việc thành phần làm ngay trong hội thoại và phần mở màn chi tiết.
@@ -86,7 +86,8 @@ export function pendingFindings(summary: BatchSummaryResponse | undefined): Find
 
 /** Câu tóm tắt giá đổi, để ở tin nhắn đầu */
 export function diffChips(diff: AssistantDiffCounts | null): Array<{ text: string; tone: 'ok' | 'warn' | 'info' }> {
-  if (!diff) return [{ text: 'Đại lý lần đầu: chưa có bản cũ để so', tone: 'info' }];
+  // Máy chủ chỉ so với bản cũ cùng dịch vụ; đại lý gửi nhiều dịch vụ thì file dịch vụ mới cũng chưa có bản để so
+  if (!diff) return [{ text: 'Chưa có bản cũ cùng dịch vụ để so', tone: 'info' }];
   const chips: Array<{ text: string; tone: 'ok' | 'warn' | 'info' }> = [];
   const n = (v: number) => v.toLocaleString('vi-VN');
   if (diff.same) chips.push({ text: `${n(diff.same)} giá không đổi`, tone: 'ok' });
@@ -218,4 +219,29 @@ export function supplierQuestion(group: FindingGroup, partnerName?: string | nul
     ...lines,
     'Đây là giá đúng hay nhập nhầm? Nếu nhầm, nhờ gửi lại giá đúng. Cảm ơn!',
   ].join('\n');
+}
+
+/**
+ * Việc chặn duyệt (máy chủ liệt kê) làm ở đâu và nói thế nào trên màn trợ lý.
+ * Câu của máy chủ viết cho màn chi tiết, nên việc làm ngay trong hội thoại được nói lại theo đúng nút ở đây.
+ * Mã mới chưa có trong bảng thì dùng nguyên câu của máy chủ và chỉ sang màn chi tiết.
+ */
+type BlockerCode = ApprovalBlocker['code'];
+
+const IN_CHAT: Partial<Record<BlockerCode, (n: string) => string>> = {
+  OPEN_QUESTIONS: (n) => `Còn ${n} câu hỏi bắt buộc chưa trả lời.`,
+  UNCONFIRMED_FINDINGS: (n) => `Còn ${n} chỗ chưa xác nhận: bấm "Đúng như file" ở thẻ cần xác nhận, hoặc sửa giá ở màn chi tiết.`,
+};
+
+/** Thuế/phụ phí xăng dầu làm trong hội thoại khi đang có câu hỏi PPXD/VAT ở đây; hết câu thì phải sang màn chi tiết */
+const TAX_IN_CHAT = (n: string) => `Còn ${n} dòng chưa rõ PPXD hoặc VAT: trả lời các câu PPXD/VAT ở trên.`;
+
+export function blockerInChat(blocker: ApprovalBlocker, taxOpen: boolean): boolean {
+  return blocker.code === 'UNVERIFIED_TAX' ? taxOpen : blocker.code in IN_CHAT;
+}
+
+export function blockerText(blocker: ApprovalBlocker, taxOpen: boolean): string {
+  const n = blocker.count.toLocaleString('vi-VN');
+  if (blocker.code === 'UNVERIFIED_TAX') return taxOpen ? TAX_IN_CHAT(n) : `Còn ${n} dòng chưa rõ PPXD hoặc VAT: bổ sung ở màn chi tiết.`;
+  return IN_CHAT[blocker.code]?.(n) ?? blocker.message;
 }
