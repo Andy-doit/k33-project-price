@@ -271,7 +271,11 @@ describe('gom cảnh báo giá giảm', () => {
 
     const text = supplierQuestion(g, 'NCC Mẫu');
     expect(text).toContain('bên NCC Mẫu');
-    expect(text).toContain('- Ô E9 (5.5 kg) giá 80.000, thấp hơn ô E8 (5 kg) giá 100.000');
+    expect(text).toContain('- Ô E9 (5,5 kg) giá 80.000, thấp hơn ô E8 (5 kg) giá 100.000');
+
+    // bảng cũ chưa có meta, giá ngoại tệ có phần lẻ
+    const usd = groupFindings([drop('B3', 0, 0, 0, { meta: undefined, detailVi: 'Ô B3 (2kg = 12,5) thấp hơn mốc nhẹ hơn B2 (1,5kg = 14,25, lệch -1,75).' })]);
+    expect(usd[0].drops[0]).toMatchObject({ rate: 12.5, prevRate: 14.25, prevWeight: 1.5 });
   });
 
   it('nút nhóm chỉ xác nhận các ô lệch nhỏ, kèm tên người xác nhận; ô lệch lớn bấm riêng', async () => {
@@ -301,5 +305,15 @@ describe('gom cảnh báo giá giảm', () => {
     fireEvent.click(screen.getByLabelText('Ô E9 đúng như file'));
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1].keys).toEqual(['PRICE_DROP|Sheet A|E9']);
+  });
+
+  it('trình duyệt không cho chép thì hiện câu hỏi đủ dòng để tự chép', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    wrap(
+      <FindingsCard batchId="b1" findings={[drop('E5', 2, 90, 100)]} onShowSheet={() => undefined} onOpenDetail={() => undefined} onNotify={() => undefined} />,
+    );
+    fireEvent.click(screen.getByText('Chép câu hỏi gửi đại lý'));
+    const box = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
+    expect(box.value.split('\n')).toHaveLength(3);
   });
 });

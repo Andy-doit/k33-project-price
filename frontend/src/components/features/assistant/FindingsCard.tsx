@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui';
 import { useFindingReviewMutation } from '@/hooks/usePricingQueries';
 import { ANSWER_IN_STEP1 } from '@/components/features/FindingsPanel';
-import { BIG_DROP_PERCENT, groupFindings, supplierQuestion, type DropRow, type FindingGroup } from '@/lib/assistant';
+import { BIG_DROP_PERCENT, groupFindings, kgText, supplierQuestion, type DropRow, type FindingGroup } from '@/lib/assistant';
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 
 type Finding = NonNullable<BatchSummaryResponse['validator_findings']>[number];
@@ -30,6 +30,8 @@ const money = (v: number | null) => (v === null ? '—' : v.toLocaleString('vi-V
 export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOpenDetail, onNotify }: Props) {
   const review = useFindingReviewMutation();
   const [error, setError] = useState('');
+  /** Trình duyệt không cho chép (trang http): hiện câu hỏi để người dùng tự chép */
+  const [manual, setManual] = useState<{ id: string; text: string } | null>(null);
   if (findings.length === 0) return null;
   const groups = groupFindings(findings);
 
@@ -45,12 +47,12 @@ export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOp
 
   const copyQuestion = async (group: FindingGroup) => {
     const text = supplierQuestion(group, partnerName);
+    setManual(null);
     try {
       await navigator.clipboard.writeText(text);
       onNotify({ type: 'success', message: 'Đã chép câu hỏi. Dán vào Zalo hoặc email gửi đại lý.' });
     } catch {
-      // Trình duyệt chặn chép: hiện để người dùng tự chọn và chép
-      window.prompt('Chép câu hỏi này gửi đại lý:', text);
+      setManual({ id: group.id, text });
     }
   };
 
@@ -75,6 +77,7 @@ export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOp
               busy={review.isPending}
               onConfirm={confirm}
               onCopy={() => void copyQuestion(g)}
+              manualText={manual?.id === g.id ? manual.text : null}
               onShow={(cell) => onShowSheet(g.sheetName, cell)}
             />
           ) : (
@@ -106,12 +109,14 @@ function DropGroup({
   busy,
   onConfirm,
   onCopy,
+  manualText,
   onShow,
 }: {
   group: FindingGroup;
   busy: boolean;
   onConfirm: Confirm;
   onCopy: () => void;
+  manualText: string | null;
   onShow: (cell: string) => void;
 }) {
   const normal = group.drops.filter((d) => !d.lookAlone);
@@ -163,6 +168,19 @@ function DropGroup({
           Chép câu hỏi gửi đại lý
         </Button>
       </div>
+      {manualText && (
+        <label className="block space-y-1 text-xs text-slate-700">
+          <span>Trình duyệt không cho tự chép. Bôi đen đoạn dưới rồi bấm Ctrl+C:</span>
+          <textarea
+            readOnly
+            rows={Math.min(8, manualText.split('\n').length)}
+            value={manualText}
+            onFocus={(e) => e.currentTarget.select()}
+            autoFocus
+            className="w-full rounded-md border border-slate-300 bg-slate-50 p-2 font-sans text-xs"
+          />
+        </label>
+      )}
     </li>
   );
 }
@@ -171,11 +189,11 @@ function DropLine({ row, busy, onConfirm, onShow }: { row: DropRow; busy: boolea
   return (
     <tr className={`border-t border-slate-100 ${row.lookAlone ? 'bg-rose-50' : ''}`}>
       <td className="py-1 pr-2 font-mono">{row.cell}</td>
-      <td className="whitespace-nowrap py-1 pr-2">{row.weight ?? '—'} kg</td>
+      <td className="whitespace-nowrap py-1 pr-2">{kgText(row.weight)} kg</td>
       <td className="py-1 pr-2 text-right">{money(row.rate)}</td>
       <td
         className="py-1 pr-2 text-right font-semibold text-slate-900"
-        title={row.prevCell ? `Giá ô ${row.prevCell} (${row.prevWeight ?? '?'} kg)` : undefined}
+        title={row.prevCell ? `Giá ô ${row.prevCell} (${kgText(row.prevWeight)} kg)` : undefined}
       >
         {money(row.prevRate)}
       </td>

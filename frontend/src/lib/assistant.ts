@@ -166,7 +166,7 @@ const viNumber = (t: string | undefined) => (t === undefined ? null : Number(t.r
 export function dropRow(f: ValidatorFinding): DropRow {
   const m = f.meta ?? {};
   const text = f.detailVi || '';
-  const parsed = /Ô (\w+) \(([\d.,]+)kg = ([\d.]+)\) thấp hơn mốc nhẹ hơn (\w+) \(([\d.,]+)kg = ([\d.]+)/.exec(text);
+  const parsed = /Ô (\w+) \(([\d.,]+)kg = (\d[\d.]*(?:,\d+)?)\) thấp hơn mốc nhẹ hơn (\w+) \(([\d.,]+)kg = (\d[\d.]*(?:,\d+)?)/.exec(text);
   const weight = num(m.weight) ?? (parsed ? Number(parsed[2].replace(',', '.')) : null);
   const rate = num(m.rate) ?? (parsed ? viNumber(parsed[3]) : null);
   const prevWeight = num(m.prevWeight) ?? (parsed ? Number(parsed[5].replace(',', '.')) : null);
@@ -205,11 +205,13 @@ export function groupFindings(findings: ValidatorFinding[]): FindingGroup[] {
 }
 
 const vnd = (v: number | null) => (v === null ? '?' : v.toLocaleString('vi-VN'));
+/** Cân viết kiểu Việt (3,5) cho cùng kiểu với giá (1.214.000) */
+export const kgText = (v: number | null) => (v === null ? '?' : v.toLocaleString('vi-VN'));
 
 /** Câu hỏi gửi đại lý cho một nhóm giá giảm, để dán vào Zalo/email. */
 export function supplierQuestion(group: FindingGroup, partnerName?: string | null): string {
   const lines = group.drops.map(
-    (d) => `- Ô ${d.cell} (${d.weight ?? '?'} kg) giá ${vnd(d.rate)}, thấp hơn ô ${d.prevCell ?? '?'} (${d.prevWeight ?? '?'} kg) giá ${vnd(d.prevRate)}`,
+    (d) => `- Ô ${d.cell} (${kgText(d.weight)} kg) giá ${vnd(d.rate)}, thấp hơn ô ${d.prevCell ?? '?'} (${kgText(d.prevWeight)} kg) giá ${vnd(d.prevRate)}`,
   );
   return [
     `Nhờ ${partnerName ? `bên ${partnerName}` : 'anh/chị'} kiểm tra giúp sheet "${group.sheetName}": các mức cân nặng hơn lại có giá thấp hơn mức nhẹ hơn.`,

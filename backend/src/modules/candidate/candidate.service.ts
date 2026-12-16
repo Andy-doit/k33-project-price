@@ -858,7 +858,7 @@ export class CandidateService {
             id: uuidv4(),
             batchId,
             findingKey: key,
-            reviewedBy: reviewer || 'Ops',
+            reviewedBy: reviewer || 'Chưa ghi tên',
             reviewedAt,
           })),
         });
