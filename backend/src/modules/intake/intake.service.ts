@@ -333,8 +333,10 @@ export class IntakeService {
     let aiRun: AiRunRecord | null = null;
 
     if (batch) {
-      // File đã đọc rồi: chọn model là chạy thử để so sánh, không ghi gì vào bảng giá
-      if (model) {
+      // File đã đọc rồi: chọn model KHÁC là chạy thử để so sánh, không ghi gì vào bảng giá.
+      // Cùng model đã đọc thì kết quả có sẵn: trả ngay, không tốn thêm tiền và thời gian gọi AI.
+      const readBy = decodeParserMeta(batch.parserVersion).modelChoice;
+      if (model && model !== readBy) {
         const guidance = await this.guidanceService.resolveForPartner(detectedPid);
         aiRun = (
           await this.readFile(model, { fileBuffer, filename, mimeType, fileSha256, partnerName: detectedPname, partnerId: detectedPid, guidance: guidance.text, applied: false })

@@ -19,6 +19,8 @@ const ICONS = {
   FAILED: <AlertTriangle className="w-4 h-4 text-rose-600" aria-hidden="true" />,
 };
 
+const SAME_ROUND_MS = 10_000;
+
 interface UploadJobListProps {
   jobs: UploadJob[];
   now: number;
@@ -27,24 +29,40 @@ interface UploadJobListProps {
 
 export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
   if (jobs.length === 0) return null;
+  // File của lần nạp mới nhất lên đầu và nổi bật; file của các lần trước chỉ là "Mở lại" để không bấm nhầm.
+  // Nạp nhiều file một lần thì các file tạo cách nhau vài giây: cùng một lần nạp.
+  const sorted = [...jobs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const latest = Date.parse(sorted[0].created_at);
+  const isCurrent = (job: UploadJob) => latest - Date.parse(job.created_at) <= SAME_ROUND_MS;
   return (
     <section aria-label="Tiến độ nạp file" className="rounded-lg border border-slate-200 text-xs">
       <h3 className="px-3 py-2 font-bold text-slate-700 border-b border-slate-200">File đang và vừa nạp</h3>
       <ul aria-live="polite" className="divide-y divide-slate-100">
-        {jobs.map((job) => (
-          <li key={job.id} className="flex items-start gap-2 px-3 py-2">
+        {sorted.map((job) => {
+          const newest = isCurrent(job);
+          return (
+          <li key={job.id} className={newest ? 'flex items-start gap-2 px-3 py-2 bg-blue-50/60' : 'flex items-start gap-2 px-3 py-2 opacity-70'}>
             <span className="mt-0.5">{ICONS[job.status]}</span>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold text-slate-800" title={job.filename}>{job.filename}</div>
+              <div className="truncate font-semibold text-slate-800" title={job.filename}>
+                {newest && <span className="mr-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">Mới nạp</span>}
+                {job.filename}
+              </div>
               <div className={job.status === 'FAILED' ? 'text-rose-800' : 'text-slate-500'}>{describe(job, now)}</div>
             </div>
             {job.status === 'DONE' && job.result && (
-              <button type="button" className="font-semibold text-blue-700 underline" onClick={() => onOpen(job.result!.batchId)}>
-                Mở để duyệt
+              <button
+                type="button"
+                aria-label={`${newest ? 'Mở để duyệt' : 'Mở lại'} ${job.filename}`}
+                className={newest ? 'shrink-0 rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-700' : 'shrink-0 font-semibold text-slate-600 underline'}
+                onClick={() => onOpen(job.result!.batchId)}
+              >
+                {newest ? 'Mở để duyệt' : 'Mở lại'}
               </button>
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );

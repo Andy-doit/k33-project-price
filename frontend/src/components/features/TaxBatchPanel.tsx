@@ -24,8 +24,11 @@ const initial = (q: ClarificationQuestionItem): Choice => ({
 });
 
 const rateOf = (c: Choice) => Number(c.rate.replace(',', '.'));
+const rateOk = (c: Choice) => Number.isFinite(rateOf(c)) && rateOf(c) >= 0 && rateOf(c) <= 100;
+/** Đã gõ mức nhưng mức sai (chữ, âm, quá 100): phải báo, không chỉ khóa nút */
+const isBadRate = (c: Choice) => c.mode === 'EXCL' && c.rate.trim() !== '' && !rateOk(c);
 const isFilled = (c: Choice) =>
-  c.mode === 'INCLUDED' || c.mode === 'HOLD' || (c.mode === 'EXCL' && c.rate.trim() !== '' && rateOf(c) >= 0 && rateOf(c) <= 100);
+  c.mode === 'INCLUDED' || c.mode === 'HOLD' || (c.mode === 'EXCL' && c.rate.trim() !== '' && rateOk(c));
 
 /** Một câu hỏi chung cho mọi sheet còn thiếu; mỗi sheet vẫn một mức riêng, chỉ ghi khi bấm Xác nhận. */
 export function TaxBatchPanel({
@@ -57,6 +60,7 @@ export function TaxBatchPanel({
   const set = (q: ClarificationQuestionItem, next: Partial<Choice>) =>
     setChoices((all) => ({ ...all, [q.id]: { ...(all[q.id] ?? initial(q)), ...next } }));
   const ready = questions.filter((q) => isFilled(choiceOf(q)));
+  const badSheets = questions.filter((q) => isBadRate(choiceOf(q))).map((q) => q.target_sheet || '');
   const saysExcluded = questions.filter((q) => initial(q).mode === 'EXCL');
   const key = category === 'FUEL' ? 'fuel' : 'vat';
   /** Đáp án người duyệt đã chọn ở file trước của cùng đại lý, cho sheet cùng tên */
@@ -178,7 +182,8 @@ export function TaxBatchPanel({
             </Select>
             <Input
               aria-label="Mức % cho tất cả sheet"
-              className="w-20"
+              className={isBadRate(common) ? 'w-20 border-rose-500' : 'w-20'}
+              aria-invalid={isBadRate(common) || undefined}
               inputMode="decimal"
               disabled={common.mode !== 'EXCL'}
               value={common.rate}
@@ -206,7 +211,8 @@ export function TaxBatchPanel({
               </Select>
               <Input
                 aria-label={`Mức % ${sheet}`}
-                className="w-20"
+                className={isBadRate(choice) ? 'w-20 border-rose-500' : 'w-20'}
+                aria-invalid={isBadRate(choice) || undefined}
                 inputMode="decimal"
                 disabled={choice.mode !== 'EXCL'}
                 value={choice.rate}
@@ -232,6 +238,12 @@ export function TaxBatchPanel({
           {saving ? 'Đang ghi…' : `Xác nhận ${ready.length} sheet`}
         </Button>
         <span className="text-slate-500">Sheet để trống vẫn được hỏi tiếp.</span>
+        {badSheets.length > 0 && (
+          <span role="alert" className="font-semibold text-rose-700">
+            Nhập mức % từ 0 đến 100, đúng số đại lý báo. Đang sai ở: {badSheets.slice(0, 3).join(', ')}
+            {badSheets.length > 3 ? ` và ${badSheets.length - 3} sheet khác` : ''}.
+          </span>
+        )}
         {error && (
           <span role="alert" className="font-semibold text-rose-700">
             {error}

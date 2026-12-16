@@ -31,4 +31,23 @@ describe('danh sách tiến độ nạp', () => {
     fireEvent.click(screen.getByText('Mở để duyệt'));
     expect(onOpen).toHaveBeenCalledWith('B1');
   });
+
+  it('file của lần nạp trước chỉ là "Mở lại", file vừa nạp mới là "Mở để duyệt"', () => {
+    const onOpen = vi.fn();
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T01:00:00Z')}
+        onOpen={onOpen}
+        jobs={[
+          job({ filename: 'cu.xlsx', status: 'DONE', created_at: '2026-12-11T00:00:00Z', result: { batchId: 'OLD', totalRows: 5 } as UploadResponse }),
+          job({ filename: 'moi.jpg', status: 'DONE', created_at: '2026-12-11T00:30:00Z', result: { batchId: 'NEW', totalRows: 34 } as UploadResponse }),
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('Mở để duyệt')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Mở để duyệt'));
+    expect(onOpen).toHaveBeenCalledWith('NEW');
+    fireEvent.click(screen.getByText('Mở lại'));
+    expect(onOpen).toHaveBeenLastCalledWith('OLD');
+  });
 });

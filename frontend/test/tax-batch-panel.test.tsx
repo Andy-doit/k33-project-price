@@ -45,4 +45,21 @@ describe('hỏi chung VAT cho nhiều sheet', () => {
     expect(writes[1].url).toContain('/clarifications/a/answer');
     expect(writes[1].body.payload).toEqual({ vat_status: 'EXCL', vat_rate_percent: 10 });
   });
+
+  it('gõ mức quá 100% thì báo rõ lỗi và sheet nào sai, không chỉ khóa nút', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 200 }));
+    const questions = [question('a', 'LOG_US'), question('b', 'LOG_AU')] as unknown as Parameters<typeof TaxBatchPanel>[0]['questions'];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <TaxBatchPanel batchId="b1" category="VAT" questions={questions} onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText('Mức % LOG_US'), { target: { value: '150' } });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Nhập mức % từ 0 đến 100');
+    expect(alert.textContent).toContain('LOG_US');
+    expect(screen.getByText('Xác nhận 0 sheet').closest('button')?.disabled).toBe(true);
+  });
 });

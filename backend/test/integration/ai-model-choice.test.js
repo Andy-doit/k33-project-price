@@ -96,3 +96,15 @@ test('nạp lại cùng file bằng model khác chỉ chạy thử: bảng giá 
   assert.equal((await prisma.candidateItem.findUnique({ where: { id: item.id } })).baseRate, 12345);
   assert.deepEqual(await prisma.candidateBatch.findFirst(), batch);
 });
+
+test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả có sẵn, không gọi AI lần nữa', async () => {
+  const batch = await prisma.candidateBatch.findFirst();
+  sent.length = 0;
+
+  const result = await intake.processUpload(bytes, file, mime, undefined, 'gpt-6.1-terra');
+
+  assert.equal(sent.length, 0);
+  assert.equal(result.isDuplicate, true);
+  assert.equal(result.batchId, batch.id);
+  assert.equal(await prisma.candidateBatch.count(), 1);
+});
