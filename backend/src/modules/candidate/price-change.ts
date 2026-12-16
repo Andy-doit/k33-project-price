@@ -112,3 +112,40 @@ export async function loadPriceChanges(db: Db, batchId: string): Promise<Validat
   ]);
   return priceChangeFindings(current, previous, baseline.batchCode);
 }
+
+/** Ngưỡng "tăng mạnh" mặc định (%). Chỉ để làm nổi bật; mọi giá đổi vẫn phải xác nhận như cũ. */
+export const STRONG_RISE_PERCENT = 20;
+
+export interface DiffCounts {
+  same: number;
+  down: number;
+  up: number;
+  /** Trong số `up`: tăng từ ngưỡng trở lên */
+  up_strong: number;
+  added: number;
+  removed: number;
+  /** Đổi loại tiền: không so được hơn/kém, phải xem tay */
+  currency_changed: number;
+  strong_threshold_percent: number;
+}
+
+/** Đếm giá đổi so với bản đang dùng, cùng cách ghép dòng với phần xác nhận giá đổi. */
+export function summarizeDiff(current: DiffRow[], baseline: DiffRow[], strongPercent = STRONG_RISE_PERCENT): DiffCounts {
+  const before = new Map(baseline.map((r) => [diffKey(r), r]));
+  const counts: DiffCounts = { same: 0, down: 0, up: 0, up_strong: 0, added: 0, removed: 0, currency_changed: 0, strong_threshold_percent: strongPercent };
+  for (const row of current) {
+    const key = diffKey(row);
+    const old = before.get(key);
+    before.delete(key);
+    if (!old) counts.added += 1;
+    else if ((old.currency || 'VND') !== (row.currency || 'VND')) counts.currency_changed += 1;
+    else if (row.baseRate === old.baseRate) counts.same += 1;
+    else if (row.baseRate < old.baseRate) counts.down += 1;
+    else {
+      counts.up += 1;
+      if (old.baseRate <= 0 || ((row.baseRate - old.baseRate) / old.baseRate) * 100 >= strongPercent) counts.up_strong += 1;
+    }
+  }
+  counts.removed = before.size;
+  return counts;
+}

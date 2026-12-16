@@ -1,5 +1,5 @@
 import { REPLACE_MODES, ReplaceMode } from './replace-scope';
-import { Controller, Patch, Put, Post, Get, Param, Body } from '@nestjs/common';
+import { Controller, Patch, Put, Post, Get, Param, Body, Query, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength } from 'class-validator';
 import { TierAmountEdits } from '@domain/rule-tiers';
@@ -220,6 +220,20 @@ export class FindingReviewDto {
 @Controller('api/v1/intake')
 export class CandidateController {
   constructor(private candidateService: CandidateService) {}
+
+  @Get('batches/:batchId/assistant')
+  @ApiOperation({ summary: 'Tóm tắt cho trợ lý bảng giá: việc còn chặn duyệt, giá đổi so với bản đang dùng' })
+  async getAssistantSummary(@Param('batchId') batchId: string) {
+    return this.candidateService.getAssistantSummary(batchId);
+  }
+
+  @Get('active-tables/expiring')
+  @ApiOperation({ summary: 'Bảng giá đang dùng sắp hết hạn (mặc định 7 ngày) hoặc đã hết hạn' })
+  async listExpiring(@Query('days') days?: string) {
+    const n = days === undefined ? 7 : Number(days);
+    if (!Number.isInteger(n) || n < 0 || n > 90) throw new BadRequestException('Số ngày phải từ 0 đến 90.');
+    return this.candidateService.listExpiringTables(n);
+  }
 
   @Patch('items/:id')
   @ApiOperation({ summary: 'Chỉnh sửa nhanh một ô cước Candidate (Inline Edit & Audit Log)' })

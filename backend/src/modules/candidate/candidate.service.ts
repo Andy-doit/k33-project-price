@@ -2,7 +2,9 @@ import { assertIsoDate } from '@domain/iso-date';
 import { activeSiblings, ReplaceMode } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
-import { loadPriceChanges } from './price-change';
+import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
+import { listApprovalBlockers } from './approval-blockers';
+import { vnToday } from '@modules/quote/customer-message';
 import {
   INFO_ONLY_FILTER,
   isOptionalRule,
@@ -287,6 +289,72 @@ export class CandidateService {
   }
 
   /**
+   * Tóm tắt cho trợ lý bảng giá: còn việc gì chặn duyệt (đúng danh sách duyệt dùng),
+   * giá đổi bao nhiêu so với bản đang dùng, bao nhiêu câu đã tự trả lời theo ghi nhớ của đại lý.
+   */
+  public async getAssistantSummary(batchId: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({ where: { id: batchId }, include: { receipt: true } });
+    if (!batch) throw new NotFoundException('Không tìm thấy đợt bảng giá!');
+
+    const [blockers, sheets, autofilled, baseline] = await Promise.all([
+      batch.batchStatus === 'PENDING_REVIEW' ? listApprovalBlockers(this.prisma, batch) : Promise.resolve([]),
+      this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
+      this.prisma.clarificationQuestion.count({ where: { batchId, status: 'ANSWERED', answeredBy: { contains: ' · theo ' } } }),
+      batch.receipt ? loadBaseline(this.prisma, batchId, batch.receipt.partnerId) : Promise.resolve(null),
+    ]);
+    const diff = baseline
+      ? {
+          baseline_batch_code: baseline.batchCode,
+          baseline_version: baseline.versionNumber,
+          ...summarizeDiff(
+            await this.prisma.candidateItem.findMany({ where: { batchId }, select: DIFF_FIELDS }),
+            await this.prisma.candidateItem.findMany({ where: { batchId: baseline.id }, select: DIFF_FIELDS }),
+          ),
+        }
+      : null;
+
+    return {
+      batch_id: batch.id,
+      batch_code: batch.batchCode,
+      version_number: batch.versionNumber,
+      batch_status: batch.batchStatus,
+      partner_name: batch.receipt?.partnerName ?? null,
+      source_filename: batch.receipt?.sourceFilename ?? null,
+      total_items: batch.totalRowsExtracted ?? 0,
+      sheet_count: sheets.length,
+      effective_from: batch.effectiveFrom,
+      effective_to: batch.effectiveTo,
+      /** Còn chặn duyệt, theo đúng thứ tự máy chủ kiểm khi duyệt */
+      blockers,
+      ready_to_approve: batch.batchStatus === 'PENDING_REVIEW' && blockers.length === 0,
+      autofilled_answers: autofilled,
+      /** null: đại lý chưa có bản nào để so (lần đầu) */
+      diff,
+    };
+  }
+
+  /** Bảng giá đang dùng sắp hết hạn trong `days` ngày tới, hoặc đã hết hạn (không còn được dùng để báo giá). */
+  public async listExpiringTables(days = 7, today = vnToday()) {
+    const limit = new Date(`${today}T00:00:00Z`);
+    limit.setUTCDate(limit.getUTCDate() + days);
+    const until = limit.toISOString().slice(0, 10);
+    const rows = await this.prisma.candidateBatch.findMany({
+      where: { batchStatus: 'ACTIVE', effectiveTo: { not: null, lte: until } },
+      include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
+      orderBy: { effectiveTo: 'asc' },
+    });
+    return rows.map((b) => ({
+      batch_id: b.id,
+      batch_code: b.batchCode,
+      partner_name: b.receipt?.partnerName ?? null,
+      source_filename: b.receipt?.sourceFilename ?? null,
+      effective_to: b.effectiveTo,
+      expired: (b.effectiveTo as string) < today,
+      days_left: Math.round((Date.parse(`${b.effectiveTo}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000),
+    }));
+  }
+
+  /**
    * Bulk update fuel_status, vat_status / vat_rate_percent, or notes across selected items or an entire sheet in one ACID transaction.
    */
   public async bulkUpdateItems(
@@ -462,98 +530,11 @@ export class CandidateService {
         );
       }
 
-      if ((batch.totalRowsExtracted || 0) === 0) {
-        throw new BadRequestException(
-          'Đợt bóc tách chưa có dòng cước nào để chốt duyệt.',
-        );
-      }
-
-      const errorCount = await tx.candidateItem.count({
-        where: { batchId: id, ruleCheckStatus: 'ERROR' },
-      });
-
-      if (errorCount > 0) {
-        throw new UnprocessableEntityException(
-          `Còn ${errorCount} dòng cước ở trạng thái ERROR. Vui lòng sửa trước khi chốt duyệt dữ liệu.`,
-        );
-      }
-
-      const heldSheets = heldFuelSheets(
-        await tx.clarificationQuestion.findMany({ where: { batchId: id, category: 'FUEL' } }),
-      );
-      const unverifiedCount = await tx.candidateItem.count({
-        where: {
-          batchId: id,
-          OR: [
-            { fuelStatus: 'UNKNOWN', sourceSheetName: { notIn: heldSheets } },
-            { fuelStatus: 'EXCL', fuelRatePercent: null },
-            { vatStatus: 'UNKNOWN' },
-            { vatStatus: 'EXCL', vatRatePercent: null },
-          ],
-        },
-      });
-
-      const countUnreviewed = (ruleCategory: { equals?: string; not?: string }) =>
-        batch.receiptId
-          ? tx.surchargeRule.count({
-              where: {
-              receiptId: batch.receiptId,
-              ruleCategory,
-              OR: UNREVIEWED_RULE_FILTERS,
-              NOT: { OR: OPTIONAL_RULE_FILTERS },
-            },
-            })
-          : 0;
-      const unreviewedZips = await countUnreviewed({ equals: 'REMOTE_ZIPCODE' });
-      if (unreviewedZips > 0) {
-        throw new UnprocessableEntityException(
-          `Còn ${unreviewedZips} mã vùng xa chưa ai duyệt mức thu. Trả lời câu hỏi "Vùng xa" trong danh sách việc (duyệt cả nhóm hoặc HOLD) rồi chốt.`,
-        );
-      }
-      const unreviewedRules = await countUnreviewed({ not: 'REMOTE_ZIPCODE' });
-      if (unreviewedRules > 0) {
-        throw new UnprocessableEntityException(
-          `Còn ${unreviewedRules} phụ phí/quy tắc cần kiểm. Mỗi khoản phải được "Duyệt" hoặc "HOLD" trước khi chốt duyệt.`,
-        );
-      }
-
-      const openBlockers = await tx.clarificationQuestion.count({
-        where: { batchId: id, severity: 'BLOCKER', status: 'OPEN' },
-      });
-      if (openBlockers > 0) {
-        throw new UnprocessableEntityException(
-          `Còn ${openBlockers} câu hỏi bắt buộc chưa trả lời. Vui lòng trả lời trước khi chốt duyệt.`,
-        );
-      }
-
-      if (unverifiedCount > 0) {
-        throw new UnprocessableEntityException(
-          `Còn ${unverifiedCount} dòng chưa xác minh đủ PPXD hoặc tỷ lệ % VAT (RV-02). Vui lòng trả lời câu hỏi AI để bổ sung trước khi duyệt!`,
-        );
-      }
-
-      const findings = [
-        ...(decodeParserMeta(batch.parserVersion).validatorFindings ?? []),
-        ...(await loadPriceChanges(tx, id)),
-      ].filter(mustConfirm);
-      if (findings.length > 0) {
-        const reviewed = new Set(
-          (await tx.findingReview.findMany({ where: { batchId: id } })).map((r) => r.findingKey),
-        );
-        const answered = new Set(
-          (
-            await tx.clarificationQuestion.findMany({
-              where: { batchId: id, status: { not: 'OPEN' } },
-              select: { questionKey: true },
-            })
-          ).map((q) => q.questionKey),
-        );
-        const left = findings.filter((f) => !reviewed.has(findingKey(f)) && !answered.has(findingQuestionKey(f)));
-        if (left.length > 0) {
-          throw new UnprocessableEntityException(
-            `Còn ${left.length} chỗ phải xử lý hoặc giá bất thường chưa xác nhận. Mở "Cần kiểm tra" ở bước 2, xem rồi bấm "Đúng rồi" hoặc trả lời ở bước 1.`,
-          );
-        }
+      // Cùng danh sách với màn "còn mấy việc": báo việc đầu tiên còn chặn
+      const [first] = await listApprovalBlockers(tx, batch);
+      if (first) {
+        if (first.code === 'NO_ROWS') throw new BadRequestException(first.message);
+        throw new UnprocessableEntityException(first.message);
       }
 
       const now = new Date();
