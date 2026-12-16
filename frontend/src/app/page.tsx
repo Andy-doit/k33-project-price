@@ -18,6 +18,7 @@ import {
   KeyRound,
   Sparkles,
   BookOpen,
+  MessageSquare,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -32,12 +33,17 @@ import { CompareQuotesTab } from '@/components/features/CompareQuotesTab';
 import { QuoteSnapshotsTab } from '@/components/features/QuoteSnapshotsTab';
 import { CatalogAndZonesTab } from '@/components/features/CatalogAndZonesTab';
 import { AiSettingsTab } from '@/components/features/AiSettingsTab';
+import { AssistantTab } from '@/components/features/assistant/AssistantTab';
 import { MandatoryFeesCard } from '@/components/blocks/MandatoryFeesCard';
 import type { ToastNotice } from '@/types/pricing';
 
-type NavKey = 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings';
+type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings';
 
 const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
+  assistant: {
+    title: 'Trợ Lý Bảng Giá',
+    subtitle: 'Thả file của đại lý, trả lời vài câu hỏi rồi duyệt. Chỗ phức tạp mở màn chi tiết.',
+  },
   intake: {
     title: 'Kiểm Duyệt Bảng Giá',
     subtitle: 'Kiểm tra giá đọc từ file của nhà cung cấp trước khi dùng để báo giá.',
@@ -73,6 +79,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
 };
 
 const VALID_NAVS: readonly NavKey[] = [
+  'assistant',
   'intake',
   'skills',
   'catalog',
@@ -84,13 +91,13 @@ const VALID_NAVS: readonly NavKey[] = [
 ];
 
 function readTabFromUrl(): NavKey {
-  if (typeof window === 'undefined') return 'intake';
+  if (typeof window === 'undefined') return 'assistant';
   const param = new URLSearchParams(window.location.search).get('tab');
-  return VALID_NAVS.includes(param as NavKey) ? (param as NavKey) : 'intake';
+  return VALID_NAVS.includes(param as NavKey) ? (param as NavKey) : 'assistant';
 }
 
 export default function Home() {
-  const [activeNav, setActiveNav] = useState<NavKey>('intake');
+  const [activeNav, setActiveNav] = useState<NavKey>('assistant');
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [pendingSnapCode, setPendingSnapCode] = useState<string>('');
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
@@ -145,10 +152,15 @@ export default function Home() {
       group: 'Vận hành (Ops)',
       items: [
         {
-          id: 'intake',
-          label: 'Kiểm duyệt bảng giá',
-          icon: FileSpreadsheet,
+          id: 'assistant',
+          label: 'Trợ lý bảng giá',
+          icon: MessageSquare,
           badge: pendingBatchesCount > 0 ? pendingBatchesCount : undefined,
+        },
+        {
+          id: 'intake',
+          label: 'Kiểm duyệt (chi tiết)',
+          icon: FileSpreadsheet,
         },
         { id: 'skills', label: 'Ghi nhớ theo đại lý', icon: BookOpen },
         { id: 'catalog', label: 'Phiên bản & vùng giá', icon: Globe },
@@ -315,6 +327,18 @@ export default function Home() {
           </div>
 
           {/* Active Workspace */}
+          {activeNav === 'assistant' && (
+            <AssistantTab
+              selectedBatchId={selectedBatchId}
+              onSelectBatch={setSelectedBatchId}
+              onOpenDetail={(batchId) => {
+                setSelectedBatchId(batchId);
+                navigateTo('intake');
+              }}
+              onOpenRates={() => navigateTo('rates')}
+              onNotify={setNotice}
+            />
+          )}
           {activeNav === 'intake' && (
             <IntakeGateTab
               selectedBatchId={selectedBatchId}
@@ -375,7 +399,8 @@ export default function Home() {
         onClose={() => setUploadOpen(false)}
         onUploaded={(batchId) => {
           setSelectedBatchId(batchId);
-          navigateTo('intake');
+          // Đang ở trợ lý thì mở hội thoại của file đó, không chuyển màn
+          if (activeNav !== 'assistant') navigateTo('intake');
         }}
         onOpenAiConfig={() => {
           setUploadOpen(false);

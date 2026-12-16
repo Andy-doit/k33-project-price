@@ -1,0 +1,373 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui';
+import {
+  useAiConfig,
+  useAssistantSummary,
+  useBatchClarifications,
+  useBatchSummary,
+  useBatches,
+  useExpiringTables,
+  useUploadFileMutation,
+  useUploadJobs,
+} from '@/hooks/usePricingQueries';
+import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
+import { diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
+import { formatPlainDate } from '@/lib/datetime';
+import type { ApprovalBlocker, ToastNotice } from '@/types/pricing';
+import { QuestionCard } from './QuestionCard';
+import { FindingsCard } from './FindingsCard';
+import { ApproveCard } from './ApproveCard';
+import { DraftTablePanel } from './DraftTablePanel';
+
+interface Props {
+  selectedBatchId: string;
+  onSelectBatch: (batchId: string) => void;
+  onOpenDetail: (batchId: string) => void;
+  onOpenRates: () => void;
+  onNotify: (notice: ToastNotice) => void;
+}
+
+/** Trợ lý bảng giá: nạp file, trả lời câu hỏi, xác nhận giá đổi và duyệt ngay trong hội thoại. */
+export function AssistantTab({ selectedBatchId, onSelectBatch, onOpenDetail, onOpenRates, onNotify }: Props) {
+  if (!selectedBatchId) return <AssistantHome onSelectBatch={onSelectBatch} onNotify={onNotify} />;
+  return (
+    <AssistantChat
+      key={selectedBatchId}
+      batchId={selectedBatchId}
+      onBack={() => onSelectBatch('')}
+      onOpenDetail={() => onOpenDetail(selectedBatchId)}
+      onOpenRates={onOpenRates}
+      onNotify={onNotify}
+    />
+  );
+}
+
+/* ---------------- Màn đầu: nạp file, bảng đang chờ, bảng sắp hết hạn ---------------- */
+
+const ACCEPT = '.xlsx,.csv,.pdf,.png,.jpg,.jpeg';
+
+function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
+  const upload = useUploadFileMutation();
+  const { data: jobs = [] } = useUploadJobs();
+  const { data: batches = [] } = useBatches();
+  const { data: expiring = [] } = useExpiringTables(7);
+  const { data: aiConfig } = useAiConfig();
+  const [watching, setWatching] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // File vừa nạp đọc xong: một file thì mở hội thoại luôn, nhiều file thì để trong danh sách
+  useEffect(() => {
+    const done = jobs.filter((j) => watching.includes(j.id) && (j.status === 'DONE' || j.status === 'FAILED'));
+    if (done.length === 0) return;
+    setWatching((w) => w.filter((id) => !done.some((j) => j.id === id)));
+    for (const j of done) {
+      if (!j.result) onNotify({ type: 'error', message: `Không đọc được ${j.filename}: ${j.error ?? 'lỗi không xác định'}` });
+    }
+    const ok = done.filter((j) => j.result);
+    if (ok.length === 1 && watching.length === 1) onSelectBatch(ok[0].result!.batchId);
+    else if (ok.length > 0) onNotify({ type: 'success', message: `Đã đọc xong ${ok.length} file. Chọn bảng trong danh sách để làm tiếp.` });
+  }, [jobs, watching, onSelectBatch, onNotify]);
+
+  const send = async (files: File[]) => {
+    setError('');
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const job = await upload.mutateAsync({ file, partnerId: 'AUTO' });
+        setWatching((w) => [...w, job.id]);
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : 'không gửi được'}`);
+      }
+    }
+    if (failed.length) setError(failed.join(' · '));
+  };
+
+  const reading = jobs.filter((j) => watching.includes(j.id));
+  const waiting = batches.filter((b) => b.batch_status === 'PENDING_REVIEW' || b.batch_status === 'APPROVED');
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          void send(Array.from(e.dataTransfer.files));
+        }}
+        className={`rounded-2xl border-2 border-dashed px-6 py-8 text-center ${dragging ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-white'}`}
+      >
+        <p className="text-base font-bold text-slate-900">Thả file bảng giá của đại lý vào đây</p>
+        <p className="mt-1 text-sm text-slate-600">Excel, CSV, PDF hoặc ảnh. Em đọc xong sẽ hỏi những chỗ chưa rõ, anh/chị trả lời rồi duyệt.</p>
+        {aiConfig?.enabled === false && <p className="mt-1 text-xs font-semibold text-amber-800">AI đang tắt: ảnh và PDF chưa đọc được, Excel/CSV vẫn đọc bình thường.</p>}
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void send(Array.from(e.target.files ?? []));
+            e.target.value = '';
+          }}
+        />
+        <Button variant="dark" size="3" type="button" className="mt-4" disabled={upload.isPending} onClick={() => inputRef.current?.click()}>
+          {upload.isPending ? 'Đang gửi…' : 'Chọn file'}
+        </Button>
+        {reading.length > 0 && (
+          <ul className="mt-3 space-y-1 text-sm text-slate-700" aria-live="polite">
+            {reading.map((j) => (
+              <li key={j.id}>Đang đọc {j.filename}…</li>
+            ))}
+          </ul>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">
+            {error}
+          </p>
+        )}
+      </div>
+
+      {expiring.length > 0 && (
+        <section className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">Bảng giá sắp hết hạn</h2>
+          <ul className="mt-1.5 space-y-1 text-sm text-slate-800">
+            {expiring.map((t) => (
+              <li key={t.batch_id}>
+                <b>{t.partner_name ?? t.batch_code}</b> · {t.source_filename ?? t.batch_code} ·{' '}
+                {t.expired ? (
+                  <span className="font-semibold text-rose-700">đã hết hạn {formatPlainDate(t.effective_to)}, không dùng để báo giá</span>
+                ) : (
+                  <span>
+                    hết hạn {formatPlainDate(t.effective_to)} (còn {t.days_left} ngày)
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-slate-600">Xin đại lý file mới rồi thả vào ô ở trên.</p>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-2 text-sm font-bold text-slate-900">Bảng giá đang chờ duyệt</h2>
+        {waiting.length === 0 ? (
+          <p className="text-sm text-slate-500">Không có bảng nào đang chờ.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+            {waiting.map((b) => (
+              <li key={b.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectBatch(b.id)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
+                >
+                  <span>
+                    <span className="block text-sm font-semibold text-slate-900">{b.partner_name}</span>
+                    <span className="block text-xs text-slate-500">
+                      {b.source_filename ?? b.batch_code} · {b.total_rows_extracted.toLocaleString('vi-VN')} giá
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-xs font-semibold ${b.batch_status === 'APPROVED' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {b.batch_status === 'APPROVED' ? 'Đã duyệt, chờ áp dụng' : 'Đang chờ'} →
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/* ---------------- Hội thoại cho một bảng giá ---------------- */
+
+/** Việc phải làm ở màn chi tiết (sửa hàng loạt, xem ô gốc, khai vùng) */
+const DETAIL_BLOCKERS: ApprovalBlocker['code'][] = ['ERROR_ROWS', 'SURCHARGE_RULES', 'REMOTE_ZIPS'];
+
+function Bubble({ from, children }: { from: 'me' | 'bot'; children: React.ReactNode }) {
+  return from === 'me' ? (
+    <div className="ml-auto max-w-[80%] rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm text-white">{children}</div>
+  ) : (
+    <div className="max-w-[92%] rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800">{children}</div>
+  );
+}
+
+const TONE: Record<'ok' | 'warn' | 'info', string> = {
+  ok: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  warn: 'bg-amber-50 text-amber-900 border-amber-300',
+  info: 'bg-slate-50 text-slate-700 border-slate-200',
+};
+
+function AssistantChat({
+  batchId,
+  onBack,
+  onOpenDetail,
+  onOpenRates,
+  onNotify,
+}: {
+  batchId: string;
+  onBack: () => void;
+  onOpenDetail: () => void;
+  onOpenRates: () => void;
+  onNotify: (n: ToastNotice) => void;
+}) {
+  const assistant = useAssistantSummary(batchId);
+  const clar = useBatchClarifications(batchId);
+  const batchSummary = useBatchSummary(batchId);
+  const [focusSheet, setFocusSheet] = useState('');
+  const { refetch } = assistant;
+
+  // Trả lời hay xác nhận xong thì danh sách việc còn lại phải tính lại ở máy chủ
+  useEffect(() => {
+    if (clar.dataUpdatedAt || batchSummary.dataUpdatedAt) void refetch();
+  }, [clar.dataUpdatedAt, batchSummary.dataUpdatedAt, refetch]);
+
+  const s = assistant.data;
+  if (assistant.isLoading) return <p className="text-sm text-slate-500">Đang mở bảng giá…</p>;
+  if (assistant.error || !s) {
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="text-sm font-semibold text-rose-700">
+          Không mở được bảng giá này: {assistant.error instanceof Error ? assistant.error.message : 'lỗi không xác định'}
+        </p>
+        <Button variant="secondary" type="button" onClick={onBack}>
+          ← Về danh sách
+        </Button>
+      </div>
+    );
+  }
+
+  const plan = planQuestions(clar.data?.questions ?? []);
+  const findings = pendingFindings(batchSummary.data);
+  const editable = s.batch_status === 'PENDING_REVIEW';
+  const taxOpen = plan.taxGroups.length > 0 || plan.inline.some((q) => q.category === 'VAT' || q.category === 'FUEL');
+  const detailBlockers = s.blockers.filter(
+    (b) => DETAIL_BLOCKERS.includes(b.code) || (b.code === 'UNVERIFIED_TAX' && !taxOpen) || b.code === 'NO_ROWS',
+  );
+  let n = 0;
+
+  return (
+    <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" type="button" onClick={onBack}>
+            ← Danh sách
+          </Button>
+          <span className="text-sm font-semibold text-slate-900">
+            {s.partner_name ?? 'Đại lý'} · {s.batch_code} (bản {s.version_number})
+          </span>
+          <Button variant="link" type="button" className="ml-auto" onClick={onOpenDetail}>
+            Mở màn chi tiết ↗
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-3" aria-live="polite">
+          <Bubble from="me">📎 {s.source_filename ?? s.batch_code}</Bubble>
+
+          <Bubble from="bot">
+            <p>
+              Em đọc được <b className="tabular-nums">{s.total_items.toLocaleString('vi-VN')}</b> giá trong{' '}
+              <b className="tabular-nums">{s.sheet_count}</b> sheet của <b>{s.partner_name ?? 'đại lý'}</b>
+              {s.effective_from ? `, áp dụng từ ${formatPlainDate(s.effective_from)}` : ''}
+              {s.effective_to ? ` đến ${formatPlainDate(s.effective_to)}` : ''}.
+            </p>
+            {s.diff && (
+              <p className="mt-1 text-xs text-slate-500">
+                So với bản đang dùng {s.diff.baseline_batch_code} (bản {s.diff.baseline_version}):
+              </p>
+            )}
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {diffChips(s.diff).map((c) => (
+                <span key={c.text} className={`rounded-full border px-2 py-0.5 text-xs ${TONE[c.tone]}`}>
+                  {c.text}
+                </span>
+              ))}
+            </div>
+            {s.autofilled_answers > 0 && (
+              <p className="mt-1.5 text-xs text-slate-600">
+                Em đã điền sẵn {s.autofilled_answers} câu theo cách anh/chị trả lời lần trước cho đại lý này. Xem lại ở màn chi tiết nếu cần.
+              </p>
+            )}
+          </Bubble>
+
+          {s.batch_status === 'ACTIVE' && (
+            <Bubble from="bot">
+              <p className="font-semibold text-emerald-800">Bảng giá này đang được dùng để báo giá.</p>
+              <Button variant="secondary" type="button" className="mt-2" onClick={onOpenRates}>
+                Xem bảng giá đang dùng →
+              </Button>
+            </Bubble>
+          )}
+
+          {editable &&
+            plan.taxGroups.map((g) => (
+              <div key={g.category} className="max-w-[92%] rounded-xl border border-slate-200 bg-white p-3">
+                <p className="mb-2 text-sm font-semibold text-slate-900">
+                  {++n}. {g.category === 'VAT' ? 'VAT' : 'Phụ phí xăng dầu (PPXD)'} của {g.questions.length} sheet
+                </p>
+                <TaxBatchPanel batchId={batchId} category={g.category} questions={g.questions} onNotify={onNotify} />
+              </div>
+            ))}
+
+          {editable && plan.inline.map((q) => <QuestionCard key={q.id} batchId={batchId} question={q} index={++n} onNotify={onNotify} />)}
+
+          {editable && (plan.detail.length > 0 || detailBlockers.length > 0) && (
+            <div className="max-w-[92%] space-y-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm">
+              <p className="font-semibold text-slate-900">Mấy việc này cần làm ở màn chi tiết (có bảng và ô gốc để đối chiếu):</p>
+              <ul className="list-disc space-y-1 pl-5 text-slate-800">
+                {plan.detail.map((q) => (
+                  <li key={q.id}>
+                    {q.target_sheet ? `${q.target_sheet}: ` : ''}
+                    {q.question_vi}
+                  </li>
+                ))}
+                {detailBlockers.map((b) => (
+                  <li key={b.code}>{b.message}</li>
+                ))}
+              </ul>
+              <Button variant="secondary" type="button" onClick={onOpenDetail}>
+                Mở màn chi tiết ↗
+              </Button>
+            </div>
+          )}
+
+          {editable && (
+            <FindingsCard
+              batchId={batchId}
+              findings={findings}
+              onShowSheet={setFocusSheet}
+              onOpenDetail={onOpenDetail}
+              onNotify={onNotify}
+            />
+          )}
+
+          {(s.ready_to_approve || s.batch_status === 'APPROVED') && (
+            <ApproveCard summary={s} onNotify={onNotify} onActivated={() => void refetch()} />
+          )}
+
+          {editable && !s.ready_to_approve && (
+            <Bubble from="bot">
+              <p className="font-semibold">Còn {s.blockers.length} việc trước khi duyệt:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-slate-700">
+                {s.blockers.map((b) => (
+                  <li key={b.code}>{b.message}</li>
+                ))}
+              </ul>
+            </Bubble>
+          )}
+        </div>
+      </div>
+
+      <DraftTablePanel batchId={batchId} batchStatus={s.batch_status} focusSheet={focusSheet} onOpenDetail={onOpenDetail} />
+    </div>
+  );
+}

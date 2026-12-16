@@ -759,3 +759,52 @@ export interface UploadJob {
   error: string | null;
   result: UploadResponse | null;
 }
+
+/** Việc còn chặn duyệt; cùng danh sách máy chủ kiểm khi bấm Duyệt */
+export interface ApprovalBlocker {
+  code: 'NO_ROWS' | 'ERROR_ROWS' | 'REMOTE_ZIPS' | 'SURCHARGE_RULES' | 'OPEN_QUESTIONS' | 'UNVERIFIED_TAX' | 'UNCONFIRMED_FINDINGS';
+  count: number;
+  message: string;
+}
+
+export interface AssistantDiffCounts {
+  baseline_batch_code: string;
+  baseline_version: number;
+  same: number;
+  down: number;
+  up: number;
+  up_strong: number;
+  added: number;
+  removed: number;
+  currency_changed: number;
+  strong_threshold_percent: number;
+}
+
+/** Tóm tắt cho trợ lý bảng giá */
+export interface AssistantSummary {
+  batch_id: string;
+  batch_code: string;
+  version_number: number;
+  batch_status: string;
+  partner_name: string | null;
+  source_filename: string | null;
+  total_items: number;
+  sheet_count: number;
+  effective_from: string | null;
+  effective_to: string | null;
+  blockers: ApprovalBlocker[];
+  ready_to_approve: boolean;
+  autofilled_answers: number;
+  /** null: đại lý chưa có bản nào để so */
+  diff: AssistantDiffCounts | null;
+}
+
+export interface ExpiringTable {
+  batch_id: string;
+  batch_code: string;
+  partner_name: string | null;
+  source_filename: string | null;
+  effective_to: string;
+  expired: boolean;
+  days_left: number;
+}

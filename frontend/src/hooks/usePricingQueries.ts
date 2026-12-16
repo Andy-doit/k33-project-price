@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { fetchApi, isEditConflict } from '@/lib/api-client';
 import type {
   ReadinessResponse,
+  AssistantSummary,
+  ExpiringTable,
   AiConfigStatus,
   AiProviderId,
   BatchItem,
@@ -44,6 +46,7 @@ export const pricingKeys = {
   batchClarifications: (batchId: string) => ['batch-clarifications', batchId] as const,
   skills: (partnerId = '') => ['partner-skills', partnerId] as const,
   batchDiff: (batchId: string) => ['batch-diff', batchId] as const,
+  assistant: (batchId: string) => ['assistant-summary', batchId] as const,
   batchItems: (batchId: string, filter: string, search: string, sheetName: string, offset: number, limit: number) =>
     ['batch-items', batchId, filter, search, sheetName, offset, limit] as const,
   itemLogs: (itemId: string) => ['item-logs', itemId] as const,
@@ -194,6 +197,23 @@ export function useBatchDiff(batchId: string, enabled: boolean) {
     queryFn: ({ signal }) =>
       fetchApi<BatchDiffResponse>(`/api/v1/intake/batches/${batchId}/diff`, { signal }),
     enabled: Boolean(batchId) && enabled,
+  });
+}
+
+/** Tóm tắt cho trợ lý bảng giá: việc còn chặn duyệt, giá đổi, câu tự trả lời */
+export function useAssistantSummary(batchId: string) {
+  return useQuery({
+    queryKey: pricingKeys.assistant(batchId),
+    queryFn: ({ signal }) => fetchApi<AssistantSummary>(`/api/v1/intake/batches/${batchId}/assistant`, { signal }),
+    enabled: Boolean(batchId),
+  });
+}
+
+/** Bảng giá đang dùng sắp hết hạn (hoặc đã hết hạn) */
+export function useExpiringTables(days = 7) {
+  return useQuery({
+    queryKey: ['expiring-tables', days],
+    queryFn: ({ signal }) => fetchApi<ExpiringTable[]>(`/api/v1/intake/active-tables/expiring?days=${days}`, { signal }),
   });
 }
 
@@ -648,16 +668,19 @@ export function useApproveBatchMutation() {
       replaceMode,
       effectiveFrom,
       effectiveTo,
+      reviewerName,
     }: {
       batchId: string;
       replaceMode: ReplaceMode;
       effectiveFrom?: string;
       effectiveTo?: string;
+      /** Người duyệt chọn trên màn; bỏ trống thì giữ tên mặc định cũ */
+      reviewerName?: string;
     }) =>
       fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/approve`, {
         method: 'POST',
         body: JSON.stringify({
-          reviewer_name: 'Trưởng phòng Ops K33',
+          reviewer_name: reviewerName?.trim() || 'Trưởng phòng Ops K33',
           replace_mode: replaceMode,
           effective_from: effectiveFrom || undefined,
           effective_to: effectiveTo || undefined,
@@ -679,16 +702,18 @@ export function useActivateBatchMutation() {
       replaceMode,
       effectiveFrom,
       effectiveTo,
+      reviewerName,
     }: {
       batchId: string;
       replaceMode: ReplaceMode;
       effectiveFrom?: string;
       effectiveTo?: string;
+      reviewerName?: string;
     }) =>
       fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/activate`, {
         method: 'POST',
         body: JSON.stringify({
-          reviewer_name: 'Trưởng phòng Ops K33',
+          reviewer_name: reviewerName?.trim() || 'Trưởng phòng Ops K33',
           replace_mode: replaceMode,
           effective_from: effectiveFrom || undefined,
           effective_to: effectiveTo || undefined,
