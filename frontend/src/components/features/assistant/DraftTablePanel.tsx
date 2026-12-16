@@ -1,5 +1,6 @@
 'use client';
 
+import { ExternalLink } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Input } from '@/components/ui';
 import { useBatchDiff, useBatchItems, useBatchSheets } from '@/hooks/usePricingQueries';
@@ -216,7 +217,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
                         </div>
                         {draft && (
                           <Button variant="link" type="button" className="mt-1" onClick={onOpenDetail}>
-                            Sửa ô này ở màn chi tiết ↗
+                            Sửa ô này ở màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
                           </Button>
                         )}
                       </td>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { useFindingReviewMutation } from '@/hooks/usePricingQueries';
 import { ANSWER_IN_STEP1 } from '@/components/features/FindingsPanel';
@@ -63,7 +64,7 @@ export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOp
         {groups.length > 1 && <span className="font-normal text-slate-600"> · {groups.length} nhóm</span>}
       </p>
       {groups.some((g) => g.code === 'PRICE_DROP') && (
-        <p className="text-xs text-slate-700">
+        <p className="max-w-[80ch] text-xs text-slate-700">
           Ô nặng hơn mà rẻ hơn: báo giá đang tạm dùng giá của mốc nhẹ hơn (cột &quot;Báo giá dùng&quot;) để không báo dưới giá vốn. Đúng như
           file thì bấm xác nhận; nghi đại lý gõ nhầm thì chép câu hỏi gửi họ. Bảng chỉ duyệt được khi mọi ô đã xác nhận hoặc đã sửa.
         </p>
@@ -254,7 +255,7 @@ function OtherFinding({
       <div className="flex flex-wrap gap-2 pt-1">
         {inStep1 ? (
           <Button variant="secondary" type="button" onClick={onOpenDetail}>
-            Trả lời ở màn chi tiết ↗
+            Trả lời ở màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
           </Button>
         ) : (
           <Button variant="primary" type="button" disabled={busy} onClick={onConfirm}>

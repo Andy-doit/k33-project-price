@@ -108,7 +108,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
   const waiting = batches.filter((b) => ['PENDING_REVIEW', 'APPROVED', 'AI_UNAVAILABLE', 'INGESTING'].includes(b.batch_status));
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
+    <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl space-y-5">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -123,7 +123,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
         className={`rounded-2xl border-2 border-dashed px-6 py-8 text-center ${dragging ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-white'}`}
       >
         <p className="text-base font-bold text-slate-900">Thả file bảng giá của đại lý vào đây</p>
-        <p className="mt-1 text-sm text-slate-600">Excel, CSV, PDF hoặc ảnh. Em đọc xong sẽ hỏi những chỗ chưa rõ, anh/chị trả lời rồi duyệt.</p>
+        <p className="mx-auto mt-1 max-w-[80ch] text-sm text-slate-600">Excel, CSV, PDF hoặc ảnh. Em đọc xong sẽ hỏi những chỗ chưa rõ, anh/chị trả lời rồi duyệt.</p>
         {aiConfig?.enabled === false && <p className="mt-1 text-xs font-semibold text-amber-800">AI đang tắt: ảnh và PDF chưa đọc được, Excel/CSV vẫn đọc bình thường.</p>}
         <input
           ref={inputRef}
@@ -381,7 +381,7 @@ function AssistantChat({
   const state = summaryState(s);
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
       <div className="flex flex-col gap-4 pb-24">
         <ChatHeader
           partner={s.partner_name ?? 'Đại lý'}
@@ -404,7 +404,7 @@ function AssistantChat({
               <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${STATUS_DOT[state.tone]}`} />
               {state.text}
             </p>
-            <p className="mt-1 text-slate-700">
+            <p className="mt-1 max-w-[80ch] text-slate-700">
               Em đọc được <b className="tabular-nums">{s.total_items.toLocaleString('vi-VN')}</b> giá trong{' '}
               <b className="tabular-nums">{s.sheet_count}</b> sheet của <b>{s.partner_name ?? 'đại lý'}</b>
               {s.effective_from ? `, áp dụng từ ${formatPlainDate(s.effective_from)}` : ''}
@@ -597,7 +597,7 @@ function NotReadChat({
     }
   };
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
       <div className="flex flex-col gap-4 pb-24">
         <ChatHeader partner={partner} fileName={fileName} version={version} batchCode={batchCode} onBack={onBack}>
           <Button variant="secondary" type="button" onClick={onOpenDetail}>
