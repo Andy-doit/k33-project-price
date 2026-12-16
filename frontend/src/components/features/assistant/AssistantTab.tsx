@@ -9,6 +9,7 @@ import {
   useBatchSummary,
   useBatches,
   useExpiringTables,
+  useReparseBatchMutation,
   useUploadFileMutation,
   useUploadJobs,
 } from '@/hooks/usePricingQueries';
@@ -20,6 +21,7 @@ import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
+import { PartnerPickCard } from './PartnerPickCard';
 
 interface Props {
   selectedBatchId: string;
@@ -47,6 +49,8 @@ export function AssistantTab({ selectedBatchId, onSelectBatch, onOpenDetail, onO
 /* ---------------- Màn đầu: nạp file, bảng đang chờ, bảng sắp hết hạn ---------------- */
 
 const ACCEPT = '.xlsx,.csv,.pdf,.png,.jpg,.jpeg';
+/** Bảng chưa có giá nào vì chưa đọc được file (ảnh/PDF cần AI, hoặc lần nạp bị đứt) */
+const NOT_READ = ['AI_UNAVAILABLE', 'INGESTING'];
 
 function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
   const upload = useUploadFileMutation();
@@ -58,6 +62,9 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Giữ file đang đọc để hỏi đại lý rồi đọc lại khi máy chủ không tự nhận ra
+  const sentFiles = useRef(new Map<string, File>());
+  const [askPartner, setAskPartner] = useState<Array<{ id: string; file: File; reason: string }>>([]);
 
   // File vừa nạp đọc xong: một file thì mở hội thoại luôn, nhiều file thì để trong danh sách
   useEffect(() => {
@@ -65,19 +72,28 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
     if (done.length === 0) return;
     setWatching((w) => w.filter((id) => !done.some((j) => j.id === id)));
     for (const j of done) {
-      if (!j.result) onNotify({ type: 'error', message: `Không đọc được ${j.filename}: ${j.error ?? 'lỗi không xác định'}` });
+      const file = sentFiles.current.get(j.id);
+      sentFiles.current.delete(j.id);
+      if (j.result) continue;
+      if (file && /chọn nhà cung cấp/i.test(j.error ?? '')) {
+        setAskPartner((list) => [...list, { id: j.id, file, reason: j.error ?? '' }]);
+        continue;
+      }
+      onNotify({ type: 'error', message: `Không đọc được ${j.filename}: ${j.error ?? 'lỗi không xác định'}` });
     }
     const ok = done.filter((j) => j.result);
-    if (ok.length === 1 && watching.length === 1) onSelectBatch(ok[0].result!.batchId);
+    // Còn file chờ chọn đại lý thì ở lại màn này, không thì thẻ hỏi mất khi chuyển sang hội thoại
+    if (ok.length === 1 && watching.length === 1 && askPartner.length === 0) onSelectBatch(ok[0].result!.batchId);
     else if (ok.length > 0) onNotify({ type: 'success', message: `Đã đọc xong ${ok.length} file. Chọn bảng trong danh sách để làm tiếp.` });
-  }, [jobs, watching, onSelectBatch, onNotify]);
+  }, [jobs, watching, askPartner.length, onSelectBatch, onNotify]);
 
-  const send = async (files: File[]) => {
+  const send = async (files: File[], partnerId = 'AUTO') => {
     setError('');
     const failed: string[] = [];
     for (const file of files) {
       try {
-        const job = await upload.mutateAsync({ file, partnerId: 'AUTO' });
+        const job = await upload.mutateAsync({ file, partnerId });
+        sentFiles.current.set(job.id, file);
         setWatching((w) => [...w, job.id]);
       } catch (err) {
         failed.push(`${file.name}: ${err instanceof Error ? err.message : 'không gửi được'}`);
@@ -87,7 +103,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
   };
 
   const reading = jobs.filter((j) => watching.includes(j.id));
-  const waiting = batches.filter((b) => b.batch_status === 'PENDING_REVIEW' || b.batch_status === 'APPROVED');
+  const waiting = batches.filter((b) => ['PENDING_REVIEW', 'APPROVED', 'AI_UNAVAILABLE', 'INGESTING'].includes(b.batch_status));
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -135,6 +151,24 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
         )}
       </div>
 
+      {askPartner.length > 0 && (
+        <ul className="space-y-2" aria-label="File chưa biết đại lý">
+          {askPartner.map((a) => (
+            <PartnerPickCard
+              key={a.id}
+              file={a.file}
+              reason={a.reason}
+              busy={upload.isPending}
+              onSend={(partnerId) => {
+                setAskPartner((list) => list.filter((x) => x.id !== a.id));
+                void send([a.file], partnerId);
+              }}
+              onDrop={() => setAskPartner((list) => list.filter((x) => x.id !== a.id))}
+            />
+          ))}
+        </ul>
+      )}
+
       {expiring.length > 0 && (
         <section className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
           <h2 className="text-sm font-bold text-slate-900">Bảng giá sắp hết hạn</h2>
@@ -175,8 +209,12 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
                       {b.source_filename ?? b.batch_code} · {b.total_rows_extracted.toLocaleString('vi-VN')} giá
                     </span>
                   </span>
-                  <span className={`shrink-0 text-xs font-semibold ${b.batch_status === 'APPROVED' ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {b.batch_status === 'APPROVED' ? 'Đã duyệt, chờ áp dụng' : 'Đang chờ'} →
+                  <span
+                    className={`shrink-0 text-xs font-semibold ${
+                      b.batch_status === 'APPROVED' ? 'text-emerald-700' : NOT_READ.includes(b.batch_status) ? 'text-rose-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {b.batch_status === 'APPROVED' ? 'Đã duyệt, chờ áp dụng' : NOT_READ.includes(b.batch_status) ? 'Chưa đọc được' : 'Đang chờ'} →
                   </span>
                 </button>
               </li>
@@ -246,6 +284,20 @@ function AssistantChat({
           ← Về danh sách
         </Button>
       </div>
+    );
+  }
+
+  if (NOT_READ.includes(s.batch_status)) {
+    return (
+      <NotReadChat
+        batchId={batchId}
+        title={`${s.partner_name ?? 'Đại lý'} · ${s.batch_code} (bản ${s.version_number})`}
+        fileName={s.source_filename ?? s.batch_code}
+        interrupted={s.batch_status === 'INGESTING'}
+        onBack={onBack}
+        onOpenDetail={onOpenDetail}
+        onNotify={onNotify}
+      />
     );
   }
 
@@ -439,6 +491,80 @@ function AssistantChat({
           />
         </Modal>
       )}
+    </div>
+  );
+}
+
+/** File chưa đọc được giá nào: nói rõ vì sao và cách làm tiếp, không báo "đọc được 0 giá". */
+function NotReadChat({
+  batchId,
+  title,
+  fileName,
+  interrupted,
+  onBack,
+  onOpenDetail,
+  onNotify,
+}: {
+  batchId: string;
+  title: string;
+  fileName: string;
+  interrupted: boolean;
+  onBack: () => void;
+  onOpenDetail: () => void;
+  onNotify: (n: ToastNotice) => void;
+}) {
+  const reparse = useReparseBatchMutation();
+  const { data: aiConfig } = useAiConfig();
+  const aiOff = aiConfig?.enabled === false;
+  const { data: batches = [] } = useBatches();
+  const warning = batches.find((b) => b.id === batchId)?.ai_warning ?? null;
+  const readAgain = async () => {
+    try {
+      const res = await reparse.mutateAsync(batchId);
+      onNotify(
+        res.ingestionMode === 'AI_UNAVAILABLE'
+          ? { type: 'error', message: res.aiWarning || 'Vẫn chưa đọc được file. Kiểm tra lại cài đặt AI.' }
+          : { type: 'success', message: 'Đã đọc lại file.' },
+      );
+    } catch (err) {
+      onNotify({ type: 'error', message: err instanceof Error ? err.message : 'Không đọc lại được.' });
+    }
+  };
+  return (
+    <div className="mx-auto w-full max-w-3xl">
+      <div className="flex flex-col gap-3 pb-24">
+        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-slate-50/95 px-1 py-2 backdrop-blur">
+          <Button variant="secondary" type="button" onClick={onBack}>
+            ← Danh sách
+          </Button>
+          <span className="min-w-0 truncate text-sm font-semibold text-slate-900" title={title}>
+            {title}
+          </span>
+          <span className="ml-auto shrink-0">
+            <Button variant="link" type="button" onClick={onOpenDetail}>
+              Màn chi tiết ↗
+            </Button>
+          </span>
+        </div>
+        <Bubble from="me">📎 {fileName.normalize('NFC')}</Bubble>
+        <Bubble from="bot">
+          <div role="alert" className="space-y-2">
+            <p className="font-semibold text-rose-800">
+              {interrupted ? 'Lần đọc trước bị đứt giữa chừng, bảng này chưa có giá nào.' : 'Em chưa đọc được giá nào từ file này.'}
+            </p>
+            <p className="text-sm text-slate-700">
+              {interrupted
+                ? 'File gốc vẫn còn. Bấm đọc lại để làm lại từ đầu.'
+                : aiOff
+                ? 'Ảnh và PDF cần AI để đọc, mà AI đang tắt. Bật AI ở mục "Cài đặt AI" (menu bên trái) rồi bấm đọc lại. File gốc đã lưu, không cần nạp lại.'
+                : warning || 'Ảnh và PDF cần AI để đọc. Kiểm tra mục "Cài đặt AI" rồi bấm đọc lại. File gốc đã lưu, không cần nạp lại.'}
+            </p>
+            <Button variant="dark" type="button" disabled={reparse.isPending} onClick={() => void readAgain()}>
+              {reparse.isPending ? 'Đang đọc lại… (15–30 giây)' : interrupted ? 'Đọc lại' : 'Cho AI đọc lại'}
+            </Button>
+          </div>
+        </Bubble>
+      </div>
     </div>
   );
 }

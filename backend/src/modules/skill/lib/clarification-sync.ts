@@ -810,7 +810,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         : `Sheet "${sheetName}" còn ${count} ô số chưa được đọc vào bảng giá. Đã đối chiếu file gốc chưa?`,
       contextVi: [
         readCount ? `Đã đọc ${readCount} ô giá, còn ${count} ô chưa đọc (${Math.round((count / (readCount + count)) * 100)}%).` : '',
-        ...(groups ?? []).map((g) => `Cột ${g.column}${g.header ? ` "${g.header}"` : ''}: ${g.count} ô, từ ${g.min.toLocaleString('vi-VN')} đến ${g.max.toLocaleString('vi-VN')} (từ ô ${g.firstCell})`),
+        ...(groups ?? []).map((g) => `Cột ${g.column}${g.header ? ` "${g.header}"` : ''}: ${unreadGroupRange(g)} (từ ô ${g.firstCell})`),
         `${sample}${count > cells.length ? `, … và ${count - cells.length} mục khác` : ''}`,
       ].filter(Boolean).join('\n'),
       suggestedOptions: [
@@ -1142,4 +1142,14 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     },
     questions,
   };
+}
+
+/** "4 ô, từ 850.000 đến 1.000.000"; cột ghi bằng chữ thì nêu ví dụ, không in khoảng 0–0. */
+export function unreadGroupRange(g: { count: number; min: number; max: number; numericCount?: number; textExample?: string }): string {
+  // Nhóm lưu trước khi có numericCount: coi như toàn số, như cũ
+  const numeric = g.numericCount ?? g.count;
+  const parts = [`${g.count} ô`];
+  if (numeric > 0) parts.push(g.min === g.max ? `đều là ${g.min.toLocaleString('vi-VN')}` : `từ ${g.min.toLocaleString('vi-VN')} đến ${g.max.toLocaleString('vi-VN')}`);
+  if (g.textExample && numeric < g.count) parts.push(`${numeric > 0 ? 'có ô' : ''} ghi bằng chữ, vd. "${g.textExample}"`.trim());
+  return parts.join(', ');
 }

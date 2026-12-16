@@ -16,6 +16,10 @@ export interface UnreadGroup {
   min: number;
   max: number;
   firstCell: string;
+  /** Số ô của nhóm là số thật (min/max chỉ tính từ các ô này) */
+  numericCount?: number;
+  /** Ô đầu tiên ghi bằng chữ (vd. "AUD $20"): cột toàn chữ thì nêu ví dụ thay khoảng giá */
+  textExample?: string;
 }
 
 export interface UnreadSheet {
@@ -163,15 +167,20 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
   };
   const addToGroup = (col: number, row: number, cell: { ref: string; val: string }) => {
     const letter = cell.ref.replace(/\d+/g, '');
-    const value = toNumber(cell.val) ?? 0;
-    const group = groupsByColumn.get(letter);
-    if (group) {
-      group.count += 1;
+    const value = toNumber(cell.val);
+    const group =
+      groupsByColumn.get(letter) ??
+      { column: letter, header: columnHeader(col, row), count: 0, min: Infinity, max: -Infinity, firstCell: cell.ref, numericCount: 0 };
+    group.count += 1;
+    if (value === null) {
+      // Ô chữ như "AUD $20" không có giá trị số: không tính thành 0 vào khoảng giá
+      group.textExample ??= cell.val.replace(/\s+/g, ' ').trim().slice(0, 40);
+    } else {
+      group.numericCount = (group.numericCount ?? 0) + 1;
       group.min = Math.min(group.min, value);
       group.max = Math.max(group.max, value);
-    } else {
-      groupsByColumn.set(letter, { column: letter, header: columnHeader(col, row), count: 1, min: value, max: value, firstCell: cell.ref });
     }
+    groupsByColumn.set(letter, group);
   };
   for (const row of rows) {
     for (const [colKey, cell] of Object.entries(grid[row])) {
@@ -198,7 +207,10 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
         sheetName,
         count: unread.length,
         readCount: usedCells.size,
-        groups: [...groupsByColumn.values()].sort((a, b) => b.count - a.count).slice(0, 12),
+        groups: [...groupsByColumn.values()]
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 12)
+          .map((g) => (g.numericCount ? g : { ...g, min: 0, max: 0 })),
         sample: unread.slice(0, SAMPLE_SIZE),
       }
     : null;

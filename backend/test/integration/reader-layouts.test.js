@@ -155,6 +155,26 @@ test('ô chưa đọc được nhóm theo cột có tiêu đề và có tỷ l�
   assert.deepEqual(found.groups.map((g) => [g.column, g.header, g.count, g.min, g.max]), [['C', 'Phí biến động', 2, 21900, 28200]]);
 });
 
+test('ô chưa đọc ghi bằng chữ ("AUD $20") không thành khoảng giá 0–0', () => {
+  const { findUnreadPriceCells } = require('../../dist/modules/parser/unread-cells');
+  const { unreadGroupRange } = require('../../dist/modules/skill/lib/clarification-sync');
+  const cell = (ref, val) => ({ ref, val });
+  const grid = {
+    1: { 1: cell('A1', 'Weight'), 2: cell('B1', 'Zone 1') },
+    2: { 1: cell('A2', '1'), 2: cell('B2', '98000') },
+    5: { 1: cell('A5', 'Remote'), 2: cell('B5', 'AUD $20') },
+    6: { 1: cell('A6', 'Remote 2'), 2: cell('B6', 'AUD $25') },
+  };
+  const found = findUnreadPriceCells({ sheetName: 'S', grid, usedCells: new Set(['B2']), usedRows: new Set(), suspectCells: new Set(['B5', 'B6']) });
+  const [g] = found.groups;
+  assert.equal(g.count, 2);
+  assert.equal(g.numericCount, 0);
+  assert.equal(unreadGroupRange(g), '2 ô, ghi bằng chữ, vd. "AUD $20"');
+  assert.equal(unreadGroupRange({ count: 3, min: 850000, max: 1000000 }), '3 ô, từ 850.000 đến 1.000.000');
+  assert.equal(unreadGroupRange({ count: 2, min: 682500, max: 682500, numericCount: 2 }), '2 ô, đều là 682.500');
+  assert.equal(unreadGroupRange({ count: 3, min: 5, max: 9, numericCount: 2, textExample: 'AUD $20' }), '3 ô, từ 5 đến 9, có ô ghi bằng chữ, vd. "AUD $20"');
+});
+
 test('"1 KG" rồi "+1KG TIẾP THEO" thành giá kg đầu cộng giá mỗi kg tiếp theo, chỉ khi biết điểm dừng', () => {
   const rows = (withNext) => [
     [9, { A: 'TRỌNG LƯỢNG', B: 'KHO - KHO', C: 'BANGKOK' }],
