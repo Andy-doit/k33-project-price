@@ -15,7 +15,9 @@ export type SheetRuleStatus = 'OPEN' | 'WAITING_SUPPLIER' | 'DONE';
 
 export interface RuleAnswer {
   question_id: string;
-  selected_option_value: string;
+  selected_option_value?: string;
+  /** Câu không có lựa chọn sẵn (mức % VAT/PPXD) */
+  payload?: Record<string, unknown>;
 }
 
 export interface SheetRuleQuestion {
@@ -156,7 +158,7 @@ export async function answerMany(ctx: SkillContext, batchId: string, answers: Ru
   let answered = 0;
   for (const a of answers) {
     try {
-      await answerClarification(ctx, batchId, a.question_id, { selected_option_value: a.selected_option_value, editor_name: editor }, { sync: false });
+      await answerClarification(ctx, batchId, a.question_id, { selected_option_value: a.selected_option_value, payload: a.payload, editor_name: editor }, { sync: false });
       answered += 1;
     } catch (err) {
       failed.push({ question_id: a.question_id, message: err instanceof Error ? err.message : 'Lỗi không rõ' });

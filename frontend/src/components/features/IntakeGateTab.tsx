@@ -91,7 +91,7 @@ export function IntakeGateTab(props: IntakeGateTabProps) {
           findings={batchSummary.validator_findings ?? []}
           rateSheets={batchSheets.map((sh) => sh.sheetName)}
           locked={isBatchLocked}
-          onGoTasks={() => setStep('tasks')}
+          onGoTasks={props.onOpenAssistant}
           onEditPrice={(sheet, cell) => setPendingEdit({ sheet, cell })}
           onReview={(keys, done) => void handleReview(keys, done)}
           saving={reviewMutation.isPending}

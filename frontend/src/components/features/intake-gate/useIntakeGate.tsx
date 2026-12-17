@@ -8,6 +8,7 @@ import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 import { type RuleEdits } from '../PolicyRuleActions';
 import { PAGE_LIMIT } from './constants';
 import { rememberReviewer } from '@/lib/assistant';
+import { buildInterview } from '@/lib/interview';
 
 export interface IntakeGateTabProps {
   selectedBatchId: string;
@@ -17,6 +18,8 @@ export interface IntakeGateTabProps {
   onNotify: (notice: ToastNotice) => void;
   onOpenRates: () => void;
   onOpenQuote: () => void;
+  /** Câu hỏi trả lời ở Trợ lý bảng giá */
+  onOpenAssistant: () => void;
 }
 
 export function useIntakeGate({
@@ -27,6 +30,7 @@ export function useIntakeGate({
   onNotify,
   onOpenRates,
   onOpenQuote,
+  onOpenAssistant,
 }: IntakeGateTabProps) {
   const { data: batches = [] } = useBatches();
   const { data: aiConfig } = useAiConfig();
@@ -189,6 +193,8 @@ export function useIntakeGate({
   const rulesToCheckCount = (batchSummary?.mandatory_surcharges || []).filter(isRequiredRule).length;
 
   const requiredCount = requiredQuestionCount + rulesToCheckCount;
+  /** Cùng con số với Trợ lý bảng giá (gồm cả câu quy tắc theo sheet) */
+  const assistantQuestionCount = buildInterview(clarificationData?.questions ?? []).openCount;
   const mustConfirmCount = (batchSummary?.validator_findings ?? []).filter((f) => f.must_confirm && !f.reviewed).length;
 
   useEffect(() => {
@@ -522,7 +528,7 @@ export function useIntakeGate({
 
   return {
     fitScreen, fitTasks,
-    selectedBatchId, onSelectBatch, onOpenUpload, onOpenAiConfig, onNotify, onOpenRates, onOpenQuote,
+    selectedBatchId, onSelectBatch, onOpenUpload, onOpenAiConfig, onNotify, onOpenRates, onOpenQuote, onOpenAssistant,
     batches, aiConfig, statusFilter, setStatusFilter, selectedSheet, setSelectedSheet, viewMode,
     setViewMode, pickedAllSheets, showDiff, setShowDiff, searchTerm, setSearchTerm, debouncedSearch,
     setDebouncedSearch, pageIndex, setPageIndex, selectedIds, setSelectedIds, showAiInsightsInspector,
@@ -538,7 +544,7 @@ export function useIntakeGate({
     currentBatch, isBatchLocked, batchSheets, batchSummary, diffData, itemsResponse, isLoadingItems,
     isItemsError, itemsError, refetchItems, toolsOpen, setToolsOpen, viewActions, showMatrix,
     matrixItems, isLoadingMatrix, sheetHeaders, itemLogs, isLoadingLogs, editMutation, bulkMutation,
-    reviewRuleMutation, clarificationData, requiredQuestionCount, rulesToCheckCount, requiredCount,
+    reviewRuleMutation, clarificationData, requiredQuestionCount, rulesToCheckCount, requiredCount, assistantQuestionCount,
     mustConfirmCount, activeStep, approveMutation, activateMutation, rejectMutation, cloneMutation,
     reparseMutation, handleReparseBatch, handleCloneRevision, candidateItems, totalItems, totalPages,
     allOnPageSelected, toggleSelectAllPage, toggleRow, handleBulkUpdate, handleReviewRule,

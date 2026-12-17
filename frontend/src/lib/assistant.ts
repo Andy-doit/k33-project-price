@@ -1,23 +1,9 @@
 import type { AssistantReading, ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 /**
- * Trợ lý bảng giá: chia việc thành phần làm ngay trong hội thoại và phần mở màn chi tiết.
+ * Trợ lý bảng giá: các hàm sắp xếp, đếm và diễn đạt việc còn lại (câu hỏi theo sheet ở lib/interview).
  * Không quyết định gì về dữ liệu: chỉ sắp xếp những gì máy chủ đã trả về.
  */
-
-export type TaxCategory = 'FUEL' | 'VAT';
-
-export interface QuestionPlan {
-  /** Hỏi chung VAT / xăng dầu cho nhiều sheet một lần */
-  taxGroups: Array<{ category: TaxCategory; questions: ClarificationQuestionItem[] }>;
-  /** Trả lời ngay bằng nút hoặc câu gõ tay */
-  inline: ClarificationQuestionItem[];
-  /** Cần màn chi tiết: đối chiếu lưới ô gốc, mã vùng xa, tỷ giá, mức phí gõ tay */
-  detail: ClarificationQuestionItem[];
-}
-
-/** Vùng xa: cần bảng mã bưu chính, chỉ làm được ở màn chi tiết */
-const DETAIL_KEY = /^REMOTE_ZIP_GROUP:/;
 
 /** Chỉ cần nhìn file gốc rồi xác nhận: không gõ tay, không lưu thành kinh nghiệm */
 export const isCheckOnly = (q: Pick<ClarificationQuestionItem, 'question_key'>) =>
@@ -31,31 +17,6 @@ export function cellsOf(q: Pick<ClarificationQuestionItem, 'context_vi' | 'targe
   while ((hit = pattern.exec(q.context_vi || '')) !== null) found.push(hit[1]);
   if (q.target_cell_or_ref && /^[A-Z]{1,3}\d{1,6}$/.test(q.target_cell_or_ref)) found.unshift(q.target_cell_or_ref);
   return found.filter((a, i) => found.indexOf(a) === i).slice(0, 12);
-}
-
-/** Câu hỏi bắt buộc còn mở, chia theo cách trả lời */
-export function planQuestions(questions: ClarificationQuestionItem[]): QuestionPlan {
-  const open = questions.filter((q) => q.status === 'OPEN' && q.severity === 'BLOCKER');
-  const plan: QuestionPlan = { taxGroups: [], inline: [], detail: [] };
-  const byTax = new Map<TaxCategory, ClarificationQuestionItem[]>();
-  for (const q of open) {
-    if (DETAIL_KEY.test(q.question_key || '') || q.category === 'FX') {
-      plan.detail.push(q);
-    } else if (q.category === 'VAT' || q.category === 'FUEL') {
-      const list = byTax.get(q.category) ?? [];
-      list.push(q);
-      byTax.set(q.category, list);
-    } else if (q.category === 'EFFECTIVE_DATE' || q.suggested_options.length > 0 || isCheckOnly(q)) {
-      plan.inline.push(q);
-    } else {
-      plan.detail.push(q);
-    }
-  }
-  byTax.forEach((list, category) => {
-    if (list.length > 1) plan.taxGroups.push({ category, questions: list });
-    else plan.inline.push(...list);
-  });
-  return plan;
 }
 
 /** Câu trả lời gõ tay được: cần AI diễn giải và người dùng bấm xác nhận */

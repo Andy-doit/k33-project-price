@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
+import { TypedAnswerForms } from './TypedAnswerForms';
 import { acceptsFreeText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
@@ -32,7 +33,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   const check = isCheckOnly(question);
   const busy = answer.isPending;
 
-  const send = async (payload: Parameters<typeof answer.mutateAsync>[0], done: string) => {
+  const send = async (payload: Parameters<typeof answer.mutateAsync>[0], done: string): Promise<boolean> => {
     setError('');
     try {
       // Câu chỉ đối chiếu là việc của riêng file này, không lưu làm kinh nghiệm cho lần sau
@@ -41,8 +42,16 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       setText('');
       onNotify({ type: 'success', message: done });
       onDone?.();
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không ghi được câu trả lời.');
+      const message = err instanceof Error ? err.message : '';
+      // Tỷ giá lệch xa mức thường gặp: hỏi lại rồi mới cho lưu
+      const inner = payload.payload as Record<string, unknown> | undefined;
+      if (inner?.rates && !inner.confirm_unusual && message.includes('bất thường') && window.confirm(`${message}\n\nVẫn lưu số này?`)) {
+        return send({ ...payload, payload: { ...inner, confirm_unusual: true } }, done);
+      }
+      setError(message || 'Không ghi được câu trả lời.');
+      return false;
     }
   };
 
@@ -61,7 +70,8 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   return (
     <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
       <p className="font-semibold text-slate-900">
-        {index}. {question.question_vi}
+        {index > 0 ? `${index}. ` : ''}
+        {question.question_vi}
         {isAiQuestion(question) && (
           <span className="ml-2 rounded bg-violet-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-violet-700">AI gợi ý</span>
         )}
@@ -124,6 +134,13 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
           ))}
         </div>
       )}
+
+      <TypedAnswerForms
+        question={question}
+        busy={busy}
+        onSend={(payload, done) => send({ batchId, questionId: question.id, payload }, done)}
+        onError={setError}
+      />
 
       {question.category === 'EFFECTIVE_DATE' && (
         <form

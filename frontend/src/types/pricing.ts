@@ -662,7 +662,9 @@ export interface ClarificationSuggestedOption {
 /** Một câu trả lời trong lần trả lời nhiều câu */
 export interface RuleAnswer {
   question_id: string;
-  selected_option_value: string;
+  selected_option_value?: string;
+  /** Câu không có lựa chọn sẵn (mức % VAT/PPXD) */
+  payload?: Record<string, unknown>;
 }
 
 export interface SheetRuleQuestion {

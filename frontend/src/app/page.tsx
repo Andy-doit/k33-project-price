@@ -351,6 +351,7 @@ export default function Home() {
               onNotify={setNotice}
               onOpenRates={() => navigateTo('rates')}
               onOpenQuote={() => navigateTo('quote')}
+              onOpenAssistant={() => navigateTo('assistant')}
             />
           )}
           {activeNav === 'skills' && <SkillsScreen onNotify={setNotice} />}

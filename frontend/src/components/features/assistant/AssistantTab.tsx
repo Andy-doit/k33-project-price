@@ -8,19 +8,21 @@ import {
   useAssistantSummary,
   useBatchClarifications,
   useBatchSummary,
+  useSheetRules,
   useBatches,
   useExpiringTables,
   useReparseBatchMutation,
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
-import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
-import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, planQuestions, readingText } from '@/lib/assistant';
+import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, readingText } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
-import { SheetRulesCard } from './SheetRulesCard';
+import { SheetInterview } from './SheetInterview';
+import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
+import { buildInterview } from '@/lib/interview';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
 
@@ -204,6 +206,18 @@ const CARD = 'rounded-xl border border-slate-200 bg-white p-4 text-sm';
 const STATUS_DOT: Record<'ok' | 'warn' | 'info', string> = { ok: 'bg-emerald-500', warn: 'bg-amber-500', info: 'bg-slate-400' };
 const STATUS_TEXT: Record<'ok' | 'warn' | 'info', string> = { ok: 'text-emerald-800', warn: 'text-amber-800', info: 'text-slate-700' };
 
+/** Việc còn lại, đếm theo thứ người dùng làm (câu hỏi, chỗ cần xác nhận, phụ phí): mọi màn cùng con số */
+function workLeft(questions: number, findings: number, blockers: Array<{ code: string; count: number }>): string {
+  const fees = blockers.find((b) => b.code === 'SURCHARGE_RULES')?.count ?? 0;
+  return [
+    questions > 0 ? `${questions} câu hỏi` : '',
+    findings > 0 ? `${findings} chỗ cần xác nhận` : '',
+    fees > 0 ? `${fees} phụ phí cần duyệt` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Dòng trạng thái đầu thẻ tóm tắt */
 function summaryState(s: {
   batch_status: string;
@@ -211,7 +225,7 @@ function summaryState(s: {
   blockers: unknown[];
   effective_from?: string | null;
   effective_to?: string | null;
-}): { tone: 'ok' | 'warn' | 'info'; text: string } {
+}, work = ''): { tone: 'ok' | 'warn' | 'info'; text: string } {
   if (s.batch_status === 'ACTIVE') {
     const label = formatBatchStatus('ACTIVE', { effective_from: s.effective_from, effective_to: s.effective_to });
     return label.startsWith('Đang áp dụng') ? { tone: 'ok', text: 'Bảng giá này đang được dùng để báo giá.' } : { tone: 'warn', text: label };
@@ -220,7 +234,7 @@ function summaryState(s: {
   if (s.batch_status === 'PENDING_REVIEW') {
     return s.ready_to_approve
       ? { tone: 'ok', text: 'Đủ điều kiện duyệt' }
-      : { tone: 'warn', text: `Chờ duyệt · còn ${s.blockers.length} việc` };
+      : { tone: 'warn', text: work ? `Chờ duyệt · còn ${work}` : `Chờ duyệt · còn ${s.blockers.length} việc` };
   }
   return { tone: 'info', text: formatBatchStatus(s.batch_status) };
 }
@@ -278,6 +292,7 @@ function AssistantChat({
   const assistant = useAssistantSummary(batchId);
   const clar = useBatchClarifications(batchId);
   const batchSummary = useBatchSummary(batchId);
+  const rules = useSheetRules(batchId);
   // null: bảng đóng. Bảng chỉ mở khi cần, để hội thoại có đủ bề ngang
   const [table, setTable] = useState<TableFocus | null>(null);
   const showTable = (sheet = '', cell?: string) => setTable((t) => ({ sheet, cell, n: (t?.n ?? 0) + 1 }));
@@ -320,14 +335,15 @@ function AssistantChat({
     );
   }
 
-  const plan = planQuestions(clar.data?.questions ?? []);
-  const answered = answeredQuestions(clar.data?.questions ?? []);
+  const questions = clar.data?.questions ?? [];
+  const interview = buildInterview(questions, rules.data);
+  // Câu theo sheet xem lại ở từng sheet; ở đây chỉ còn câu chung của file
+  const answered = answeredQuestions(questions).filter((q) => !q.target_sheet || q.question_key.startsWith('REMOTE_ZIP_GROUP:'));
   const findings = pendingFindings(batchSummary.data);
   const editable = s.batch_status === 'PENDING_REVIEW';
-  const taxOpen = plan.taxGroups.length > 0 || plan.inline.some((q) => q.category === 'VAT' || q.category === 'FUEL');
-  const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen));
-  let n = 0;
-  const state = summaryState(s);
+  const taxOpen = interview.sheets.some((sh) => sh.open.some((q) => q.category === 'VAT' || q.category === 'FUEL'));
+  const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen) && !(b.code === 'REMOTE_ZIPS' && interview.remote.length > 0));
+  const state = summaryState(s, workLeft(interview.openCount, findings.length, s.blockers));
 
   return (
     <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
@@ -388,30 +404,28 @@ function AssistantChat({
             )}
           </section>
 
-          {editable &&
-            plan.taxGroups.map((g) => (
-              <section key={g.category} className={CARD}>
-                <p className="mb-3 font-semibold text-slate-900">
-                  {++n}. {g.category === 'VAT' ? 'VAT' : 'Phụ phí xăng dầu (PPXD)'} của {g.questions.length} sheet
-                </p>
-                <TaxBatchPanel batchId={batchId} category={g.category} questions={g.questions} onNotify={onNotify} />
-              </section>
-            ))}
+          {editable && interview.general.length > 0 && (
+            <section className={`space-y-3 ${CARD}`} aria-label="Việc chung của file">
+              <p className="font-semibold text-slate-900">Việc chung của cả file ({interview.general.length})</p>
+              {interview.general.map((q) => (
+                <QuestionCard key={q.id} batchId={batchId} question={q} index={0} onNotify={onNotify} />
+              ))}
+            </section>
+          )}
 
-          {editable && plan.inline.map((q) => <QuestionCard key={q.id} batchId={batchId} question={q} index={++n} onNotify={onNotify} />)}
+          {editable && interview.remote.length > 0 && (
+            <section className={`space-y-3 ${CARD}`} aria-label="Phí vùng xa theo mã ZIP">
+              <p className="font-semibold text-slate-900">Phí vùng xa theo mã ZIP ({interview.remote.length} nhóm)</p>
+              <RemoteBatchPanel key={batchId} batchId={batchId} questions={interview.remote} onNotify={onNotify} />
+            </section>
+          )}
 
-          <SheetRulesCard batchId={batchId} onNotify={onNotify} />
+          <SheetInterview batchId={batchId} interview={interview} rules={rules.data} editable={editable} onNotify={onNotify} />
 
-          {editable && (plan.detail.length > 0 || detailBlockers.length > 0) && (
+          {editable && detailBlockers.length > 0 && (
             <div className={`space-y-3 ${CARD}`}>
-              <p className="font-semibold text-slate-900">Mấy việc này cần làm ở màn chi tiết (có bảng và ô gốc để đối chiếu):</p>
+              <p className="font-semibold text-slate-900">Việc làm ở màn chi tiết (cần bảng phụ phí để duyệt):</p>
               <ul className="list-disc space-y-1 pl-5 text-slate-800">
-                {plan.detail.map((q) => (
-                  <li key={q.id}>
-                    {q.target_sheet ? `${q.target_sheet}: ` : ''}
-                    {q.question_vi}
-                  </li>
-                ))}
                 {detailBlockers.map((b) => (
                   <li key={b.code}>{blockerText(b, taxOpen)}</li>
                 ))}

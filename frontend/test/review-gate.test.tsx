@@ -26,7 +26,9 @@ function stubApi(scenario: Scenario) {
         mandatory_surcharges: scenario.feeStatus ? [{ id: 'r1', rule_status: scenario.feeStatus }] : [] });
     if (path.endsWith('/clarifications'))
       return json({ batch_id: 'b1', batch_code: 'THU-001', batch_status: scenario.status, partner_id: 'p',
-        partner_name: 'NCC thử', applied_skill: null, questions: [],
+        partner_name: 'NCC thử', applied_skill: null,
+        questions: Array.from({ length: scenario.blockers }, (_, i) => ({ id: `q${i}`, question_key: `VAL:${i}`,
+          status: 'OPEN', severity: 'BLOCKER', category: 'AI_NOTE', target_sheet: null, suggested_options: [] })),
         summary: { total: scenario.blockers, open: scenario.blockers, blocker_open: scenario.blockers,
           answered: 0, auto_resolved: 0, ready_to_approve: scenario.blockers === 0 } });
     if (path.endsWith('/items')) return json({ items: [], total: 0 });
@@ -43,7 +45,7 @@ function open() {
     <Theme>
       <QueryClientProvider client={client}>
         <IntakeGateTab selectedBatchId="b1" onSelectBatch={() => {}} onOpenUpload={() => {}}
-          onOpenAiConfig={() => {}} onNotify={() => {}} onOpenRates={() => {}} onOpenQuote={() => {}} />
+          onOpenAiConfig={() => {}} onNotify={() => {}} onOpenRates={() => {}} onOpenQuote={() => {}} onOpenAssistant={() => {}} />
       </QueryClientProvider>
     </Theme>,
   );
@@ -74,10 +76,11 @@ describe('màn duyệt bảng giá', () => {
     expect(screen.queryByText('Chưa có bảng giá nào được nạp')).toBeNull();
   });
 
-  it('còn câu hỏi bắt buộc thì chưa mở được bước "Đưa vào dùng"', async () => {
+  it('còn câu hỏi bắt buộc thì chưa mở được bước "Đưa vào dùng" và chỉ sang Trợ lý', async () => {
     const writes = stubApi({ status: 'PENDING_REVIEW', blockers: 2 });
     open();
-    await screen.findByRole('tab', { name: /\(2\)/ });
+    // Câu hỏi trả lời ở Trợ lý: bước 1 chỉ còn nút mở Trợ lý
+    await screen.findByRole('button', { name: /2 câu hỏi · trả lời ở Trợ lý/ });
     expect(isDisabled(await stepTab(3))).toBe(true);
     expect(writes).toEqual([]);
   });

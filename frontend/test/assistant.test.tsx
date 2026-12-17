@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { actorName, answeredQuestions, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, planQuestions, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
+import { actorName, answeredQuestions, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
 import { FindingsCard } from '@/components/features/assistant/FindingsCard';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
@@ -48,25 +48,7 @@ const wrap = (ui: React.ReactElement) =>
     </QueryClientProvider>,
   );
 
-describe('chia câu hỏi trong hội thoại', () => {
-  it('VAT nhiều sheet gộp một khung; một sheet hỏi thẳng; ô chưa đọc hỏi ngay; vùng xa sang màn chi tiết', () => {
-    const plan = planQuestions([
-      q({ id: 'v1', category: 'VAT' }),
-      q({ id: 'v2', category: 'VAT' }),
-      q({ id: 'f1', category: 'FUEL' }),
-      q({ id: 'd', category: 'EFFECTIVE_DATE' }),
-      q({ id: 'o', suggested_options: [{ value: 'A', label: 'A' }] as never }),
-      q({ id: 'x' }),
-      q({ id: 'ack', question_key: 'UNREAD_CELLS:1', suggested_options: [{ value: 'A', label: 'A' }] as never }),
-      q({ id: 'zip', question_key: 'REMOTE_ZIP_GROUP:1', suggested_options: [{ value: 'A', label: 'A' }] as never }),
-      q({ id: 'done', category: 'VAT', status: 'ANSWERED' }),
-      q({ id: 'soft', severity: 'RECOMMENDED', suggested_options: [{ value: 'A', label: 'A' }] as never }),
-    ]);
-    expect(plan.taxGroups.map((g) => [g.category, g.questions.map((x) => x.id)])).toEqual([['VAT', ['v1', 'v2']]]);
-    expect(plan.inline.map((x) => x.id).sort()).toEqual(['ack', 'd', 'f1', 'o']);
-    expect(plan.detail.map((x) => x.id).sort()).toEqual(['x', 'zip']);
-  });
-
+describe('tóm tắt trong hội thoại', () => {
   it('tóm tắt giá đổi tách riêng mức tăng mạnh', () => {
     const chips = diffChips({
       baseline_batch_code: 'B-1', baseline_version: 1, same: 10, down: 2, up: 5, up_strong: 2,

@@ -254,9 +254,9 @@ function OtherFinding({
       </ul>
       <div className="flex flex-wrap gap-2 pt-1">
         {inStep1 ? (
-          <Button variant="secondary" type="button" onClick={onOpenDetail}>
-            Trả lời ở màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
-          </Button>
+          <p className="text-xs font-semibold text-slate-700">
+            Trả lời ở câu hỏi của {f.sheetName ? `sheet ${f.sheetName}` : 'sheet này'} trong phần &quot;Từng sheet&quot; ở trên.
+          </p>
         ) : (
           <Button variant="primary" type="button" disabled={busy} onClick={onConfirm}>
             Khớp file, xác nhận

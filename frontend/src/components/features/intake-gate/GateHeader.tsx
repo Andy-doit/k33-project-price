@@ -12,7 +12,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
     selectedBatchId, onSelectBatch, onOpenAiConfig, onNotify, batches, aiConfig, setStep, stepSetFor,
     currentBatch, isBatchLocked, batchSummary, reviewRuleMutation, requiredCount, mustConfirmCount,
     activeStep, rejectMutation, cloneMutation, reparseMutation, handleReparseBatch, handleCloneRevision,
-    handleReviewRule, handleRejectBatch,
+    handleReviewRule, handleRejectBatch, onOpenAssistant, rulesToCheckCount, assistantQuestionCount,
   } = model;
   const [browsing, setBrowsing] = useState(false);
   const isExcel = /\.xlsx$/i.test(currentBatch?.source_filename ?? '');
@@ -75,7 +75,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             >
               <Tabs.List aria-label="Các bước xử lý bảng giá">
               <Tabs.Trigger value="tasks" disabled={isBatchLocked}>
-                1. Trả lời câu hỏi{!isBatchLocked && requiredCount > 0 ? ` (${requiredCount})` : ''}
+                1. Duyệt phụ phí{!isBatchLocked && rulesToCheckCount > 0 ? ` (${rulesToCheckCount})` : ''}
               </Tabs.Trigger>
               <Tabs.Trigger value="review">2. Xem giá</Tabs.Trigger>
               <Tabs.Trigger value="apply" disabled={!isBatchLocked && requiredCount > 0}>
@@ -83,6 +83,11 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               </Tabs.Trigger>
             </Tabs.List>
             </Tabs.Root>
+            {!isBatchLocked && assistantQuestionCount > 0 && (
+              <Button variant="link" type="button" onClick={onOpenAssistant}>
+                {assistantQuestionCount} câu hỏi · trả lời ở Trợ lý →
+              </Button>
+            )}
           </div>
         )}
         {browsing && currentBatch && (
@@ -99,16 +104,19 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             {isBatchLocked ? 'Bấm "Tạo bản chỉnh sửa" rồi "Đọc lại file".' : 'Ở bước 1 bấm "Đọc lại file" (các câu đã trả lời sẽ bị xóa).'}
           </p>
         )}
-        {currentBatch && !isBatchLocked && requiredCount > 0 && activeStep === 'review' && (
+        {currentBatch && !isBatchLocked && (requiredCount > 0 || assistantQuestionCount > 0) && activeStep === 'review' && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
             <p className="text-sm text-amber-950">
-              <strong>Còn {requiredCount} việc phải làm</strong> trước khi dùng bảng giá này để báo giá.
+              <strong>
+                Còn {[assistantQuestionCount > 0 ? `${assistantQuestionCount} câu hỏi` : '', rulesToCheckCount > 0 ? `${rulesToCheckCount} phụ phí cần duyệt` : ''].filter(Boolean).join(' và ')}
+              </strong>{' '}
+              trước khi dùng bảng giá này để báo giá.
             </p>
             <Button variant="primary"
               type="button"
-              onClick={() => setStep('tasks')}
+              onClick={() => (assistantQuestionCount > 0 ? onOpenAssistant() : setStep('tasks'))}
             >
-              Làm ngay →
+              {assistantQuestionCount > 0 ? 'Trả lời ở Trợ lý →' : 'Duyệt phụ phí →'}
             </Button>
           </div>
         )}
@@ -231,6 +239,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             onContinue={() => setStep('review')}
             onReparse={() => void handleReparseBatch()}
             isReparsing={reparseMutation.isPending}
+            onOpenAssistant={onOpenAssistant}
             onNotify={onNotify}
           />
         )}

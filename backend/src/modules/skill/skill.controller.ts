@@ -26,10 +26,17 @@ export class RuleAnswerDto {
   @MaxLength(100)
   question_id!: string;
 
-  @ApiProperty()
+  /** Chọn một lựa chọn có sẵn, hoặc gửi payload (VD mức % VAT/PPXD) */
+  @ApiProperty({ required: false })
+  @IsOptional()
   @IsString()
   @MaxLength(100)
-  selected_option_value!: string;
+  selected_option_value?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsObject()
+  payload?: Record<string, unknown>;
 }
 
 export class AnswerManyDto {
