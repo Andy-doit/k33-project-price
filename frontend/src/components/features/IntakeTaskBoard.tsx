@@ -31,6 +31,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   FX: 'Tỷ giá',
   UNSUPPORTED_RULE: 'Quy tắc chưa tự tính',
   AI_NOTE: 'Cảnh báo cần xem',
+  PRICING_RULE: 'Quy tắc tính giá của đại lý',
 };
 
 const RULE_LABEL: Record<string, string> = {

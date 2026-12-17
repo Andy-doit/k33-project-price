@@ -166,6 +166,8 @@ export interface RemoteZipcodeModel extends PricingRuleScope {
   currency?: string;
   partnerId: string;
   targetRegion?: string;
+  /** MAX_PROVISIONAL: ZIP có nhiều mức phí, người duyệt chốt lấy mức cao hơn và ghi giá tạm */
+  combinationMode?: string;
 }
 
 export interface CalculateQuoteOptions {

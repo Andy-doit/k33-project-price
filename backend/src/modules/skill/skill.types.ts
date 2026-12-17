@@ -13,7 +13,11 @@ export interface SuggestedOption {
     | 'REVIEW_RULE'
     | 'HOLD_UNREAD'
     | 'DROP_SHEET'
-    | 'ACK_ALERT';
+    | 'ACK_ALERT'
+    | 'SET_WEIGHT_STEP'
+    | 'SET_MIN_BILLABLE'
+    | 'SET_BILL_LIMIT'
+    | 'SET_REMOTE_DUPLICATE';
   payload: Record<string, unknown>;
 }
 

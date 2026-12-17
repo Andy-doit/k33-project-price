@@ -11,6 +11,8 @@ import { securityHeaders, writeRateLimit } from './common/http/security.middlewa
 
 async function bootstrap() {
   process.env.K33_AI_CACHE_DIR ??= path.resolve(__dirname, '..', '..', 'data', 'ai-cache');
+  // Câu trả lời quy tắc có sẵn theo đại lý (chứa tên đại lý nên để ở data, không đưa lên git)
+  process.env.K33_RULE_PRESETS_FILE ??= path.resolve(__dirname, '..', '..', 'data', 'rule-presets.json');
   const logger = new Logger('Bootstrap');
   const dataDir = path.resolve(__dirname, '..', '..', 'data');
   const backup = backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'));

@@ -1,6 +1,7 @@
 import { safeJsonParse } from './shared';
 import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
 import { SkillContext } from './context';
+import { loadPartnerPreset, pricingRuleQuestions } from './pricing-rules';
 import { previousSheetAnswers, withPreviousAnswer } from './previous-answer';
 import { NotFoundException } from '@nestjs/common';
 import { decodeParserMeta } from '@modules/intake/intake.service';
@@ -84,6 +85,9 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         currency: true,
         ruleCheckStatus: true,
         footnoteText: true,
+        weightFrom: true,
+        rateUnit: true,
+        minBillableWeight: true,
       },
     }),
     ctx.prisma.surchargeRule.findMany({
@@ -94,6 +98,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         id: true, ruleCategory: true, sourceSheetName: true, sourceRowIndex: true, zoneType: true, chargeScope: true,
         surchargeAmount: true, surchargeUnit: true, currency: true, ruleStatus: true, verifiedBy: true, tiersJson: true,
         commodityCode: true, commodityNameVi: true, notes: true, evidenceNotes: true,
+        zipcodePattern: true, supersededById: true,
       },
     }),
     ctx.prisma.fxRateConfig.findMany({
@@ -928,6 +933,15 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       });
     }
   }
+
+  // Quy tắc tính giá theo đại lý (làm tròn, cân tối thiểu, kg/bill, ZIP nhiều mức phí)
+  desiredQuestions.push(
+    ...pricingRuleQuestions(
+      items,
+      surcharges,
+      loadPartnerPreset(batch.receipt?.partnerId || '', batch.receipt?.partnerName || ''),
+    ),
+  );
 
   // Deduplicate desiredQuestions by questionKey and upsert safely (prevents concurrent race condition)
   const dedupedMap = new Map<string, (typeof desiredQuestions)[number]>();

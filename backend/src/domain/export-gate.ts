@@ -19,6 +19,9 @@ export function exportBlockReason(quote: ExportableQuote): string | null {
   if (warned('REMOTE_AREA_UNCHECKED') || unknownLine('SURCHARGE_REMOTE_CHECK')) {
     return 'Chưa kiểm được phụ phí vùng xa nên chưa gửi khách được.';
   }
+  if (warned('REMOTE_ZIP_PROVISIONAL')) {
+    return 'ZIP có nhiều mức phí vùng xa, đang tính giá tạm theo mức cao hơn nên chưa gửi khách được.';
+  }
   if (warned('WEIGHT_BOUNDARY_AMBIGUOUS')) {
     return 'Cân nặng đúng mốc giữa hai mức giá mà file không nói thuộc mức nào nên chưa gửi khách được.';
   }

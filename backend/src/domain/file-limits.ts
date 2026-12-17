@@ -9,7 +9,11 @@ export interface LimitRule {
   ruleCategory: string;
   sourceSheetName: string | null;
   notes: string | null;
+  /** SPLIT_BILLS: người duyệt chốt vượt mức kg/bill thì tính theo tổng lô, chia nhiều bill */
+  combinationMode?: string | null;
 }
+
+export const SPLIT_BILLS = 'SPLIT_BILLS';
 
 export interface Parcel {
   weightKg: number;
@@ -26,6 +30,13 @@ const MAX_SUM_CM = /tổng[^.;]{0,40}?(?:không quá|tối đa)\s*(\d{2,3})\s*cm
 const COMPENSATION = /đền bù|bồi thường|hoàn cước/i;
 
 const num = (text: string) => Number(text.replace(',', '.'));
+
+/** "Trọng Lượng Tối Đa /Bill/Địa Chỉ : 70Kg" → 70. Giới hạn theo kiện không phải giới hạn bill. */
+export function perBillLimitKg(notes: string | null): number | null {
+  if (!notes || COMPENSATION.test(notes)) return null;
+  const kg = MAX_KG.exec(notes);
+  return kg && /bill/i.test(notes) && !/kiện/i.test(notes) ? num(kg[1]) : null;
+}
 
 // "21-30kg /kiện", ">90.0kg/ kiện", ">70KG/KIỆN": cột giá chỉ dành cho kiện đúng mức cân đó
 const PACKAGE_RANGE = /(\d+(?:[.,]\d+)?)\s*(?:kgs?)?\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*kgs?\s*\/\s*(?:1\s*)?kiện/i;
@@ -61,9 +72,23 @@ export function checkFileLimits(
   const pieces = parcel.packageCount || 1;
   const dimPerBox = (lengthCm * widthCm * heightCm) / divisor;
   const found = new Map<string, { message: string; blocks: boolean }>();
+  const split: QuoteAssumption[] = [];
 
-  for (const { ruleCategory, notes } of rules) {
+  for (const { ruleCategory, notes, combinationMode } of rules) {
     if (!notes || COMPENSATION.test(notes)) continue;
+    const billMax = perBillLimitKg(notes);
+    if (billMax !== null && combinationMode === SPLIT_BILLS) {
+      const lot = Math.max(weightKg, dimPerBox * pieces);
+      if (lot > billMax) {
+        split.push({
+          code: 'SPLIT_INTO_BILLS',
+          messageVi: `Lô ${lot}kg vượt ${billMax}kg/bill: giá tính theo tổng lô, gửi thành ${Math.ceil(lot / billMax)} bill (đã chốt cho sheet này).`,
+          priceImpact: 'NEUTRAL',
+          sourceRef: `Sheet ${sheetName}`,
+        });
+      }
+      continue;
+    }
     const blocks = ruleCategory === 'LIMIT' && !/phụ thu/i.test(notes);
     const add = (key: string, limit: string) => {
       if (found.get(key)?.blocks) return;
@@ -85,12 +110,15 @@ export function checkFileLimits(
   const all = [...found.values()];
   const blocking = all.find((f) => f.blocks);
   return {
-    assumptions: all.map((f) => ({
-      code: 'OVER_FILE_LIMIT',
-      messageVi: `${f.message} Hãng có thể không nhận, kiểm tra trước khi gửi khách.`,
-      priceImpact: 'UNKNOWN' as const,
-      sourceRef: `Sheet ${sheetName}`,
-    })),
+    assumptions: [
+      ...split,
+      ...all.map((f) => ({
+        code: 'OVER_FILE_LIMIT',
+        messageVi: `${f.message} Hãng có thể không nhận, kiểm tra trước khi gửi khách.`,
+        priceImpact: 'UNKNOWN' as const,
+        sourceRef: `Sheet ${sheetName}`,
+      })),
+    ],
     blockReason: blocking ? `${blocking.message} Đổi dịch vụ hoặc tách kiện.` : null,
   };
 }

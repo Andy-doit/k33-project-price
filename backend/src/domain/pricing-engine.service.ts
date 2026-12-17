@@ -2,6 +2,7 @@ import { EXCLUDED_FEES } from './quote-coverage';
 import { cheaperNextBand } from './break-weight';
 import { reducedVatExpired, REDUCED_VAT_EXPIRED_REASON } from './vat-policy';
 import { packageConditionBlock } from './file-limits';
+import { provisionalHigherFee } from './remote-zip-duplicate';
 import { NotFoundException } from '@nestjs/common';
 import {
   QuoteRequestModel,
@@ -883,8 +884,17 @@ export class DomainPricingEngine {
           (!row.serviceCode || row.serviceCode === selectedRate!.serviceCode) &&
           lookupKeys.includes(row.zipcode.trim().toUpperCase().replace(/\s+/g, '')),
         );
-        const remoteInfo = matches.length === 1 ? matches[0] : undefined;
-        if (matches.length > 1) {
+        const higher = provisionalHigherFee(matches);
+        const remoteInfo = matches.length === 1 ? matches[0] : higher;
+        if (higher) {
+          const fees = matches.map((m) => formatMoney(m.surchargeAmount, m.currency || 'VND')).join(' và ');
+          assumptions.push({
+            code: 'REMOTE_ZIP_PROVISIONAL',
+            messageVi: `ZIP "${zipInput}" có ${matches.length} mức phí vùng xa (${fees}). Đang tính mức cao hơn làm giá tạm; hỏi đại lý trước khi gửi khách.`,
+            priceImpact: 'UNKNOWN',
+            sourceRef: `Sheet Remote ${postalRegion}`,
+          });
+        } else if (matches.length > 1) {
           setLockReason('Có nhiều quy tắc ZIP/Remote cùng khớp chưa xác minh quan hệ kết hợp (RV-06).');
         }
 

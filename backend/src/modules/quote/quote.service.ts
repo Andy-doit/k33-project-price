@@ -187,7 +187,7 @@ export class QuoteService {
         }),
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
-          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true, tiersJson: true, serviceCode: true },
+          select: { ruleCategory: true, sourceSheetName: true, notes: true, commodityNameVi: true, tiersJson: true, serviceCode: true, combinationMode: true },
         }),
       ]);
       const meta = decodeParserMeta(batch.parserVersion);
@@ -922,6 +922,7 @@ export class QuoteService {
         targetRegion: m.targetRegion,
         receiptId: m.receiptId,
         serviceCode: m.serviceCode,
+        combinationMode: m.combinationMode,
       };
       remoteZipcodes.set(`${m.id}::${cleanPattern}`, entry);
     }

@@ -9,6 +9,7 @@ import { inferActionFromCategory, buildAnswerScope } from './skill-generate';
 import { computeViolationReasons, syncAndListClarifications } from './clarification-sync';
 import { hasPricedTiers } from '@domain/rule-tiers';
 import { answerMemoryKey } from '../answer-memory';
+import { applyPricingRuleAnswer, RULE_ACTIONS, RULE_CATEGORY } from './pricing-rules';
 
 export function putPreview(ctx: SkillContext, batchId: string, questionId: string, text: string, interpreted: AnswerInterpretation): string {
   const now = Date.now();
@@ -89,6 +90,11 @@ export async function answerClarification(ctx: SkillContext,
   let actionType: string | null = null;
   let payload: Record<string, unknown> = {};
   let answerDisplay = dto.free_text_answer?.trim() || '';
+
+  // Quy tắc tính giá chỉ nhận đúng lựa chọn có sẵn: câu chữ tự do không được đổi cách làm tròn hay mở khóa
+  if (question.category === RULE_CATEGORY && !dto.selected_option_value) {
+    throw new BadRequestException('Hãy chọn một trong các lựa chọn của câu này.');
+  }
 
   if (dto.selected_option_value) {
     const matched = options.find((o) => o.value === dto.selected_option_value);
@@ -583,6 +589,17 @@ export async function answerClarification(ctx: SkillContext,
           },
         });
       }
+    } else if (actionType && (RULE_ACTIONS as readonly string[]).includes(actionType)) {
+      await applyPricingRuleAnswer(tx, {
+        batchId,
+        receiptId: batch.receiptId,
+        sheet: question.targetSheet,
+        action: actionType,
+        payload,
+        editor,
+        answer: answerDisplay,
+        nowIso,
+      });
     }
 
     // Recalculate batch counts
