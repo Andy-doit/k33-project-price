@@ -827,6 +827,17 @@ export interface AssistantDiffCounts {
 }
 
 /** Tóm tắt cho trợ lý bảng giá */
+export interface AssistantReading {
+  ai_used: boolean;
+  ai_status: string;
+  ai_sheets: number;
+  ai_failed_sheets: string[];
+  ai_suggested_fees: number;
+  ai_questions: number;
+  skill_code: string | null;
+  skill_summary: string | null;
+}
+
 export interface AssistantSummary {
   batch_id: string;
   batch_code: string;
@@ -841,6 +852,8 @@ export interface AssistantSummary {
   blockers: ApprovalBlocker[];
   ready_to_approve: boolean;
   autofilled_answers: number;
+  /** File này được đọc thế nào (hệ thống / hệ thống + AI) và có dùng skill của đại lý không */
+  reading?: AssistantReading;
   /** null: đại lý chưa có bản nào để so */
   diff: AssistantDiffCounts | null;
 }

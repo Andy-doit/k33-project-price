@@ -14,7 +14,7 @@ import {
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
 import { TaxBatchPanel } from '@/components/features/TaxBatchPanel';
-import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, planQuestions } from '@/lib/assistant';
+import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, planQuestions, readingText } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
@@ -371,6 +371,11 @@ function AssistantChat({
                 </span>
               ))}
             </div>
+            {readingText(s.reading).map((line) => (
+              <p key={line} className="mt-3 text-xs text-slate-600">
+                {line}
+              </p>
+            ))}
             {s.autofilled_answers > 0 && (
               <p className="mt-3 text-xs text-slate-600">
                 Em đã điền sẵn {s.autofilled_answers} câu theo cách anh/chị trả lời lần trước cho đại lý này. Xem lại ở màn chi tiết nếu cần.

@@ -288,6 +288,8 @@ test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏ
   const result = await intakeService().processUpload(buffer, 'MKLOG.xlsx', XLSX);
   const questions = await prisma.clarificationQuestion.findMany({ where: { batchId: result.batchId, status: 'OPEN' } });
   assert(questions.some((q) => q.severity === 'BLOCKER'));
+  // Câu quy tắc phải có ngay lúc nạp, để skill của đại lý kịp trả lời hộ
+  assert(questions.some((q) => q.questionKey.startsWith('RULE_')), 'câu quy tắc tính giá phải có ngay sau khi nạp');
   const unread = questions.find((q) => q.questionKey === 'UNREAD_CELLS:YẾN BẢO HIỂM');
   assert.equal(unread.severity, 'BLOCKER');
   assert.match(unread.contextVi, /N4=1000000/);

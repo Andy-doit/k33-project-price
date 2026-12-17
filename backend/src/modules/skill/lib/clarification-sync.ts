@@ -937,7 +937,8 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
 
   // Quy tắc tính giá theo đại lý (làm tròn, cân tối thiểu, kg/bill, ZIP nhiều mức phí)
   // Chỉ hỏi khi bảng còn chờ duyệt: bảng đã áp dụng trước khi có các câu này không bị khóa lại
-  if (batch.batchStatus === 'PENDING_REVIEW') desiredQuestions.push(
+  // Cả lúc đang nạp (INGESTING): câu phải có sẵn trước khi skill trả lời hộ và bảng mở ra
+  if (['PENDING_REVIEW', 'INGESTING'].includes(batch.batchStatus || '')) desiredQuestions.push(
     ...pricingRuleQuestions(
       items,
       surcharges,

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { readingText } from '@/lib/assistant';
+
+const base = { ai_used: false, ai_status: 'MISSING_KEY', ai_sheets: 0, ai_failed_sheets: [], ai_suggested_fees: 0, ai_questions: 0, skill_code: null, skill_summary: null };
+
+describe('dòng "Đọc bởi"', () => {
+  it('chưa có key: nói rõ chỉ hệ thống đọc', () => {
+    expect(readingText(base)).toEqual(['Đọc bởi: hệ thống (chưa có AI Key nên AI chưa rà ghi chú).']);
+  });
+  it('có AI: nói AI làm gì, gợi ý chưa vào giá, sheet AI chưa đọc, và skill đã dùng', () => {
+    const lines = readingText({ ...base, ai_used: true, ai_status: 'SUCCESS', ai_sheets: 12, ai_suggested_fees: 5, ai_questions: 2, ai_failed_sheets: ['UPS'], skill_code: 'SK-1' });
+    expect(lines[0]).toMatch(/hệ thống \+ AI.*12 sheet.*5 phụ phí \(đang giữ, chưa tính vào giá\).*2 câu hỏi/);
+    expect(lines[1]).toBe('AI chưa đọc được 1 sheet: UPS.');
+    expect(lines[2]).toBe('Đã dùng ghi nhớ của đại lý (SK-1).');
+  });
+});
+
+describe('nhãn "AI gợi ý"', () => {
+  it('chỉ gắn cho câu AI nêu, không gắn cho câu hệ thống cùng nhóm', async () => {
+    const { isAiQuestion } = await import('@/lib/assistant');
+    expect(isAiQuestion({ question_key: 'AI_AUDIT:vat-ups' })).toBe(true);
+    expect(isAiQuestion({ question_key: 'UNREAD_CELLS:UPS' })).toBe(false);
+    expect(isAiQuestion({ question_key: 'BATCH_FOREIGN_CURRENCY' })).toBe(false);
+  });
+});

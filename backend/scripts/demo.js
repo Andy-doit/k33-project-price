@@ -2,6 +2,7 @@
 //   npm run demo              chạy tiếp trên dữ liệu demo đang có
 //   npm run demo -- --reset   xoá sạch dữ liệu demo rồi chạy
 //   npm run demo -- --ai      bật AI (gửi nội dung file tới nhà cung cấp AI, tốn credit)
+//   npm run demo -- --dir=x   dùng thư mục data/x thay cho data/demo
 // Tắt backend thường trước (cùng cổng 3001). Cần npm run build trước.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,7 +10,9 @@ const Module = require('node:module');
 const { execFileSync } = require('node:child_process');
 
 const backend = path.resolve(__dirname, '..');
-const demo = path.resolve(backend, '../data/demo');
+// --dir=<tên>: chạy trên thư mục riêng data/<tên> (VD thử nghiệm), không đụng data/demo
+const dirArg = process.argv.find((a) => a.startsWith('--dir='))?.slice(6);
+const demo = path.resolve(backend, '../data', dirArg && /^[\w-]+$/.test(dirArg) ? dirArg : 'demo');
 if (process.argv.includes('--reset')) fs.rmSync(demo, { recursive: true, force: true });
 fs.mkdirSync(demo, { recursive: true });
 

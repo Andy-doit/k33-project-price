@@ -1,4 +1,4 @@
-import type { ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
+import type { AssistantReading, ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 /**
  * Trợ lý bảng giá: chia việc thành phần làm ngay trong hội thoại và phần mở màn chi tiết.
@@ -245,4 +245,33 @@ export function blockerText(blocker: ApprovalBlocker, taxOpen: boolean): string 
   const n = blocker.count.toLocaleString('vi-VN');
   if (blocker.code === 'UNVERIFIED_TAX') return taxOpen ? TAX_IN_CHAT(n) : `Còn ${n} dòng chưa rõ PPXD hoặc VAT: bổ sung ở màn chi tiết.`;
   return IN_CHAT[blocker.code]?.(n) ?? blocker.message;
+}
+
+/** Câu hỏi do AI nêu; nhóm AI_NOTE còn có câu hệ thống tự đặt nên không dựa vào nhóm */
+export const isAiQuestion = (q: Pick<ClarificationQuestionItem, 'question_key'>) => /^AI_(AUDIT|ALERT|POLICY|CONFLICT):/.test(q.question_key);
+
+/** Một dòng nói file được đọc thế nào: hệ thống tự đọc giá; AI (nếu có) chỉ rà ghi chú và gợi ý, không tự vào giá */
+export function readingText(r: AssistantReading | undefined): string[] {
+  if (!r) return [];
+  const lines: string[] = [];
+  if (r.ai_used) {
+    const extra = [
+      r.ai_suggested_fees > 0 ? `gợi ý ${r.ai_suggested_fees} phụ phí (đang giữ, chưa tính vào giá)` : '',
+      r.ai_questions > 0 ? `nêu ${r.ai_questions} câu hỏi (gắn nhãn "AI gợi ý")` : '',
+    ].filter(Boolean);
+    lines.push(
+      `Đọc bởi: hệ thống + AI. Giá do hệ thống đọc; AI rà thêm ghi chú ${r.ai_sheets} sheet` +
+        (extra.length ? `, ${extra.join(' và ')}` : ', không thấy gì thêm') +
+        '.',
+    );
+    if (r.ai_failed_sheets.length > 0) lines.push(`AI chưa đọc được ${r.ai_failed_sheets.length} sheet: ${r.ai_failed_sheets.join(', ')}.`);
+  } else if (r.ai_status === 'MISSING_KEY') {
+    lines.push('Đọc bởi: hệ thống (chưa có AI Key nên AI chưa rà ghi chú).');
+  } else if (r.ai_status === 'LEGACY' || r.ai_status === 'UNKNOWN') {
+    lines.push('Đọc bởi: hệ thống.');
+  } else {
+    lines.push(`Đọc bởi: hệ thống. AI chưa rà được file này (${r.ai_status}).`);
+  }
+  if (r.skill_code) lines.push(`Đã dùng ghi nhớ của đại lý (${r.skill_code}).`);
+  return lines;
 }

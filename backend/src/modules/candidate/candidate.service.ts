@@ -4,6 +4,9 @@ import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
 import { listApprovalBlockers } from './approval-blockers';
+
+/** Câu hỏi do AI nêu (khác câu hệ thống tự đặt dù cùng nhóm AI_NOTE) */
+const AI_QUESTION_PREFIXES = ['AI_AUDIT:', 'AI_ALERT:', 'AI_POLICY:', 'AI_CONFLICT:'];
 import { vnToday } from '@modules/quote/customer-message';
 import {
   INFO_ONLY_FILTER,
@@ -296,12 +299,16 @@ export class CandidateService {
     const batch = await this.prisma.candidateBatch.findUnique({ where: { id: batchId }, include: { receipt: true } });
     if (!batch) throw new NotFoundException('Không tìm thấy đợt bảng giá!');
 
-    const [blockers, sheets, autofilled, baseline] = await Promise.all([
+    const [blockers, sheets, autofilled, baseline, aiFees, aiQuestions] = await Promise.all([
       batch.batchStatus === 'PENDING_REVIEW' ? listApprovalBlockers(this.prisma, batch) : Promise.resolve([]),
       this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
       this.prisma.clarificationQuestion.count({ where: { batchId, status: 'ANSWERED', answeredBy: { contains: ' · theo ' } } }),
       batch.receipt ? loadBaseline(this.prisma, batchId, batch.receipt.partnerId) : Promise.resolve(null),
+      this.prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, notes: { contains: '[AI Đọc Sheet' } } }),
+      // Nhóm AI_NOTE có cả câu do hệ thống đặt (ô chưa đọc, tỷ giá...): chỉ đếm câu AI nêu
+      this.prisma.clarificationQuestion.count({ where: { batchId, OR: AI_QUESTION_PREFIXES.map((p) => ({ questionKey: { startsWith: p } })) } }),
     ]);
+    const meta = decodeParserMeta(batch.parserVersion);
     const diff = baseline
       ? {
           baseline_batch_code: baseline.batchCode,
@@ -328,6 +335,17 @@ export class CandidateService {
       blockers,
       ready_to_approve: batch.batchStatus === 'PENDING_REVIEW' && blockers.length === 0,
       autofilled_answers: autofilled,
+      /** File này được đọc thế nào: chỉ quy tắc của hệ thống, hay có thêm AI rà ghi chú; có dùng skill của đại lý không */
+      reading: {
+        ai_used: meta.aiUsed,
+        ai_status: meta.aiStatus,
+        ai_sheets: meta.aiInsights?.length ?? 0,
+        ai_failed_sheets: meta.aiFailedSheets ?? [],
+        ai_suggested_fees: aiFees,
+        ai_questions: aiQuestions,
+        skill_code: meta.appliedSkillCode ?? null,
+        skill_summary: meta.appliedSkillSummary ?? null,
+      },
       /** null: đại lý chưa có bản nào để so (lần đầu) */
       diff,
     };

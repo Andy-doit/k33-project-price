@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
-import { acceptsFreeText, cellsOf, isCheckOnly } from '@/lib/assistant';
+import { acceptsFreeText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
 
@@ -62,6 +62,9 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
     <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
       <p className="font-semibold text-slate-900">
         {index}. {question.question_vi}
+        {isAiQuestion(question) && (
+          <span className="ml-2 rounded bg-violet-50 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-violet-700">AI gợi ý</span>
+        )}
       </p>
       {question.context_vi && <Context text={question.context_vi} />}
       {question.status !== 'OPEN' && (
