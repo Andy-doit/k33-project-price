@@ -294,9 +294,9 @@ test('cân nặng đúng mốc chung của hai mức khác giá: lấy mức th�
 });
 
 test('dòng giá trọn một mốc cân: cân tính cước là mốc đó (19,6 kg tính 20 kg)', () => {
-  const steps = [rate({ weightFrom: 19.5, weightTo: 19.5, baseRate: 5411000 }), rate({ weightFrom: 20, weightTo: 20, baseRate: 5532000, cellAddress: 'B3' })];
+  const steps = [rate({ weightFrom: 19.5, weightTo: 19.5, baseRate: 1900000 }), rate({ weightFrom: 20, weightTo: 20, baseRate: 2000000, cellAddress: 'B3' })];
   const r = calculate({ rates: steps, request: { weightKg: 19.6 } });
   assert.equal(r.chargeableWeightKg, 20);
-  assert.equal(r.level1RawRate, 5532000);
+  assert.equal(r.level1RawRate, 2000000);
   assert.equal(calculate({ rates: steps, request: { weightKg: 20 } }).chargeableWeightKg, 20);
 });
