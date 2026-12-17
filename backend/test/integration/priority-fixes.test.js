@@ -292,3 +292,11 @@ test('cân nặng đúng mốc chung của hai mức khác giá: lấy mức th�
   const same = [rate({ weightFrom: 0.1, weightTo: 3, rateUnit: 'PER_KG', baseRate: 700000 }), rate({ weightFrom: 3, weightTo: 10, rateUnit: 'PER_KG', baseRate: 700000 })];
   assert.equal(calculate({ rates: same, request: { weightKg: 3 } }).assumptions.some((a) => a.code === 'WEIGHT_BOUNDARY_AMBIGUOUS'), false);
 });
+
+test('dòng giá trọn một mốc cân: cân tính cước là mốc đó (19,6 kg tính 20 kg)', () => {
+  const steps = [rate({ weightFrom: 19.5, weightTo: 19.5, baseRate: 5411000 }), rate({ weightFrom: 20, weightTo: 20, baseRate: 5532000, cellAddress: 'B3' })];
+  const r = calculate({ rates: steps, request: { weightKg: 19.6 } });
+  assert.equal(r.chargeableWeightKg, 20);
+  assert.equal(r.level1RawRate, 5532000);
+  assert.equal(calculate({ rates: steps, request: { weightKg: 20 } }).chargeableWeightKg, 20);
+});

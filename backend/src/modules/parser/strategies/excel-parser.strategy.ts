@@ -91,9 +91,9 @@ export class ExcelParserStrategy {
         } else if (si.t && (typeof si.t['#text'] === 'string' || typeof si.t['#text'] === 'number')) {
           sharedStrings.push(String(si.t['#text']));
         } else if (si.r) {
-          const runs = (Array.isArray(si.r) ? si.r : [si.r]) as Array<{ t?: string | { '#text'?: string } }>;
+          const runs = (Array.isArray(si.r) ? si.r : [si.r]) as Array<{ t?: string | number | { '#text'?: string | number } }>;
           const text = runs
-            .map((r) => (typeof r.t === 'string' ? r.t : r.t?.['#text'] || ''))
+            .map((r) => (typeof r.t === 'object' ? String(r.t?.['#text'] ?? '') : String(r.t ?? '')))
             .join('');
           sharedStrings.push(text);
         } else {
@@ -203,8 +203,9 @@ export class ExcelParserStrategy {
           if (t === 's' && rawV !== '') {
             const ssIdx = parseInt(rawV, 10);
             val = sharedStrings[ssIdx] ?? '';
-          } else if (t === 'inlineStr' && c.is?.t) {
-            val = typeof c.is.t === 'string' ? c.is.t : String(c.is.t['#text'] || '');
+          } else if (t === 'inlineStr' && c.is?.t !== undefined) {
+            // Bộ đọc XML tự đổi "<t>6</t>" thành số 6: phải giữ lại, nếu không ô cân nặng thành trống
+            val = typeof c.is.t === 'object' ? String(c.is.t['#text'] ?? '') : String(c.is.t);
           }
 
           const colMatch = ref.match(/^[A-Z]+/);

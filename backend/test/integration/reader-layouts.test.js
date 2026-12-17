@@ -248,3 +248,22 @@ test('bảng mức cân nằm ngang: "+N KG" kéo tới mức lớn hơn kế ti
   assert.notEqual(items.find((x) => x.cellAddress === 'B13').serviceCode, items.find((x) => x.cellAddress === 'B14').serviceCode);
   assert.equal(read('SEA HCM-US', rows('Bảng giá áp dụng')).some((x) => x.cellAddress === 'B13'), false, 'không ghi theo kg thì không tự đọc');
 });
+
+test('ô đơn giá /kg gộp dọc qua nhiều mức cân thành một khoảng cân; ô gộp ghi tổng tiền thì không tự trải', () => {
+  const build = (price) => {
+    const zip = new AdmZip();
+    zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR CA" r:id="rId1"/></sheets></workbook>'));
+    const cell = (ref, v) => (typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`);
+    const rows = [[1, { A: 'Weight', B: 'Zone 1' }], [2, { A: '5', B: 2735000 }], [3, { A: '5,5', B: price }], [4, { A: '6' }], [5, { A: '6,5' }],
+      [6, { A: '21Kg+', B: 270000 }]];
+    const xml = rows.map(([n, cells]) => `<row r="${n}">${Object.entries(cells).map(([col, v]) => cell(col + n, v)).join('')}</row>`).join('');
+    zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${xml}</sheetData><mergeCells count="1"><mergeCell ref="B3:B5"/></mergeCells></worksheet>`));
+    return new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+  };
+  const perKg = build('370.000/Kg');
+  const band = perKg.items.find((i) => i.cellAddress === 'B3');
+  assert.deepEqual([band.weightFrom, band.weightTo, band.rateUnit], [5.5, 6.5, 'PER_KG']);
+  assert.equal(perKg.mergedEmptyCells?.includes('B4') ?? false, false);
+  const total = build(2900000).items.find((i) => i.cellAddress === 'B3');
+  assert.equal(total.weightTo, 5.5);
+});

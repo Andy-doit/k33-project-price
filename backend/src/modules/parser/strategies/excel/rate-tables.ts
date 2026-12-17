@@ -27,6 +27,8 @@ export function extractRateTablesFromSheet(
   if (/^\s*VÙNG\s*(?:SÂU\s*)?XA/i.test(sName.normalize('NFC'))) return [];
 
   const results: ExtractedExcelItem[] = [];
+  // Ô con của ô đơn giá /kg gộp dọc đã được trải thành khoảng cân: không báo là ô chưa đọc
+  const mergedRateChildren = new Set<string>();
   const sortedRows = Object.keys(grid)
     .map(Number)
     .sort((a, b) => a - b);
@@ -236,6 +238,16 @@ export function extractRateTablesFromSheet(
     }
 
     flushSegment();
+    if (verticalMergeChildGrid) {
+      for (const seg of segments) {
+        for (const row of seg.rows) {
+          const span = perKgMergeSpan(grid, verticalMergeChildGrid, c, row.rowNum, maxColIdx, allowSmallRates);
+          if (!span) continue;
+          row.to = span.to;
+          span.cells.forEach((addr) => mergedRateChildren.add(addr));
+        }
+      }
+    }
     // Scan un-matched weight rows that only contain MERGED_EMPTY vertical cells (e.g. AIR CAN 5.5-20kg, AIR EU freezing <10kg)
     if (verticalMergeChildGrid && diag) {
       for (const rNum of sortedRows) {
@@ -246,7 +258,7 @@ export function extractRateTablesFromSheet(
           const cellVal = (grid[rNum]?.[rc]?.val || '').trim();
           if (!cellVal && verticalMergeChildGrid[rNum]?.[rc]) {
             const addr = `${indexToCol(rc)}${rNum}`;
-            if (!diag.mergedEmptyCells.includes(addr)) {
+            if (!mergedRateChildren.has(addr) && !diag.mergedEmptyCells.includes(addr)) {
               diag.mergedEmptyCells.push(addr);
               diag.specialCellMarkers.push({
                 sheetName: sName,
@@ -617,7 +629,7 @@ export function extractRateTablesFromSheet(
           const colLetter = indexToCol(rc);
           if (!rateCell || !rateCell.val.trim()) {
             // Record MERGED_EMPTY without interpolating (e.g. AIR CAN 5.5-20kg, AIR EU freezing <10kg)
-            if (verticalMergeChildGrid?.[rowNum]?.[rc]) {
+            if (verticalMergeChildGrid?.[rowNum]?.[rc] && !mergedRateChildren.has(`${colLetter}${rowNum}`)) {
               const addr = `${colLetter}${rowNum}`;
               diag?.mergedEmptyCells.push(addr);
               diag?.specialCellMarkers.push({
@@ -969,4 +981,41 @@ export function extractHeavyLotColumns(
     }
   }
   return out;
+}
+
+/**
+ * Ô đơn giá /kg gộp dọc qua các dòng mức cân liên tiếp ("5,5 … 10kg" cạnh ô gộp "370.000/Kg"):
+ * cả khoảng dùng chung đơn giá đó, cước = đơn giá × số ký (đại lý trình bày gộp cho gọn).
+ * Chỉ trải khi mọi ô giá của dòng đều là ô /kg gộp xuống đúng cùng số dòng và mỗi dòng con có mức cân;
+ * ô gộp ghi tổng tiền, hoặc các cột gộp lệch nhau, vẫn để người duyệt xem (không đoán).
+ */
+function perKgMergeSpan(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  childGrid: Record<number, Record<number, boolean>>,
+  weightCol: number,
+  rowNum: number,
+  maxColIdx: number,
+  allowSmallRates: boolean,
+): { to: number; cells: string[] } | null {
+  const rateCols: number[] = [];
+  for (let rc = weightCol + 1; rc <= Math.min(maxColIdx, weightCol + 15); rc++) {
+    const val = grid[rowNum]?.[rc]?.val || '';
+    if (parseCellNumericRate(val, allowSmallRates) === null) continue;
+    if (!/\/\s*kg(?![\p{L}])/iu.test(val)) return null;
+    rateCols.push(rc);
+  }
+  if (rateCols.length === 0) return null;
+  let last = rowNum;
+  while (rateCols.every((rc) => childGrid[last + 1]?.[rc] && !(grid[last + 1]?.[rc]?.val || '').trim())) {
+    if (!parseWeightToken((grid[last + 1]?.[weightCol]?.val || '').trim())) return null;
+    last += 1;
+  }
+  if (last === rowNum) return null;
+  // Cột nào gộp dài hơn các cột khác thì không trải được cho cả dòng
+  if (rateCols.some((rc) => childGrid[last + 1]?.[rc] && !(grid[last + 1]?.[rc]?.val || '').trim())) return null;
+  const end = parseWeightToken((grid[last]?.[weightCol]?.val || '').trim());
+  if (!end) return null;
+  const cells: string[] = [];
+  for (let r = rowNum + 1; r <= last; r++) for (const rc of rateCols) cells.push(`${indexToCol(rc)}${r}`);
+  return { to: end.to, cells };
 }

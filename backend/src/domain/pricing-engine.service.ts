@@ -202,7 +202,11 @@ export class DomainPricingEngine {
       if (rounded > candidate.weightTo) continue;
       if ((candidate.rateUnit === 'PER_KG' || candidate.rateUnit === 'PER_STEP') && rounded < candidate.weightFrom) continue;
       selectedRate = candidate;
-      chargeableWeightKg = rounded;
+      // Dòng giá trọn một mốc cân ("19,5 kg", "20 kg"): hàng 19,6 kg được tính là 20 kg, cân tính cước là mốc đó
+      chargeableWeightKg =
+        candidate.rateUnit === 'PER_SHIPMENT' && candidate.weightFrom === candidate.weightTo && candidate.weightTo > rounded
+          ? candidate.weightTo
+          : rounded;
       break;
     }
 
