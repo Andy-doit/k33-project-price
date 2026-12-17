@@ -62,17 +62,18 @@ export async function answerClarification(ctx: SkillContext,
   if (!batch) {
     throw new NotFoundException('Không tìm thấy đợt bảng giá!');
   }
-  if (batch.batchStatus !== 'PENDING_REVIEW') {
-    throw new BadRequestException(
-      `Chỉ có thể trả lời bổ sung khi bảng giá ở trạng thái PENDING_REVIEW (hiện tại: ${batch.batchStatus}).`,
-    );
-  }
-
   const question = await ctx.prisma.clarificationQuestion.findFirst({
     where: { id: questionId, batchId },
   });
   if (!question) {
     throw new NotFoundException('Không tìm thấy câu hỏi làm rõ!');
+  }
+  // Quy tắc tính giá chờ đại lý trả lời vẫn chốt được sau khi duyệt, để mở khóa sheet đang bị khóa
+  const lateRuleAnswer = question.category === RULE_CATEGORY && ['APPROVED', 'ACTIVE'].includes(batch.batchStatus || '');
+  if (batch.batchStatus !== 'PENDING_REVIEW' && !lateRuleAnswer) {
+    throw new BadRequestException(
+      `Chỉ có thể trả lời bổ sung khi bảng giá ở trạng thái PENDING_REVIEW (hiện tại: ${batch.batchStatus}).`,
+    );
   }
   if (dto.expected_answered_at !== undefined && (dto.expected_answered_at ?? null) !== (question.answeredAt ?? null)) {
     const by = question.answeredBy ? `${question.answeredBy} ` : '';

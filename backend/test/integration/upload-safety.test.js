@@ -595,6 +595,17 @@ test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu m
   }
   assert(checked >= 15, `quá ít báo giá kiểm được (${checked}); lý do bị chặn: ${[...reasons].join(' | ')}`);
   assert.deepEqual(wrong, [], `báo giá lệch bảng giá: ${wrong.slice(0, 5).join(' ; ')}`);
+
+  // Bảng đã áp dụng: không sinh câu quy tắc mới (không tự khóa lại), nhưng câu đang có vẫn chốt được
+  const ruleKeys = async () => (await prisma.clarificationQuestion.findMany({ where: { batchId: batch.id, questionKey: { startsWith: 'RULE_' } } })).length;
+  const before = await ruleKeys();
+  await prisma.clarificationQuestion.deleteMany({ where: { batchId: batch.id, questionKey: 'RULE_WEIGHT_STEP:UPS' } });
+  await skill.syncAndListClarifications(batch.id);
+  assert.equal(await ruleKeys(), before - 1);
+  const late = await prisma.clarificationQuestion.findFirst({ where: { batchId: batch.id, questionKey: 'RULE_WEIGHT_STEP:AIR US' } });
+  await skill.answerClarification(batch.id, late.id, { selected_option_value: 'STEP_1', editor_name: 'QA' });
+  const usBand = await prisma.candidateItem.findFirst({ where: { batchId: batch.id, sourceSheetName: 'AIR US', rateUnit: 'PER_KG', weightFrom: { gte: 20 } } });
+  assert.equal(usBand.weightStep, 1);
 });
 
 // ---------- Ba ràng buộc giữ liệu chính xác ----------
