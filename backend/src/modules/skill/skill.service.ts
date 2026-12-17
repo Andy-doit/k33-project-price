@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { syncAndListClarifications } from './lib/clarification-sync';
+import { answerMany, listSheetRules, type RuleAnswer } from './lib/sheet-rules';
 import { splitTaxSentence, TaxCategory } from './lib/tax-sentence';
 import { AnswerPreview, SkillContext } from './lib/context';
 import { answerClarification, replayAnswers, recordAutoResolvedQuestions } from './lib/clarification-answer';
@@ -35,6 +36,14 @@ export class SkillService {
 
   public syncAndListClarifications(batchId: string) {
     return this.inBatchOrder(batchId, () => syncAndListClarifications(this.context(), batchId));
+  }
+
+  public listSheetRules(batchId: string) {
+    return this.inBatchOrder(batchId, () => listSheetRules(this.context(), batchId));
+  }
+
+  public answerMany(batchId: string, answers: RuleAnswer[], editor?: string) {
+    return this.inBatchOrder(batchId, () => answerMany(this.context(), batchId, answers, editor));
   }
 
   public splitTaxSentence(batchId: string, category: TaxCategory, text: string) {

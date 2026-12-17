@@ -55,6 +55,8 @@ export async function answerClarification(ctx: SkillContext,
     /** answered_at người trả lời đang thấy (null = chưa ai trả lời); khác trên máy chủ thì không lưu (409) */
     expected_answered_at?: string | null;
   },
+  /** sync: false khi trả lời nhiều câu liền nhau: chỉ đọc lại danh sách một lần ở cuối */
+  opts: { sync?: boolean } = {},
 ) {
   const batch = await ctx.prisma.candidateBatch.findUnique({
     where: { id: batchId },
@@ -636,7 +638,7 @@ export async function answerClarification(ctx: SkillContext,
         data: {
           status: nextQStatus,
           answerRaw: `${answerDisplay} (Áp dụng cho các sheet còn thiếu)`,
-          answerPayloadJson: JSON.stringify({ action: actionType, ...payload }),
+          answerPayloadJson: JSON.stringify({ action: actionType, ...payload, ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}) }),
           answeredBy: editor,
           answeredAt: nowIso,
           saveToSkill,
@@ -648,7 +650,7 @@ export async function answerClarification(ctx: SkillContext,
         data: {
           status: nextQStatus,
           answerRaw: answerDisplay,
-          answerPayloadJson: JSON.stringify({ action: actionType, ...payload }),
+          answerPayloadJson: JSON.stringify({ action: actionType, ...payload, ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}) }),
           answeredBy: editor,
           answeredAt: nowIso,
           saveToSkill,
@@ -657,6 +659,7 @@ export async function answerClarification(ctx: SkillContext,
     }
   }, { timeout: 30000, maxWait: 10000 });
 
+  if (opts.sync === false) return null;
   return syncAndListClarifications(ctx, batchId);
 }
 

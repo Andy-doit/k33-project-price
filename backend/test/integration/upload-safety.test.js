@@ -295,6 +295,26 @@ test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏ
   assert(rules.length > 0 && rules.every((r) => ['PENDING_REVIEW', 'NEED_REVIEW', 'HOLD'].includes(r.ruleStatus)));
   await assert.rejects(() => candidate.approveBatch(result.batchId, 'QA'));
   assert(fs.existsSync(storageDir));
+
+  // Quy tắc tính giá theo sheet: bảng đầu tiên của đại lý nên mọi sheet có giá đều mới và khóa
+  const view = await skill.listSheetRules(result.batchId);
+  assert(view.editable && view.total > 1 && view.done === 0);
+  assert(view.locked > 1 && view.sheets.every((s) => s.locked === s.is_new));
+  const [first, second] = view.sheets.filter((s) => s.locked);
+  const pick = (q) => q.options.find((o) => o.value !== 'ASK_SUPPLIER').value;
+  const res = await skill.answerMany(result.batchId, [
+    ...first.questions.map((q) => ({ question_id: q.id, selected_option_value: pick(q) })),
+    { question_id: 'khong-co', selected_option_value: 'STEP_1' },
+  ]);
+  assert.equal(res.answered, first.questions.length);
+  assert.equal(res.failed.length, 1, 'câu sai không làm hỏng các câu khác');
+  const after = await skill.listSheetRules(result.batchId);
+  const done = after.sheets.find((s) => s.sheet === first.sheet);
+  assert.equal(done.status, 'DONE');
+  assert.equal(done.locked, false);
+  assert.equal(after.locked, view.locked - 1);
+  assert(done.questions.every((q) => q.chosen_value === pick(q)), 'nhớ lựa chọn để hiện lại');
+  assert.notEqual(after.sheets.find((s) => s.sheet === second.sheet).status, 'DONE');
 });
 test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của KANGO', () => {
   const spt = parseSample('SPT').unreadCells.find((u) => u.sheetName === 'UPS - Duoi 21kg');

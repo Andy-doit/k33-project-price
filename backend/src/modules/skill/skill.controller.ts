@@ -15,9 +15,37 @@ import {
   IsString,
   IsBoolean,
   IsIn,
-  IsObject, MaxLength } from 'class-validator';
+  IsObject, MaxLength, IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { Response } from 'express';
 import { SkillService } from './skill.service';
+
+export class RuleAnswerDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(100)
+  question_id!: string;
+
+  @ApiProperty()
+  @IsString()
+  @MaxLength(100)
+  selected_option_value!: string;
+}
+
+export class AnswerManyDto {
+  @ApiProperty({ type: [RuleAnswerDto] })
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => RuleAnswerDto)
+  answers!: RuleAnswerDto[];
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  editor_name?: string;
+}
 
 export class AnswerClarificationDto {
   @ApiProperty({ required: false })
@@ -105,6 +133,18 @@ export class SkillController {
   @ApiOperation({ summary: 'Lấy bảng câu hỏi Checklist các phần còn thiếu của đợt bảng giá' })
   async getClarifications(@Param('batchId') batchId: string) {
     return this.skillService.syncAndListClarifications(batchId);
+  }
+
+  @Get('intake/batches/:batchId/sheet-rules')
+  @ApiOperation({ summary: 'Quy tắc tính giá theo từng sheet: đã chốt, còn câu nào, chờ đại lý, đang khóa' })
+  getSheetRules(@Param('batchId') batchId: string) {
+    return this.skillService.listSheetRules(batchId);
+  }
+
+  @Post('intake/batches/:batchId/clarifications/answer-many')
+  @ApiOperation({ summary: 'Trả lời nhiều câu một lần (xác nhận gợi ý, chép từ sheet giống)' })
+  answerMany(@Param('batchId') batchId: string, @Body() body: AnswerManyDto) {
+    return this.skillService.answerMany(batchId, body.answers, body.editor_name);
   }
 
   @Post('intake/batches/:batchId/clarifications/tax-preview')

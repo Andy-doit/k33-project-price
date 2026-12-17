@@ -37,6 +37,8 @@ import type {
   ReplaceMode,
   BatchClarificationsResponse,
   PartnerSkillItem,
+  RuleAnswer,
+  SheetRulesView,
 } from '@/types/pricing';
 
 export const pricingKeys = {
@@ -46,6 +48,7 @@ export const pricingKeys = {
   batchSheets: (batchId: string) => ['batch-sheets', batchId] as const,
   batchSummary: (batchId: string) => ['batch-summary', batchId] as const,
   batchClarifications: (batchId: string) => ['batch-clarifications', batchId] as const,
+  sheetRules: (batchId: string) => ['sheet-rules', batchId] as const,
   skills: (partnerId = '') => ['partner-skills', partnerId] as const,
   batchDiff: (batchId: string) => ['batch-diff', batchId] as const,
   assistant: (batchId: string) => ['assistant-summary', batchId] as const,
@@ -918,6 +921,32 @@ export function useBatchClarifications(batchId: string) {
   });
 }
 
+export function useSheetRules(batchId: string, enabled = true) {
+  return useQuery({
+    queryKey: pricingKeys.sheetRules(batchId),
+    queryFn: ({ signal }) => fetchApi<SheetRulesView>(`/api/v1/intake/batches/${batchId}/sheet-rules`, { signal }),
+    enabled: Boolean(batchId) && enabled,
+  });
+}
+
+/** Trả lời nhiều câu một lần (xác nhận gợi ý của đại lý, chép từ sheet giống, chốt cả một sheet) */
+export function useAnswerManyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, answers }: { batchId: string; answers: RuleAnswer[] }) =>
+      fetchApi<{ answered: number; failed: Array<{ question_id: string; message: string }> }>(
+        `/api/v1/intake/batches/${batchId}/clarifications/answer-many`,
+        { method: 'POST', body: JSON.stringify({ answers, editor_name: actorName() }) },
+      ),
+    onSettled: (_d, _e, vars) => {
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.sheetRules(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.assistant(vars.batchId) });
+      refreshBatchData(queryClient);
+    },
+  });
+}
+
 export interface AnswerPreview {
   preview: true;
   preview_token: string;
@@ -987,6 +1016,7 @@ export function useAnswerClarificationMutation() {
     onSuccess: (_d, vars) => {
       if (vars.preview || vars.skipRefresh) return; // xem trước chưa ghi gì; ghi cả nhóm thì tải lại một lần ở cuối
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.sheetRules(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
       void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });

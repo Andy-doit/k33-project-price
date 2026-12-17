@@ -19,6 +19,8 @@ export interface SuggestedOption {
     | 'SET_BILL_LIMIT'
     | 'SET_REMOTE_DUPLICATE';
   payload: Record<string, unknown>;
+  /** Câu trả lời có sẵn của đại lý (data/rule-presets.json): người duyệt vẫn phải xác nhận */
+  suggested?: boolean;
 }
 
 export interface SkillDefaults {

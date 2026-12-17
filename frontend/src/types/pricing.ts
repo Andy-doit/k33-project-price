@@ -655,6 +655,50 @@ export interface ClarificationSuggestedOption {
   value: string;
   action: string;
   payload: Record<string, unknown>;
+  /** Câu trả lời có sẵn của đại lý: người duyệt vẫn phải xác nhận */
+  suggested?: boolean;
+}
+
+/** Một câu trả lời trong lần trả lời nhiều câu */
+export interface RuleAnswer {
+  question_id: string;
+  selected_option_value: string;
+}
+
+export interface SheetRuleQuestion {
+  id: string;
+  kind: string;
+  question_vi: string;
+  context_vi: string | null;
+  status: string;
+  answer_raw: string | null;
+  answered_at: string | null;
+  chosen_value: string | null;
+  options: ClarificationSuggestedOption[];
+}
+
+export type SheetRuleStatus = 'OPEN' | 'WAITING_SUPPLIER' | 'DONE';
+
+export interface SheetRuleEntry {
+  sheet: string;
+  is_new: boolean;
+  locked: boolean;
+  status: SheetRuleStatus;
+  open_count: number;
+  questions: SheetRuleQuestion[];
+  copy_from: { sheet: string; answers: RuleAnswer[] } | null;
+}
+
+/** Quy tắc tính giá theo từng sheet (GET …/sheet-rules) */
+export interface SheetRulesView {
+  editable: boolean;
+  total: number;
+  done: number;
+  waiting: number;
+  locked: number;
+  suggested_answers: RuleAnswer[];
+  source_label: string | null;
+  sheets: SheetRuleEntry[];
 }
 
 export interface ClarificationQuestionItem {

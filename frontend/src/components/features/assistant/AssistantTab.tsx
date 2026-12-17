@@ -20,6 +20,7 @@ import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
+import { SheetRulesCard } from './SheetRulesCard';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
 
@@ -393,6 +394,8 @@ function AssistantChat({
             ))}
 
           {editable && plan.inline.map((q) => <QuestionCard key={q.id} batchId={batchId} question={q} index={++n} onNotify={onNotify} />)}
+
+          <SheetRulesCard batchId={batchId} onNotify={onNotify} />
 
           {editable && (plan.detail.length > 0 || detailBlockers.length > 0) && (
             <div className={`space-y-3 ${CARD}`}>

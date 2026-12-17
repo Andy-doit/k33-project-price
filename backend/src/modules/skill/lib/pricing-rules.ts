@@ -73,7 +73,7 @@ function presetFor(preset: PartnerPreset | null, sheet: string, kind: PresetKind
 function withPreset(options: SuggestedOption[], value: string | undefined, source: string | undefined): SuggestedOption[] {
   const chosen = value ? options.find((o) => o.value === value) : undefined;
   if (!chosen || !source) return options;
-  return [{ ...chosen, label: `${chosen.label} (${source})` }, ...options.filter((o) => o !== chosen)];
+  return [{ ...chosen, label: `${chosen.label} (${source})`, suggested: true }, ...options.filter((o) => o !== chosen)];
 }
 
 const askOption = (action: SuggestedOption['action'], payload: Record<string, unknown>): SuggestedOption => ({

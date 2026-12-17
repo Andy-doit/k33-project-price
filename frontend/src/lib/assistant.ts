@@ -61,9 +61,10 @@ export function planQuestions(questions: ClarificationQuestionItem[]): QuestionP
 /** Câu trả lời gõ tay được: cần AI diễn giải và người dùng bấm xác nhận */
 export const acceptsFreeText = (q: ClarificationQuestionItem) => q.category !== 'EFFECTIVE_DATE' && !isCheckOnly(q);
 
-/** Câu đã trả lời (người hoặc tự điền theo lần trước), mới nhất trước, để xem lại và sửa trước khi duyệt */
+/** Câu đã trả lời (người hoặc tự điền theo lần trước), mới nhất trước, để xem lại và sửa trước khi duyệt; quy tắc tính giá xem ở thẻ riêng theo sheet */
 export function answeredQuestions(questions: ClarificationQuestionItem[]): ClarificationQuestionItem[] {
   return questions
+    .filter((q) => q.category !== 'PRICING_RULE')
     .filter((q) => q.status === 'ANSWERED' || q.status === 'AUTO_RESOLVED_BY_SKILL')
     .sort((a, b) => (b.answered_at || '').localeCompare(a.answered_at || ''));
 }

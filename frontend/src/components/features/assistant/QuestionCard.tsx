@@ -111,6 +111,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
               variant="secondary"
               type="button"
               disabled={busy}
+              className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               onClick={() =>
                 void send({ batchId, questionId: question.id, selected_option_value: option.value }, `Đã ghi: ${option.label}`)
               }
