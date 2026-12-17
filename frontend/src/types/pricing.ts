@@ -869,3 +869,22 @@ export interface ExpiringTable {
   expired: boolean;
   days_left: number;
 }
+
+/** Basic All-in của một dịch vụ trong bảng giá (giá vốn): cước gốc + PPXD + phụ phí bắt buộc đã duyệt + VAT */
+export interface BasicAllinView {
+  services: Array<{ service_code: string; sheet: string; service_name: string; dest_zone: string; region: string; rows: number }>;
+  selected: string | null;
+  currency: string | null;
+  rows: Array<{
+    weight_label: string;
+    base: number | null;
+    fuel: number | null;
+    other: number | null;
+    vat: number | null;
+    allin: number | null;
+    lock_reason: string | null;
+    cell: string | null;
+  }>;
+  fees_used: string[];
+  fees_pending: number;
+}

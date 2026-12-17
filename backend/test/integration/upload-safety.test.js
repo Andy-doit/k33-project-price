@@ -683,6 +683,26 @@ test('chưa rõ VAT: chọn hỏi đại lý thì chốt được, dữ liệu g
   assert.match(result.unquotable_reason, /VAT/);
 });
 
+test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có điều kiện và phí chưa duyệt không cộng; thiếu VAT thì ghi lý do', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'APPROVED', commodityCode: 'DOC', commodityNameVi: 'Phí chứng từ', surchargeAmount: 30000 });
+  await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'PENDING_REVIEW', commodityCode: 'NEW', surchargeAmount: 50000 });
+  await addRule(id, { ruleCategory: 'COMMODITY', ruleStatus: 'APPROVED', commodityCode: 'BATTERY', surchargeAmount: 90000 });
+  const r = await quote.basicAllin(id);
+  assert.equal(r.selected, id);
+  const [row] = r.rows;
+  assert.deepEqual([row.base, row.fuel, row.other], [100000, 0, 30000]);
+  assert.equal(row.vat, 10400);
+  assert.equal(row.allin, 140400);
+  assert.deepEqual(r.fees_used, ['Phí chứng từ']);
+  assert.equal(r.fees_pending, 1);
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'UNKNOWN', vatRatePercent: null } });
+  const locked = (await quote.basicAllin(id)).rows[0];
+  assert.equal(locked.allin, null);
+  assert.match(locked.lock_reason, /VAT/);
+});
+
 test('vùng xa đọc được tiền vẫn phải có người duyệt cả nhóm', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const remote = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'REMOTE_ZIPCODE', commodityCode: 'ZIP', surchargeAmount: 200000, zoneType: 'DAS', sourceSheetName: 'TEST' });

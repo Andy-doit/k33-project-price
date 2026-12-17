@@ -182,3 +182,43 @@ export function similarSheet(target: SheetStep, sheets: SheetStep[]): SheetStep 
 }
 
 export const isAskSupplier = (value?: string) => value === ASK_SUPPLIER;
+
+/** Câu đã chọn "Chưa rõ – hỏi đại lý": gom lại để gửi đại lý một lần */
+export interface SupplierQuestion {
+  id: string;
+  sheet: string | null;
+  text: string;
+}
+
+const waitsForSupplier = (q: Q) => {
+  if (q.status !== 'ANSWERED') return false;
+  const value = String(q.answer_payload?.option_value ?? '');
+  return value === ASK_SUPPLIER || HOLDS.includes(value) || value.startsWith('FX_WAIT');
+};
+
+/** Bỏ tiền tố 'Sheet "X": ' và các chữ kỹ thuật trong ngoặc, giữ câu hỏi dễ đọc cho đại lý */
+const plain = (text: string) =>
+  text
+    .replace(/^Sheet\s+"[^"]*"\s*:?\s*/i, '')
+    .replace(/\s*\((?:INCLUDED|EXCL|UNKNOWN)\)/g, '')
+    .trim();
+
+export function supplierQuestions(questions: Q[]): SupplierQuestion[] {
+  return questions.filter(waitsForSupplier).map((q) => {
+    const value = String(q.answer_payload?.option_value ?? '');
+    let text = plain(q.question_vi);
+    if (value === FUEL_HOLD) text = 'Giá đã gồm phụ phí xăng dầu (PPXD) chưa? Nếu chưa thì thu thêm bao nhiêu %?';
+    else if (value === VAT_HOLD) text = 'Giá đã gồm VAT chưa? Nếu chưa thì cộng bao nhiêu %?';
+    else if (value === ASK_SUPPLIER) {
+      const choices = q.suggested_options.filter((o) => o.value !== ASK_SUPPLIER).map((o) => plain(o.label).replace(/\s*\(theo [^)]*\)$/, ''));
+      if (choices.length > 0) text = `${text} (${choices.join(' / ')})`;
+    }
+    return { id: q.id, sheet: q.target_sheet, text };
+  });
+}
+
+/** Đoạn chữ dán thẳng vào Zalo/email cho đại lý */
+export function supplierMessage(partnerName: string, filename: string, list: SupplierQuestion[]): string {
+  const lines = list.map((x, i) => `${i + 1}. ${x.sheet ? `Sheet ${x.sheet}: ` : ''}${x.text}`);
+  return [`Chào ${partnerName}, bên em cần xác nhận thêm về bảng giá "${filename}":`, ...lines, 'Cảm ơn anh/chị.'].join('\n');
+}

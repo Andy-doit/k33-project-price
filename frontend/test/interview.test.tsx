@@ -61,7 +61,7 @@ describe('hỏi theo từng sheet', () => {
     const vatHold = { label: 'Chưa rõ – hỏi đại lý', value: 'VAT_HOLD', action: 'SET_VAT', payload: { vat_status: 'UNKNOWN' } };
     const open = q({ question_key: 'SHEET_VAT:AIR C', category: 'VAT', target_sheet: 'AIR C', suggested_options: [vatHold] });
     expect(toAnswer(open, { mode: 'HOLD' })).toEqual({ question_id: 'SHEET_VAT:AIR C', selected_option_value: 'VAT_HOLD' });
-    const held = { ...open, status: 'ANSWERED', answer_payload: { option_value: 'VAT_HOLD', vat_status: 'UNKNOWN' } };
+    const held = q({ ...open, status: 'ANSWERED', answer_payload: { option_value: 'VAT_HOLD', vat_status: 'UNKNOWN' } });
     expect(defaultChoice(held)).toEqual({ mode: 'HOLD', rate: '' });
     expect(buildInterview([held]).sheets[0].status).toBe('WAITING_SUPPLIER');
   });
@@ -99,5 +99,22 @@ describe('thẻ hỏi theo sheet', () => {
       { question_id: 'SHEET_VAT:AIR B', payload: { vat_status: 'EXCL', vat_rate_percent: 8 } },
       { question_id: 'RULE_WEIGHT_STEP:AIR B', selected_option_value: 'STEP_HALF' },
     ]);
+  });
+});
+
+describe('câu cần hỏi đại lý', () => {
+  it('gom câu chọn "hỏi đại lý" (quy tắc, PPXD, VAT), viết lại cho đại lý đọc được', async () => {
+    const { supplierQuestions, supplierMessage } = await import('@/lib/interview');
+    const list = supplierQuestions([
+      q({ question_key: 'RULE_WEIGHT_STEP:AIR B', category: 'PRICING_RULE', target_sheet: 'AIR B', status: 'ANSWERED',
+        question_vi: 'Sheet "AIR B": hàng trên 20 kg làm tròn thế nào?', suggested_options: stepOptions, answer_payload: { option_value: 'ASK_SUPPLIER' } }),
+      q({ question_key: 'SHEET_FUEL:AIR C', category: 'FUEL', target_sheet: 'AIR C', status: 'ANSWERED', answer_payload: { option_value: 'FUEL_HOLD' } }),
+      q({ question_key: 'SHEET_VAT:AIR A', category: 'VAT', target_sheet: 'AIR A', status: 'ANSWERED', answer_payload: { vat_status: 'EXCL', vat_rate_percent: 8 } }),
+    ]);
+    expect(list.map((x) => [x.sheet, x.text])).toEqual([
+      ['AIR B', 'hàng trên 20 kg làm tròn thế nào? (Làm tròn 1 kg / Làm tròn 0,5 kg)'],
+      ['AIR C', 'Giá đã gồm phụ phí xăng dầu (PPXD) chưa? Nếu chưa thì thu thêm bao nhiêu %?'],
+    ]);
+    expect(supplierMessage('NCC thử', 'thu.xlsx', list)).toContain('2. Sheet AIR C: Giá đã gồm');
   });
 });

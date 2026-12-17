@@ -228,6 +228,12 @@ export class QuoteController {
     return this.quoteService.getSnapshotByCode(code);
   }
 
+  @Get('basic-allin/:batchId')
+  @ApiOperation({ summary: 'Basic All-in theo dịch vụ của một bảng giá (cước gốc, PPXD, phụ phí bắt buộc đã duyệt, VAT)' })
+  async basicAllin(@Param('batchId') batchId: string, @Query('service') service?: string) {
+    return this.quoteService.basicAllin(batchId, service?.trim() || undefined);
+  }
+
   @Post('simulate')
   @ApiOperation({ summary: 'Mô phỏng báo giá thực tế 3 cấp độ (DA-CP03)' })
   async simulate(@Body() dto: SimulateQuoteDto) {

@@ -39,6 +39,7 @@ import type {
   PartnerSkillItem,
   RuleAnswer,
   SheetRulesView,
+  BasicAllinView,
 } from '@/types/pricing';
 
 export const pricingKeys = {
@@ -49,6 +50,7 @@ export const pricingKeys = {
   batchSummary: (batchId: string) => ['batch-summary', batchId] as const,
   batchClarifications: (batchId: string) => ['batch-clarifications', batchId] as const,
   sheetRules: (batchId: string) => ['sheet-rules', batchId] as const,
+  basicAllin: (batchId: string, service: string) => ['basic-allin', batchId, service] as const,
   skills: (partnerId = '') => ['partner-skills', partnerId] as const,
   batchDiff: (batchId: string) => ['batch-diff', batchId] as const,
   assistant: (batchId: string) => ['assistant-summary', batchId] as const,
@@ -929,6 +931,17 @@ export function useSheetRules(batchId: string, enabled = true) {
   });
 }
 
+/** Basic All-in của một dịch vụ; service rỗng thì máy chủ chọn dịch vụ đầu tiên */
+export function useBasicAllin(batchId: string, service: string, enabled = true) {
+  return useQuery({
+    queryKey: pricingKeys.basicAllin(batchId, service),
+    queryFn: ({ signal }) =>
+      fetchApi<BasicAllinView>(`/api/v1/quotes/basic-allin/${batchId}${service ? `?service=${encodeURIComponent(service)}` : ''}`, { signal }),
+    enabled: Boolean(batchId) && enabled,
+    placeholderData: (prev) => prev,
+  });
+}
+
 /** Trả lời nhiều câu một lần (xác nhận gợi ý của đại lý, chép từ sheet giống, chốt cả một sheet) */
 export function useAnswerManyMutation() {
   const queryClient = useQueryClient();
@@ -940,6 +953,7 @@ export function useAnswerManyMutation() {
       ),
     onSettled: (_d, _e, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.sheetRules(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['basic-allin', vars.batchId] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.assistant(vars.batchId) });
       refreshBatchData(queryClient);
@@ -1017,6 +1031,7 @@ export function useAnswerClarificationMutation() {
       if (vars.preview || vars.skipRefresh) return; // xem trước chưa ghi gì; ghi cả nhóm thì tải lại một lần ở cuối
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.sheetRules(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: ['basic-allin', vars.batchId] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['batch-items'] });
       void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });

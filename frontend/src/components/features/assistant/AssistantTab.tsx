@@ -21,8 +21,10 @@ import type { ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { SheetInterview } from './SheetInterview';
+import { SupplierQuestionsCard } from './SupplierQuestionsCard';
+import { BasicAllinCard } from './BasicAllinCard';
 import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
-import { buildInterview } from '@/lib/interview';
+import { buildInterview, supplierQuestions } from '@/lib/interview';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
 
@@ -337,6 +339,7 @@ function AssistantChat({
 
   const questions = clar.data?.questions ?? [];
   const interview = buildInterview(questions, rules.data);
+  const askSupplier = supplierQuestions(questions);
   // Câu theo sheet xem lại ở từng sheet; ở đây chỉ còn câu chung của file
   const answered = answeredQuestions(questions).filter((q) => !q.target_sheet || q.question_key.startsWith('REMOTE_ZIP_GROUP:'));
   const findings = pendingFindings(batchSummary.data);
@@ -492,6 +495,15 @@ function AssistantChat({
               </ul>
             </details>
           )}
+
+          <SupplierQuestionsCard
+            list={askSupplier}
+            partnerName={s.partner_name || 'đại lý'}
+            filename={s.source_filename || ''}
+            onNotify={onNotify}
+          />
+
+          <BasicAllinCard batchId={batchId} />
 
           {(s.ready_to_approve || s.batch_status === 'APPROVED') && (
             <ApproveCard summary={s} onNotify={onNotify} onActivated={() => void refetch()} />

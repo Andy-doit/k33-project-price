@@ -1794,6 +1794,112 @@ export class QuoteService {
     };
   }
 
+  /**
+   * Basic All-in của một bảng (chưa duyệt cũng xem được), theo mẫu anh Khoa:
+   * Kg | Cước gốc | PPXD | Phí khác | VAT | All-in. Chạy đúng bộ tính báo giá cho từng mức cân.
+   * "Phí khác" chỉ gồm phụ phí bắt buộc đã duyệt có số tiền; phí có điều kiện (vùng xa, mặt hàng) để ở Final All-in.
+   * Thiếu thông tin nào thì dòng đó ghi lý do, không ra số.
+   */
+  async basicAllin(batchId: string, serviceCode?: string) {
+    const batch = await this.prisma.candidateBatch.findUnique({ where: { id: batchId }, select: { id: true, receiptId: true } });
+    if (!batch) throw new NotFoundException('Không tìm thấy bảng giá.');
+    const raw = await this.prisma.candidateItem.findMany({
+      where: { batchId, ruleCheckStatus: { not: 'ERROR' } },
+      include: { batch: { select: { p0HandoffId: true, versionNumber: true, parserVersion: true, receiptId: true, batchStatus: true } } },
+      orderBy: [{ sourceSheetName: 'asc' }, { serviceCode: 'asc' }, { weightFrom: 'asc' }],
+    });
+    const services = new Map<string, { service_code: string; sheet: string; service_name: string; dest_zone: string; region: string; rows: number }>();
+    for (const r of raw) {
+      if (r.rateUnit === 'PER_CBM') continue;
+      const s = services.get(r.serviceCode);
+      if (s) s.rows += 1;
+      else services.set(r.serviceCode, {
+        service_code: r.serviceCode, sheet: r.sourceSheetName || '', service_name: r.serviceName || r.serviceCode,
+        dest_zone: r.destZone || '', region: r.regionCode || '', rows: 1,
+      });
+    }
+    const list = Array.from(services.values());
+    const selected = serviceCode && services.has(serviceCode) ? serviceCode : list[0]?.service_code;
+    const fees = await this.prisma.surchargeRule.findMany({
+      where: { receiptId: batch.receiptId, ruleCategory: 'MANDATORY_FEE' },
+      orderBy: [{ sourceRowIndex: 'asc' }, { commodityCode: 'asc' }],
+    });
+    const approved = fees.filter((f) => f.ruleStatus === 'APPROVED' || f.ruleStatus === 'ACTIVE');
+    const mandatory: MandatoryFeeModel[] = approved.map((f) => ({
+      partnerId: f.partnerId,
+      receiptId: f.receiptId,
+      serviceCode: f.serviceCode,
+      ruleCategory: f.ruleCategory,
+      ruleStatus: f.ruleStatus,
+      combinationMode: f.combinationMode,
+      commodityCode: f.commodityCode || 'FEE',
+      commodityNameVi: f.commodityNameVi || f.commodityCode || 'Phụ phí bắt buộc',
+      targetRegion: f.targetRegion,
+      surchargeAmount: f.surchargeAmount,
+      surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
+      minSurchargeAmount: f.minSurchargeAmount ?? null,
+      sourceSheetName: f.sourceSheetName || undefined,
+      sourceRowIndex: f.sourceRowIndex || undefined,
+      notes: f.notes || undefined,
+    }));
+    if (!selected) return { services: list, selected: null, currency: null, rows: [], fees_used: [], fees_pending: 0 };
+
+    const today = vnToday();
+    const svcRaw = raw.filter((r) => r.serviceCode === selected && r.rateUnit !== 'PER_CBM');
+    const rates = await this.applyActiveFuelRules(svcRaw.map((r) => this.mapRawCandidateItem(r)), today);
+    const sheet = rates[0].provenance.sheetName || '';
+    const fxFor = await this.fxForServices([batchId], await this.loadActiveFxRatesMap());
+    const sum = (items: Array<{ code: string; amount: number; status: string }>, test: (code: string) => boolean) =>
+      items.filter((b) => test(b.code) && b.status === 'CHARGED').reduce((n, b) => n + b.amount, 0);
+    const feesUsed = new Set<string>();
+    const rows = rates.map((rate) => {
+      // Mức cân lẻ (0,5 / 1 / 1,5…) tính đúng mức đó; khoảng (21–44, 300 trở lên) tính tại mức đầu và ghi rõ
+      const band = rate.weightFrom > 0 && rate.weightTo - rate.weightFrom > 0.5;
+      const weight = band ? rate.weightFrom : rate.weightTo;
+      const kg = (v: number) => v.toLocaleString('vi-VN');
+      const label = !band
+        ? kg(weight)
+        : rate.weightTo >= 9999
+          ? `${kg(rate.weightFrom)} (từ ${kg(rate.weightFrom)} kg trở lên)`
+          : `${kg(rate.weightFrom)} (khoảng ${kg(rate.weightFrom)}–${kg(rate.weightTo)} kg)`;
+      try {
+        const res = this.engine.calculateQuote(
+          { serviceCode: selected, region: rate.regionCode, weightKg: weight, requireVat: true, shipDate: today },
+          [rate], [], new Map(), mandatory,
+          { fxRates: fxFor(batchId, sheet), isOpsConfirmedBatch: false, skipRemoteZipCheck: true, partnerHasRemoteCatalog: false },
+        );
+        const breakdown = res.breakdown as Array<{ code: string; labelVi: string; amount: number; status: string }>;
+        for (const b of breakdown) if (b.code.startsWith('MANDATORY_') && b.status === 'CHARGED') feesUsed.add(b.labelVi);
+        const vat = breakdown.find((b) => b.code === 'TAX_VAT');
+        return {
+          weight_label: label,
+          base: res.level1RawRate,
+          fuel: sum(breakdown, (c) => c === 'FUEL_SURCHARGE'),
+          other: sum(breakdown, (c) => c.startsWith('MANDATORY_')),
+          vat: vat && vat.status !== 'UNKNOWN' ? vat.amount : null,
+          allin: res.isQuotable ? res.level3FinalAllin ?? null : null,
+          lock_reason: res.isQuotable ? null : res.unquotableReason || 'Chưa tính được',
+          cell: rate.provenance.cellAddress || null,
+        };
+      } catch (e) {
+        return { weight_label: label, base: rate.baseRate, fuel: null, other: null, vat: null, allin: null,
+          lock_reason: e instanceof Error ? e.message : 'Chưa tính được', cell: rate.provenance.cellAddress || null };
+      }
+    });
+    const pending = fees.filter(
+      (f) => !approved.includes(f) && f.ruleStatus !== 'HOLD' && f.ruleStatus !== 'REJECTED' &&
+        (!f.sourceSheetName || f.sourceSheetName.toLowerCase() === sheet.toLowerCase()),
+    ).length;
+    return {
+      services: list,
+      selected,
+      currency: rates[0].currency || 'VND',
+      rows,
+      fees_used: Array.from(feesUsed),
+      fees_pending: pending,
+    };
+  }
+
   async listSnapshots(search = '') {
     const where: Record<string, unknown> = {};
     if (search.trim()) {
