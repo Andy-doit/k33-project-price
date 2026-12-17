@@ -664,6 +664,25 @@ test('chưa biết PPXD: chỉ chốt được khi chọn giữ khóa, dữ li�
   assert.match(result.unquotable_reason, /PPXD/);
 });
 
+test('chưa rõ VAT: chọn hỏi đại lý thì chốt được, dữ liệu giữ UNKNOWN và không ra báo giá', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'UNKNOWN', vatRatePercent: null } });
+  const questions = await skill.syncAndListClarifications(id);
+  for (const q of questions.questions.filter((x) => x.status === 'OPEN' && x.question_key !== 'SHEET_VAT:TEST')) {
+    await prisma.clarificationQuestion.update({ where: { id: q.id }, data: { status: 'SKIPPED' } });
+  }
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /câu hỏi bắt buộc|chưa xác minh/);
+  const vat = questions.questions.find((x) => x.question_key === 'SHEET_VAT:TEST');
+  assert(vat.suggested_options.some((o) => o.value === 'VAT_HOLD'));
+  await answer(id, vat.id, 'VAT_HOLD');
+  await candidate.approveBatch(id, 'QA');
+  const item = await prisma.candidateItem.findFirst({ where: { batchId: id } });
+  assert.equal(item.vatStatus, 'UNKNOWN');
+  const result = await simulate(id, { batchId: id });
+  assert.equal(result.is_quotable, false);
+  assert.match(result.unquotable_reason, /VAT/);
+});
+
 test('vùng xa đọc được tiền vẫn phải có người duyệt cả nhóm', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const remote = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'REMOTE_ZIPCODE', commodityCode: 'ZIP', surchargeAmount: 200000, zoneType: 'DAS', sourceSheetName: 'TEST' });

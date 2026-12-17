@@ -56,6 +56,15 @@ describe('hỏi theo từng sheet', () => {
     expect(copied).toEqual({ 'SHEET_VAT:AIR B': { mode: 'EXCL', rate: '8' }, 'RULE_WEIGHT_STEP:AIR B': { value: 'STEP_HALF' } });
     expect(toAnswer(b.open[0], copied['SHEET_VAT:AIR B'])).toEqual({ question_id: 'SHEET_VAT:AIR B', payload: { vat_status: 'EXCL', vat_rate_percent: 8 } });
   });
+
+  it('VAT "chưa rõ – hỏi đại lý" gửi VAT_HOLD, sheet thành chờ đại lý, câu đã trả lời mở lại đúng lựa chọn', () => {
+    const vatHold = { label: 'Chưa rõ – hỏi đại lý', value: 'VAT_HOLD', action: 'SET_VAT', payload: { vat_status: 'UNKNOWN' } };
+    const open = q({ question_key: 'SHEET_VAT:AIR C', category: 'VAT', target_sheet: 'AIR C', suggested_options: [vatHold] });
+    expect(toAnswer(open, { mode: 'HOLD' })).toEqual({ question_id: 'SHEET_VAT:AIR C', selected_option_value: 'VAT_HOLD' });
+    const held = { ...open, status: 'ANSWERED', answer_payload: { option_value: 'VAT_HOLD', vat_status: 'UNKNOWN' } };
+    expect(defaultChoice(held)).toEqual({ mode: 'HOLD', rate: '' });
+    expect(buildInterview([held]).sheets[0].status).toBe('WAITING_SUPPLIER');
+  });
 });
 
 beforeAll(() => {

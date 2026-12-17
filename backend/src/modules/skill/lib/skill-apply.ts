@@ -102,6 +102,9 @@ export async function applySkillToParsedData(ctx: SkillContext,
   }
   const remoteKeys = remoteGroupKeys(parseOutput.surcharges);
   let decisionsReused = 0;
+  // Dòng mã ZIP vùng xa đếm riêng theo nhóm: một nhóm có thể có hàng nghìn mã
+  let zipRowsReused = 0;
+  const zipGroupsReused = new Set<string>();
   for (const sur of parseOutput.surcharges) {
     const key = sur.ruleCategory === 'REMOTE_ZIPCODE' ? remoteKeys.get(remoteGroupId(sur))?.key : ruleMemoryKey(sur);
     const decided = key ? decisions.get(key) : undefined;
@@ -113,7 +116,10 @@ export async function applySkillToParsedData(ctx: SkillContext,
         if (sur.ruleCategory !== 'REMOTE_ZIPCODE') {
           sur.notes = `${sur.notes || ''} [Áp từ ${skill.skillCode}: câu và số tiền giữ nguyên, lần trước ${ruleStatus === 'HOLD' ? 'giữ' : 'đã duyệt'}]`.trim();
         }
-        decisionsReused += 1;
+        if (sur.ruleCategory === 'REMOTE_ZIPCODE') {
+          zipRowsReused += 1;
+          zipGroupsReused.add(key!);
+        } else decisionsReused += 1;
         continue;
       }
     }
@@ -144,6 +150,6 @@ export async function applySkillToParsedData(ctx: SkillContext,
     itemsAutoFilled,
     surchargesAutoFilled,
     autoResolvedEntries,
-    summaryVi: `Đã áp dụng ${skill.skillCode}: tự điền ${itemsAutoFilled} dòng cước; ${surchargesAutoFilled} phụ phí có gợi ý từ lần trước, vẫn phải duyệt; ${decisionsReused} khoản giữ nguyên nội dung nên áp lại quyết định cũ.`,
+    summaryVi: `Đã áp dụng ${skill.skillCode}: tự điền ${itemsAutoFilled} dòng cước; ${surchargesAutoFilled} phụ phí có gợi ý từ lần trước, vẫn phải duyệt; ${decisionsReused} phụ phí giữ nguyên nội dung nên áp lại quyết định cũ${zipRowsReused > 0 ? `; ${zipGroupsReused.size} nhóm vùng xa (${zipRowsReused.toLocaleString('vi-VN')} mã ZIP) áp lại quyết định cũ` : ''}.`,
   };
 }

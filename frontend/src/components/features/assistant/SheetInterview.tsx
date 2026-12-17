@@ -15,6 +15,7 @@ import {
   type Choice,
   type Interview,
   type SheetStep,
+  holdValue,
 } from '@/lib/interview';
 import type { ClarificationQuestionItem, RuleAnswer, SheetRulesView, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
@@ -260,10 +261,12 @@ function SheetRow({ batchId, step, similar, open, showNew, editable, busy, onTog
   );
 }
 
-/** VAT hoặc PPXD của một sheet: đã gồm / cộng thêm % / (PPXD) chưa biết, giữ khóa */
+/** VAT hoặc PPXD của một sheet: đã gồm / cộng thêm % / chưa rõ – hỏi đại lý, giữ khóa */
 function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: Choice) => void }) {
   const fuel = q.question_key.startsWith('SHEET_FUEL:');
   const name = fuel ? 'Phụ phí xăng dầu (PPXD)' : 'VAT';
+  // Máy chủ cũ chưa có lựa chọn giữ khóa cho VAT thì không hiện
+  const canHold = q.suggested_options.some((o) => o.value === holdValue(q));
   const rate = Number((choice.rate ?? '').replace(',', '.'));
   const badRate = choice.mode === 'EXCL' && (choice.rate ?? '').trim() !== '' && !(rate >= 0 && rate <= 100);
   return (
@@ -275,7 +278,7 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
           <option value="">Chưa chọn</option>
           <option value="INCLUDED">Đã gồm trong giá</option>
           <option value="EXCL">Cộng thêm %</option>
-          {fuel && <option value="HOLD">Chưa rõ – hỏi đại lý, giữ khóa</option>}
+          {canHold && <option value="HOLD">Chưa rõ – hỏi đại lý, giữ khóa</option>}
         </Select>
         {choice.mode === 'EXCL' && (
           <Input

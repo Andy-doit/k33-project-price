@@ -437,7 +437,8 @@ export async function answerClarification(ctx: SkillContext,
             : null;
       assertPercent(nextVat, nextVatPct);
 
-      const targetItems = await tx.candidateItem.findMany({
+      // "Chưa rõ" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được
+      const targetItems = nextVat === 'UNKNOWN' ? [] : await tx.candidateItem.findMany({
         // Trả lời cho đúng một sheet được ghi đè sheet đó; áp rộng hơn chỉ điền dòng còn thiếu
         where: buildAnswerScope(ctx, batchId, question.targetSheet, Boolean(dto.apply_to_all_same_category), [
           { vatStatus: 'UNKNOWN' },

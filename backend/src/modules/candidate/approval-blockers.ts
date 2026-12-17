@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { OPTIONAL_RULE_FILTERS, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
-import { heldFuelSheets } from '@domain/fuel-hold';
+import { heldTaxSheets } from '@domain/fuel-hold';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { loadPriceChanges } from './price-change';
 
@@ -90,16 +90,16 @@ export async function listApprovalBlockers(
     });
   }
 
-  const heldSheets = heldFuelSheets(
-    await db.clarificationQuestion.findMany({ where: { batchId: id, category: 'FUEL' } }),
-  );
+  const taxQuestions = await db.clarificationQuestion.findMany({ where: { batchId: id, category: { in: ['FUEL', 'VAT'] } } });
+  const heldSheets = heldTaxSheets(taxQuestions, 'FUEL');
+  const heldVatSheets = heldTaxSheets(taxQuestions, 'VAT');
   const unverifiedCount = await db.candidateItem.count({
     where: {
       batchId: id,
       OR: [
         { fuelStatus: 'UNKNOWN', sourceSheetName: { notIn: heldSheets } },
         { fuelStatus: 'EXCL', fuelRatePercent: null },
-        { vatStatus: 'UNKNOWN' },
+        { vatStatus: 'UNKNOWN', sourceSheetName: { notIn: heldVatSheets } },
         { vatStatus: 'EXCL', vatRatePercent: null },
       ],
     },

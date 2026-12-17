@@ -6,7 +6,7 @@ import { newSheetsOf } from '@modules/candidate/sheet-novelty';
 import { previousSheetAnswers, withPreviousAnswer } from './previous-answer';
 import { NotFoundException } from '@nestjs/common';
 import { decodeParserMeta } from '@modules/intake/intake.service';
-import { FUEL_HOLD_VALUE } from '@domain/fuel-hold';
+import { FUEL_HOLD_VALUE, VAT_HOLD_VALUE } from '@domain/fuel-hold';
 import { isUnreviewedRule } from '@domain/rule-review';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -365,6 +365,12 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           value: 'VAT_EXCL_0',
           action: 'SET_VAT',
           payload: { vat_status: 'EXCL', vat_rate_percent: 0 },
+        },
+        {
+          label: 'Chưa rõ – hỏi đại lý, giữ khóa sheet này, không báo giá',
+          value: VAT_HOLD_VALUE,
+          action: 'SET_VAT',
+          payload: { vat_status: 'UNKNOWN' },
         },
       ], previous.get(`SHEET_VAT:${sheetName}`), onlyVatRate),
       isResolvedNow: stats.unknownVat === 0,

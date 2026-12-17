@@ -38,6 +38,10 @@ const RULE = /^RULE_/;
 const REMOTE = /^REMOTE_ZIP_GROUP:/;
 const TAX = /^SHEET_(FUEL|VAT):/;
 export const FUEL_HOLD = 'FUEL_HOLD';
+export const VAT_HOLD = 'VAT_HOLD';
+const HOLDS = [FUEL_HOLD, VAT_HOLD];
+/** Giá trị "Chưa rõ – hỏi đại lý, giữ khóa" của câu thuế này */
+export const holdValue = (q: Q) => (q.question_key.startsWith('SHEET_FUEL:') ? FUEL_HOLD : VAT_HOLD);
 const ASK_SUPPLIER = 'ASK_SUPPLIER';
 
 export const kindOf = (q: Pick<Q, 'question_key'>): StepKind =>
@@ -84,7 +88,7 @@ export function buildInterview(questions: Q[], rules?: SheetRulesView | null): I
     const info = rules?.sheets.find((r) => r.sheet === s.sheet);
     s.isNew = info?.is_new ?? false;
     s.locked = info?.locked ?? false;
-    const waiting = info?.status === 'WAITING_SUPPLIER' || s.answered.some((q) => q.answer_payload?.option_value === FUEL_HOLD);
+    const waiting = info?.status === 'WAITING_SUPPLIER' || s.answered.some((q) => HOLDS.includes(String(q.answer_payload?.option_value ?? '')));
     s.status = s.open.length > 0 ? 'OPEN' : waiting ? 'WAITING_SUPPLIER' : 'DONE';
     // Câu chọn nhanh (thuế, quy tắc) lên trước, câu cần xem ô gốc ở sau
     const order: Record<StepKind, number> = { tax: 0, rule: 1, card: 2 };
@@ -123,7 +127,7 @@ export function defaultChoice(q: Q): Choice {
 }
 
 function choiceFromPayload(q: Q, payload: Record<string, unknown>): Choice {
-  if (payload.option_value === FUEL_HOLD) return { mode: 'HOLD', rate: '' };
+  if (HOLDS.includes(String(payload.option_value ?? ''))) return { mode: 'HOLD', rate: '' };
   const key = taxKey(q);
   const status = payload[`${key}_status`];
   if (status !== 'INCLUDED' && status !== 'EXCL') return { mode: '', rate: '' };
@@ -139,7 +143,7 @@ export function isComplete(q: Q, c: Choice): boolean {
 
 export function toAnswer(q: Q, c: Choice): RuleAnswer {
   if (kindOf(q) === 'rule') return { question_id: q.id, selected_option_value: c.value };
-  if (c.mode === 'HOLD') return { question_id: q.id, selected_option_value: FUEL_HOLD };
+  if (c.mode === 'HOLD') return { question_id: q.id, selected_option_value: holdValue(q) };
   const key = taxKey(q);
   const rate = c.mode === 'EXCL' ? Number((c.rate ?? '').replace(',', '.')) : 0;
   return { question_id: q.id, payload: { [`${key}_status`]: c.mode, [`${key}_rate_percent`]: rate } };
@@ -157,7 +161,7 @@ export function copyFrom(target: SheetStep, source: SheetStep): Record<string, C
       if (typeof value === 'string' && q.suggested_options.some((o) => o.value === value)) out[q.id] = { value };
     } else {
       const choice = choiceFromPayload(q, from.answer_payload);
-      if (choice.mode && !(choice.mode === 'HOLD' && taxKey(q) === 'vat')) out[q.id] = choice;
+      if (choice.mode && !(choice.mode === 'HOLD' && !q.suggested_options.some((o) => o.value === holdValue(q)))) out[q.id] = choice;
     }
   }
   return out;
