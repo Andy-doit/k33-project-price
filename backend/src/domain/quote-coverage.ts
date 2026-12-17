@@ -43,6 +43,8 @@ export interface CoverageContext {
   dimUnknownSheets: string[];
   /** Giới hạn cân/kiện, cân/bill ghi trong file */
   limitRules?: Array<LimitRule & { commodityNameVi?: string | null; tiersJson?: string | null; serviceCode?: string | null }>;
+  /** Sheet mới chưa chốt quy tắc tính giá: khóa báo giá riêng sheet đó */
+  ruleLockedSheets?: string[];
 }
 
 /** Hệ số nhỏ nhất được phép chọn: cho ra cân quy đổi lớn nhất */
@@ -139,6 +141,9 @@ export function quoteCoverage(
   assumptions.push(...limits.assumptions);
 
   let blockReason = limits.blockReason;
+  if (!blockReason && (context.ruleLockedSheets ?? []).some((sheet) => same(sheet, sheetName))) {
+    blockReason = `Sheet mới "${sheetName}" chưa chốt quy tắc tính giá (làm tròn, cân tối thiểu, giới hạn bill, vùng xa). Trả lời các câu "Quy tắc tính giá" của sheet này rồi báo giá.`;
+  }
   const divisorRead = rateDivisor !== undefined && rateDivisor !== DEFAULT_DIM_DIVISOR;
   if (!divisorRead && context.dimUnknownSheets.some((sheet) => same(sheet, sheetName))) {
     const { lengthCm, widthCm, heightCm } = parcel;

@@ -19,6 +19,7 @@ import { buildCustomerView, filterByAskedGoods, isLocalDelivery } from './custom
 import { buildCustomerMessage, MISSING_COST_CODES, quoteValidUntil, vnToday } from './customer-message';
 import { originFromTitleLines, originOf, ORIGIN_LABEL, type Origin } from '@domain/origin';
 import { exportBlockReason } from '@domain/export-gate';
+import { ruleLockedSheets } from '@modules/candidate/sheet-novelty';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { compareOptions, topPerCurrency } from './option-order';
 import {
@@ -199,6 +200,7 @@ export class QuoteService {
       contexts.set(batchId, {
         heldRules,
         limitRules,
+        ruleLockedSheets: await ruleLockedSheets(this.prisma, batchId),
         priceSheets: sheets.map((s) => s.sourceSheetName),
         unread: meta.unreadCells ?? [],
         dimUnknownSheets: (meta.validatorFindings ?? [])

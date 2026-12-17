@@ -2,6 +2,7 @@ import { safeJsonParse } from './shared';
 import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
 import { SkillContext } from './context';
 import { loadPartnerPreset, pricingRuleQuestions } from './pricing-rules';
+import { newSheetsOf } from '@modules/candidate/sheet-novelty';
 import { previousSheetAnswers, withPreviousAnswer } from './previous-answer';
 import { NotFoundException } from '@nestjs/common';
 import { decodeParserMeta } from '@modules/intake/intake.service';
@@ -940,6 +941,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       items,
       surcharges,
       loadPartnerPreset(batch.receipt?.partnerId || '', batch.receipt?.partnerName || ''),
+      await newSheetsOf(ctx.prisma, batchId),
     ),
   );
 

@@ -557,6 +557,11 @@ test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu m
     where: { receiptId: batch.receiptId, ruleCategory: { in: zipKinds } },
     data: { ruleStatus: 'ACTIVE' },
   });
+  // Sheet mới còn câu quy tắc tính giá chưa chốt thì bị khóa: coi như đã chốt giữ cách tính của file
+  await prisma.clarificationQuestion.updateMany({
+    where: { batchId: batch.id, questionKey: { startsWith: 'RULE_' } },
+    data: { status: 'ANSWERED', answerPayloadJson: '{}' },
+  });
   await prisma.candidateBatch.update({ where: { id: batch.id }, data: { batchStatus: 'ACTIVE', effectiveFrom: '2020-01-01' } });
   const items = await prisma.candidateItem.findMany({
     where: { batchId: batch.id, currency: 'VND', rateUnit: 'PER_SHIPMENT', weightFrom: { gt: 0 } },

@@ -184,3 +184,47 @@ test('trả lời quy tắc ghi đúng sheet, đúng dòng; "hỏi đại lý" t
   assert.deepEqual(zips.map((z) => `${z.zipcodePattern} ${z.combinationMode}`).sort(), ['00008 MAX_PROVISIONAL', '00008 MAX_PROVISIONAL', '10001 UNRESOLVED']);
   assert.ok(zips.every((z) => z.verifiedBy === null), 'chọn cách tính không phải là duyệt mức phí');
 });
+
+test('sheet mới chưa chốt quy tắc thì khóa riêng sheet đó; sheet đã có ở bản trước không bị khóa', async () => {
+  const { ruleLockedSheets, newSheetsOf } = dist('modules/candidate/sheet-novelty');
+  const { quoteCoverage } = dist('domain/quote-coverage');
+  const now = new Date().toISOString();
+  await prisma.sourceReceipt.create({ data: { id: 'rn', receiptCode: 'RN', partnerId: 'NEW', partnerName: 'NEW', channel: 'UPLOAD', receivedAt: now, sourceFilename: 'n.xlsx', fileSha256: 'n', fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+  const batch = (id, version) => prisma.candidateBatch.create({ data: { id, receiptId: 'rn', batchCode: id, parserVersion: 'test', versionNumber: version } });
+  await batch('v1', 1);
+  await batch('v2', 2);
+  const item = (batchId, sheet) => prisma.candidateItem.create({ data: {
+    id: randomUUID(), batchId, rowSequence: 1, partnerId: 'NEW', serviceCode: 'S', serviceName: 'S', serviceType: 'FLAT',
+    regionCode: 'USA', destZone: 'Z', weightFrom: 21, weightTo: 45, rateUnit: 'PER_KG', baseRate: 1000, fuelStatus: 'INCLUDED',
+    sourceSheetIndex: 0, sourceSheetName: sheet, sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
+  } });
+  await Promise.all([item('v1', 'AIR A'), item('v2', 'AIR A'), item('v2', 'AIR B')]);
+  const ask = (batchId, sheet, status, payload) => prisma.clarificationQuestion.create({ data: {
+    id: randomUUID(), batchId, questionKey: `RULE_WEIGHT_STEP:${sheet}`, category: 'PRICING_RULE', severity: 'RECOMMENDED',
+    targetSheet: sheet, questionVi: 'q', suggestedOptionsJson: '[]', status, answerPayloadJson: payload ? JSON.stringify(payload) : null, createdAt: now,
+  } });
+  await Promise.all([ask('v1', 'AIR A', 'OPEN'), ask('v2', 'AIR A', 'OPEN'), ask('v2', 'AIR B', 'OPEN')]);
+
+  assert.deepEqual([...(await newSheetsOf(prisma, 'v1'))], ['AIR A'], 'bảng đầu tiên: mọi sheet đều mới');
+  assert.deepEqual([...(await newSheetsOf(prisma, 'v2'))], ['AIR B']);
+  assert.deepEqual(await ruleLockedSheets(prisma, 'v2'), ['AIR B']);
+
+  const setAnswer = (payload) => prisma.clarificationQuestion.updateMany({
+    where: { batchId: 'v2', targetSheet: 'AIR B' }, data: { status: 'ANSWERED', answerPayloadJson: JSON.stringify(payload) },
+  });
+  await setAnswer({ action: 'SET_WEIGHT_STEP', step: 0.5, ask_supplier: true });
+  assert.deepEqual(await ruleLockedSheets(prisma, 'v2'), ['AIR B'], 'đang chờ hỏi đại lý thì vẫn khóa');
+  await setAnswer({ action: 'SET_WEIGHT_STEP', step: 1 });
+  assert.deepEqual(await ruleLockedSheets(prisma, 'v2'), []);
+
+  const context = { heldRules: [], priceSheets: ['AIR B'], unread: [], dimUnknownSheets: [], ruleLockedSheets: ['AIR B'] };
+  assert.match(quoteCoverage(context, 'AIR B', { weightKg: 30 }).blockReason, /Sheet mới "AIR B" chưa chốt quy tắc/);
+  assert.equal(quoteCoverage(context, 'AIR A', { weightKg: 30 }).blockReason, null);
+});
+
+test('câu quy tắc của sheet mới nói trước là "chưa rõ" sẽ tạm khóa sheet', () => {
+  const qs = pricingRuleQuestions([item('AIR B', 21), item('AIR A', 21)], [], null, new Set(['AIR B']));
+  const label = (sheet) => qs.find((q) => q.targetSheet === sheet).suggestedOptions.find((o) => o.value === 'ASK_SUPPLIER').label;
+  assert.match(label('AIR B'), /tạm khóa báo giá sheet này/);
+  assert.match(label('AIR A'), /giữ cách tính hiện tại/);
+});

@@ -49,6 +49,11 @@ function chooseAnswer(question) {
     const currencies = String(question.target_cell_or_ref || '').split(/[,\s]+/).filter(Boolean);
     return { payload: { rates: Object.fromEntries(currencies.map((c) => [c, FAKE_FX[c] || 20000])) } };
   }
+  // Quy tắc tính giá: chọn cách tính đầu tiên (gợi ý của đại lý nếu có), không chọn "hỏi đại lý" vì sheet mới sẽ bị khóa
+  if (question.question_key.startsWith('RULE_')) {
+    const rule = options.find((o) => o.value !== 'ASK_SUPPLIER');
+    return rule ? { selected_option_value: rule.value } : null;
+  }
   const picked =
     by((o) => o.payload.fuel_status === 'INCLUDED') ||
     by((o) => o.payload.vat_status === 'INCLUDED') ||
@@ -64,7 +69,7 @@ async function answerAll(app, file, batchId) {
   let answered = 0;
   for (let round = 0; round < 200; round += 1) {
     const { questions } = await app.skill.syncAndListClarifications(batchId);
-    const open = questions.find((q) => q.status === 'OPEN' && q.severity === 'BLOCKER' && !failed.has(q.question_key));
+    const open = questions.find((q) => q.status === 'OPEN' && (q.severity === 'BLOCKER' || q.question_key.startsWith('RULE_')) && !failed.has(q.question_key));
     if (!open) break;
     const answer = chooseAnswer(open);
     try {

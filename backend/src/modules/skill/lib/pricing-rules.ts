@@ -103,7 +103,12 @@ export interface RuleSource {
 }
 
 /** Dữ liệu đã đọc sẵn ở bước đồng bộ câu hỏi; bảng vùng xa rất lớn nên không đọc lại. */
-export function pricingRuleQuestions(items: RuleItem[], allRules: RuleSource[], preset: PartnerPreset | null): RuleQuestion[] {
+export function pricingRuleQuestions(
+  items: RuleItem[],
+  allRules: RuleSource[],
+  preset: PartnerPreset | null,
+  newSheets: Set<string> = new Set(),
+): RuleQuestion[] {
   const rules = allRules.filter((r) => !r.supersededById && (r.ruleCategory === 'LIMIT' || r.ruleCategory === 'REMOTE_ZIPCODE'));
   const source = preset?.source;
   const questions: RuleQuestion[] = [];
@@ -224,7 +229,18 @@ export function pricingRuleQuestions(items: RuleItem[], allRules: RuleSource[], 
       ),
     });
   }
-  return questions;
+  // Sheet chưa từng có ở file trước: chưa chốt thì báo giá sheet đó bị khóa (sheet-novelty.ts), phải nói trước
+  return questions.map((q) =>
+    newSheets.has(q.targetSheet)
+      ? {
+          ...q,
+          contextVi: `${q.contextVi} Sheet mới: báo giá sheet này tạm khóa cho tới khi chốt.`,
+          suggestedOptions: q.suggestedOptions.map((o) =>
+            o.value === ASK_SUPPLIER ? { ...o, label: o.label.replace('giữ cách tính hiện tại', 'tạm khóa báo giá sheet này') } : o,
+          ),
+        }
+      : q,
+  );
 }
 
 export const RULE_ACTIONS = ['SET_WEIGHT_STEP', 'SET_MIN_BILLABLE', 'SET_BILL_LIMIT', 'SET_REMOTE_DUPLICATE'] as const;
