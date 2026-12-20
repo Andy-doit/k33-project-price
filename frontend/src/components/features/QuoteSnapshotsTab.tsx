@@ -1,10 +1,11 @@
 'use client';
 
-import { Button, Input, Modal, ModalTitle } from '@/components/ui';
+import { Button, Input, Modal, ModalTitle, Select } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
 import React, { useState, useEffect } from 'react';
 import { Search, Printer, Eye, X } from 'lucide-react';
 import { useQuoteSnapshots } from '@/hooks/usePricingQueries';
+import { useCustomers } from '@/hooks/useCustomers';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
@@ -39,7 +40,9 @@ export function QuoteSnapshotsTab({
     return () => window.removeEventListener('keydown', onKey);
   }, [activeSnap]);
 
-  const { data: snapshots = [], isLoading, isError, error, refetch } = useQuoteSnapshots(debounced);
+  const [customerId, setCustomerId] = useState('');
+  const { data: customers = [] } = useCustomers(true);
+  const { data: snapshots = [], isLoading, isError, error, refetch } = useQuoteSnapshots(debounced, customerId);
 
   useEffect(() => {
     if (!initialSnapshotCode || snapshots.length === 0) return;
@@ -64,6 +67,15 @@ export function QuoteSnapshotsTab({
           <div className="text-xs text-slate-600">
             Mỗi phiếu tạo ở <strong>So sánh giá</strong> hoặc <strong>Tính giá nhanh</strong> được lưu nguyên như lúc tạo, không bị đổi khi bảng giá thay đổi.
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <Select aria-label="Lọc theo khách hàng" value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-56">
+            <option value="">Mọi khách</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.code}
+              </option>
+            ))}
+          </Select>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
             <Input
@@ -71,9 +83,10 @@ export function QuoteSnapshotsTab({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Tìm phiếu báo giá"
-              placeholder="Tìm mã QT-..., dịch vụ, tuyến..."
+              placeholder="Tìm mã QT-..., tên khách, tuyến..."
               className="pl-8 w-64"
             />
+          </div>
           </div>
         </div>
 
@@ -102,7 +115,9 @@ export function QuoteSnapshotsTab({
               ) : snapshots.length === 0 ? (
                 <Table.Row>
                   <Table.Cell colSpan={7} className="text-center text-slate-400 italic">
-                    Chưa có báo giá nào được lưu. Hãy thực hiện tính giá ở mục Tính giá nhanh.
+                    {customerId || debounced.trim()
+                      ? 'Không có phiếu khớp bộ lọc.'
+                      : 'Chưa có phiếu báo giá nào. Bấm "Tạo phiếu" ở màn So sánh giá để lưu phiếu đầu tiên.'}
                   </Table.Cell>
                 </Table.Row>
               ) : (
@@ -115,6 +130,7 @@ export function QuoteSnapshotsTab({
                           NHÁP
                         </span>
                       )}
+                      <div className="text-[11px] font-normal text-slate-600">{s.customer_name ?? 'Khách lẻ'}</div>
                     </Table.Cell>
                     <Table.Cell>
                       {/* Tên dễ đọc như trên phiếu; mã dịch vụ nội bộ để tra lại */}
@@ -157,6 +173,7 @@ export function QuoteSnapshotsTab({
                     </Table.Cell>
                     <Table.Cell className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
                       {formatStoredUtc(s.created_at)}
+                      {s.created_by && <div>bởi {s.created_by}</div>}
                     </Table.Cell>
                     <Table.Cell className="text-right whitespace-nowrap">
                       <Button variant="secondary" size="1"
@@ -191,6 +208,11 @@ export function QuoteSnapshotsTab({
                 <div className="text-xs text-slate-500 mt-1 tabular-nums">
                   Mã phiếu: <strong>{activeSnap.snapshot_code}</strong> · Ngày lập: {formatStoredUtc(activeSnap.created_at)}
                 </div>
+                {activeSnap.customer_name && (
+                  <div className="text-sm text-slate-900 mt-1">
+                    Kính gửi: <strong>{activeSnap.customer_name}</strong>
+                  </div>
+                )}
                 {view?.valid_until && (
                   <div className="text-sm font-semibold text-slate-900 mt-1 tabular-nums">
                     Báo giá có hiệu lực đến: {formatPlainDate(view.valid_until)}

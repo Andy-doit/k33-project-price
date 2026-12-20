@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zipNotServedMessage } from '@domain/destination';
@@ -87,6 +88,9 @@ interface SnapshotRow {
   requestPayload: string | null;
   breakdownJson: string | null;
   createdAt: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  createdBy?: string | null;
 }
 
 /** Tiêu đề bảng giá nằm ở các dòng đầu sheet */
@@ -224,7 +228,15 @@ export class QuoteService {
     return contexts;
   }
 
-  async simulateQuote(req: QuoteRequestModel & { markupPercent?: number; /** Người lập phiếu, ghi vào bản lưu */ createdBy?: string }) {
+  async simulateQuote(
+    req: QuoteRequestModel & {
+      markupPercent?: number;
+      /** Người lập phiếu, ghi vào bản lưu */
+      createdBy?: string;
+      /** Khách nhận báo giá (đã kiểm quyền ở controller); null = khách lẻ */
+      customer?: { id: string; name: string } | null;
+    },
+  ) {
     const targetDate = req.shipDate?.trim() || vnToday();
     const markupPct = req.markupPercent && req.markupPercent > 0 ? req.markupPercent : 0;
 
@@ -551,6 +563,9 @@ export class QuoteService {
         }),
         breakdownJson: JSON.stringify(result.breakdown),
         createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
+        customerId: req.customer?.id ?? null,
+        customerName: req.customer?.name ?? null,
+        createdBy: req.createdBy ?? null,
       },
     });
 
@@ -1920,20 +1935,35 @@ export class QuoteService {
     };
   }
 
-  async listSnapshots(search = '') {
-    const where: Record<string, unknown> = {};
+  async listSnapshots(
+    search = '',
+    opts: {
+      customerId?: string;
+      /** null/bỏ trống = thấy mọi phiếu; có thì chỉ phiếu người này lập hoặc của các khách này */
+      visibleTo?: { username: string; customerIds: string[] } | null;
+      /** Cho tìm theo mã nhà cung cấp/mã dịch vụ (chỉ người xem được giá vốn) */
+      matchInternalCodes?: boolean;
+    } = {},
+  ) {
+    const and: Prisma.QuoteSnapshotWhereInput[] = [];
     if (search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { snapshotCode: { contains: q } },
-        { serviceCode: { contains: q } },
-        { region: { contains: q } },
-        { partnerId: { contains: q } },
-      ];
+      and.push({
+        OR: [
+          { snapshotCode: { contains: q } },
+          { region: { contains: q } },
+          { customerName: { contains: q } },
+          ...(opts.matchInternalCodes === false ? [] : [{ serviceCode: { contains: q } }, { partnerId: { contains: q } }]),
+        ],
+      });
+    }
+    if (opts.customerId) and.push({ customerId: opts.customerId });
+    if (opts.visibleTo) {
+      and.push({ OR: [{ createdBy: opts.visibleTo.username }, ...(opts.visibleTo.customerIds.length ? [{ customerId: { in: opts.visibleTo.customerIds } }] : [])] });
     }
 
     const rows = await this.prisma.quoteSnapshot.findMany({
-      where,
+      where: { AND: and },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -2049,6 +2079,9 @@ export class QuoteService {
       level3_final: r.level3Final,
       is_quotable: r.isQuotable === 1,
       p0_handoff_id: r.p0HandoffId,
+      customer_id: r.customerId ?? null,
+      customer_name: r.customerName ?? null,
+      created_by: r.createdBy ?? null,
       currency,
       unquotable_reason: storedUnquotableReason(r.requestPayload),
       request_payload: payload,

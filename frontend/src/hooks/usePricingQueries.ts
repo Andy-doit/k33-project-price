@@ -784,6 +784,8 @@ export function useSimulateQuoteMutation() {
       service_code?: string;
       region?: string;
       option_ref?: string;
+      /** Khách nhận báo giá; bỏ trống = khách lẻ */
+      customer_id?: string;
       weight_kg: number;
       length_cm?: number;
       width_cm?: number;
@@ -825,12 +827,13 @@ export function useSmartQueryQuotesMutation() {
   });
 }
 
-export function useQuoteSnapshots(search: string) {
+export function useQuoteSnapshots(search: string, customerId = '') {
   return useQuery({
-    queryKey: ['quote-snapshots', search] as const,
+    queryKey: ['quote-snapshots', search, customerId] as const,
     queryFn: ({ signal }) => {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
+      if (customerId) params.set('customer_id', customerId);
       return fetchApi<QuoteSnapshotItem[]>(`/api/v1/quotes/snapshots?${params.toString()}`, { signal });
     },
   });
@@ -840,6 +843,7 @@ export function useCompareQuotesMutation() {
   return useMutation({
     mutationFn: (payload: {
       region: string;
+      customer_id?: string;
       country?: string;
       weight_kg: number;
       length_cm?: number;

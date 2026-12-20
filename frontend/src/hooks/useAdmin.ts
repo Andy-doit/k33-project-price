@@ -28,8 +28,8 @@ export interface AuditRow {
 
 const usersKey = ['admin', 'users'] as const;
 
-export function useUsers() {
-  return useQuery({ queryKey: usersKey, queryFn: ({ signal }) => fetchApi<ManagedUser[]>('/api/v1/users', { signal }) });
+export function useUsers(enabled = true) {
+  return useQuery({ queryKey: usersKey, queryFn: ({ signal }) => fetchApi<ManagedUser[]>('/api/v1/users', { signal }), enabled });
 }
 
 export function useCreateUser() {

@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Post, Get, Body, Query, Param } from '@nestjs/common';
+import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
 import { QuoteService } from './quote.service';
@@ -6,9 +6,16 @@ import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } fr
 import { CurrentUser } from '@modules/auth/current-user.decorator';
 import { PricingPolicyService, effectiveMarkup } from '@modules/pricing-policy/pricing-policy.service';
 import { QuoteAccessService } from './quote-access.service';
+import { CustomerService } from '@modules/customer/customer.service';
 import { openOptionRef, salesCompareResponse, salesSimulateResult, salesSnapshot } from './sales-view';
 
 export class SimulateQuoteDto {
+  /** Khách nhận báo giá (mã trong danh sách khách); bỏ trống = khách lẻ */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  customer_id?: string;
+
   @ApiProperty({ required: false, example: 'NAM_DE' })
   @IsOptional()
   @IsString()
@@ -140,6 +147,12 @@ export class SmartQueryDto {
 }
 
 export class CompareQuotesDto {
+  /** Khách nhận báo giá (mã trong danh sách khách); bỏ trống = khách lẻ */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  customer_id?: string;
+
   @ApiProperty({ example: 'USA' })
   @IsString()
   @IsNotEmpty()
@@ -231,7 +244,19 @@ export class QuoteController {
     private quoteService: QuoteService,
     private access: QuoteAccessService,
     private policies: PricingPolicyService,
+    private customers: CustomerService,
   ) {}
+
+  /** Khách của câu hỏi: kiểm người hỏi có được báo giá cho khách này không (Sales: khách mình phụ trách) */
+  private async customerFor(user: AuthUser, id: string | undefined) {
+    return id?.trim() ? this.customers.usable(user, id.trim()) : null;
+  }
+
+  /** Phạm vi phiếu người này được xem: Sales chỉ phiếu mình lập hoặc phiếu của khách mình phụ trách */
+  private async snapshotScope(user: AuthUser) {
+    const customerIds = await this.customers.visibleIds(user);
+    return customerIds === null ? null : { username: user.username, customerIds };
+  }
 
   @Get('regions')
   @ApiOperation({ summary: 'Tuyến đang có bảng giá dùng được (cho ô chọn tuyến, không có giá)' })
@@ -242,8 +267,14 @@ export class QuoteController {
   @Get('snapshots')
   @ApiOperation({ summary: 'Lấy danh sách lịch sử báo giá (Quote Snapshots)' })
   @ApiQuery({ name: 'search', required: false })
-  async listSnapshots(@CurrentUser() user: AuthUser, @Query('search') search = '') {
-    const rows = await this.quoteService.listSnapshots(search);
+  @ApiQuery({ name: 'customer_id', required: false })
+  async listSnapshots(@CurrentUser() user: AuthUser, @Query('search') search = '', @Query('customer_id') customerId?: string) {
+    const rows = await this.quoteService.listSnapshots(search, {
+      customerId: customerId?.trim() || undefined,
+      visibleTo: await this.snapshotScope(user),
+      // Người không xem giá vốn không tìm theo mã nhà cung cấp/mã dịch vụ (tránh dò tên nhà cung cấp)
+      matchInternalCodes: seesCost(user),
+    });
     if (seesCost(user)) return rows;
     const scrub = await this.access.scrubber();
     return (rows as unknown as Parameters<typeof salesSnapshot>[0][]).map((r) => salesSnapshot(r, scrub));
@@ -253,6 +284,11 @@ export class QuoteController {
   @ApiOperation({ summary: 'Xem chi tiết 1 báo giá đã lưu theo mã Snapshot' })
   async getSnapshot(@Param('code') code: string, @CurrentUser() user: AuthUser) {
     const row = await this.quoteService.getSnapshotByCode(code);
+    const scope = await this.snapshotScope(user);
+    const ownRow = row as { created_by?: string | null; customer_id?: string | null };
+    if (scope && ownRow.created_by !== scope.username && !(ownRow.customer_id && scope.customerIds.includes(ownRow.customer_id))) {
+      throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
+    }
     if (seesCost(user)) return row;
     return salesSnapshot(row as unknown as Parameters<typeof salesSnapshot>[0], await this.access.scrubber());
   }
@@ -275,7 +311,8 @@ export class QuoteController {
         ? { serviceCode: dto.service_code, region: dto.region }
         : null;
     if (!target) throw new BadRequestException('Thiếu dịch vụ hoặc tuyến cần tính giá.');
-    const policy = await this.policies.resolve(null, target.region);
+    const customer = await this.customerFor(user, dto.customer_id);
+    const policy = await this.policies.resolve(customer?.id ?? null, target.region);
     const markupPercent = effectiveMarkup(dto.markup_percent, policy.percent, restricted);
     const result = await this.quoteService.simulateQuote({
       partnerId: restricted ? undefined : dto.partner_id,
@@ -296,6 +333,7 @@ export class QuoteController {
       cliffPolicy: restricted ? undefined : dto.cliff_policy,
       markupPercent,
       createdBy: user.username,
+      customer,
     });
     if (!restricted) return result;
     return salesSimulateResult(result as unknown as Parameters<typeof salesSimulateResult>[0], await this.access.scrubber());
@@ -318,7 +356,8 @@ export class QuoteController {
   @ApiOperation({ summary: 'So sánh giá đa hãng (P1 Best-Buy Matrix) cho một tuyến & cân nặng' })
   async compare(@Body() dto: CompareQuotesDto, @CurrentUser() user: AuthUser) {
     const restricted = !seesCost(user);
-    const policyFor = await this.policies.resolver(null);
+    const customer = await this.customerFor(user, dto.customer_id);
+    const policyFor = await this.policies.resolver(customer?.id ?? null);
     // Mức lời của tuyến đang hỏi (tuyến "ALL" thì là tầng mặc định); sai thì báo ngay, chưa tính gì
     const fallback = effectiveMarkup(dto.markup_percent, policyFor(dto.region).percent, restricted);
     const markupFor = (region: string) => {

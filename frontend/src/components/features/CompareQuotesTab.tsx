@@ -14,6 +14,7 @@ import {
 } from '@/hooks/usePricingQueries';
 import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
 import { useMe } from '@/hooks/useAuth';
+import { useCustomers } from '@/hooks/useCustomers';
 import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
@@ -43,6 +44,9 @@ const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'U
 
 export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabProps) {
   const [region, setRegion] = useState<string>('ALL');
+  /** '' = khách lẻ */
+  const [customerId, setCustomerId] = useState<string>('');
+  const { data: customers = [] } = useCustomers();
   const [country, setCountry] = useState<string>('');
   const [weightKg, setWeightKg] = useState<number>(5.0);
   const [destinationZip, setDestinationZip] = useState<string>('');
@@ -70,11 +74,14 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const regionOptions = ['ALL', ...activeRegions.slice().sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
   const seesCost = useMe().data?.sees_cost ?? false;
   const { data: policyTiers } = usePricingPolicies();
-  const policyPercent = policyPercentFor(policyTiers, region);
+  const policyPercent = policyPercentFor(policyTiers, region, customerId || null);
   // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
   const markupPercent = chosenMarkup ?? policyPercent ?? 0;
   const markupPayload = chosenMarkup === null ? {} : { markup_percent: chosenMarkup };
+  const customerPayload = customerId ? { customer_id: customerId } : {};
   const compareMutation = useCompareQuotesMutation();
+  const comparedCustomerId = compareMutation.variables?.customer_id ?? '';
+  const comparedCustomer = customers.find((c) => c.id === comparedCustomerId);
   const [packageCountInput, setPackageCountInput] = useState('');
   const packageCount = Math.min(Math.max(Math.trunc(Number(packageCountInput)) || 0, 0), 1000) || undefined;
   const simulateMutation = useSimulateQuoteMutation();
@@ -93,6 +100,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         destination_zip: destinationZip.trim() || undefined,
         require_vat: requireVat,
         ...markupPayload,
+        // Phiếu theo đúng khách của lần so sánh đang hiện (đổi ô khách sau đó không đổi giá đã thấy)
+        ...(comparedCustomerId ? { customer_id: comparedCustomerId } : {}),
       });
       onNotify({
         type: 'success',
@@ -128,6 +137,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         commodity_code: commodityCode,
         require_vat: requireVat,
         ...markupPayload,
+        ...customerPayload,
       });
     } catch (err) {
       onNotify({
@@ -254,6 +264,22 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         }}
         className="bg-white p-5 rounded-lg border border-slate-200 space-y-4"
       >
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+          <div className="w-full sm:w-80">
+            <label htmlFor="cmp-customer" className="font-semibold text-slate-700 block mb-1">
+              Khách hàng:
+            </label>
+            <Select id="cmp-customer" value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-full">
+              <option value="">Khách lẻ (chưa chọn khách)</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {c.code}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <p className="pb-2 text-[11px] text-slate-500">Chọn khách để áp mức lời riêng của khách và lưu phiếu vào lịch sử của khách đó.</p>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
           <div>
             <label htmlFor="cmp-region" className="font-semibold text-slate-700 block mb-1">
@@ -416,6 +442,12 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         </div>
       )}
 
+      {result && (
+        <p className="text-xs text-slate-600" role="status">
+          Giá cho: <strong>{comparedCustomer ? `${comparedCustomer.name} (${comparedCustomer.code})` : 'khách lẻ'}</strong>
+          {comparedCustomerId !== customerId ? ' — bạn vừa đổi khách, bấm "So sánh giá" lại để tính theo khách mới.' : ''}
+        </p>
+      )}
       {result && <TopServices options={shownOptions} showInternal={showInternal} />}
 
       {sharedNotes.length > 0 && (

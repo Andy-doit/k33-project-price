@@ -588,6 +588,11 @@ export interface CompareQuotesResponse {
 export interface QuoteSnapshotItem {
   /** Báo giá thử từ bảng chưa duyệt: không gửi khách */
   is_preview?: boolean;
+  /** Khách nhận báo giá (null = khách lẻ) và tên khách lúc lập phiếu */
+  customer_id?: string | null;
+  customer_name?: string | null;
+  /** Tên đăng nhập người lập phiếu (phiếu cũ trước khi có đăng nhập: null) */
+  created_by?: string | null;
   id: string;
   snapshot_code: string;
   partner_id?: string;

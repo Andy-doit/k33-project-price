@@ -227,9 +227,16 @@ model QuoteSnapshot {
   requestPayload    String  @map("request_payload")
   breakdownJson     String  @map("breakdown_json")
   createdAt         String  @map("created_at")
+  /// Khách nhận báo giá (null = khách lẻ) và tên khách lúc lập phiếu, để phiếu cũ không đổi khi sửa tên khách
+  customerId        String? @map("customer_id")
+  customerName      String? @map("customer_name")
+  /// Tên đăng nhập người lập phiếu
+  createdBy         String? @map("created_by")
 
   @@map("quote_snapshots")
   @@index([serviceCode, createdAt])
+  @@index([customerId, createdAt])
+  @@index([createdBy, createdAt])
 }
 
 model PartnerSkill {
@@ -355,10 +362,31 @@ model Session {
   @@map("sessions")
 }
 
+/// Khách hàng của K33. Sales chỉ thấy và báo giá cho khách mình phụ trách.
+model Customer {
+  id          String   @id
+  /// Mã ngắn để tìm nhanh, không trùng
+  code        String   @unique
+  name        String
+  contactName String?  @map("contact_name")
+  phone       String?
+  email       String?
+  note        String?
+  /// Sales phụ trách (users.id); null = chưa giao ai, chỉ Quản trị/Ops thấy
+  salesUserId String?  @map("sales_user_id")
+  active      Boolean  @default(true)
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([salesUserId])
+  @@map("customers")
+}
+
 /// Mức lời (%) theo tầng: khách + tuyến → khách → tuyến → mặc định (customerId và region đều null).
 model PricingPolicy {
   id            String   @id
-  /// null = áp cho mọi khách (khách hàng thêm ở đợt sau)
+  /// null = áp cho mọi khách; có giá trị là mã (id) trong bảng customers
   customerId    String?  @map("customer_id")
   /// null = mọi tuyến
   region        String?

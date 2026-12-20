@@ -34,6 +34,8 @@ const LABELS: Record<string, string> = {
   'POST /api/v1/intake/batches/:id/reject': 'Từ chối bảng giá',
   'POST /api/v1/intake/batches/:id/clone-revision': 'Tạo bản sửa bảng giá',
   'POST /api/v1/quotes/simulate': 'Lưu phiếu báo giá',
+  'POST /api/v1/customers': 'Thêm khách hàng',
+  'PATCH /api/v1/customers/:id': 'Sửa khách hàng',
   'POST /api/v1/catalog/surcharges/fuel': 'Thêm PPXD',
   'POST /api/v1/catalog/surcharges/fuel/:id/approve': 'Duyệt PPXD',
   'POST /api/v1/catalog/surcharges/fuel/:id/activate': 'Đưa PPXD vào dùng',

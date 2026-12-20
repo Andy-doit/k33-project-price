@@ -24,6 +24,7 @@ import {
   Users,
   Percent,
   ScrollText,
+  Contact,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -43,13 +44,14 @@ import { AssistantTab } from '@/components/features/assistant/AssistantTab';
 import { MandatoryFeesCard } from '@/components/blocks/MandatoryFeesCard';
 import { LoginScreen } from '@/components/features/LoginScreen';
 import { UsersScreen } from '@/components/features/admin/UsersScreen';
+import { CustomersScreen } from '@/components/features/CustomersScreen';
 import { PoliciesScreen } from '@/components/features/admin/PoliciesScreen';
 import { AuditScreen } from '@/components/features/admin/AuditScreen';
 import { ChangePasswordDialog } from '@/components/features/admin/ChangePasswordDialog';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
 
-type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings' | 'users' | 'policies' | 'audit';
+type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'audit';
 
 const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   assistant: {
@@ -84,6 +86,10 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     title: 'Lịch Sử Báo Giá',
     subtitle: 'Tra cứu lại các phiếu báo giá đã phát hành và in/xuất PDF gửi khách.',
   },
+  customers: {
+    title: 'Khách Hàng',
+    subtitle: 'Khách và Sales phụ trách; chọn khách khi so sánh giá để áp đúng mức lời.',
+  },
   'ai-settings': {
     title: 'Cài Đặt AI',
     subtitle: 'Chọn AI đọc bảng giá và nhập API Key.',
@@ -94,7 +100,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   },
   policies: {
     title: 'Mức Lời',
-    subtitle: 'Mức lời mặc định và theo tuyến; Sales không báo được thấp hơn mức này.',
+    subtitle: 'Mức lời mặc định, theo tuyến và theo khách; Sales không báo được thấp hơn mức áp cho khách đó.',
   },
   audit: {
     title: 'Nhật Ký Thao Tác',
@@ -103,7 +109,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
 };
 
 /** Màn của Sales: không hiện trạng thái AI và nút nạp bảng giá (việc của Ops) ở đầu trang */
-const SALES_NAVS: readonly NavKey[] = ['compare', 'rates', 'quote', 'snapshots'];
+const SALES_NAVS: readonly NavKey[] = ['compare', 'rates', 'quote', 'snapshots', 'customers'];
 
 const VALID_NAVS: readonly NavKey[] = [
   'assistant',
@@ -114,6 +120,7 @@ const VALID_NAVS: readonly NavKey[] = [
   'compare',
   'quote',
   'snapshots',
+  'customers',
   'ai-settings',
   'users',
   'policies',
@@ -132,7 +139,7 @@ const NAVS_BY_ROLE: Record<Role, readonly NavKey[]> = {
 };
 
 /** Sales chưa được xem giá vốn: chỉ so sánh giá bán và xem phiếu; hai màn còn lại là công cụ soi giá vốn */
-const SALES_WITHOUT_COST: readonly NavKey[] = ['compare', 'snapshots'];
+const SALES_WITHOUT_COST: readonly NavKey[] = ['compare', 'snapshots', 'customers'];
 
 const navsFor = (me: CurrentUser): readonly NavKey[] =>
   me.role === 'SALES' && !me.sees_cost ? SALES_WITHOUT_COST : NAVS_BY_ROLE[me.role];
@@ -281,6 +288,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
         { id: 'rates', label: 'Bảng giá đang dùng', icon: Layers },
         { id: 'quote', label: 'Tính giá nhanh', icon: Calculator },
         { id: 'snapshots', label: 'Lịch sử báo giá', icon: History },
+        { id: 'customers', label: 'Khách hàng', icon: Contact },
       ],
     },
     {
@@ -520,6 +528,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
           {activeNav === 'ai-settings' && (
             <AiSettingsTab onNotify={setNotice} />
           )}
+          {activeNav === 'customers' && <CustomersScreen onNotify={setNotice} />}
           {activeNav === 'users' && <UsersScreen onNotify={setNotice} />}
           {activeNav === 'policies' && <PoliciesScreen onNotify={setNotice} />}
           {activeNav === 'audit' && <AuditScreen />}

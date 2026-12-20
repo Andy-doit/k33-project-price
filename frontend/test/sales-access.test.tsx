@@ -5,10 +5,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
 import { UsersScreen } from '@/components/features/admin/UsersScreen';
 import { CompareQuotesTab } from '@/components/features/CompareQuotesTab';
+import { CustomersScreen } from '@/components/features/CustomersScreen';
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+  // Radix Select cần mấy hàm trình duyệt mà jsdom không có
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => undefined;
+  Element.prototype.scrollIntoView ??= () => undefined;
 });
+
+/** Chọn một mục trong ô chọn (Radix Select) bằng bàn phím, như người dùng */
+async function pick(label: string, optionName: RegExp) {
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: label }), { key: 'ArrowDown' });
+  fireEvent.keyDown(await screen.findByRole('option', { name: optionName }), { key: 'Enter' });
+}
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -95,5 +106,61 @@ describe('quyền xem giá vốn', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
     await waitFor(() => expect(sent.filter((r) => r.url.endsWith('/quotes/compare')).length).toBe(2));
     expect((sent.filter((r) => r.url.endsWith('/quotes/compare'))[1].body as Record<string, unknown>).markup_percent).toBe(8);
+  });
+});
+
+describe('khách hàng', () => {
+  const customer = (id: string, name: string) => ({
+    id, code: id.toUpperCase(), name, contact_name: null, phone: null, email: null, note: null,
+    sales_user_id: 's1', sales_name: 'Sales 1', active: true, created_at: '2026-12-20T00:00:00Z',
+  });
+  const option = {
+    option_ref: 'REF-1', service_name: 'UPS', dest_zone: 'ZONE 1', region: 'USA', currency: 'VND', chargeable_weight_kg: 5,
+    markup_percent: 12, sell_price: 1000000, fuel_status: 'INCLUDED', vat_note: null, is_quotable: true, unquotable_reason: null,
+    assumptions: [], export_block_reason: null, customer_message: 'Báo giá', price_list_valid_to: null, origin: null,
+  };
+
+  it('chọn khách: áp mức lời của khách, so sánh và lưu phiếu theo khách của lần so sánh', async () => {
+    const sent = stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.endsWith('/quotes/regions')) return ['USA'];
+      if (url.includes('/api/v1/customers')) return [customer('kh1', 'An Bình'), customer('kh2', 'Bình Minh')];
+      if (url.endsWith('/pricing-policies')) {
+        return [
+          { id: 'p1', customer_id: null, region: null, markup_percent: 20, note: null, updated_by: 'a', updated_at: '2026-12-20T00:00:00Z' },
+          { id: 'p2', customer_id: 'kh1', region: null, markup_percent: 12, note: null, updated_by: 'a', updated_at: '2026-12-20T00:00:00Z' },
+        ];
+      }
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 12, total_options: 1, options: [option] };
+      if (url.endsWith('/quotes/simulate')) return { snapshot_code: 'QT-1', sell_price: 1000000, is_quotable: true };
+      return [];
+    });
+    wrap(<CompareQuotesTab onNotify={() => undefined} />);
+    await pick('Khách hàng:', /An Bình/);
+    expect(await screen.findByText(/Mức lời tối thiểu theo chính sách: 12%/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    expect(await screen.findByText(/An Bình \(KH1\)/)).toBeTruthy();
+    expect((sent.find((r) => r.url.endsWith('/quotes/compare'))!.body as Record<string, unknown>).customer_id).toBe('kh1');
+
+    // Đổi khách sau khi so sánh: phiếu vẫn theo khách của giá đang hiện, và có nhắc so sánh lại
+    await pick('Khách hàng:', /Bình Minh/);
+    expect(await screen.findByText(/bạn vừa đổi khách/)).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole('button', { name: /Tạo phiếu/ }))[0]);
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/simulate'))).toBe(true));
+    expect((sent.find((r) => r.url.endsWith('/quotes/simulate'))!.body as Record<string, unknown>).customer_id).toBe('kh1');
+  });
+
+  it('Sales thấy khách của mình nhưng không có ô giao khách hay nút khóa', async () => {
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.includes('/api/v1/customers')) return [customer('kh1', 'An Bình')];
+      if (url.includes('/api/v1/users')) throw new Error('Sales không được gọi danh sách tài khoản');
+      return [];
+    });
+    wrap(<CustomersScreen onNotify={() => undefined} />);
+    expect(await screen.findByText('An Bình')).toBeTruthy();
+    expect(screen.getByText('Sales 1')).toBeTruthy();
+    expect(screen.queryByLabelText('Sales phụ trách An Bình')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Khóa/ })).toBeNull();
   });
 });

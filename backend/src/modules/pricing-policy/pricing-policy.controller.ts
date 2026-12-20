@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Roles, STAFF, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
 import { AuditService } from '@modules/audit/audit.service';
+import { CustomerService } from '@modules/customer/customer.service';
 import { MAX_MARKUP_PERCENT, PricingPolicyService } from './pricing-policy.service';
 
 class UpsertPolicyDto {
@@ -31,7 +32,11 @@ class UpsertPolicyDto {
 @ApiTags('Chính sách giá')
 @Controller('api/v1/pricing-policies')
 export class PricingPolicyController {
-  constructor(private readonly policies: PricingPolicyService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly policies: PricingPolicyService,
+    private readonly audit: AuditService,
+    private readonly customers: CustomerService,
+  ) {}
 
   /** Sales cần biết mức lời tối thiểu để báo giá; không có giá vốn trong đây */
   @Roles(...STAFF)
@@ -43,12 +48,15 @@ export class PricingPolicyController {
   @Roles('ADMIN')
   @Put()
   async upsert(@Body() dto: UpsertPolicyDto, @CurrentUser() user: AuthUser) {
+    // Mức lời riêng chỉ đặt cho khách có thật, để không có tầng "mồ côi" không ai dùng tới
+    const customerName = dto.customer_id?.trim() ? await this.customers.findName(dto.customer_id.trim()) : null;
+    if (dto.customer_id?.trim() && !customerName) throw new BadRequestException('Không tìm thấy khách hàng này.');
     const saved = await this.policies.upsert({ customerId: dto.customer_id, region: dto.region, markupPercent: dto.markup_percent, note: dto.note }, user.username);
     await this.audit.record({
       userId: user.id,
       username: user.username,
       action: 'Đặt mức lời',
-      target: [saved.customer_id ? `khách ${saved.customer_id}` : null, saved.region ? `tuyến ${saved.region}` : null].filter(Boolean).join(', ') || 'mặc định',
+      target: [saved.customer_id ? `khách ${customerName}` : null, saved.region ? `tuyến ${saved.region}` : null].filter(Boolean).join(', ') || 'mặc định',
       detail: { markup_percent: saved.markup_percent },
       status: 200,
     });

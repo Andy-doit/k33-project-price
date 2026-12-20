@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui';
 import { useDeletePolicy, useSavePolicy } from '@/hooks/useAdmin';
 import { usePricingPolicies, useQuoteRegions } from '@/hooks/usePricingQueries';
+import { useCustomers } from '@/hooks/useCustomers';
 import { formatRegionName } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import type { ToastNotice } from '@/types/pricing';
@@ -22,6 +23,9 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
   const { data: regions = [] } = useQuoteRegions();
   const save = useSavePolicy();
   const remove = useDeletePolicy();
+  const { data: customers = [] } = useCustomers(true);
+  const customerName = (id: string) => customers.find((c) => c.id === id)?.name ?? 'khách đã xóa';
+  const [customerId, setCustomerId] = useState('');
   const [region, setRegion] = useState('');
   const [percent, setPercent] = useState('');
   const [note, setNote] = useState('');
@@ -29,13 +33,18 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
   const valid = percent.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 300;
   const hasDefault = tiers.some((t) => t.customer_id === null && t.region === null);
 
+  const scopeOf = (t: { customer_id: string | null; region: string | null }) =>
+    [t.customer_id ? `Khách ${customerName(t.customer_id)}` : null, t.region ? formatRegionName(t.region) : t.customer_id ? 'mọi tuyến' : null]
+      .filter(Boolean)
+      .join(' · ') || 'Mọi khách, mọi tuyến (mặc định)';
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     save.mutate(
-      { region: region || undefined, markup_percent: value, note: note.trim() || undefined },
+      { customer_id: customerId || undefined, region: region || undefined, markup_percent: value, note: note.trim() || undefined },
       {
         onSuccess: (t) => {
-          onNotify({ type: 'success', message: `Đã đặt mức lời ${t.markup_percent}% cho ${t.region ? formatRegionName(t.region) : 'mọi tuyến (mặc định)'}.` });
+          onNotify({ type: 'success', message: `Đã đặt mức lời ${t.markup_percent}% cho ${scopeOf(t)}.` });
           setPercent('');
           setNote('');
         },
@@ -53,9 +62,19 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
       )}
 
       <form onSubmit={submit} className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-white p-4 text-xs">
+        <Field id="policy-customer" label="Áp cho khách">
+          <Select id="policy-customer" value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="min-w-48">
+            <option value="">Mọi khách</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.code}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field id="policy-region" label="Áp cho tuyến">
           <Select id="policy-region" value={region} onChange={(e) => setRegion(e.target.value)} className="min-w-48">
-            <option value="">Mọi tuyến (mặc định)</option>
+            <option value="">Mọi tuyến</option>
             {regions.map((r) => (
               <option key={r} value={r}>
                 {formatRegionName(r)}
@@ -74,7 +93,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
         </Button>
       </form>
       <p className="text-[11px] text-slate-500">
-        Thứ tự dùng: mức của khách + tuyến → của khách → của tuyến → mặc định. Mức theo khách hàng có khi thêm danh sách khách.
+        Thứ tự dùng: mức của khách + tuyến → của khách → của tuyến → mặc định. Mức riêng của khách được dùng cả khi thấp hơn mức mặc định.
       </p>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -101,7 +120,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
               </Table.Row>
             )}
             {tiers.map((t) => {
-              const scope = [t.customer_id ? `Khách ${t.customer_id}` : null, t.region ? formatRegionName(t.region) : null].filter(Boolean).join(' · ') || 'Mọi tuyến (mặc định)';
+              const scope = scopeOf(t);
               return (
                 <Table.Row key={t.id}>
                   <Table.Cell className="font-semibold text-slate-800">{scope}</Table.Cell>

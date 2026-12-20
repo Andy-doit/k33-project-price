@@ -13,6 +13,7 @@ import { HealthController } from '@common/health/health.controller';
 import { AuthModule } from '@modules/auth/auth.module';
 import { AuditModule } from '@modules/audit/audit.module';
 import { PricingPolicyModule } from '@modules/pricing-policy/pricing-policy.module';
+import { CustomerModule } from '@modules/customer/customer.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { PricingPolicyModule } from '@modules/pricing-policy/pricing-policy.modu
     AuditModule,
     AuthModule,
     PricingPolicyModule,
+    CustomerModule,
     AiGatewayModule,
     IntakeModule,
     CandidateModule,
