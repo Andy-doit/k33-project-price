@@ -36,4 +36,16 @@ describe('mật khẩu chung của trang', () => {
     vi.stubEnv('NODE_ENV', 'development');
     expect(middleware(req('/')).status).toBe(200);
   });
+
+  it('link báo giá gửi khách mở được không cần mật khẩu chung; chỉ đúng hai đường đó', () => {
+    vi.stubEnv('SITE_PASSWORD', 'dung-mat-khau');
+    expect(middleware(req('/q/AbC_123-xyz')).status).toBe(200);
+    expect(middleware(req('/api/v1/public/quotes/AbC_123-xyz')).status).toBe(200);
+    expect(middleware(req('/q/abc/../../api/v1/rates')).status).toBe(401);
+    expect(middleware(req('/api/v1/public/quotes/abc/extra')).status).toBe(401);
+    expect(middleware(req('/api/v1/publicx')).status).toBe(401);
+    expect(middleware(req('/q')).status).toBe(401);
+    expect(middleware(req('/icon.svg')).status).toBe(200);
+    expect(middleware(req('/manifest.webmanifest')).status).toBe(401);
+  });
 });

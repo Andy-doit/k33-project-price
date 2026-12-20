@@ -109,6 +109,7 @@ test('mọi đường API đều khai báo ai được gọi (không đường n
     'GET /api/v1/auth/me',
     'GET /api/v1/health/liveness',
     'GET /api/v1/health/readiness',
+    'GET /api/v1/public/quotes/:token',
     'POST /api/v1/auth/login',
     'POST /api/v1/auth/logout',
   ]);

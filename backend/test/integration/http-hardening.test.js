@@ -10,7 +10,7 @@ require('tsconfig-paths').register({ baseUrl: root, paths: {
 } });
 const { HttpException, BadRequestException, NotFoundException } = require('@nestjs/common');
 const { AllExceptionsFilter } = require('../../src/common/filters/all-exceptions.filter');
-const { writeRateLimit } = require('../../src/common/http/security.middleware');
+const { writeRateLimit, publicRateLimit } = require('../../src/common/http/security.middleware');
 const { assertUploadAllowed } = require('../../src/modules/intake/intake.controller');
 
 function fakeRes() {
@@ -52,6 +52,16 @@ test('giới hạn thao tác ghi: chỉ chặn POST vượt mức, GET luôn qua
   assert.ok(call('GET').passed);
   t += 61_000;
   assert.ok(call('POST').passed);
+});
+
+test('giới hạn đường công khai: chỉ đếm /api/v1/public/, đường khác không bị ảnh hưởng', () => {
+  const limiter = publicRateLimit(2, 60_000, () => 1000);
+  const call = (url) => { const res = fakeRes(); let passed = false; limiter({ method: 'GET', originalUrl: url, ip: '2.2.2.2' }, res, () => { passed = true; }); return { passed, res }; };
+  assert.ok(call('/api/v1/public/quotes/a').passed && call('/api/v1/public/quotes/b').passed);
+  const blocked = call('/api/v1/public/quotes/c');
+  assert.equal(blocked.passed, false);
+  assert.equal(blocked.res.code, 429);
+  assert.ok(call('/api/v1/quotes/snapshots').passed);
 });
 
 test('chỉ nhận đuôi file mà bộ đọc hỗ trợ', () => {

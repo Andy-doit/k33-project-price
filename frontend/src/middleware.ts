@@ -26,7 +26,18 @@ function passwordFrom(header: string | null): string | null {
   }
 }
 
+/**
+ * Link báo giá gửi khách: khách không có mật khẩu chung nên trang /q/..., API /api/v1/public/... và icon trang để ngỏ.
+ * Máy chủ chỉ trả phần phiếu gửi khách theo token khó đoán, có hạn, có giới hạn số lần gọi.
+ */
+export function isPublicPath(pathname: string): boolean {
+  // icon.svg: biểu tượng tab của trang link, không chứa dữ liệu
+  if (pathname === '/icon.svg') return true;
+  return /^\/q\/[A-Za-z0-9_-]+\/?$/.test(pathname) || /^\/api\/v1\/public\/quotes\/[A-Za-z0-9_-]+$/.test(pathname);
+}
+
 export function middleware(request: NextRequest) {
+  if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next();
   const expected = process.env.SITE_PASSWORD?.trim();
   if (!expected) {
     if (process.env.NODE_ENV !== 'production') return NextResponse.next();

@@ -8,6 +8,7 @@ import { useQuoteSnapshots } from '@/hooks/usePricingQueries';
 import { useCustomers } from '@/hooks/useCustomers';
 import { useQuoteDocument } from '@/hooks/useWorkspace';
 import { QuoteLetterhead, QuoteTerms } from '@/components/blocks/QuoteLetterhead';
+import { QuoteSharePanel } from '@/components/blocks/QuoteSharePanel';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
@@ -338,6 +339,9 @@ export function QuoteSnapshotsTab({
               </p>
             )}
             {!activeSnap.export_block_reason && <QuoteTerms terms={doc?.terms} />}
+            {!activeSnap.export_block_reason && !activeSnap.is_preview && activeSnap.is_quotable && activeSnap.customer_view && (
+              <QuoteSharePanel code={activeSnap.snapshot_code} />
+            )}
           </Modal>
       )}
     </div>

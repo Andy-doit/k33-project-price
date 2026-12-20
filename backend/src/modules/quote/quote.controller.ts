@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
+import { QuoteShareService, type ShareableSnapshot } from './quote-share.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
 import { QuoteService } from './quote.service';
@@ -245,7 +246,19 @@ export class QuoteController {
     private access: QuoteAccessService,
     private policies: PricingPolicyService,
     private customers: CustomerService,
+    private shares: QuoteShareService,
   ) {}
+
+  /** Phiếu theo mã, nếu người này được xem (Sales: phiếu mình lập hoặc của khách mình); không thì 404 như không có */
+  private async visibleSnapshot(code: string, user: AuthUser) {
+    const row = await this.quoteService.getSnapshotByCode(code);
+    const scope = await this.snapshotScope(user);
+    const ownRow = row as { created_by?: string | null; customer_id?: string | null };
+    if (scope && ownRow.created_by !== scope.username && !(ownRow.customer_id && scope.customerIds.includes(ownRow.customer_id))) {
+      throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
+    }
+    return row;
+  }
 
   /** Khách của câu hỏi: kiểm người hỏi có được báo giá cho khách này không (Sales: khách mình phụ trách) */
   private async customerFor(user: AuthUser, id: string | undefined) {
@@ -283,14 +296,33 @@ export class QuoteController {
   @Get('snapshots/:code')
   @ApiOperation({ summary: 'Xem chi tiết 1 báo giá đã lưu theo mã Snapshot' })
   async getSnapshot(@Param('code') code: string, @CurrentUser() user: AuthUser) {
-    const row = await this.quoteService.getSnapshotByCode(code);
-    const scope = await this.snapshotScope(user);
-    const ownRow = row as { created_by?: string | null; customer_id?: string | null };
-    if (scope && ownRow.created_by !== scope.username && !(ownRow.customer_id && scope.customerIds.includes(ownRow.customer_id))) {
-      throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
-    }
+    const row = await this.visibleSnapshot(code, user);
     if (seesCost(user)) return row;
     return salesSnapshot(row as unknown as Parameters<typeof salesSnapshot>[0], await this.access.scrubber());
+  }
+
+  @Post('snapshots/:code/shares')
+  @ApiOperation({ summary: 'Tạo link xem phiếu cho khách (không cần đăng nhập, có hạn, thu hồi được)' })
+  async createShare(@Param('code') code: string, @CurrentUser() user: AuthUser) {
+    const row = await this.visibleSnapshot(code, user);
+    return this.shares.create(row as unknown as ShareableSnapshot, user.username);
+  }
+
+  @Get('snapshots/:code/shares')
+  @ApiOperation({ summary: 'Các link đã tạo cho một phiếu: hạn, đã thu hồi chưa, khách mở mấy lần' })
+  async listShares(@Param('code') code: string, @CurrentUser() user: AuthUser) {
+    await this.visibleSnapshot(code, user);
+    return this.shares.list(code);
+  }
+
+  @Post('shares/:id/revoke')
+  @ApiOperation({ summary: 'Thu hồi link xem phiếu' })
+  async revokeShare(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    const share = await this.shares.find(id);
+    await this.visibleSnapshot(share.snapshotCode, user).catch(() => {
+      throw new NotFoundException('Không tìm thấy link này.');
+    });
+    return this.shares.revoke(id, user.username);
   }
 
   @Roles(...PRICE_EDITORS)

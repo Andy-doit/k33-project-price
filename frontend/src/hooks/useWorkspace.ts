@@ -52,3 +52,42 @@ export function useSaveQuoteDocument() {
     onSuccess: (saved) => queryClient.setQueryData(quoteDocumentKey, saved),
   });
 }
+
+/** Link xem phiếu gửi khách. Token chỉ có lúc vừa tạo; danh sách không trả lại token. */
+export interface QuoteShare {
+  id: string;
+  snapshot_code: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  revoked: boolean;
+  view_count: number;
+  last_viewed_at: string | null;
+}
+
+const sharesKey = (code: string) => ['quote-shares', code] as const;
+
+export function useQuoteShares(code: string | null) {
+  return useQuery({
+    queryKey: sharesKey(code ?? ''),
+    queryFn: ({ signal }) => fetchApi<QuoteShare[]>(`/api/v1/quotes/snapshots/${encodeURIComponent(code ?? '')}/shares`, { signal }),
+    enabled: Boolean(code),
+  });
+}
+
+export function useCreateQuoteShare() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) =>
+      fetchApi<QuoteShare & { token: string }>(`/api/v1/quotes/snapshots/${encodeURIComponent(code)}/shares`, { method: 'POST' }),
+    onSuccess: (s) => void queryClient.invalidateQueries({ queryKey: sharesKey(s.snapshot_code) }),
+  });
+}
+
+export function useRevokeQuoteShare() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => fetchApi<QuoteShare>(`/api/v1/quotes/shares/${encodeURIComponent(id)}/revoke`, { method: 'POST' }),
+    onSuccess: (s) => void queryClient.invalidateQueries({ queryKey: sharesKey(s.snapshot_code) }),
+  });
+}

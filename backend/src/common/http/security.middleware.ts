@@ -15,13 +15,13 @@ interface Bucket {
 }
 
 /**
- * Giới hạn số yêu cầu ghi (POST/PUT/PATCH/DELETE) theo địa chỉ gọi, cửa sổ cố định.
+ * Giới hạn số yêu cầu theo địa chỉ gọi, cửa sổ cố định, chỉ với yêu cầu `applies` chọn.
  * Bộ nhớ trong một tiến trình: đủ cho một máy chủ; nhiều máy chủ cần Redis.
  */
-export function writeRateLimit(limit: number, windowMs: number, now: () => number = Date.now) {
+export function fixedWindowLimit(limit: number, windowMs: number, applies: (req: Request) => boolean, now: () => number = Date.now) {
   const buckets = new Map<string, Bucket>();
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    if (!applies(req)) return next();
     const t = now();
     if (buckets.size > 5000) for (const [k, b] of buckets) if (b.resetAt <= t) buckets.delete(k);
     const key = req.ip ?? 'unknown';
@@ -38,4 +38,14 @@ export function writeRateLimit(limit: number, windowMs: number, now: () => numbe
     }
     next();
   };
+}
+
+/** Giới hạn số yêu cầu ghi (POST/PUT/PATCH/DELETE). */
+export function writeRateLimit(limit: number, windowMs: number, now: () => number = Date.now) {
+  return fixedWindowLimit(limit, windowMs, (req) => !['GET', 'HEAD', 'OPTIONS'].includes(req.method), now);
+}
+
+/** Giới hạn đường công khai (link báo giá cho khách) để không dò token hàng loạt được. */
+export function publicRateLimit(limit: number, windowMs: number, now: () => number = Date.now) {
+  return fixedWindowLimit(limit, windowMs, (req) => (req.originalUrl || req.url).startsWith('/api/v1/public/'), now);
 }

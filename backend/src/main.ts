@@ -7,7 +7,7 @@ import * as path from 'path';
 import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { securityHeaders, writeRateLimit } from './common/http/security.middleware';
+import { publicRateLimit, securityHeaders, writeRateLimit } from './common/http/security.middleware';
 
 async function bootstrap() {
   process.env.K33_AI_CACHE_DIR ??= path.resolve(__dirname, '..', '..', 'data', 'ai-cache');
@@ -31,6 +31,8 @@ async function bootstrap() {
   app.use(securityHeaders);
   // Giới hạn thao tác ghi: tránh vòng lặp lỗi hoặc script làm đầy hàng đợi đọc file
   app.use(writeRateLimit(Number(process.env.WRITE_RATE_LIMIT) || 300, 60_000));
+  // Link báo giá cho khách không cần đăng nhập: chặn dò token hàng loạt
+  app.use(publicRateLimit(Number(process.env.PUBLIC_RATE_LIMIT) || 60, 60_000));
   app.useGlobalFilters(new AllExceptionsFilter());
 
   // Support raw buffer for stream uploads

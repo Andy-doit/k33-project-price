@@ -114,3 +114,47 @@ describe('phiếu in', () => {
     expect(within(dialog).getByText('Thanh toán trong 7 ngày')).toBeTruthy();
   });
 });
+
+describe('link gửi khách', () => {
+  it('tạo link thì hiện link đầy đủ một lần; danh sách cho biết khách đã mở chưa và thu hồi được', async () => {
+    const { QuoteSharePanel } = await import('@/components/blocks/QuoteSharePanel');
+    let shares = [{ id: 'sh1', snapshot_code: 'QT-1', created_by: 'sale1', created_at: '2026-12-20T03:00:00Z', expires_at: '2099-01-01T00:00:00Z', revoked: false, view_count: 2, last_viewed_at: '2026-12-20T04:00:00Z' }];
+    const sent = stub((url, init) => {
+      if (url.endsWith('/revoke')) {
+        shares = [];
+        return { id: 'sh1', snapshot_code: 'QT-1', revoked: true };
+      }
+      if (url.endsWith('/shares') && init?.method === 'POST') return { ...shares[0], id: 'sh2', token: 'TOKEN_abc123' };
+      if (url.endsWith('/shares')) return shares;
+      return [];
+    });
+    wrap(<QuoteSharePanel code="QT-1" />);
+    expect(await screen.findByText(/khách đã mở 2 lần/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo link' }));
+    const link = (await screen.findByLabelText('Link báo giá')) as HTMLInputElement;
+    expect(link.value).toBe(`${window.location.origin}/q/TOKEN_abc123`);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Thu hồi' })[0]);
+    await waitFor(() => expect(sent.some((r) => r.url === '/api/v1/quotes/shares/sh1/revoke' && r.method === 'POST')).toBe(true));
+  });
+
+  it('trang khách: in đúng phiếu gửi khách; link hỏng thì nói rõ', async () => {
+    const { PublicQuote } = await import('@/components/features/PublicQuote');
+    stub(() => ({
+      snapshot_code: 'QT-9', created_at: '2026-12-20 10:00:00', customer_name: 'Khách Thử', prepared_by: 'Nguyễn Thử', currency: 'VND', chargeable_weight_kg: 5,
+      total: 756000, vat_included: true, shipment: { country: 'Mỹ', destination_zip: null, length_cm: null, width_cm: null, height_cm: null },
+      customer_view: { service_name: 'Chuyển phát nhanh', delivery_time: '5–7 ngày', area_note: null, destination_country: 'Mỹ', origin: null, valid_until: '2026-12-27', extra_costs_possible: true, lines: [{ label: 'Cước vận chuyển trọn gói', amount: 756000, note: null }] },
+      document: DOC, link_expires_at: '2026-12-27T16:59:59Z',
+    }));
+    wrap(<PublicQuote token="tok" />);
+    expect(await screen.findByText('Khách Thử')).toBeTruthy();
+    expect(screen.getByText(/Người lập: Nguyễn Thử/)).toBeTruthy();
+    expect(screen.getAllByText('756.000 đ').length).toBe(2);
+    expect(screen.getByText(/GIÁ TẠM TÍNH: có thể thay đổi sau khi có mã bưu chính, kích thước kiện/)).toBeTruthy();
+    expect(screen.getByText('Thanh toán trong 7 ngày')).toBeTruthy();
+    cleanup();
+
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ message: 'Link báo giá không còn mở được.' }), { status: 404 }));
+    wrap(<PublicQuote token="old" />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Link báo giá không còn mở được.');
+  });
+});
