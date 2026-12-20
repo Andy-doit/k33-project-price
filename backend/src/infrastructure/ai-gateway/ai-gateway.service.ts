@@ -409,6 +409,11 @@ export class AiGatewayService implements OnApplicationBootstrap {
     fs.writeFileSync(this.envFilePath, content, 'utf8');
   }
 
+  /** Công tắc AI của máy chủ đang bật (key có hay không là chuyện khác). */
+  public isEnabled(): boolean {
+    return !this.disabled;
+  }
+
   public isConfigured(): boolean {
     return Boolean(this.apiKey && this.apiKey.trim().length > 0);
   }

@@ -146,6 +146,8 @@ export class ParserDispatcher {
   ): Promise<FileParseOutput> {
     const ext = filename.split('.').pop()?.toLowerCase();
     const hasAiKey = this.aiGateway.isConfigured();
+    // Không có key vì AI đang tắt hay vì chưa cấp key: nói đúng lý do
+    const noAiReason = this.aiGateway.isEnabled?.() === false ? 'AI đang tắt' : 'Thiếu AI API Key';
 
     // 1. Excel files (.xlsx, .xls): Hybrid Code (exact freight numbers) + Gemini AI (sheet structure & prose notes)
     if (ext === 'xlsx' || ext === 'xls' || mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
@@ -528,7 +530,7 @@ export class ParserDispatcher {
           ? `AI chưa đọc hết ${aiFailedSheets.length} sheet (${aiFailedSheets.join(', ')}) do nghẽn API tạm thời — hãy kiểm tra hoặc bấm "Đọc lại từ RAW".`
           : undefined
         : aiOutcome?.errorMessage ||
-          'Thiếu AI API Key — Hệ thống đang tự bóc file bằng Quy tắc chuẩn (Chưa chạy AI đọc ghi chú/cấu trúc các sheet đặc thù).';
+          `${noAiReason} — Hệ thống đang tự bóc file bằng Quy tắc chuẩn (Chưa chạy AI đọc ghi chú/cấu trúc các sheet đặc thù).`;
 
       return {
         items,
@@ -584,7 +586,7 @@ export class ParserDispatcher {
         aiStatus: hasAiKey ? 'CSV_RULE_ONLY' : 'MISSING_KEY',
         aiWarning: hasAiKey
           ? 'File CSV được hệ thống tự bóc bằng Quy tắc chuẩn (Code Parser).'
-          : 'Thiếu AI API Key — Hệ thống tự bóc CSV bằng Quy tắc chuẩn (Không có AI hỗ trợ rà ghi chú).',
+          : `${noAiReason} — Hệ thống tự bóc CSV bằng Quy tắc chuẩn (Không có AI hỗ trợ rà ghi chú).`,
       };
     }
 

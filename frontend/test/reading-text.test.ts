@@ -5,7 +5,7 @@ const base = { ai_used: false, ai_status: 'MISSING_KEY', ai_sheets: 0, ai_failed
 
 describe('dòng "Đọc bởi"', () => {
   it('chưa có key: nói rõ chỉ hệ thống đọc', () => {
-    expect(readingText(base)).toEqual(['Đọc bởi: hệ thống (chưa có AI Key nên AI chưa rà ghi chú).']);
+    expect(readingText(base)).toEqual(['Đọc bởi: hệ thống (lúc đọc AI đang tắt hoặc chưa có Key nên AI chưa rà ghi chú).']);
   });
   it('có AI: nói AI làm gì, gợi ý chưa vào giá, sheet AI chưa đọc, và skill đã dùng', () => {
     const lines = readingText({ ...base, ai_used: true, ai_status: 'SUCCESS', ai_sheets: 12, ai_suggested_fees: 5, ai_questions: 2, ai_failed_sheets: ['UPS'], skill_code: 'SK-1' });
