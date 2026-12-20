@@ -211,6 +211,7 @@ interface RawSnapshot {
   customer_id?: string | null;
   customer_name?: string | null;
   created_by?: string | null;
+  created_by_name?: string | null;
   request_payload?: Record<string, unknown>;
 }
 
@@ -238,6 +239,7 @@ export function salesSnapshot(s: RawSnapshot, scrub: Scrub) {
     customer_id: s.customer_id ?? null,
     customer_name: s.customer_name ?? null,
     created_by: s.created_by ?? null,
+    created_by_name: s.created_by_name ?? null,
     created_at: s.created_at,
   };
 }

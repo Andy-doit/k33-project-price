@@ -6,6 +6,8 @@ import React, { useState, useEffect } from 'react';
 import { Search, Printer, Eye, X } from 'lucide-react';
 import { useQuoteSnapshots } from '@/hooks/usePricingQueries';
 import { useCustomers } from '@/hooks/useCustomers';
+import { useQuoteDocument } from '@/hooks/useWorkspace';
+import { QuoteLetterhead, QuoteTerms } from '@/components/blocks/QuoteLetterhead';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
@@ -16,11 +18,16 @@ import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 interface QuoteSnapshotsTabProps {
   initialSnapshotCode?: string;
   onConsumedInitialCode?: () => void;
+  /** Mở sẵn bộ lọc theo khách (từ màn Khách hàng) */
+  initialCustomerId?: string;
+  onConsumedInitialCustomer?: () => void;
 }
 
 export function QuoteSnapshotsTab({
   initialSnapshotCode,
   onConsumedInitialCode,
+  initialCustomerId,
+  onConsumedInitialCustomer,
 }: QuoteSnapshotsTabProps = {}) {
   const [search, setSearch] = useState<string>('');
   const [debounced, setDebounced] = useState<string>('');
@@ -40,7 +47,13 @@ export function QuoteSnapshotsTab({
     return () => window.removeEventListener('keydown', onKey);
   }, [activeSnap]);
 
-  const [customerId, setCustomerId] = useState('');
+  const [customerId, setCustomerId] = useState(initialCustomerId ?? '');
+  useEffect(() => {
+    if (!initialCustomerId) return;
+    setCustomerId(initialCustomerId);
+    onConsumedInitialCustomer?.();
+  }, [initialCustomerId, onConsumedInitialCustomer]);
+  const { data: doc } = useQuoteDocument();
   const { data: customers = [] } = useCustomers(true);
   const { data: snapshots = [], isLoading, isError, error, refetch } = useQuoteSnapshots(debounced, customerId);
 
@@ -173,7 +186,7 @@ export function QuoteSnapshotsTab({
                     </Table.Cell>
                     <Table.Cell className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
                       {formatStoredUtc(s.created_at)}
-                      {s.created_by && <div>bởi {s.created_by}</div>}
+                      {s.created_by && <div>bởi {s.created_by_name || s.created_by}</div>}
                     </Table.Cell>
                     <Table.Cell className="text-right whitespace-nowrap">
                       <Button variant="secondary" size="1"
@@ -196,8 +209,8 @@ export function QuoteSnapshotsTab({
         <Modal onClose={() => setActiveSnap(null)} className="print-sheet max-w-2xl space-y-5">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
-                <div className="text-xs font-bold text-blue-700 uppercase">K33 Express &amp; Logistics</div>
-                <ModalTitle id="snap-print-title" className="text-lg font-bold text-slate-900 mt-0.5">
+                <QuoteLetterhead doc={doc} />
+                <ModalTitle id="snap-print-title" className="text-lg font-bold text-slate-900 mt-3">
                   {activeSnap.is_preview ? 'BẢN TÍNH THỬ NỘI BỘ' : 'PHIẾU BÁO GIÁ VẬN CHUYỂN QUỐC TẾ'}
                 </ModalTitle>
                 {activeSnap.is_preview && (
@@ -207,6 +220,7 @@ export function QuoteSnapshotsTab({
                 )}
                 <div className="text-xs text-slate-500 mt-1 tabular-nums">
                   Mã phiếu: <strong>{activeSnap.snapshot_code}</strong> · Ngày lập: {formatStoredUtc(activeSnap.created_at)}
+                  {(activeSnap.created_by_name || activeSnap.created_by) && <> · Người lập: {activeSnap.created_by_name || activeSnap.created_by}</>}
                 </div>
                 {activeSnap.customer_name && (
                   <div className="text-sm text-slate-900 mt-1">
@@ -323,6 +337,7 @@ export function QuoteSnapshotsTab({
                 * Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có).
               </p>
             )}
+            {!activeSnap.export_block_reason && <QuoteTerms terms={doc?.terms} />}
           </Modal>
       )}
     </div>

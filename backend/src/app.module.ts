@@ -14,6 +14,8 @@ import { AuthModule } from '@modules/auth/auth.module';
 import { AuditModule } from '@modules/audit/audit.module';
 import { PricingPolicyModule } from '@modules/pricing-policy/pricing-policy.module';
 import { CustomerModule } from '@modules/customer/customer.module';
+import { SettingsModule } from '@modules/settings/settings.module';
+import { NotificationModule } from '@modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -23,6 +25,8 @@ import { CustomerModule } from '@modules/customer/customer.module';
     AuthModule,
     PricingPolicyModule,
     CustomerModule,
+    SettingsModule,
+    NotificationModule,
     AiGatewayModule,
     IntakeModule,
     CandidateModule,

@@ -1971,9 +1971,19 @@ export class QuoteService {
     const currencies = await this.snapshotCurrencies(rows);
     const byArea = await this.areaDependentServices(rows.map((r) => r.serviceCode));
 
-    return rows.map((r) =>
-      this.snapshotView(r, currencies.get(r.snapshotCode) ?? null, texts.get(r.serviceCode) ?? [], byArea.has(r.serviceCode)),
-    );
+    const authors = await this.authorNames(rows.map((r) => r.createdBy));
+    return rows.map((r) => ({
+      ...this.snapshotView(r, currencies.get(r.snapshotCode) ?? null, texts.get(r.serviceCode) ?? [], byArea.has(r.serviceCode)),
+      created_by_name: (r.createdBy && authors.get(r.createdBy)) ?? null,
+    }));
+  }
+
+  /** Tên hiển thị của người lập phiếu (in "Người lập" trên phiếu); không tìm thấy thì để null. */
+  private async authorNames(usernames: Array<string | null>): Promise<Map<string, string>> {
+    const wanted = [...new Set(usernames.filter((u): u is string => Boolean(u)))];
+    if (!wanted.length) return new Map();
+    const users = await this.prisma.user.findMany({ where: { username: { in: wanted } }, select: { username: true, displayName: true } });
+    return new Map(users.map((u) => [u.username, u.displayName]));
   }
 
   /**
@@ -2042,12 +2052,15 @@ export class QuoteService {
     if (!r) {
       throw new NotFoundException(`Không tìm thấy báo giá mã ${code}.`);
     }
-    return this.snapshotView(
-      r,
-      (await this.snapshotCurrencies([r])).get(r.snapshotCode) ?? null,
-      (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
-      (await this.areaDependentServices([r.serviceCode])).has(r.serviceCode),
-    );
+    return {
+      ...this.snapshotView(
+        r,
+        (await this.snapshotCurrencies([r])).get(r.snapshotCode) ?? null,
+        (await this.serviceTexts([r.serviceCode])).get(r.serviceCode) ?? [],
+        (await this.areaDependentServices([r.serviceCode])).has(r.serviceCode),
+      ),
+      created_by_name: (r.createdBy && (await this.authorNames([r.createdBy])).get(r.createdBy)) ?? null,
+    };
   }
 
   private snapshotView(

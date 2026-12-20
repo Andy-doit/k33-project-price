@@ -414,3 +414,13 @@ model AuditLog {
   @@index([userId, at])
   @@map("audit_logs")
 }
+
+/// Cài đặt chung do Quản trị sửa trong app (vd. thông tin công ty in trên phiếu báo giá). value là JSON.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

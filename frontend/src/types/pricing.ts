@@ -593,6 +593,8 @@ export interface QuoteSnapshotItem {
   customer_name?: string | null;
   /** Tên đăng nhập người lập phiếu (phiếu cũ trước khi có đăng nhập: null) */
   created_by?: string | null;
+  /** Tên hiển thị của người lập, để in "Người lập" trên phiếu */
+  created_by_name?: string | null;
   id: string;
   snapshot_code: string;
   partner_id?: string;

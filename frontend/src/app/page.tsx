@@ -25,6 +25,7 @@ import {
   Percent,
   ScrollText,
   Contact,
+  FileText,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -46,12 +47,14 @@ import { LoginScreen } from '@/components/features/LoginScreen';
 import { UsersScreen } from '@/components/features/admin/UsersScreen';
 import { CustomersScreen } from '@/components/features/CustomersScreen';
 import { PoliciesScreen } from '@/components/features/admin/PoliciesScreen';
+import { QuoteDocumentScreen } from '@/components/features/admin/QuoteDocumentScreen';
+import { NotificationBell } from '@/components/blocks/NotificationBell';
 import { AuditScreen } from '@/components/features/admin/AuditScreen';
 import { ChangePasswordDialog } from '@/components/features/admin/ChangePasswordDialog';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
 
-type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'audit';
+type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'quote-doc' | 'audit';
 
 const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   assistant: {
@@ -102,6 +105,10 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     title: 'Mức Lời',
     subtitle: 'Mức lời mặc định, theo tuyến và theo khách; Sales không báo được thấp hơn mức áp cho khách đó.',
   },
+  'quote-doc': {
+    title: 'Mẫu Phiếu Báo Giá',
+    subtitle: 'Logo, thông tin công ty và điều khoản in trên mọi phiếu báo giá.',
+  },
   audit: {
     title: 'Nhật Ký Thao Tác',
     subtitle: 'Ai đã làm gì, lúc nào.',
@@ -124,11 +131,12 @@ const VALID_NAVS: readonly NavKey[] = [
   'ai-settings',
   'users',
   'policies',
+  'quote-doc',
   'audit',
 ];
 
 /** Màn chỉ Quản trị dùng */
-const ADMIN_ONLY: readonly NavKey[] = ['ai-settings', 'users', 'policies', 'audit'];
+const ADMIN_ONLY: readonly NavKey[] = ['ai-settings', 'users', 'policies', 'quote-doc', 'audit'];
 
 /** Màn mỗi vai trò được mở. Máy chủ vẫn tự chặn API theo vai trò; đây chỉ để không hiện màn bấm vào là lỗi. */
 const NAVS_BY_ROLE: Record<Role, readonly NavKey[]> = {
@@ -206,6 +214,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
   const [activeNav, setActiveNav] = useState<NavKey>(allowedNavs[0]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [pendingSnapCode, setPendingSnapCode] = useState<string>('');
+  const [pendingSnapCustomer, setPendingSnapCustomer] = useState<string>('');
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
   const [uploadOpen, setUploadOpen] = useState<boolean>(false);
   const [aiConfigOpen, setAiConfigOpen] = useState<boolean>(false);
@@ -307,6 +316,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
       items: [
         { id: 'users', label: 'Người dùng', icon: Users },
         { id: 'policies', label: 'Mức lời', icon: Percent },
+        { id: 'quote-doc', label: 'Mẫu phiếu báo giá', icon: FileText },
         { id: 'audit', label: 'Nhật ký', icon: ScrollText },
       ],
     },
@@ -393,8 +403,16 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
               </div>
             </div>
 
-            {editsPrices && !SALES_NAVS.includes(activeNav) && (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+              <NotificationBell
+                username={me.username}
+                onOpenItem={(n) => {
+                  if (n.batch_id && n.nav === 'assistant') setSelectedBatchId(n.batch_id);
+                  navigateTo(n.nav);
+                }}
+              />
+            {editsPrices && !SALES_NAVS.includes(activeNav) && (
+            <>
               <Button variant="secondary"
                 type="button"
                 className="max-w-full"
@@ -422,8 +440,9 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
                 <Plus className="w-4 h-4" />
                 Nạp bảng giá mới
               </Button>
-            </div>
+            </>
             )}
+            </div>
           </div>
         </header>
 
@@ -523,12 +542,23 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
             <QuoteSnapshotsTab
               initialSnapshotCode={pendingSnapCode}
               onConsumedInitialCode={() => setPendingSnapCode('')}
+              initialCustomerId={pendingSnapCustomer}
+              onConsumedInitialCustomer={() => setPendingSnapCustomer('')}
             />
           )}
           {activeNav === 'ai-settings' && (
             <AiSettingsTab onNotify={setNotice} />
           )}
-          {activeNav === 'customers' && <CustomersScreen onNotify={setNotice} />}
+          {activeNav === 'customers' && (
+            <CustomersScreen
+              onNotify={setNotice}
+              onOpenQuotes={(customerId) => {
+                setPendingSnapCustomer(customerId);
+                navigateTo('snapshots');
+              }}
+            />
+          )}
+          {activeNav === 'quote-doc' && <QuoteDocumentScreen onNotify={setNotice} />}
           {activeNav === 'users' && <UsersScreen onNotify={setNotice} />}
           {activeNav === 'policies' && <PoliciesScreen onNotify={setNotice} />}
           {activeNav === 'audit' && <AuditScreen />}

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Table } from '@radix-ui/themes';
-import { Lock, Pencil, Search, Unlock, UserPlus } from 'lucide-react';
+import { History, Lock, Pencil, Search, Unlock, UserPlus } from 'lucide-react';
 import { Button, Checkbox, Input, Modal, ModalTitle, Select } from '@/components/ui';
 import { useCreateCustomer, useCustomers, useUpdateCustomer, type Customer, type CustomerFields } from '@/hooks/useCustomers';
 import { useUsers } from '@/hooks/useAdmin';
@@ -16,7 +16,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/
 /**
  * Danh sách khách. Sales thấy và thêm khách của mình; Quản trị giao khách cho Sales và khóa khách.
  */
-export function CustomersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }) {
+export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: ToastNotice) => void; onOpenQuotes?: (customerId: string) => void }) {
   const me = useMe().data;
   const isAdmin = me?.role === 'ADMIN';
   const [showLocked, setShowLocked] = useState(false);
@@ -139,6 +139,12 @@ export function CustomersScreen({ onNotify }: { onNotify: (n: ToastNotice) => vo
                   </Table.Cell>
                   <Table.Cell className="text-right">
                     <div className="inline-flex gap-2">
+                      {onOpenQuotes && (
+                        <Button variant="secondary" size="1" type="button" onClick={() => onOpenQuotes(c.id)} aria-label={`Xem phiếu báo giá của ${c.name}`}>
+                          <History className="h-3.5 w-3.5" aria-hidden="true" />
+                          Phiếu
+                        </Button>
+                      )}
                       <Button variant="secondary" size="1" type="button" onClick={() => setEditing(c)}>
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Sửa
