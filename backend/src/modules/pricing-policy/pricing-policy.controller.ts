@@ -1,0 +1,65 @@
+import { Body, Controller, Delete, Get, Param, Put } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Roles, STAFF, type AuthUser } from '@modules/auth/roles';
+import { CurrentUser } from '@modules/auth/current-user.decorator';
+import { AuditService } from '@modules/audit/audit.service';
+import { MAX_MARKUP_PERCENT, PricingPolicyService } from './pricing-policy.service';
+
+class UpsertPolicyDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  customer_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  region?: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(MAX_MARKUP_PERCENT)
+  markup_percent!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  note?: string;
+}
+
+@ApiTags('Chính sách giá')
+@Controller('api/v1/pricing-policies')
+export class PricingPolicyController {
+  constructor(private readonly policies: PricingPolicyService, private readonly audit: AuditService) {}
+
+  /** Sales cần biết mức lời tối thiểu để báo giá; không có giá vốn trong đây */
+  @Roles(...STAFF)
+  @Get()
+  list() {
+    return this.policies.list();
+  }
+
+  @Roles('ADMIN')
+  @Put()
+  async upsert(@Body() dto: UpsertPolicyDto, @CurrentUser() user: AuthUser) {
+    const saved = await this.policies.upsert({ customerId: dto.customer_id, region: dto.region, markupPercent: dto.markup_percent, note: dto.note }, user.username);
+    await this.audit.record({
+      userId: user.id,
+      username: user.username,
+      action: 'Đặt mức lời',
+      target: [saved.customer_id ? `khách ${saved.customer_id}` : null, saved.region ? `tuyến ${saved.region}` : null].filter(Boolean).join(', ') || 'mặc định',
+      detail: { markup_percent: saved.markup_percent },
+      status: 200,
+    });
+    return saved;
+  }
+
+  @Roles('ADMIN')
+  @Delete(':id')
+  async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    await this.policies.remove(id);
+    await this.audit.record({ userId: user.id, username: user.username, action: 'Xóa mức lời', target: id, status: 200 });
+    return { deleted: true };
+  }
+}

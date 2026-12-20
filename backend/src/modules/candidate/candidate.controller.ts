@@ -5,7 +5,7 @@ import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, Arra
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 import { ExpectedItemValues } from './expected-values';
-import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
+import { RequiresCost, Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class EditItemDto {
   @ApiProperty({ required: false })
@@ -230,7 +230,7 @@ export class CandidateController {
   }
 
   @Roles(...STAFF)
-
+  @RequiresCost()
   @Get('active-tables/expiring')
   @ApiOperation({ summary: 'Bảng giá đang dùng sắp hết hạn (mặc định 7 ngày) hoặc đã hết hạn' })
   async listExpiring(@Query('days') days?: string) {

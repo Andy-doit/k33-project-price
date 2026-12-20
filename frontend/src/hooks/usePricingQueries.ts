@@ -165,10 +165,12 @@ export function useReparseBatchMutation() {
   });
 }
 
-export function useBatches() {
+/** enabled = false khi người dùng không được xem danh sách bảng giá (Sales chưa được xem giá vốn) */
+export function useBatches(enabled = true) {
   return useQuery({
     queryKey: pricingKeys.batches,
     queryFn: ({ signal }) => fetchApi<BatchItem[]>('/api/v1/intake/batches', { signal }),
+    enabled,
   });
 }
 
@@ -778,8 +780,10 @@ export function useSimulateQuoteMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: {
-      service_code: string;
-      region: string;
+      /** Người xem được giá vốn gửi mã dịch vụ + tuyến; người không xem được gửi option_ref từ kết quả so sánh */
+      service_code?: string;
+      region?: string;
+      option_ref?: string;
       weight_kg: number;
       length_cm?: number;
       width_cm?: number;
@@ -1105,4 +1109,40 @@ export function useSheetHeaders(batchId: string, sheetName: string, enabled: boo
     enabled: enabled && Boolean(batchId) && Boolean(sheetName),
     staleTime: 5 * 60 * 1000,
   });
+}
+
+/** Tuyến đang có giá (không kèm giá), cho ô chọn tuyến ở màn so sánh */
+export function useQuoteRegions() {
+  return useQuery({
+    queryKey: ['quotes', 'regions'] as const,
+    queryFn: ({ signal }) => fetchApi<string[]>('/api/v1/quotes/regions', { signal }),
+  });
+}
+
+export interface PricingPolicyTier {
+  id: string;
+  customer_id: string | null;
+  region: string | null;
+  markup_percent: number;
+  note: string | null;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export const pricingPolicyKey = ['pricing-policies'] as const;
+
+/** Mức lời theo chính sách (khách + tuyến → khách → tuyến → mặc định) */
+export function usePricingPolicies() {
+  return useQuery({
+    queryKey: pricingPolicyKey,
+    queryFn: ({ signal }) => fetchApi<PricingPolicyTier[]>('/api/v1/pricing-policies', { signal }),
+  });
+}
+
+/** Mức lời chính sách cho một tuyến (chưa có khách); null = chưa đặt */
+export function policyPercentFor(tiers: PricingPolicyTier[] | undefined, region: string | null, customerId: string | null = null): number | null {
+  if (!tiers) return null;
+  const r = region && region !== 'ALL' ? region : null;
+  const find = (c: string | null, reg: string | null) => tiers.find((t) => t.customer_id === c && t.region === reg)?.markup_percent;
+  return (customerId && r ? find(customerId, r) : undefined) ?? (customerId ? find(customerId, null) : undefined) ?? (r ? find(null, r) : undefined) ?? find(null, null) ?? null;
 }

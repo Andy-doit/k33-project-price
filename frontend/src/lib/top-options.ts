@@ -37,7 +37,8 @@ const TIER = /^\s*dịch vụ(?=[\s:–-]|\d)[^·]*?(\d+\s*[-–]\s*\d+)\s*(?:ng
 function serviceKey(o: CompareQuoteOption): string {
   const tier = TIER.exec((o.dest_zone ?? '').normalize('NFC'))?.[1]?.replace(/\s+/g, '') ?? '';
   const name = (o.dest_zone ?? '').normalize('NFC').replace(ZONE_WORDS, ' ').replace(new RegExp(`[^${LETTERS}]+`, 'g'), ' ').trim().toLowerCase();
-  return [o.partner_id, o.sheet_name ?? '', name, tier, o.currency].join('|');
+  // Người không xem giá vốn không có mã nhà cung cấp: gom theo tên dịch vụ công khai
+  return [o.partner_id ?? o.service_name, o.sheet_name ?? '', name, tier, o.currency].join('|');
 }
 
 /** Việc lọc theo ZIP do máy chủ làm: phương án không phục vụ ZIP trả về is_quotable = false */

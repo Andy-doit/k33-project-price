@@ -543,17 +543,19 @@ export interface BatchDiffResponse {
 }
 
 export interface CompareQuoteOption {
-  partner_id: string;
-  partner_name: string;
-  service_code: string;
+  /** Người không xem giá vốn: mã máy chủ đưa để lưu phiếu thay cho mã dịch vụ (các trường giá vốn, nhà cung cấp không có) */
+  option_ref?: string | null;
+  partner_id?: string;
+  partner_name?: string;
+  service_code?: string;
   service_name: string;
   dest_zone: string;
   region: string;
   currency: string;
   chargeable_weight_kg: number;
-  level1_raw_rate: number;
-  level2_baseline_allin: number | null;
-  level3_final_allin: number | null;
+  level1_raw_rate?: number;
+  level2_baseline_allin?: number | null;
+  level3_final_allin?: number | null;
   markup_percent?: number;
   sell_price?: number | null;
   fuel_status: string;
@@ -588,21 +590,21 @@ export interface QuoteSnapshotItem {
   is_preview?: boolean;
   id: string;
   snapshot_code: string;
-  partner_id: string;
-  service_code: string;
+  partner_id?: string;
+  service_code?: string;
   region: string;
   actual_weight_kg: number;
   chargeable_weight_kg: number;
-  level1_raw_rate: number;
-  level2_baseline: number | null;
+  level1_raw_rate?: number;
+  level2_baseline?: number | null;
   level3_final: number | null;
   /** null = không xác định được */
   currency: string | null;
   /** null = báo được, hoặc bản lưu cũ không ghi lý do */
   unquotable_reason: string | null;
   is_quotable: boolean;
-  p0_handoff_id: string | null;
-  breakdown: QuoteBreakdownItem[];
+  p0_handoff_id?: string | null;
+  breakdown?: QuoteBreakdownItem[];
   /** Thông tin người dùng đã nhập khi tính giá. */
   request_payload?: Record<string, unknown>;
   /** Máy chủ quyết định; khác null thì không được gửi khách */

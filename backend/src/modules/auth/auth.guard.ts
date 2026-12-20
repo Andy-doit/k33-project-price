@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { PUBLIC_KEY, ROLES_KEY, type AuthUser, type Role } from './roles';
+import { PUBLIC_KEY, REQUIRES_COST_KEY, ROLES_KEY, seesCost, type AuthUser, type Role } from './roles';
 import { readSessionToken, setSessionCookie } from './session-cookie';
 
 export type AuthedRequest = Request & { user?: AuthUser };
@@ -37,6 +37,9 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException('Tài khoản của bạn không có quyền làm việc này.');
     }
     if (!allowed.includes(found.user.role)) throw new ForbiddenException('Tài khoản của bạn không có quyền làm việc này.');
+    if (this.reflector.getAllAndOverride<boolean>(REQUIRES_COST_KEY, targets) && !seesCost(found.user)) {
+      throw new ForbiddenException('Màn này có giá vốn và tên nhà cung cấp. Nhờ Quản trị bật quyền xem giá vốn cho tài khoản của bạn.');
+    }
     return true;
   }
 }

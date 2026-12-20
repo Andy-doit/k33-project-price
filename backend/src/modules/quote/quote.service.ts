@@ -224,7 +224,7 @@ export class QuoteService {
     return contexts;
   }
 
-  async simulateQuote(req: QuoteRequestModel & { markupPercent?: number }) {
+  async simulateQuote(req: QuoteRequestModel & { markupPercent?: number; /** Người lập phiếu, ghi vào bản lưu */ createdBy?: string }) {
     const targetDate = req.shipDate?.trim() || vnToday();
     const markupPct = req.markupPercent && req.markupPercent > 0 ? req.markupPercent : 0;
 
@@ -1120,9 +1120,12 @@ export class QuoteService {
     batchId?: string;
     cliffPolicy?: CliffPolicy;
     markupPercent?: number;
+    /** Mức lời theo tuyến (chính sách giá); có thì dùng thay cho markupPercent */
+    markupFor?: (region: string) => number;
   }) {
     const targetDate = input.shipDate?.trim() || vnToday();
     const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
+    const pctFor = (region: string) => (input.markupFor ? input.markupFor(region) : markupPct);
 
     const previewBatchId = input.batchId?.trim() || undefined;
     const selectedBatch = previewBatchId
@@ -1392,11 +1395,12 @@ export class QuoteService {
           },
         );
         const costFinal = res.level3FinalAllin ?? null;
+        const optionPct = pctFor(res.region);
         const sellPrice =
           res.isQuotable && costFinal !== null
             ? res.currency === 'VND'
-              ? Math.round(costFinal * (1 + markupPct / 100))
-              : Math.round(costFinal * (1 + markupPct / 100) * 100) / 100
+              ? Math.round(costFinal * (1 + optionPct / 100))
+              : Math.round(costFinal * (1 + optionPct / 100) * 100) / 100
             : null;
         comparisons.push({
           partner_id: res.partnerId,
@@ -1410,7 +1414,7 @@ export class QuoteService {
           level1_raw_rate: res.level1RawRate,
           level2_baseline_allin: res.level2BaselineAllin ?? null,
           level3_final_allin: costFinal,
-          markup_percent: markupPct,
+          markup_percent: optionPct,
           sell_price: sellPrice,
           fuel_status: res.fuelStatus,
           vat_note: vatNote(res.breakdown),

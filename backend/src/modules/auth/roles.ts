@@ -26,6 +26,11 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 /** Đường không cần đăng nhập (kiểm tra sức khỏe, đăng nhập). */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
 
+export const REQUIRES_COST_KEY = 'k33:requires-cost';
+
+/** Đường trả giá vốn/tên nhà cung cấp mà không lọc được: Sales chưa được Quản trị cho xem giá vốn thì bị chặn. */
+export const RequiresCost = () => SetMetadata(REQUIRES_COST_KEY, true);
+
 export interface AuthUser {
   id: string;
   username: string;

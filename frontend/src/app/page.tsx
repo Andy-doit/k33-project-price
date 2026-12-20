@@ -21,6 +21,9 @@ import {
   MessageSquare,
   Loader2,
   LogOut,
+  Users,
+  Percent,
+  ScrollText,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -39,10 +42,14 @@ import { AiSettingsTab } from '@/components/features/AiSettingsTab';
 import { AssistantTab } from '@/components/features/assistant/AssistantTab';
 import { MandatoryFeesCard } from '@/components/blocks/MandatoryFeesCard';
 import { LoginScreen } from '@/components/features/LoginScreen';
+import { UsersScreen } from '@/components/features/admin/UsersScreen';
+import { PoliciesScreen } from '@/components/features/admin/PoliciesScreen';
+import { AuditScreen } from '@/components/features/admin/AuditScreen';
+import { ChangePasswordDialog } from '@/components/features/admin/ChangePasswordDialog';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
 
-type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings';
+type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings' | 'users' | 'policies' | 'audit';
 
 const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   assistant: {
@@ -81,6 +88,18 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     title: 'Cài Đặt AI',
     subtitle: 'Chọn AI đọc bảng giá và nhập API Key.',
   },
+  users: {
+    title: 'Người Dùng',
+    subtitle: 'Tài khoản, vai trò và ai được xem giá vốn.',
+  },
+  policies: {
+    title: 'Mức Lời',
+    subtitle: 'Mức lời mặc định và theo tuyến; Sales không báo được thấp hơn mức này.',
+  },
+  audit: {
+    title: 'Nhật Ký Thao Tác',
+    subtitle: 'Ai đã làm gì, lúc nào.',
+  },
 };
 
 /** Màn của Sales: không hiện trạng thái AI và nút nạp bảng giá (việc của Ops) ở đầu trang */
@@ -96,15 +115,27 @@ const VALID_NAVS: readonly NavKey[] = [
   'quote',
   'snapshots',
   'ai-settings',
+  'users',
+  'policies',
+  'audit',
 ];
+
+/** Màn chỉ Quản trị dùng */
+const ADMIN_ONLY: readonly NavKey[] = ['ai-settings', 'users', 'policies', 'audit'];
 
 /** Màn mỗi vai trò được mở. Máy chủ vẫn tự chặn API theo vai trò; đây chỉ để không hiện màn bấm vào là lỗi. */
 const NAVS_BY_ROLE: Record<Role, readonly NavKey[]> = {
   ADMIN: VALID_NAVS,
-  OPS: VALID_NAVS.filter((n) => n !== 'ai-settings'),
+  OPS: VALID_NAVS.filter((n) => !ADMIN_ONLY.includes(n)),
   SALES: SALES_NAVS,
   CUSTOMER: [],
 };
+
+/** Sales chưa được xem giá vốn: chỉ so sánh giá bán và xem phiếu; hai màn còn lại là công cụ soi giá vốn */
+const SALES_WITHOUT_COST: readonly NavKey[] = ['compare', 'snapshots'];
+
+const navsFor = (me: CurrentUser): readonly NavKey[] =>
+  me.role === 'SALES' && !me.sees_cost ? SALES_WITHOUT_COST : NAVS_BY_ROLE[me.role];
 
 function readTabFromUrl(allowed: readonly NavKey[]): NavKey {
   const fallback = allowed[0] ?? 'compare';
@@ -145,7 +176,7 @@ export default function Home() {
     );
   }
   if (!me) return <LoginScreen expired={wasSignedIn.current && !leftOnPurpose} />;
-  if (NAVS_BY_ROLE[me.role].length === 0) {
+  if (navsFor(me).length === 0) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
         <p>
@@ -162,7 +193,7 @@ export default function Home() {
 }
 
 function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) {
-  const allowedNavs = NAVS_BY_ROLE[me.role];
+  const allowedNavs = navsFor(me);
   const editsPrices = me.role === 'ADMIN' || me.role === 'OPS';
   const managesAi = me.role === 'ADMIN';
   const [activeNav, setActiveNav] = useState<NavKey>(allowedNavs[0]);
@@ -173,6 +204,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
   const [aiConfigOpen, setAiConfigOpen] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [notice, setNotice] = useState<ToastNotice | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setActiveNav(readTabFromUrl(allowedNavs));
@@ -193,7 +225,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
 
   const { data: readiness, isError: readinessFailed } = useReadiness();
   const { data: aiConfig, isError: aiConfigFailed } = useAiConfig();
-  const { data: batches = [] } = useBatches();
+  const { data: batches = [] } = useBatches(me.sees_cost);
   const isAiReady = Boolean(aiConfig?.configured && aiConfig.lastStatus === 'READY');
   // Nói đúng lý do AI không chạy; hệ thống vẫn tự đọc bằng quy tắc nên không chặn việc nạp file
   // Chưa nhận được trả lời (đang tải, máy chủ đang bận đọc file) thì chưa kết luận gì về AI
@@ -262,6 +294,14 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
         },
       ],
     },
+    {
+      group: 'Quản trị',
+      items: [
+        { id: 'users', label: 'Người dùng', icon: Users },
+        { id: 'policies', label: 'Mức lời', icon: Percent },
+        { id: 'audit', label: 'Nhật ký', icon: ScrollText },
+      ],
+    },
   ];
 
   const [navCollapsed, setNavCollapsed] = useState<boolean>(false);
@@ -282,7 +322,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
     groups: navGroups
       .map((g) => ({ ...g, items: g.items.filter((item) => allowedNavs.includes(item.id)) }))
       .filter((g) => g.items.length > 0),
-    account: { name: me.display_name, role: me.role_label, onLogout },
+    account: { name: me.display_name, role: me.role_label, onLogout, onChangePassword: () => setPasswordOpen(true) },
     activeId: activeNav,
     onSelect: (id: NavKey) => {
       navigateTo(id);
@@ -480,6 +520,9 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
           {activeNav === 'ai-settings' && (
             <AiSettingsTab onNotify={setNotice} />
           )}
+          {activeNav === 'users' && <UsersScreen onNotify={setNotice} />}
+          {activeNav === 'policies' && <PoliciesScreen onNotify={setNotice} />}
+          {activeNav === 'audit' && <AuditScreen />}
         </main>
       </div>
 
@@ -511,6 +554,8 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
 
       </>
       )}
+
+      {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} onNotify={setNotice} />}
 
       {managesAi && (
         <AiConfigModal

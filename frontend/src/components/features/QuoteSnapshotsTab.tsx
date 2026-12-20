@@ -62,7 +62,7 @@ export function QuoteSnapshotsTab({
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden print:hidden">
         <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-slate-600">
-            Mỗi lần tính giá ở mục <strong>Tính giá nhanh</strong> đều được lưu bản chụp bất biến để đối chiếu về sau.
+            Mỗi phiếu tạo ở <strong>So sánh giá</strong> hoặc <strong>Tính giá nhanh</strong> được lưu nguyên như lúc tạo, không bị đổi khi bảng giá thay đổi.
           </div>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
@@ -121,11 +121,11 @@ export function QuoteSnapshotsTab({
                       <div className="font-semibold text-slate-800">
                         {s.customer_view
                           ? [s.customer_view.service_name, s.customer_view.delivery_time].filter(Boolean).join(' · ')
-                          : s.service_code}
+                          : s.service_code ?? formatRegionName(s.region)}
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {s.customer_view?.destination_country || formatRegionName(s.region)}
-                        {s.customer_view && <span className="font-mono"> · {s.service_code}</span>}
+                        {s.customer_view && s.service_code && <span className="font-mono"> · {s.service_code}</span>}
                       </div>
                     </Table.Cell>
                     <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
@@ -277,7 +277,7 @@ export function QuoteSnapshotsTab({
               </div>
               <div className="divide-y divide-slate-100">
                 {(activeSnap.customer_view?.lines
-                  ?? activeSnap.breakdown.filter((b) => ['CHARGED', 'INCLUDED', 'UNKNOWN'].includes(b.status)).map((b) => ({
+                  ?? (activeSnap.breakdown ?? []).filter((b) => ['CHARGED', 'INCLUDED', 'UNKNOWN'].includes(b.status)).map((b) => ({
                     label: b.labelVi ?? b.label_vi,
                     amount: b.status === 'CHARGED' ? b.amount : null,
                     note: b.status === 'INCLUDED' ? 'Đã gồm trong cước' : 'Chưa xác nhận',

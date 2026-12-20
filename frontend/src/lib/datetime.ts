@@ -27,3 +27,11 @@ export function formatPlainDate(iso: string): string {
 export function vnTodayIso(now: Date = new Date()): string {
   return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
+
+/** Thời điểm ISO có múi giờ ("2026-12-20T11:05:16.247Z") → "20/12/2026 18:05" giờ Việt Nam. */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const part = (type: Intl.DateTimeFormatPartTypes) => VN_DATE_TIME.formatToParts(d).find((p) => p.type === type)?.value ?? '';
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
+}

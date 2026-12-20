@@ -41,7 +41,6 @@ export class AiGatewayController {
   }
 
   @Roles(...PRICE_EDITORS)
-
   @Get('import-models')
   @ApiOperation({ summary: 'Model được chọn khi nạp file, kèm giá USD / 1 triệu token' })
   importModels() {
@@ -49,7 +48,6 @@ export class AiGatewayController {
   }
 
   @Roles(...PRICE_EDITORS)
-
   @Get('models')
   @ApiOperation({ summary: 'Danh sách mô hình mà key đã lưu của một nhà cung cấp dùng được' })
   listModels(@Query('provider') provider: string) {
@@ -57,7 +55,6 @@ export class AiGatewayController {
   }
 
   @Roles('ADMIN')
-
   @Put()
   @ApiOperation({ summary: 'Lưu key/mô hình và chọn nhà cung cấp AI' })
   saveConfig(@Body() dto: SaveAiConfigDto) {
@@ -65,7 +62,6 @@ export class AiGatewayController {
   }
 
   @Roles(...PRICE_EDITORS)
-
   @Put('enabled')
   @ApiOperation({ summary: 'Bật/tắt AI cho cả máy chủ (giữ nguyên key đã lưu)' })
   setEnabled(@Body() dto: SetAiEnabledDto) {
@@ -73,7 +69,6 @@ export class AiGatewayController {
   }
 
   @Roles(...PRICE_EDITORS)
-
   @Post('test')
   @ApiOperation({ summary: 'Kiểm tra kết nối thực tế tới nhà cung cấp đang dùng' })
   testConfig() {
@@ -81,7 +76,6 @@ export class AiGatewayController {
   }
 
   @Roles('ADMIN')
-
   @Delete()
   @ApiOperation({ summary: 'Gỡ API Key của một nhà cung cấp khỏi máy chủ' })
   clearConfig(@Query('provider') provider?: string) {

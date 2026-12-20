@@ -1,0 +1,75 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Table } from '@radix-ui/themes';
+import { Input } from '@/components/ui';
+import { useAuditLog } from '@/hooks/useAdmin';
+import { formatDateTime } from '@/lib/datetime';
+
+/** Nhật ký thao tác: 200 dòng gần nhất, lọc theo tên đăng nhập. Không có nội dung gửi lên (mật khẩu, giá). */
+export function AuditScreen() {
+  const [filter, setFilter] = useState('');
+  const [username, setUsername] = useState('');
+  const { data: rows = [], isPending, isError } = useAuditLog(username);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <form
+        className="flex items-end gap-2 text-xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setUsername(filter.trim().toLowerCase());
+        }}
+      >
+        <div className="flex flex-col gap-1">
+          <label htmlFor="audit-user" className="font-semibold text-slate-700">
+            Lọc theo tên đăng nhập
+          </label>
+          <Input id="audit-user" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Để trống: mọi người" />
+        </div>
+      </form>
+
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <Table.Root size="1">
+          <Table.Header>
+            <Table.Row>
+              <Table.ColumnHeaderCell scope="col">Lúc</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Người</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Việc</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Đối tượng</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Kết quả</Table.ColumnHeaderCell>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {(isPending || isError || rows.length === 0) && (
+              <Table.Row>
+                <Table.Cell colSpan={5} className={`text-center ${isError ? 'text-rose-700' : 'text-slate-400'}`}>
+                  {isPending ? 'Đang tải…' : isError ? 'Không tải được nhật ký.' : 'Chưa có thao tác nào.'}
+                </Table.Cell>
+              </Table.Row>
+            )}
+            {rows.map((r) => {
+              const failed = r.status !== null && r.status >= 400;
+              return (
+                <Table.Row key={r.id}>
+                  <Table.Cell className="whitespace-nowrap text-xs tabular-nums text-slate-600">{formatDateTime(r.at)}</Table.Cell>
+                  <Table.Cell className="font-mono text-xs">{r.username}</Table.Cell>
+                  <Table.Cell className="text-xs">
+                    {r.action}
+                    {r.detail && <span className="ml-1 text-slate-500">{Object.entries(r.detail).map(([k, v]) => `${k}: ${String(v)}`).join(', ')}</span>}
+                  </Table.Cell>
+                  <Table.Cell className="max-w-xs truncate font-mono text-[11px] text-slate-500" title={r.target ?? undefined}>
+                    {r.target ?? '—'}
+                  </Table.Cell>
+                  <Table.Cell className={`text-xs font-semibold ${failed ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    {r.status === null ? '—' : failed ? `Lỗi ${r.status}` : 'Xong'}
+                  </Table.Cell>
+                </Table.Row>
+              );
+            })}
+          </Table.Body>
+        </Table.Root>
+      </div>
+    </div>
+  );
+}

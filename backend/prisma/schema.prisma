@@ -354,3 +354,35 @@ model Session {
   @@index([userId])
   @@map("sessions")
 }
+
+/// Mức lời (%) theo tầng: khách + tuyến → khách → tuyến → mặc định (customerId và region đều null).
+model PricingPolicy {
+  id            String   @id
+  /// null = áp cho mọi khách (khách hàng thêm ở đợt sau)
+  customerId    String?  @map("customer_id")
+  /// null = mọi tuyến
+  region        String?
+  markupPercent Float    @map("markup_percent")
+  note          String?
+  updatedBy     String?  @map("updated_by")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([customerId, region])
+  @@map("pricing_policies")
+}
+
+/// Nhật ký thao tác: ai làm gì, lúc nào. Không ghi nội dung gửi lên (có thể có mật khẩu, giá).
+model AuditLog {
+  id       String   @id
+  at       DateTime @default(now())
+  userId   String?  @map("user_id")
+  username String
+  action   String
+  target   String?
+  status   Int?
+  detail   String?
+
+  @@index([at])
+  @@index([userId, at])
+  @@map("audit_logs")
+}

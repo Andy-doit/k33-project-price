@@ -1,0 +1,138 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Table } from '@radix-ui/themes';
+import { Trash2 } from 'lucide-react';
+import { Button, Input, Select } from '@/components/ui';
+import { useDeletePolicy, useSavePolicy } from '@/hooks/useAdmin';
+import { usePricingPolicies, useQuoteRegions } from '@/hooks/usePricingQueries';
+import { formatRegionName } from '@/lib/labels';
+import { formatDateTime } from '@/lib/datetime';
+import type { ToastNotice } from '@/types/pricing';
+import { Field } from './UsersScreen';
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Lỗi không xác định');
+
+/**
+ * Mức lời theo tầng. Giá bán = giá vốn trọn gói × (1 + mức lời).
+ * Sales không xem giá vốn không báo được thấp hơn mức này; người xem được giá vốn không nhập % thì dùng mức này.
+ */
+export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }) {
+  const { data: tiers = [], isPending } = usePricingPolicies();
+  const { data: regions = [] } = useQuoteRegions();
+  const save = useSavePolicy();
+  const remove = useDeletePolicy();
+  const [region, setRegion] = useState('');
+  const [percent, setPercent] = useState('');
+  const [note, setNote] = useState('');
+  const value = Number(percent.replace(',', '.'));
+  const valid = percent.trim() !== '' && Number.isFinite(value) && value >= 0 && value <= 300;
+  const hasDefault = tiers.some((t) => t.customer_id === null && t.region === null);
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    save.mutate(
+      { region: region || undefined, markup_percent: value, note: note.trim() || undefined },
+      {
+        onSuccess: (t) => {
+          onNotify({ type: 'success', message: `Đã đặt mức lời ${t.markup_percent}% cho ${t.region ? formatRegionName(t.region) : 'mọi tuyến (mặc định)'}.` });
+          setPercent('');
+          setNote('');
+        },
+        onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
+      },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!isPending && !hasDefault && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Chưa có mức lời mặc định. Sales không xem giá vốn phải tự nhập % mỗi lần báo giá. Nên đặt mức mặc định trước.
+        </p>
+      )}
+
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-white p-4 text-xs">
+        <Field id="policy-region" label="Áp cho tuyến">
+          <Select id="policy-region" value={region} onChange={(e) => setRegion(e.target.value)} className="min-w-48">
+            <option value="">Mọi tuyến (mặc định)</option>
+            {regions.map((r) => (
+              <option key={r} value={r}>
+                {formatRegionName(r)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="policy-percent" label="Mức lời (%)" error={percent && !valid ? 'Nhập số từ 0 đến 300.' : undefined}>
+          <Input id="policy-percent" inputMode="decimal" className="w-24" value={percent} onChange={(e) => setPercent(e.target.value)} />
+        </Field>
+        <Field id="policy-note" label="Ghi chú (không bắt buộc)">
+          <Input id="policy-note" className="w-64" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <Button variant="primary" type="submit" disabled={!valid || save.isPending}>
+          {save.isPending ? 'Đang lưu…' : 'Lưu mức lời'}
+        </Button>
+      </form>
+      <p className="text-[11px] text-slate-500">
+        Thứ tự dùng: mức của khách + tuyến → của khách → của tuyến → mặc định. Mức theo khách hàng có khi thêm danh sách khách.
+      </p>
+
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <Table.Root size="1">
+          <Table.Header>
+            <Table.Row>
+              <Table.ColumnHeaderCell scope="col">Áp cho</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col" className="text-right">
+                Mức lời
+              </Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Ghi chú</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col">Sửa lần cuối</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell scope="col" className="text-right">
+                <span className="sr-only">Thao tác</span>
+              </Table.ColumnHeaderCell>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {tiers.length === 0 && (
+              <Table.Row>
+                <Table.Cell colSpan={5} className="text-center text-slate-400">
+                  {isPending ? 'Đang tải…' : 'Chưa đặt mức lời nào.'}
+                </Table.Cell>
+              </Table.Row>
+            )}
+            {tiers.map((t) => {
+              const scope = [t.customer_id ? `Khách ${t.customer_id}` : null, t.region ? formatRegionName(t.region) : null].filter(Boolean).join(' · ') || 'Mọi tuyến (mặc định)';
+              return (
+                <Table.Row key={t.id}>
+                  <Table.Cell className="font-semibold text-slate-800">{scope}</Table.Cell>
+                  <Table.Cell className="text-right font-bold tabular-nums">{t.markup_percent}%</Table.Cell>
+                  <Table.Cell className="text-xs text-slate-600">{t.note ?? '—'}</Table.Cell>
+                  <Table.Cell className="text-xs text-slate-500">
+                    {formatDateTime(t.updated_at)}
+                    {t.updated_by ? ` · ${t.updated_by}` : ''}
+                  </Table.Cell>
+                  <Table.Cell className="text-right">
+                    <Button
+                      variant="icon"
+                      type="button"
+                      aria-label={`Xóa mức lời ${scope}`}
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(t.id, {
+                          onSuccess: () => onNotify({ type: 'success', message: `Đã xóa mức lời ${scope}.` }),
+                          onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </Table.Cell>
+                </Table.Row>
+              );
+            })}
+          </Table.Body>
+        </Table.Root>
+      </div>
+    </div>
+  );
+}

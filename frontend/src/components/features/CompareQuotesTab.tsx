@@ -7,10 +7,13 @@ import { ArrowUpDown, Copy, Check, AlertTriangle, FileText } from 'lucide-react'
 import {
   useCommodities,
   useCompareQuotesMutation,
-  useRates,
+  useQuoteRegions,
+  usePricingPolicies,
+  policyPercentFor,
   useSimulateQuoteMutation,
 } from '@/hooks/usePricingQueries';
-import { MarkupControl } from '@/components/primitives/MarkupControl';
+import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
+import { useMe } from '@/hooks/useAuth';
 import { formatFuelStatus, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
@@ -33,6 +36,9 @@ interface CompareQuotesTabProps {
 
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
+/** Khóa của một lựa chọn: mã lựa chọn (người không xem giá vốn) hoặc mã dịch vụ */
+const optionKey = (o: CompareQuoteOption) => o.option_ref ?? o.service_code ?? `${o.region}|${o.dest_zone}`;
+
 const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED'];
 
 export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabProps) {
@@ -41,7 +47,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const [weightKg, setWeightKg] = useState<number>(5.0);
   const [destinationZip, setDestinationZip] = useState<string>('');
   const [commodityCode, setCommodityCode] = useState<string>('GENERAL');
-  const [markupPercent, setMarkupPercent] = useState<number>(0);
+  /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của từng tuyến */
+  const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
   const [requireVat, setRequireVat] = useState<boolean>(true);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [creatingCode, setCreatingCode] = useState<string | null>(null);
@@ -59,19 +66,25 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
   const { data: commoditiesList = [] } = useCommodities();
   // Chỉ cho chọn tuyến đang có giá
-  const { data: activeRates = [] } = useRates('ALL', true);
-  const regionOptions = ['ALL', ...Array.from(new Set(activeRates.map((r) => r.region))).sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
+  const { data: activeRegions = [] } = useQuoteRegions();
+  const regionOptions = ['ALL', ...activeRegions.slice().sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
+  const seesCost = useMe().data?.sees_cost ?? false;
+  const { data: policyTiers } = usePricingPolicies();
+  const policyPercent = policyPercentFor(policyTiers, region);
+  // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
+  const markupPercent = chosenMarkup ?? policyPercent ?? 0;
+  const markupPayload = chosenMarkup === null ? {} : { markup_percent: chosenMarkup };
   const compareMutation = useCompareQuotesMutation();
   const [packageCountInput, setPackageCountInput] = useState('');
   const packageCount = Math.min(Math.max(Math.trunc(Number(packageCountInput)) || 0, 0), 1000) || undefined;
   const simulateMutation = useSimulateQuoteMutation();
 
   const handleCreateSnapshot = async (opt: CompareQuoteOption) => {
-    setCreatingCode(opt.service_code);
+    setCreatingCode(optionKey(opt));
     try {
       const res = await simulateMutation.mutateAsync({
-        service_code: opt.service_code,
-        region: opt.region,
+        // Không xem giá vốn thì máy chủ không đưa mã dịch vụ, chỉ đưa mã lựa chọn
+        ...(opt.option_ref ? { option_ref: opt.option_ref } : { service_code: opt.service_code, region: opt.region }),
         weight_kg: weightKg,
         package_count: packageCount,
         ...(dimsComplete ? dimsPayload : {}),
@@ -79,7 +92,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         commodity_code: commodityCode,
         destination_zip: destinationZip.trim() || undefined,
         require_vat: requireVat,
-        markup_percent: markupPercent,
+        ...markupPayload,
       });
       onNotify({
         type: 'success',
@@ -114,7 +127,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         destination_zip: destinationZip.trim() || undefined,
         commodity_code: commodityCode,
         require_vat: requireVat,
-        markup_percent: markupPercent,
+        ...markupPayload,
       });
     } catch (err) {
       onNotify({
@@ -130,7 +143,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
     try {
       await navigator.clipboard.writeText(msg);
-      setCopiedCode(opt.service_code);
+      setCopiedCode(optionKey(opt));
       onNotify({ type: 'success', message: 'Đã copy mẫu báo giá gửi Zalo/Email.' });
       setTimeout(() => setCopiedCode(null), 2500);
     } catch {
@@ -209,7 +222,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
             title={opt.export_block_reason ?? undefined}
             onClick={() => void handleCopyQuote(opt)}
           >
-            {copiedCode === opt.service_code ? (
+            {copiedCode === optionKey(opt) ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-600" /> Đã copy
               </>
@@ -221,11 +234,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
           </Button>
           <Button variant="secondary" size="1"
             type="button"
-            disabled={!opt.is_quotable || creatingCode === opt.service_code}
+            disabled={!opt.is_quotable || creatingCode === optionKey(opt)}
             onClick={() => void handleCreateSnapshot(opt)}
           >
             <FileText className="w-3.5 h-3.5" />
-            {creatingCode === opt.service_code ? 'Đang lưu...' : 'Tạo phiếu'}
+            {creatingCode === optionKey(opt) ? 'Đang lưu...' : 'Tạo phiếu'}
           </Button>
         </div>
       </>
@@ -339,7 +352,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
           </div>
 
           <div className="flex flex-col justify-end gap-2">
-            <MarkupControl id="cmp-markup" value={markupPercent} onChange={setMarkupPercent} />
+            <MarkupControl id="cmp-markup" value={markupPercent} onChange={setChosenMarkup} />
+            <MarkupPolicyNote policyPercent={policyPercent} restricted={!seesCost} chosen={markupPercent} />
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
               <Checkbox
                 checked={requireVat}
@@ -415,10 +429,12 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         </div>
       )}
 
-      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-        <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
-        Hiện thông tin nội bộ (đại lý, giá mua, ô trong file) — không đưa cho khách xem
-      </label>
+      {seesCost && (
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
+          Hiện thông tin nội bộ (đại lý, giá mua, ô trong file) — không đưa cho khách xem
+        </label>
+      )}
 
       {/* Điện thoại: mỗi lựa chọn một thẻ, giá bán nằm ngay dưới tên */}
       {result && shownOptions.length > 0 && (
@@ -427,7 +443,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
             const isBest = idx === 0 && opt.is_quotable;
             return (
               <li
-                key={opt.service_code}
+                key={optionKey(opt)}
                 className={`rounded-lg border p-3 text-xs ${isBest ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'}`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -490,7 +506,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                 shownOptions.map((opt, idx) => {
                   const isBest = idx === 0 && opt.is_quotable;
                   return (
-                    <Table.Row key={opt.service_code} className={isBest ? 'bg-emerald-50/40' : 'hover:bg-slate-50'}>
+                    <Table.Row key={optionKey(opt)} className={isBest ? 'bg-emerald-50/40' : 'hover:bg-slate-50'}>
                       <Table.Cell className="text-center font-bold tabular-nums">
                         {opt.is_quotable ? (
                           isBest ? (
@@ -520,7 +536,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                       </Table.Cell>
                       {showInternal && (
                       <Table.Cell className="text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-                        {formatAmount(opt.level1_raw_rate, opt.currency)}
+                        {formatAmount(opt.level1_raw_rate ?? 0, opt.currency)}
                       </Table.Cell>
                       )}
                       <Table.Cell className="text-center whitespace-nowrap">
@@ -548,7 +564,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                       {showInternal && (
                       <Table.Cell className="text-right font-semibold text-slate-600 tabular-nums whitespace-nowrap">
                         {opt.is_quotable && opt.level3_final_allin !== null ? (
-                          formatAmount(opt.level3_final_allin, opt.currency)
+                          formatAmount(opt.level3_final_allin ?? 0, opt.currency)
                         ) : (
                           <span className="inline-flex items-center gap-1 text-rose-700 text-[11px]">
                             <AlertTriangle className="w-3.5 h-3.5" /> Tạm khóa

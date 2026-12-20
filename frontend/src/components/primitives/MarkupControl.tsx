@@ -79,3 +79,25 @@ export function MarkupControl({ id, value, onChange, label = 'Biên lãi (%)' }:
     </div>
   );
 }
+
+/**
+ * Mức lời theo chính sách cạnh ô nhập %: người không xem giá vốn không báo được thấp hơn mức này
+ * (máy chủ tự nâng lên); chưa có chính sách thì phải nhập % lớn hơn 0.
+ */
+export function MarkupPolicyNote({ policyPercent, restricted, chosen }: { policyPercent: number | null; restricted: boolean; chosen: number }) {
+  if (policyPercent === null) {
+    if (!restricted) return null;
+    return (
+      <p className="text-[11px] text-amber-800">
+        Chưa có mức lời mặc định: nhập mức lời lớn hơn 0%{chosen > 0 ? '' : ' trước khi so sánh'}.
+      </p>
+    );
+  }
+  const below = chosen < policyPercent;
+  return (
+    <p className={`text-[11px] ${below ? 'text-amber-800' : 'text-slate-500'}`}>
+      {restricted ? 'Mức lời tối thiểu theo chính sách' : 'Mức lời theo chính sách'}: {policyPercent}%
+      {below ? (restricted ? ' — giá sẽ tính theo mức này.' : ' — bạn đang chọn thấp hơn mức này.') : ''}
+    </p>
+  );
+}

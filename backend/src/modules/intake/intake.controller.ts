@@ -15,7 +15,7 @@ import { ApiTags, ApiOperation, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { IntakeService, decodeParserMeta } from './intake.service';
 import { Request, Response } from 'express';
 import { UploadJob, UploadQueueService } from './upload-queue.service';
-import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
+import { RequiresCost, Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 /** Multer đọc tên file theo latin1; trình duyệt gửi UTF-8 nên tên tiếng Việt phải giải mã lại. */
 export function uploadedName(raw: string): string {
@@ -119,7 +119,7 @@ export class IntakeController {
   }
 
   @Roles(...STAFF)
-
+  @RequiresCost()
   @Get('batches')
   @ApiOperation({ summary: 'Lấy danh sách các đợt bóc tách Candidate Batches' })
   async listBatches() {

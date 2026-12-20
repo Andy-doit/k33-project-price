@@ -1,8 +1,12 @@
-import { Controller, Post, Get, Body, Query, Param } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Body, Query, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
 import { QuoteService } from './quote.service';
-import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
+import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
+import { CurrentUser } from '@modules/auth/current-user.decorator';
+import { PricingPolicyService, effectiveMarkup } from '@modules/pricing-policy/pricing-policy.service';
+import { QuoteAccessService } from './quote-access.service';
+import { openOptionRef, salesCompareResponse, salesSimulateResult, salesSnapshot } from './sales-view';
 
 export class SimulateQuoteDto {
   @ApiProperty({ required: false, example: 'NAM_DE' })
@@ -10,15 +14,23 @@ export class SimulateQuoteDto {
   @IsString()
   partner_id?: string;
 
-  @ApiProperty({ example: 'ND_AIR_USA_CALI' })
+  /** Người xem được giá vốn gửi mã dịch vụ + tuyến; người không xem được gửi option_ref lấy từ kết quả so sánh */
+  @ApiProperty({ required: false, example: 'ND_AIR_USA_CALI' })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  service_code: string;
+  service_code?: string;
 
-  @ApiProperty({ example: 'USA' })
+  @ApiProperty({ required: false, example: 'USA' })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  region: string;
+  region?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  option_ref?: string;
 
   @ApiProperty({ example: 2.0 })
   @IsNumber()
@@ -215,23 +227,37 @@ export class CompareQuotesDto {
 @Roles(...STAFF)
 @Controller('api/v1/quotes')
 export class QuoteController {
-  constructor(private quoteService: QuoteService) {}
+  constructor(
+    private quoteService: QuoteService,
+    private access: QuoteAccessService,
+    private policies: PricingPolicyService,
+  ) {}
+
+  @Get('regions')
+  @ApiOperation({ summary: 'Tuyến đang có bảng giá dùng được (cho ô chọn tuyến, không có giá)' })
+  async regions() {
+    return this.access.activeRegions();
+  }
 
   @Get('snapshots')
   @ApiOperation({ summary: 'Lấy danh sách lịch sử báo giá (Quote Snapshots)' })
   @ApiQuery({ name: 'search', required: false })
-  async listSnapshots(@Query('search') search = '') {
-    return this.quoteService.listSnapshots(search);
+  async listSnapshots(@CurrentUser() user: AuthUser, @Query('search') search = '') {
+    const rows = await this.quoteService.listSnapshots(search);
+    if (seesCost(user)) return rows;
+    const scrub = await this.access.scrubber();
+    return (rows as unknown as Parameters<typeof salesSnapshot>[0][]).map((r) => salesSnapshot(r, scrub));
   }
 
   @Get('snapshots/:code')
   @ApiOperation({ summary: 'Xem chi tiết 1 báo giá đã lưu theo mã Snapshot' })
-  async getSnapshot(@Param('code') code: string) {
-    return this.quoteService.getSnapshotByCode(code);
+  async getSnapshot(@Param('code') code: string, @CurrentUser() user: AuthUser) {
+    const row = await this.quoteService.getSnapshotByCode(code);
+    if (seesCost(user)) return row;
+    return salesSnapshot(row as unknown as Parameters<typeof salesSnapshot>[0], await this.access.scrubber());
   }
 
   @Roles(...PRICE_EDITORS)
-
   @Get('basic-allin/:batchId')
   @ApiOperation({ summary: 'Basic All-in theo dịch vụ của một bảng giá (cước gốc, PPXD, phụ phí bắt buộc đã duyệt, VAT)' })
   async basicAllin(@Param('batchId') batchId: string, @Query('service') service?: string) {
@@ -239,13 +265,23 @@ export class QuoteController {
   }
 
   @Post('simulate')
-  @ApiOperation({ summary: 'Mô phỏng báo giá thực tế 3 cấp độ (DA-CP03)' })
-  async simulate(@Body() dto: SimulateQuoteDto) {
-    return this.quoteService.simulateQuote({
-      partnerId: dto.partner_id,
-      batchId: dto.batch_id,
-      serviceCode: dto.service_code,
-      region: dto.region,
+  @ApiOperation({ summary: 'Tính giá một dịch vụ và lưu phiếu báo giá' })
+  async simulate(@Body() dto: SimulateQuoteDto, @CurrentUser() user: AuthUser) {
+    const restricted = !seesCost(user);
+    // Người không xem giá vốn chỉ lưu được lựa chọn máy chủ vừa đưa ra, trên bảng đã duyệt
+    const target = restricted
+      ? openOptionRef(dto.option_ref)
+      : dto.service_code && dto.region
+        ? { serviceCode: dto.service_code, region: dto.region }
+        : null;
+    if (!target) throw new BadRequestException('Thiếu dịch vụ hoặc tuyến cần tính giá.');
+    const policy = await this.policies.resolve(null, target.region);
+    const markupPercent = effectiveMarkup(dto.markup_percent, policy.percent, restricted);
+    const result = await this.quoteService.simulateQuote({
+      partnerId: restricted ? undefined : dto.partner_id,
+      batchId: restricted ? undefined : dto.batch_id,
+      serviceCode: target.serviceCode,
+      region: target.region,
       weightKg: dto.weight_kg,
       lengthCm: dto.length_cm,
       widthCm: dto.width_cm,
@@ -257,11 +293,15 @@ export class QuoteController {
       requireVat: dto.require_vat,
       shipDate: dto.ship_date,
       countryHint: dto.country,
-      cliffPolicy: dto.cliff_policy,
-      markupPercent: dto.markup_percent,
+      cliffPolicy: restricted ? undefined : dto.cliff_policy,
+      markupPercent,
+      createdBy: user.username,
     });
+    if (!restricted) return result;
+    return salesSimulateResult(result as unknown as Parameters<typeof salesSimulateResult>[0], await this.access.scrubber());
   }
 
+  @RequiresCost()
   @Post('smart-query')
   @ApiOperation({ summary: 'AI đọc câu hỏi tự nhiên → lọc & tính báo giá thật từ Kho P0 ACTIVE (BE-32 · Zero Hallucination)' })
   async smartQuery(@Body() dto: SmartQueryDto) {
@@ -276,8 +316,17 @@ export class QuoteController {
 
   @Post('compare')
   @ApiOperation({ summary: 'So sánh giá đa hãng (P1 Best-Buy Matrix) cho một tuyến & cân nặng' })
-  async compare(@Body() dto: CompareQuotesDto) {
-    return this.quoteService.compareQuotes({
+  async compare(@Body() dto: CompareQuotesDto, @CurrentUser() user: AuthUser) {
+    const restricted = !seesCost(user);
+    const policyFor = await this.policies.resolver(null);
+    // Mức lời của tuyến đang hỏi (tuyến "ALL" thì là tầng mặc định); sai thì báo ngay, chưa tính gì
+    const fallback = effectiveMarkup(dto.markup_percent, policyFor(dto.region).percent, restricted);
+    const markupFor = (region: string) => {
+      const tier = policyFor(region).percent;
+      // Tuyến chưa có tầng riêng thì dùng mức của câu hỏi (đã kiểm ở trên)
+      return tier === null ? fallback : effectiveMarkup(dto.markup_percent, tier, restricted);
+    };
+    const result = await this.quoteService.compareQuotes({
       region: dto.region,
       country: dto.country,
       weightKg: dto.weight_kg,
@@ -290,9 +339,12 @@ export class QuoteController {
       destinationZip: dto.destination_zip,
       requireVat: dto.require_vat,
       shipDate: dto.ship_date,
-      batchId: dto.batch_id,
-      cliffPolicy: dto.cliff_policy,
+      batchId: restricted ? undefined : dto.batch_id,
+      cliffPolicy: restricted ? undefined : dto.cliff_policy,
       markupPercent: dto.markup_percent,
+      markupFor,
     });
+    if (!restricted) return result;
+    return salesCompareResponse(result as unknown as Parameters<typeof salesCompareResponse>[0], await this.access.scrubber());
   }
 }

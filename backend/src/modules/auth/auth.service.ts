@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
@@ -130,5 +130,70 @@ export class AuthService {
       },
     });
     return toAuthUser(user);
+  }
+
+  async listUsers() {
+    const users = await this.prisma.user.findMany({ orderBy: [{ active: 'desc' }, { role: 'asc' }, { username: 'asc' }] });
+    const lastSeen = await this.prisma.session.groupBy({ by: ['userId'], _max: { lastSeenAt: true } });
+    const seen = new Map(lastSeen.map((s) => [s.userId, s._max.lastSeenAt]));
+    return users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      display_name: u.displayName,
+      role: u.role,
+      can_see_cost: u.canSeeCost,
+      active: u.active,
+      created_at: u.createdAt.toISOString(),
+      last_seen_at: seen.get(u.id)?.toISOString() ?? null,
+    }));
+  }
+
+  /** Còn ít nhất một Quản trị đang hoạt động khác người này không (để không ai tự khóa mất quyền quản trị) */
+  private async otherActiveAdmins(userId: string): Promise<number> {
+    return this.prisma.user.count({ where: { role: 'ADMIN', active: true, id: { not: userId } } });
+  }
+
+  async updateUser(id: string, input: { displayName?: unknown; role?: unknown; canSeeCost?: unknown; active?: unknown }): Promise<AuthUser> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Không thấy tài khoản này.');
+    const role = input.role === undefined ? user.role : (input.role as Role);
+    if (!ROLES.includes(role as Role)) throw new BadRequestException('Vai trò không hợp lệ.');
+    const active = typeof input.active === 'boolean' ? input.active : user.active;
+    const losesAdmin = user.role === 'ADMIN' && user.active && (role !== 'ADMIN' || !active);
+    if (losesAdmin && (await this.otherActiveAdmins(id)) === 0) {
+      throw new BadRequestException('Đây là Quản trị cuối cùng đang hoạt động. Tạo hoặc bật một Quản trị khác trước.');
+    }
+    const displayName =
+      typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim().slice(0, 80) : user.displayName;
+    const canSeeCost = role === 'SALES' ? (typeof input.canSeeCost === 'boolean' ? input.canSeeCost : user.canSeeCost) : false;
+    const updated = await this.prisma.user.update({ where: { id }, data: { displayName, role, active, canSeeCost } });
+    // Đổi vai trò hoặc khóa: đăng xuất mọi phiên đang mở để quyền mới có hiệu lực ngay
+    if (role !== user.role || !active) await this.prisma.session.deleteMany({ where: { userId: id } });
+    return toAuthUser(updated);
+  }
+
+  async resetPassword(id: string, password: unknown): Promise<void> {
+    const problem = passwordProblem(password as string);
+    if (problem) throw new BadRequestException(problem);
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('Không thấy tài khoản này.');
+    await this.prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(password as string) } });
+    await this.prisma.session.deleteMany({ where: { userId: id } });
+    this.failures.delete(user.username);
+  }
+
+  /** Tự đổi mật khẩu: phải đúng mật khẩu cũ; các phiên khác bị đăng xuất, phiên đang dùng giữ lại */
+  async changeOwnPassword(userId: string, current: unknown, next: unknown, keepToken: string | null): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || typeof current !== 'string' || !(await verifyPassword(current, user.passwordHash))) {
+      throw new BadRequestException('Mật khẩu hiện tại không đúng.');
+    }
+    const problem = passwordProblem(next as string);
+    if (problem) throw new BadRequestException(problem);
+    if (current === next) throw new BadRequestException('Mật khẩu mới phải khác mật khẩu cũ.');
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next as string) } });
+    await this.prisma.session.deleteMany({
+      where: { userId, ...(keepToken ? { tokenHash: { not: hashToken(keepToken) } } : {}) },
+    });
   }
 }

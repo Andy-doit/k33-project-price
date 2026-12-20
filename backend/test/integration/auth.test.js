@@ -112,9 +112,9 @@ test('mọi đường API đều khai báo ai được gọi (không đường n
     'POST /api/v1/auth/login',
     'POST /api/v1/auth/logout',
   ]);
-  // Khách hàng chưa được gọi đường nào (các đợt sau mới mở)
+  // Khách hàng mới chỉ tự đổi mật khẩu được (các màn của khách làm ở đợt sau)
   const forCustomer = routes.filter((r) => r.roles?.includes('CUSTOMER')).map((r) => `${r.method} ${r.path}`);
-  assert.deepEqual(forCustomer, []);
+  assert.deepEqual(forCustomer, ['POST /api/v1/auth/password']);
 });
 
 test('chưa đăng nhập: mọi đường không công khai trả 401', async () => {
@@ -178,7 +178,9 @@ test('vai trò: Sales chỉ vào màn báo giá, Ops không đổi API Key, Qu�
   const admin = await loginAs('quantri');
   const khach = await loginAs('khach1');
 
-  assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: sale })).status, 200);
+  // Sales chưa được xem giá vốn: chỉ màn báo giá, bảng giá có giá vốn bị chặn
+  assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: sale })).status, 403);
+  assert.equal((await call('GET', '/api/v1/quotes/regions', { cookie: sale })).status, 200);
   assert.equal((await call('GET', '/api/v1/quotes/snapshots', { cookie: sale })).status, 200);
   assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: sale })).status, 403);
   assert.equal((await call('GET', '/api/v1/skills', { cookie: sale })).status, 403);
@@ -237,4 +239,80 @@ test('tạo tài khoản: chặn mật khẩu ngắn, tên trùng, vai trò lạ
   assert.equal(ops.canSeeCost, false);
   const sale = await auth.createUser({ username: 'sale2', role: 'SALES', password: PASSWORD, canSeeCost: true });
   assert.equal(sale.canSeeCost, true);
+});
+
+test('Quản trị quản lý tài khoản: Sales không vào được; đổi vai trò hay khóa thì phiên cũ hết', async () => {
+  const admin = await loginAs('quantri');
+  const sale = await loginAs('sale1');
+  assert.equal((await call('GET', '/api/v1/users', { cookie: sale })).status, 403);
+  assert.equal((await call('POST', '/api/v1/users', { cookie: sale, body: { username: 'x1', password: PASSWORD, role: 'ADMIN' } })).status, 403);
+
+  const created = await call('POST', '/api/v1/users', { cookie: admin, body: { username: 'sale9', display_name: 'Sales 9', password: PASSWORD, role: 'SALES' } });
+  assert.equal(created.status, 201);
+  const list = await call('GET', '/api/v1/users', { cookie: admin });
+  const row = list.body.find((u) => u.username === 'sale9');
+  assert.equal(row.can_see_cost, false);
+  assert.equal(JSON.stringify(list.body).includes('password'), false);
+
+  const sale9 = await loginAs('sale9');
+  assert.equal((await call('GET', '/api/v1/rates?region=ALL', { cookie: sale9 })).status, 403);
+  // Bật xem giá vốn: có hiệu lực ngay ở lần gọi sau, không cần đăng nhập lại
+  assert.equal((await call('PATCH', `/api/v1/users/${row.id}`, { cookie: admin, body: { can_see_cost: true } })).status, 200);
+  assert.equal((await call('GET', '/api/v1/rates?region=ALL', { cookie: sale9 })).status, 200);
+  // Đổi vai trò: phiên cũ bị đăng xuất
+  assert.equal((await call('PATCH', `/api/v1/users/${row.id}`, { cookie: admin, body: { role: 'OPS' } })).status, 200);
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: sale9 })).body.user, null);
+  const asOps = await loginAs('sale9');
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: asOps })).body.user.sees_cost, true);
+  assert.equal((await prisma.user.findUnique({ where: { username: 'sale9' } })).canSeeCost, false, 'chỉ Sales mới giữ cờ xem giá vốn');
+});
+
+test('không tự khóa mất Quản trị cuối cùng; đặt lại và tự đổi mật khẩu', async () => {
+  const admin = await loginAs('quantri');
+  const me = (await call('GET', '/api/v1/auth/me', { cookie: admin })).body.user;
+  const others = await prisma.user.findMany({ where: { role: 'ADMIN', id: { not: me.id } } });
+  assert.equal(others.length, 0);
+  const demote = await call('PATCH', `/api/v1/users/${me.id}`, { cookie: admin, body: { role: 'OPS' } });
+  assert.equal(demote.status, 400);
+  assert.match(demote.body.message, /Quản trị cuối cùng/);
+  assert.equal((await call('PATCH', `/api/v1/users/${me.id}`, { cookie: admin, body: { active: false } })).status, 400);
+
+  const target = await prisma.user.findUnique({ where: { username: 'khach1' } });
+  const khach = await loginAs('khach1');
+  assert.equal((await call('POST', `/api/v1/users/${target.id}/password`, { cookie: admin, body: { password: 'ngan' } })).status, 400);
+  assert.equal((await call('POST', `/api/v1/users/${target.id}/password`, { cookie: admin, body: { password: 'mat-khau-moi-2' } })).status, 200);
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: khach })).body.user, null, 'đặt lại mật khẩu thì phiên cũ hết');
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { username: 'khach1', password: 'mat-khau-moi-2' } })).status, 200);
+
+  const sale = await loginAs('sale1');
+  const other = await loginAs('sale1');
+  assert.equal((await call('POST', '/api/v1/auth/password', { cookie: sale, body: { current_password: 'sai-mat-khau-1', new_password: 'mat-khau-moi-3' } })).status, 400);
+  assert.equal((await call('POST', '/api/v1/auth/password', { cookie: sale, body: { current_password: PASSWORD, new_password: 'mat-khau-moi-3' } })).status, 200);
+  assert.ok((await call('GET', '/api/v1/auth/me', { cookie: sale })).body.user, 'phiên đang dùng vẫn giữ');
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: other })).body.user, null, 'phiên khác bị đăng xuất');
+  await prisma.user.update({ where: { username: 'sale1' }, data: { passwordHash: user1Hash } });
+});
+
+let user1Hash;
+before(async () => {
+  user1Hash = (await prisma.user.findUnique({ where: { username: 'sale1' } }))?.passwordHash;
+});
+
+test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xem được', async () => {
+  const admin = await loginAs('quantri');
+  await call('PUT', '/api/v1/pricing-policies', { cookie: admin, body: { markup_percent: 12 } });
+  const logs = await call('GET', '/api/v1/audit?limit=200', { cookie: admin });
+  assert.equal(logs.status, 200);
+  const actions = logs.body.map((l) => `${l.username}|${l.action}`);
+  assert.ok(actions.includes('quantri|Tạo tài khoản'));
+  assert.ok(actions.includes('quantri|Đặt lại mật khẩu'));
+  assert.ok(actions.includes('quantri|Đặt mức lời'));
+  assert.ok(actions.includes('sale1|Đăng nhập'));
+  assert.ok(actions.includes('bikhoa|Đăng nhập thất bại'));
+  assert.ok(actions.includes('sale1|Đổi mật khẩu của mình'));
+  // Thao tác tự ghi nhật ký riêng cũng có kết quả, không để trống
+  assert.ok(logs.body.filter((l) => l.action === 'Đặt mức lời').every((l) => l.status === 200));
+  const text = JSON.stringify(logs.body);
+  for (const secret of [PASSWORD, 'mat-khau-moi-2', 'mat-khau-moi-3', 'sai-mat-khau']) assert.equal(text.includes(secret), false, `lộ ${secret}`);
+  assert.equal((await call('GET', '/api/v1/audit', { cookie: await loginAs('ops1') })).status, 403);
 });

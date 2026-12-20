@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui';
 import React from 'react';
 import { Tooltip } from '@radix-ui/themes';
-import { LogOut, Package, PanelLeftClose, PanelLeftOpen, UserRound, type LucideIcon } from 'lucide-react';
+import { KeyRound, LogOut, Package, PanelLeftClose, PanelLeftOpen, UserRound, type LucideIcon } from 'lucide-react';
 
 export interface SidebarItem<Id extends string> {
   id: Id;
@@ -22,7 +22,7 @@ interface AppSidebarProps<Id extends string> {
   /** pending: chưa nhận được trả lời lần đầu (chấm xám, chưa kết luận) */
   serverStatus: { ok: boolean; pending?: boolean; text: string };
   /** Người đang đăng nhập và nút đăng xuất */
-  account?: { name: string; role: string; onLogout: () => void };
+  account?: { name: string; role: string; onLogout: () => void; onChangePassword?: () => void };
 }
 
 /** Bọc phần tử bằng chú thích khi menu thu gọn; menu mở thì giữ nguyên. */
@@ -134,6 +134,13 @@ export function AppSidebar<Id extends string>({
                 )}
               </div>
             </Hint>
+            {account.onChangePassword && (
+              <Hint show label="Đổi mật khẩu">
+                <Button variant="icon" type="button" aria-label="Đổi mật khẩu" onClick={account.onChangePassword}>
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Hint>
+            )}
             <Hint show label="Đăng xuất">
               <Button variant="icon" type="button" aria-label="Đăng xuất" onClick={account.onLogout}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />

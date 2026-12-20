@@ -2,7 +2,9 @@ import { Controller, Get, Post, Put, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn } from 'class-validator';
 import { CatalogService } from './catalog.service';
-import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
+import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
+import { CurrentUser } from '@modules/auth/current-user.decorator';
+import { makeNameScrubber, salesCommodities } from '@modules/quote/sales-view';
 
 export class CreateFuelSurchargeDto {
   @ApiProperty({ example: 'NAM_DE' })
@@ -96,15 +98,17 @@ export class CatalogController {
   }
 
   @Roles(...STAFF)
-
   @Get('surcharges/commodities')
   @ApiOperation({ summary: 'Lấy danh mục phụ thu hàng hóa đặc biệt' })
-  async getCommodities(@Query('batch_id') batchId?: string) {
-    return this.catalogService.getCommodities(batchId);
+  async getCommodities(@CurrentUser() user: AuthUser, @Query('batch_id') batchId?: string) {
+    if (seesCost(user)) return this.catalogService.getCommodities(batchId);
+    // Không xem giá vốn: chỉ mã + tên loại hàng của bảng đã duyệt, không số tiền hay nhà cung cấp
+    const list = (await this.catalogService.getCommodities()) as Array<{ partner_id: string; commodity_code: string | null; commodity_name_vi: string | null }>;
+    return salesCommodities(list, makeNameScrubber(list.map((c) => c.partner_id)));
   }
 
   @Roles(...STAFF)
-
+  @RequiresCost()
   @Get('excel-notes')
   @ApiOperation({ summary: 'Lấy toàn bộ lưu ý mặt hàng, phụ phí bắt buộc & nhận xét AI đọc từ Excel gốc' })
   @ApiQuery({ name: 'partner_id', required: false })
@@ -147,7 +151,7 @@ export class CatalogController {
   }
 
   @Roles(...STAFF)
-
+  @RequiresCost()
   @Get('zones')
   @ApiOperation({ summary: 'Tra cứu bản đồ Quốc gia -> Zone (DHL/UPS/FedEx)' })
   @ApiQuery({ name: 'country', required: false })
@@ -160,7 +164,7 @@ export class CatalogController {
   }
 
   @Roles(...STAFF)
-
+  @RequiresCost()
   @Get('zipcodes/:zipcode')
   @ApiOperation({ summary: 'Kiểm tra mã bưu chính vùng sâu vùng xa (Remote/DAS)' })
   async checkZipcode(@Param('zipcode') zipcode: string) {
@@ -168,7 +172,6 @@ export class CatalogController {
   }
 
   @Roles(...STAFF)
-
   @Get('fx-rates')
   @ApiOperation({ summary: 'Lấy bảng tỷ giá quy đổi ngoại tệ nội bộ K33' })
   async getFxRates() {

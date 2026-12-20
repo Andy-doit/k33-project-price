@@ -11,12 +11,16 @@ import { SkillModule } from '@modules/skill/skill.module';
 import { GuidanceModule } from '@modules/guidance/guidance.module';
 import { HealthController } from '@common/health/health.controller';
 import { AuthModule } from '@modules/auth/auth.module';
+import { AuditModule } from '@modules/audit/audit.module';
+import { PricingPolicyModule } from '@modules/pricing-policy/pricing-policy.module';
 
 @Module({
   imports: [
     PrismaModule,
     CpuWorkerModule,
+    AuditModule,
     AuthModule,
+    PricingPolicyModule,
     AiGatewayModule,
     IntakeModule,
     CandidateModule,
