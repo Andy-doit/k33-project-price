@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * Một mật khẩu chung cho cả trang khi đưa lên hosting (MVP chưa có đăng nhập từng người).
- * App chứa giá mua thật nên bản production không có SITE_PASSWORD thì khóa hẳn, không mở trống.
- * Chạy ở máy (next dev) không đặt mật khẩu thì vẫn dùng bình thường.
+ * Lớp khóa thêm (tùy chọn): một mật khẩu chung cho cả trang, dùng cho bản chạy thử chưa muốn ai thấy trang đăng nhập.
+ * Dữ liệu được bảo vệ bằng đăng nhập từng người ở máy chủ (mặc định từ chối), nên không đặt SITE_PASSWORD thì đi thẳng.
+ * Có đặt thì khách hàng cũng phải biết mật khẩu chung mới vào được cổng khách: bản chính thức nên để trống.
  */
 const REALM = 'K33 Pricing';
 
@@ -39,13 +39,7 @@ export function isPublicPath(pathname: string): boolean {
 export function middleware(request: NextRequest) {
   if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next();
   const expected = process.env.SITE_PASSWORD?.trim();
-  if (!expected) {
-    if (process.env.NODE_ENV !== 'production') return NextResponse.next();
-    return new NextResponse('Máy chủ chưa đặt SITE_PASSWORD nên trang đang bị khóa. Đặt mật khẩu rồi khởi động lại.', {
-      status: 503,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    });
-  }
+  if (!expected) return NextResponse.next();
   const given = passwordFrom(request.headers.get('authorization'));
   if (given !== null && sameText(given, expected)) return NextResponse.next();
   return new NextResponse('Cần mật khẩu để vào trang báo giá K33.', {

@@ -12,13 +12,14 @@ Nạp file bảng giá của nhà cung cấp vận chuyển quốc tế → hệ
 Cần Node.js 20 trở lên.
 
 ```bash
-# Backend (http://127.0.0.1:3001, tài liệu API: /api/docs)
+# Backend (http://127.0.0.1:3001, tài liệu API: /api/docs, bản production tắt)
 cd backend
 npm ci
 cp .env.example .env        # điền khoá AI nếu có
 npm run prisma:generate
 npm run db:push             # tạo data/k33_pricing.db rỗng (Windows: tắt backend trước, nếu không sẽ lỗi khoá file query_engine)
 npm run build
+node scripts/create-user.js --username=admin --role=ADMIN --name="Quản trị"   # tài khoản đầu tiên, hỏi mật khẩu
 npm run start:prod
 
 # Frontend (http://127.0.0.1:3000), mở terminal khác
@@ -56,6 +57,8 @@ npm run samples:check          # tính lại các ca đã đánh dấu
 
 `.env` (khoá AI), `data/` (DB và bản sao lưu), `storage/` (file gốc đã nạp), `tn/`, mọi file Excel.
 
-## Cảnh báo trước khi triển khai
+## Đăng nhập và vai trò
 
-Chưa có đăng nhập và phân quyền. Backend mặc định chỉ nhận kết nối từ chính máy đó. **Không mở ra mạng** trước khi có đăng nhập.
+Mỗi người có tài khoản riêng: Quản trị, Người nhập giá (Ops), Sales, Khách hàng. Quản trị tạo tài khoản ở mục **Người dùng**. Sales mặc định không thấy giá mua và tên nhà cung cấp. Mọi API mặc định từ chối nếu chưa đăng nhập hoặc sai vai trò.
+
+Đưa lên server: xem [docs/TRIEN_KHAI.md](docs/TRIEN_KHAI.md) (HTTPS, biến cấu hình, tạo Quản trị đầu tiên).

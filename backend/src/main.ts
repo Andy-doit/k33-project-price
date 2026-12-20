@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import * as express from 'express';
 import * as path from 'path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -17,7 +18,7 @@ async function bootstrap() {
   const dataDir = path.resolve(__dirname, '..', '..', 'data');
   const backup = backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'));
   if (backup) logger.log(`Đã sao lưu DB: ${path.basename(backup)}`);
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks(); // Ctrl+C / tắt máy: đóng kết nối DB gọn, không để file giữa chừng
 
   // Máy chạy nhiều ngày vẫn có bản sao mới, không chỉ lúc khởi động
@@ -27,6 +28,11 @@ async function bootstrap() {
       .then((file) => file && logger.log(`Đã sao lưu DB: ${path.basename(file)}`))
       .catch((error: Error) => logger.error(`Sao lưu DB định kỳ lỗi: ${error.message}`));
   }, 6 * 60 * 60 * 1000).unref();
+
+  // Chạy sau nginx và Next (cùng máy): IP thật của người dùng nằm trong X-Forwarded-For.
+  // Chỉ tin máy trung gian ở 127.0.0.1, để giới hạn số lần gọi tính theo từng người chứ không chung một địa chỉ.
+  const trustProxy = process.env.TRUST_PROXY?.trim() || 'loopback';
+  app.set('trust proxy', trustProxy === 'off' ? false : trustProxy);
 
   app.use(securityHeaders);
   // Giới hạn thao tác ghi: tránh vòng lặp lỗi hoặc script làm đầy hàng đợi đọc file
@@ -41,7 +47,7 @@ async function bootstrap() {
 
   // CORS
   app.enableCors({
-    // Chưa có đăng nhập: chỉ giao diện của chính ứng dụng được đọc dữ liệu giá
+    // Chỉ giao diện của chính ứng dụng được gọi API kèm cookie đăng nhập
     origin: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(','),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
@@ -56,7 +62,8 @@ async function bootstrap() {
     }),
   );
 
-  // Swagger OpenAPI Documentation (Rule be-api)
+  // Swagger: bản production tắt mặc định (lộ danh sách API ra ngoài qua proxy); SWAGGER=on để bật
+  const swaggerOn = process.env.SWAGGER?.trim() === 'on' || (process.env.NODE_ENV !== 'production' && process.env.SWAGGER?.trim() !== 'off');
   const config = new DocumentBuilder()
     .setTitle('K33 Pricing Core — Enterprise NestJS API')
     .setDescription('Hệ thống Quản trị Nguồn giá, Bóc tách RAW đa định dạng (Excel, CSV, PDF, Ảnh) & Bàn giao Candidate P0')
@@ -68,14 +75,13 @@ async function bootstrap() {
     .addTag('Health & Monitoring (BE-22)')
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  if (swaggerOn) SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
 
   const PORT = process.env.PORT || 3001;
-  // Chưa có đăng nhập nên mặc định chỉ nhận kết nối từ chính máy này
+  // Mặc định chỉ nhận kết nối từ chính máy này; ra ngoài đi qua nginx và giao diện
   await app.listen(PORT, process.env.HOST || '127.0.0.1');
   logger.log(`🚀 NestJS Backend is RUNNING on http://127.0.0.1:${PORT}`);
-  logger.log(`📚 Swagger OpenAPI Documentation: http://127.0.0.1:${PORT}/api/docs`);
+  if (swaggerOn) logger.log(`📚 Swagger OpenAPI Documentation: http://127.0.0.1:${PORT}/api/docs`);
 }
 
 bootstrap();

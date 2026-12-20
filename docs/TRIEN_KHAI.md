@@ -1,6 +1,6 @@
 # Đưa K33 Pricing lên server (bản thử)
 
-Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng: trang báo giá chạy ở `https://<tên-miền>`, có một mật khẩu chung, dữ liệu bắt đầu trống.
+Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng: trang báo giá chạy ở `https://<tên-miền>`, mỗi người đăng nhập bằng tài khoản riêng, dữ liệu bắt đầu trống.
 
 ## 1. Server cần có
 
@@ -23,6 +23,7 @@ mkdir -p data storage
 cd backend
 npm ci
 cp .env.example .env          # để trống khóa AI; nhập khóa trên giao diện sau
+nano .env                     # đặt K33_REF_SECRET=<chuỗi ngẫu nhiên dài> (cách tạo ghi trong file)
 npx prisma generate
 npx prisma db push            # tạo database trống data/k33_pricing.db
 npm run build
@@ -31,16 +32,19 @@ cd ..
 # Giao diện
 cd frontend
 npm ci
-cp .env.example .env.production.local
-nano .env.production.local    # điền SITE_PASSWORD=<mật khẩu chung>
 npm run build
 cd ..
 
 pm2 start ecosystem.config.js
 pm2 save && pm2 startup       # tự chạy lại khi server khởi động lại
+
+# Tài khoản Quản trị đầu tiên: mật khẩu gõ trên terminal (không hiện, không lưu vào lịch sử lệnh)
+cd backend && node scripts/create-user.js --username=admin --role=ADMIN --name="Quản trị" && cd ..
 ```
 
-**Mật khẩu chung bắt buộc phải có.** Nếu thiếu, trang sẽ báo khóa (lỗi 503) thay vì mở trống, vì app chứa giá mua thật. Khi trình duyệt hỏi, tên đăng nhập gõ gì cũng được, chỉ cần mật khẩu đúng.
+Mật khẩu tối thiểu 10 ký tự. Sau đó Quản trị đăng nhập và tạo tài khoản cho Người nhập giá, Sales và khách hàng ở mục **Người dùng**. Mỗi người tự đổi mật khẩu sau lần đăng nhập đầu.
+
+**Mật khẩu chung cho cả trang (tùy chọn).** Bản chính thức không cần, vì mọi dữ liệu đều phải đăng nhập mới xem được. Nếu muốn khóa thêm trong lúc chạy thử, chép `frontend/.env.example` thành `frontend/.env.production.local`, điền `SITE_PASSWORD`, rồi build lại frontend. Khi đó khách hàng cũng phải biết mật khẩu chung mới vào được cổng khách. Link báo giá gửi khách vẫn mở được mà không cần mật khẩu này.
 
 ## 3. nginx và HTTPS
 
@@ -70,6 +74,10 @@ certbot --nginx -d gia.k33.com.vn   # bật HTTPS miễn phí
 
 Chỉ mở cổng 80 và 443 ra ngoài. Cổng 3000 và 3001 chỉ nghe trong máy (127.0.0.1), **không mở** trên tường lửa.
 
+Dòng `X-Forwarded-For` ở trên là bắt buộc: máy chủ dựa vào nó để giới hạn số lần gọi theo từng người (đăng nhập sai, mở link báo giá). Thiếu dòng này thì mọi người bị tính chung một địa chỉ.
+
+Cookie đăng nhập chỉ gửi qua HTTPS. Vì vậy phải bật HTTPS (certbot) **trước khi** đăng nhập. Nếu tạm chạy http, đặt `COOKIE_SECURE=off` trong `backend/.env`, rồi chạy `pm2 restart k33-backend`.
+
 ## 4. AI
 
 - **Nhập khóa:** vào trang, mở phần cài đặt AI, dán khóa vào. Khóa được lưu trong `backend/.env` trên server, không đi đâu khác.
@@ -77,13 +85,28 @@ Chỉ mở cổng 80 và 443 ra ngoài. Cổng 3000 và 3001 chỉ nghe trong m�
 - **Tắt AI mà vẫn giữ khóa:** bấm nút gạt "AI đọc file" trong phần cài đặt AI. Có hiệu lực ngay, và khởi động lại server vẫn giữ trạng thái đó. Cách khác: sửa `AI_ENABLED=off` (hoặc `on`) trong `backend/.env`, rồi chạy `pm2 restart k33-backend`.
 - Khi AI tắt, server không gửi bất kỳ dữ liệu nào ra ngoài.
 
-## 5. Sao lưu
+## 5. Biến cấu hình của máy chủ (`backend/.env`)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `K33_REF_SECRET` | trống | Nên đặt. Thiếu thì mỗi lần khởi động lại, Sales đang mở màn so sánh giá phải tải lại trang |
+| `AI_ENABLED` | on | `off`: không gửi dữ liệu ra ngoài, dù đã có khóa |
+| `COOKIE_SECURE` | on khi production | `off` chỉ khi tạm chạy không có HTTPS |
+| `TRUST_PROXY` | loopback | Tin nginx và Next chạy trên cùng máy để lấy IP thật |
+| `WRITE_RATE_LIMIT` | 300 | Số thao tác ghi mỗi phút cho mỗi IP |
+| `PUBLIC_RATE_LIMIT` | 60 | Số lần mở link báo giá mỗi phút cho mỗi IP |
+| `SWAGGER` | off khi production | `on` để mở trang tài liệu API `/api/docs` |
+| `CORS_ORIGIN` | localhost:3000 | Chỉ cần đổi khi giao diện chạy ở tên miền khác với API |
+
+Đổi xong thì chạy `pm2 restart k33-backend`.
+
+## 6. Sao lưu
 
 - Database tự sao lưu mỗi lần khởi động và mỗi 6 giờ vào `data/backups/`, giữ 10 bản gần nhất.
 - Nên chép thêm `data/` và `storage/` ra ngoài server mỗi tuần.
 - Khôi phục: tắt backend (`pm2 stop k33-backend`), chạy `cd backend && npm run db:restore -- <tên file>`, rồi bật lại.
 
-## 6. Cập nhật bản mới
+## 7. Cập nhật bản mới
 
 ```bash
 cd k33 && git pull
@@ -94,9 +117,12 @@ pm2 restart all
 
 `prisma db push` chỉ thêm phần mới vào database. Nếu nó cảnh báo sẽ **mất dữ liệu**, hãy dừng lại và hỏi người phát triển trước khi chạy tiếp.
 
-## 7. Kiểm tra sau khi cài
+Trước khi chạy, hãy sao lưu: `cp data/k33_pricing.db data/backups/truoc-cap-nhat.db`. Bản có đăng nhập thêm các bảng: người dùng, phiên đăng nhập, mức lời, nhật ký thao tác, khách hàng, mẫu phiếu báo giá, link gửi khách, yêu cầu báo giá. Nếu không chạy được `db push`, có thể chạy câu lệnh SQL tương ứng trong `backend/prisma/sql/` theo thứ tự ngày. Cập nhật từ bản chưa có đăng nhập thì sau đó phải tạo tài khoản Quản trị đầu tiên như ở mục 2.
 
-1. Mở `https://<tên-miền>`: trình duyệt phải hỏi mật khẩu.
-2. Gõ sai mật khẩu thì không vào được.
-3. Gõ đúng mật khẩu thì vào được trang. Nạp thử một file Excel bảng giá, file phải đọc ra giá.
-4. Chạy `pm2 status`: cả hai dòng phải ở trạng thái `online`.
+## 8. Kiểm tra sau khi cài
+
+1. Mở `https://<tên-miền>`: trang hiện màn đăng nhập.
+2. Đăng nhập sai mật khẩu thì không vào được. Sai liên tục nhiều lần thì bị khóa tạm vài phút.
+3. Đăng nhập bằng tài khoản Quản trị, rồi nạp thử một file Excel bảng giá: file phải đọc ra giá.
+4. Mở `https://<tên-miền>/api/docs`: phải **không** có trang tài liệu API.
+5. Chạy `pm2 status`: cả hai dòng phải ở trạng thái `online`.

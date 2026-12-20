@@ -209,7 +209,8 @@ interface AiRun {
 @Injectable()
 export class AiGatewayService implements OnApplicationBootstrap {
   private readonly logger = new Logger('AiGatewayService');
-  private readonly envFilePath = path.join(resolveBackendRoot(), '.env');
+  /** K33_ENV_FILE: test trỏ sang file tạm để không bao giờ đọc key/công tắc thật trong backend/.env */
+  private readonly envFilePath = process.env.K33_ENV_FILE?.trim() || path.join(resolveBackendRoot(), '.env');
 
   /** Key của nhà cung cấp đang dùng. */
   private defaultKey: string | null = null;

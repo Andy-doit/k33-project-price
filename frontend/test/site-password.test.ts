@@ -25,10 +25,10 @@ describe('mật khẩu chung của trang', () => {
     expect(middleware(req('/', 'dung-mat-khau-')).status).toBe(401);
   });
 
-  it('bản production chưa đặt mật khẩu thì khóa hẳn, không mở trống', () => {
+  it('không đặt mật khẩu chung thì đi thẳng tới trang đăng nhập, kể cả bản production', () => {
     vi.stubEnv('SITE_PASSWORD', '');
     vi.stubEnv('NODE_ENV', 'production');
-    expect(middleware(req('/')).status).toBe(503);
+    expect(middleware(req('/')).status).toBe(200);
   });
 
   it('chạy ở máy không đặt mật khẩu thì dùng bình thường', () => {

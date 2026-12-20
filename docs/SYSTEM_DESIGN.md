@@ -137,7 +137,7 @@ erDiagram
 
 ## 6. API chính
 
-Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs`.
+Danh sách đầy đủ ở `http://127.0.0.1:3001/api/docs` (chỉ khi chạy ở máy).
 
 | Nhóm | Đường dẫn |
 |---|---|

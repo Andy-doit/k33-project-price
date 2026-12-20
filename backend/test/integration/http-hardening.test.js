@@ -102,3 +102,21 @@ test('khoảng hở cân nặng: nhiều khoảng trong một sheet chỉ thành
   assert.match(gaps[0].detailVi, /1–2kg/);
   assert.match(gaps[0].detailVi, /4–5kg/);
 });
+
+test('tên người duyệt/sửa lấy theo tài khoản đăng nhập, không theo chữ gửi lên; không thêm ô lạ', async () => {
+  const { ActorNameInterceptor } = require('../../src/modules/auth/actor-name.interceptor');
+  const run = (req) => {
+    const ctx = { getType: () => 'http', switchToHttp: () => ({ getRequest: () => req }) };
+    let called = false;
+    new ActorNameInterceptor().intercept(ctx, { handle: () => { called = true; return 'ok'; } });
+    assert.ok(called);
+    return req.body;
+  };
+  const user = { id: 'u1', username: 'ops1', displayName: 'Nguyễn Thử', role: 'OPS', canSeeCost: true };
+  const body = run({ user, body: { reviewer_name: 'Quản trị giả', editor_name: '', note: 'x' } });
+  assert.deepEqual(body, { reviewer_name: 'Nguyễn Thử', editor_name: 'Nguyễn Thử', note: 'x' });
+  assert.equal(run({ user: { ...user, displayName: ' ' }, body: { actor_name: 'ai đó' } }).actor_name, 'ops1');
+  assert.deepEqual(run({ user: undefined, body: { reviewer_name: 'khách' } }), { reviewer_name: 'khách' });
+  const raw = Buffer.from('abc');
+  assert.equal(run({ user, body: raw }), raw);
+});

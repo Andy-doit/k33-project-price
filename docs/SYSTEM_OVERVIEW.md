@@ -295,11 +295,13 @@ Dữ liệu đã nạp **không tự đổi** khi sửa code: phải "đọc l�
 | Màn duyệt | `frontend/src/components/features/IntakeGateTab.tsx` và `intake-gate/` (state ở `useIntakeGate.tsx`) |
 | Gọi API từ giao diện | `frontend/src/hooks/usePricingQueries.ts` |
 
-Danh sách API: `http://127.0.0.1:3001/api/docs`.
+Danh sách API: `http://127.0.0.1:3001/api/docs` (chỉ khi chạy ở máy; production tắt, `SWAGGER=on` để bật).
 
 ## 12. Hạn chế đã biết
 
-- Chưa có đăng nhập, phân quyền. Tên người duyệt là tự khai (bắt buộc có, nhưng không kiểm là ai). Chỉ chạy nội bộ.
+- Sales xem được % lời và giá bán, nên tự tính ngược ra gần đúng giá mua. Muốn giấu hẳn thì phải ẩn cả % lời với Sales.
+- Phiếu báo giá lưu trước khi có đăng nhập không có người lập, nên Sales không thấy (Quản trị và Ops vẫn thấy).
+- Giới hạn số lần gọi và khóa đăng nhập sai nằm trong bộ nhớ một tiến trình: chạy nhiều máy chủ thì cần Redis.
 - Ảnh, PDF không tự nhận ra nhà cung cấp (tên file thường là số); phải chọn trong danh sách khi nạp.
 - Bộ đọc đoán bố cục bằng quy tắc rút từ các file đã có. File bố cục lạ có thể đọc sót hoặc hiểu sai. Đề xuất: [THIET_KE_CAU_HINH_NCC.md](THIET_KE_CAU_HINH_NCC.md) (chờ duyệt).
 - Một số bảng cố ý chưa đọc thành giá, ví dụ giá riêng theo mặt hàng và theo vùng cùng lúc; cột giá không có tiêu đề cần hỏi NCC.
