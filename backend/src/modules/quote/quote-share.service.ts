@@ -121,7 +121,7 @@ export class QuoteShareService {
   }
 
   /** Nội dung khách thấy qua link: chỉ phần phiếu gửi khách, không giá vốn, không tên đại lý, không mức lời. */
-  async publicView(snap: ShareableSnapshot, expiresAt: Date) {
+  async publicView(snap: ShareableSnapshot, expiresAt: Date | null) {
     const blocked = shareBlockReason(snap);
     if (blocked) throw new NotFoundException('Báo giá này hiện không xem được. Vui lòng liên hệ người gửi.');
     const req = snap.request_payload ?? {};
@@ -145,7 +145,7 @@ export class QuoteShareService {
       },
       customer_view: snap.customer_view,
       document: await this.settings.quoteDocument(),
-      link_expires_at: expiresAt.toISOString(),
+      link_expires_at: expiresAt?.toISOString() ?? null,
     };
   }
 }

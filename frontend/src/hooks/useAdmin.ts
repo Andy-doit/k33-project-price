@@ -11,6 +11,9 @@ export interface ManagedUser {
   display_name: string;
   role: Role;
   can_see_cost: boolean;
+  /** Tài khoản Khách hàng: thuộc khách nào */
+  customer_id?: string | null;
+  customer_name?: string | null;
   active: boolean;
   created_at: string;
   last_seen_at: string | null;
@@ -35,7 +38,7 @@ export function useUsers(enabled = true) {
 export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { username: string; display_name: string; password: string; role: Role; can_see_cost: boolean }) =>
+    mutationFn: (payload: { username: string; display_name: string; password: string; role: Role; can_see_cost: boolean; customer_id?: string }) =>
       fetchApi<ManagedUser>('/api/v1/users', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: usersKey }),
   });

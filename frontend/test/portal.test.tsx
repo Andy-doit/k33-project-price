@@ -1,0 +1,141 @@
+import React from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Theme } from '@radix-ui/themes';
+import { CustomerPortal } from '@/components/features/CustomerPortal';
+import { RequestsScreen } from '@/components/features/RequestsScreen';
+import { CompareQuotesTab } from '@/components/features/CompareQuotesTab';
+import type { QuoteRequest } from '@/hooks/useQuoteRequests';
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => undefined;
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function stub(handler: (url: string, init?: RequestInit) => unknown) {
+  const sent: Array<{ method: string; url: string; body: unknown }> = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    sent.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : null });
+    return new Response(JSON.stringify(handler(url, init) ?? []));
+  });
+  return sent;
+}
+const wrap = (ui: React.ReactElement) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Theme>{ui}</Theme>
+    </QueryClientProvider>,
+  );
+
+const REQ: QuoteRequest = {
+  id: 'r1', code: 'YC261220-ABC123', customer_id: 'c1', customer_name: 'Khách Thử', customer_code: 'KH0001', created_by: 'khach1',
+  country: 'Mỹ', destination_zip: '90001', weight_kg: 5, length_cm: 30, width_cm: 20, height_cm: 10, package_count: 2, goods: 'Quần áo', note: 'Cần gấp',
+  status: 'OPEN', snapshot_code: null, handled_by: null, handled_at: null, close_reason: null, created_at: '2026-12-20T03:00:00Z',
+};
+const customerMe = { id: 'u9', username: 'khach1', display_name: 'Anh Khách', role: 'CUSTOMER' as const, role_label: 'Khách hàng', sees_cost: false, customer_id: 'c1' };
+
+describe('cổng khách', () => {
+  it('gửi yêu cầu đủ thông tin; kích thước thiếu một ô thì chưa cho gửi', async () => {
+    const sent = stub((url, init) => {
+      if (url.endsWith('/portal/requests') && init?.method === 'POST') return { ...REQ, code: 'YC261220-NEW001' };
+      if (url.endsWith('/portal/summary')) return { customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: 'Sales 1', requests: [] };
+      return [];
+    });
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    expect(await screen.findByText(/Nhân viên phụ trách: Sales 1/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: ' Mỹ ' } });
+    fireEvent.change(screen.getByLabelText('Cân nặng (kg) *'), { target: { value: '5,5' } });
+    fireEvent.change(screen.getByLabelText('Dài (cm)'), { target: { value: '30' } });
+    const button = screen.getByRole('button', { name: /Gửi yêu cầu/ });
+    expect(button).toHaveProperty('disabled', true);
+    expect(screen.getByText('Nhập đủ dài, rộng, cao hoặc để trống cả ba.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Rộng (cm)'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('Cao (cm)'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Loại hàng'), { target: { value: 'Quần áo' } });
+    fireEvent.click(button);
+    expect(await screen.findByText(/Đã gửi yêu cầu YC261220-NEW001/)).toBeTruthy();
+    expect(sent.find((r) => r.method === 'POST')!.body).toEqual({ country: 'Mỹ', weight_kg: 5.5, length_cm: 30, width_cm: 20, height_cm: 10, goods: 'Quần áo' });
+  });
+
+  it('yêu cầu đã có báo giá thì mở xem được; yêu cầu đã đóng hiện lý do', async () => {
+    stub((url) => {
+      if (url.endsWith('/portal/summary')) {
+        return {
+          customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: null,
+          requests: [{ ...REQ, status: 'QUOTED', snapshot_code: 'QT-9' }, { ...REQ, id: 'r2', code: 'YC261220-CLOSED', status: 'CLOSED', close_reason: 'Chưa có tuyến' }],
+        };
+      }
+      if (url.endsWith('/portal/quotes/QT-9')) {
+        return {
+          snapshot_code: 'QT-9', created_at: '2026-12-20 10:00:00', customer_name: 'Khách Thử', prepared_by: 'Sales 1', currency: 'VND', chargeable_weight_kg: 5,
+          total: 756000, vat_included: true, shipment: { country: 'Mỹ', destination_zip: '90001', length_cm: 30, width_cm: 20, height_cm: 10 },
+          customer_view: { service_name: 'Chuyển phát nhanh', delivery_time: null, area_note: null, destination_country: 'Mỹ', origin: null, valid_until: null, extra_costs_possible: false, lines: [] },
+          document: { company_name: 'K33', address: '', phone: '', email: '', website: '', tax_code: '', logo_data_url: '', terms: '' }, link_expires_at: null,
+        };
+      }
+      return [];
+    });
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    expect(await screen.findByText('Lý do: Chưa có tuyến')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo giá' }));
+    expect(await screen.findByText('756.000 đ')).toBeTruthy();
+    expect(screen.queryByText(/Link này mở được/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Quay lại/ }));
+    expect(await screen.findByText('Yêu cầu của bạn')).toBeTruthy();
+  });
+});
+
+describe('hộp yêu cầu của Sales', () => {
+  it('bấm Báo giá chuyển yêu cầu đi; đóng phải ghi lý do', async () => {
+    const sent = stub((url) => (url.includes('/quote-requests') ? [REQ] : []));
+    const onQuote = vi.fn();
+    wrap(<RequestsScreen onNotify={() => undefined} onQuote={onQuote} onOpenSnapshot={() => undefined} />);
+    expect(await screen.findByText('Đi Mỹ')).toBeTruthy();
+    expect(screen.getByText(/2 kiện · 30×20×10 cm · mã bưu chính 90001/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Báo giá/ }));
+    expect(onQuote).toHaveBeenCalledWith(REQ);
+
+    fireEvent.click(screen.getByRole('button', { name: `Đóng yêu cầu ${REQ.code}` }));
+    const confirm = await screen.findByRole('button', { name: 'Đóng yêu cầu' });
+    expect(confirm).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Lý do (khách sẽ thấy)'), { target: { value: 'Chưa có tuyến' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(sent.some((r) => r.url === '/api/v1/quote-requests/r1/close')).toBe(true));
+    expect(sent.find((r) => r.url === '/api/v1/quote-requests/r1/close')!.body).toEqual({ reason: 'Chưa có tuyến' });
+  });
+
+  it('So sánh giá mở từ yêu cầu: điền sẵn, lưu phiếu gửi kèm mã yêu cầu và báo đã gửi khách', async () => {
+    const option = {
+      option_ref: 'REF-1', service_name: 'UPS', dest_zone: 'ZONE 1', region: 'USA', currency: 'VND', chargeable_weight_kg: 5, markup_percent: 20,
+      sell_price: 900000, fuel_status: 'INCLUDED', vat_note: null, is_quotable: true, unquotable_reason: null, assumptions: [], export_block_reason: null,
+      customer_message: 'Báo giá', price_list_valid_to: null, origin: null,
+    };
+    const sent = stub((url) => {
+      if (url.endsWith('/auth/me')) return { user: { ...customerMe, id: 's1', username: 'sale1', role: 'SALES', sees_cost: false, customer_id: null } };
+      if (url.includes('/customers')) return [{ id: 'c1', code: 'KH0001', name: 'Khách Thử', active: true }];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 20, total_options: 1, options: [option] };
+      if (url.endsWith('/quotes/simulate')) return { snapshot_code: 'QT-77', sell_price: 900000, is_quotable: true };
+      if (url.includes('/quote-requests?status=QUOTED')) return [{ ...REQ, status: 'QUOTED', snapshot_code: 'QT-77' }];
+      return [];
+    });
+    const notices: string[] = [];
+    const left = vi.fn();
+    wrap(<CompareQuotesTab fromRequest={REQ} onLeaveRequest={left} onNotify={(n) => notices.push(n.message)} />);
+    expect(await screen.findByText(/Đang báo giá cho yêu cầu/)).toBeTruthy();
+    expect((screen.getByLabelText('Nước nhận:') as HTMLInputElement).value).toBe('Mỹ');
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));
+    expect(sent.find((r) => r.url.endsWith('/quotes/compare'))!.body).toMatchObject({ customer_id: 'c1', weight_kg: 5, length_cm: 30, width_cm: 20, height_cm: 10 });
+    fireEvent.click((await screen.findAllByRole('button', { name: /Tạo phiếu/ }))[0]);
+    await waitFor(() => expect(left).toHaveBeenCalled());
+    expect(sent.find((r) => r.url.endsWith('/quotes/simulate'))!.body).toMatchObject({ option_ref: 'REF-1', customer_id: 'c1', request_id: 'r1', country: 'Mỹ' });
+    expect(notices.at(-1)).toContain('gửi cho khách qua cổng khách');
+  });
+});

@@ -41,8 +41,9 @@ before(async () => {
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
   auth = app.get(AuthService);
+  await prisma.customer.create({ data: { id: 'c-thu', code: 'KHTHU', name: 'Khách thử' } });
   for (const [username, role] of [['quantri', 'ADMIN'], ['ops1', 'OPS'], ['sale1', 'SALES'], ['khach1', 'CUSTOMER']]) {
-    await auth.createUser({ username, role, password: PASSWORD });
+    await auth.createUser({ username, role, password: PASSWORD, customerId: role === 'CUSTOMER' ? 'c-thu' : undefined });
   }
 });
 after(async () => {
@@ -113,9 +114,14 @@ test('mọi đường API đều khai báo ai được gọi (không đường n
     'POST /api/v1/auth/login',
     'POST /api/v1/auth/logout',
   ]);
-  // Khách hàng mới chỉ tự đổi mật khẩu được (các màn của khách làm ở đợt sau)
+  // Khách hàng chỉ đổi mật khẩu của mình và dùng cổng khách
   const forCustomer = routes.filter((r) => r.roles?.includes('CUSTOMER')).map((r) => `${r.method} ${r.path}`);
-  assert.deepEqual(forCustomer, ['POST /api/v1/auth/password']);
+  assert.deepEqual(forCustomer.sort(), [
+    'GET /api/v1/portal/quotes/:code',
+    'GET /api/v1/portal/summary',
+    'POST /api/v1/auth/password',
+    'POST /api/v1/portal/requests',
+  ]);
 });
 
 test('chưa đăng nhập: mọi đường không công khai trả 401', async () => {

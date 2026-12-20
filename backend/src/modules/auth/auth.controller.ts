@@ -36,6 +36,7 @@ export function me(user: AuthUser) {
     role: user.role,
     role_label: ROLE_LABELS[user.role],
     sees_cost: seesCost(user),
+    customer_id: user.customerId ?? null,
   };
 }
 

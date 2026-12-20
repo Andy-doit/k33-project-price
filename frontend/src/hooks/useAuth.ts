@@ -14,6 +14,8 @@ export interface CurrentUser {
   role_label: string;
   /** Được thấy giá vốn và tên nhà cung cấp (Quản trị, Ops; Sales khi Quản trị bật) */
   sees_cost: boolean;
+  /** Tài khoản Khách hàng: thuộc khách nào */
+  customer_id?: string | null;
 }
 
 const ME_KEY = ['auth', 'me'] as const;

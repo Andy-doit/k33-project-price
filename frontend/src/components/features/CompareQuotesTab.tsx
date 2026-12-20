@@ -3,6 +3,9 @@
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { fetchApi } from '@/lib/api-client';
+import type { QuoteRequest } from '@/hooks/useQuoteRequests';
 import { ArrowUpDown, Copy, Check, AlertTriangle, FileText } from 'lucide-react';
 import {
   useCommodities,
@@ -33,7 +36,12 @@ const commoditiesOf = (opt: CompareQuoteOption) => publicCommodity(opt.dest_zone
 interface CompareQuotesTabProps {
   onNotify: (notice: ToastNotice) => void;
   onOpenSnapshot?: (snapshotCode: string) => void;
+  /** Báo giá cho một yêu cầu của khách: điền sẵn thông tin, phiếu lưu ra tự gắn vào yêu cầu */
+  fromRequest?: QuoteRequest | null;
+  onLeaveRequest?: () => void;
 }
+
+const sizeText = (v: number | null) => (v ? String(v) : '');
 
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
@@ -42,14 +50,15 @@ const optionKey = (o: CompareQuoteOption) => o.option_ref ?? o.service_code ?? `
 
 const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED'];
 
-export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabProps) {
+export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null, onLeaveRequest }: CompareQuotesTabProps) {
+  const queryClient = useQueryClient();
   const [region, setRegion] = useState<string>('ALL');
   /** '' = khách lẻ */
-  const [customerId, setCustomerId] = useState<string>('');
+  const [customerId, setCustomerId] = useState<string>(fromRequest?.customer_id ?? '');
   const { data: customers = [] } = useCustomers();
-  const [country, setCountry] = useState<string>('');
-  const [weightKg, setWeightKg] = useState<number>(5.0);
-  const [destinationZip, setDestinationZip] = useState<string>('');
+  const [country, setCountry] = useState<string>(fromRequest?.country ?? '');
+  const [weightKg, setWeightKg] = useState<number>(fromRequest?.weight_kg ?? 5.0);
+  const [destinationZip, setDestinationZip] = useState<string>(fromRequest?.destination_zip ?? '');
   const [commodityCode, setCommodityCode] = useState<string>('GENERAL');
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của từng tuyến */
   const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
@@ -58,7 +67,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const [creatingCode, setCreatingCode] = useState<string | null>(null);
   /** Giá mua và tên đại lý: gập sẵn; sau này phân quyền chỉ cần tắt khối này. */
   const [showInternal, setShowInternal] = useState<boolean>(false);
-  const [dims, setDims] = useState({ length: '', width: '', height: '' });
+  const [dims, setDims] = useState({
+    length: sizeText(fromRequest?.length_cm ?? null),
+    width: sizeText(fromRequest?.width_cm ?? null),
+    height: sizeText(fromRequest?.height_cm ?? null),
+  });
   const [goodsFilter, setGoodsFilter] = useState<string>('ALL');
   const dimsPayload = {
     length_cm: cm(dims.length),
@@ -82,7 +95,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const compareMutation = useCompareQuotesMutation();
   const comparedCustomerId = compareMutation.variables?.customer_id ?? '';
   const comparedCustomer = customers.find((c) => c.id === comparedCustomerId);
-  const [packageCountInput, setPackageCountInput] = useState('');
+  const [packageCountInput, setPackageCountInput] = useState(fromRequest?.package_count ? String(fromRequest.package_count) : '');
   const packageCount = Math.min(Math.max(Math.trunc(Number(packageCountInput)) || 0, 0), 1000) || undefined;
   const simulateMutation = useSimulateQuoteMutation();
 
@@ -102,11 +115,26 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         ...markupPayload,
         // Phiếu theo đúng khách của lần so sánh đang hiện (đổi ô khách sau đó không đổi giá đã thấy)
         ...(comparedCustomerId ? { customer_id: comparedCustomerId } : {}),
+        ...(fromRequest ? { request_id: fromRequest.id } : {}),
       });
-      onNotify({
-        type: 'success',
-        message: `Đã lưu phiếu báo giá ${res.snapshot_code ?? ''}.`,
-      });
+      if (fromRequest) {
+        // Máy chủ chỉ gắn phiếu vào yêu cầu khi phiếu gửi khách được: hỏi lại để báo đúng
+        const quoted = await fetchApi<QuoteRequest[]>('/api/v1/quote-requests?status=QUOTED').catch(() => []);
+        const linked = quoted.some((r) => r.id === fromRequest.id && r.snapshot_code === res.snapshot_code);
+        void queryClient.invalidateQueries({ queryKey: ['quote-requests'] });
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+        onNotify(
+          linked
+            ? { type: 'success', message: `Đã lưu phiếu ${res.snapshot_code} và gửi cho khách qua cổng khách (yêu cầu ${fromRequest.code}).` }
+            : { type: 'error', message: `Đã lưu phiếu ${res.snapshot_code} nhưng phiếu chưa gửi khách được, nên yêu cầu ${fromRequest.code} vẫn đang chờ. Xem lý do trên phiếu.` },
+        );
+        if (linked) onLeaveRequest?.();
+      } else {
+        onNotify({
+          type: 'success',
+          message: `Đã lưu phiếu báo giá ${res.snapshot_code ?? ''}.`,
+        });
+      }
       if (res.snapshot_code) {
         onOpenSnapshot?.(res.snapshot_code);
       }
@@ -264,6 +292,18 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
         }}
         className="bg-white p-5 rounded-lg border border-slate-200 space-y-4"
       >
+        {fromRequest && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+            <span>
+              Đang báo giá cho yêu cầu <strong>{fromRequest.code}</strong> của <strong>{fromRequest.customer_name ?? 'khách'}</strong>
+              {fromRequest.goods ? ` · hàng: ${fromRequest.goods}` : ''}
+              {fromRequest.note ? ` · ghi chú: ${fromRequest.note}` : ''}. Phiếu bạn tạo sẽ hiện ở cổng của khách.
+            </span>
+            <Button variant="secondary" size="1" type="button" onClick={onLeaveRequest}>
+              Báo giá thường
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <div className="w-full sm:w-80">
             <label htmlFor="cmp-customer" className="font-semibold text-slate-700 block mb-1">

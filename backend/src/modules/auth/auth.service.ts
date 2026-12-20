@@ -23,11 +23,12 @@ interface UserRow {
   displayName: string;
   role: string;
   canSeeCost: boolean;
+  customerId?: string | null;
   active: boolean;
 }
 
 export function toAuthUser(u: UserRow): AuthUser {
-  return { id: u.id, username: u.username, displayName: u.displayName, role: u.role as Role, canSeeCost: u.canSeeCost };
+  return { id: u.id, username: u.username, displayName: u.displayName, role: u.role as Role, canSeeCost: u.canSeeCost, customerId: u.customerId ?? null };
 }
 
 @Injectable()
@@ -108,7 +109,7 @@ export class AuthService {
     await this.prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
 
-  async createUser(input: { username: unknown; displayName?: unknown; password: unknown; role: unknown; canSeeCost?: unknown }): Promise<AuthUser> {
+  async createUser(input: { username: unknown; displayName?: unknown; password: unknown; role: unknown; canSeeCost?: unknown; customerId?: unknown }): Promise<AuthUser> {
     const username = normalizeUsername(input.username);
     if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
       throw new BadRequestException('Tên đăng nhập 3–40 ký tự, chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang.');
@@ -117,6 +118,7 @@ export class AuthService {
     const problem = passwordProblem(input.password as string);
     if (problem) throw new BadRequestException(problem);
     const displayName = typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim().slice(0, 80) : username;
+    const customerId = await this.customerFor(input.role as Role, input.customerId);
     const exists = await this.prisma.user.findUnique({ where: { username } });
     if (exists) throw new ConflictException(`Tên đăng nhập "${username}" đã có.`);
     const user = await this.prisma.user.create({
@@ -127,6 +129,7 @@ export class AuthService {
         passwordHash: await hashPassword(input.password as string),
         role: input.role as Role,
         canSeeCost: input.role === 'SALES' ? input.canSeeCost === true : false,
+        customerId,
       },
     });
     return toAuthUser(user);
@@ -136,8 +139,15 @@ export class AuthService {
     const users = await this.prisma.user.findMany({ orderBy: [{ active: 'desc' }, { role: 'asc' }, { username: 'asc' }] });
     const lastSeen = await this.prisma.session.groupBy({ by: ['userId'], _max: { lastSeenAt: true } });
     const seen = new Map(lastSeen.map((s) => [s.userId, s._max.lastSeenAt]));
+    const customerIds = [...new Set(users.map((u) => u.customerId).filter((c): c is string => Boolean(c)))];
+    const customers = customerIds.length
+      ? await this.prisma.customer.findMany({ where: { id: { in: customerIds } }, select: { id: true, name: true } })
+      : [];
+    const customerName = new Map(customers.map((c) => [c.id, c.name]));
     return users.map((u) => ({
       id: u.id,
+      customer_id: u.customerId ?? null,
+      customer_name: (u.customerId && customerName.get(u.customerId)) ?? null,
       username: u.username,
       display_name: u.displayName,
       role: u.role,
@@ -148,12 +158,21 @@ export class AuthService {
     }));
   }
 
+  /** Tài khoản Khách hàng phải gắn với một khách có thật; vai trò khác không gắn khách */
+  private async customerFor(role: Role, customerId: unknown): Promise<string | null> {
+    if (role !== 'CUSTOMER') return null;
+    if (typeof customerId !== 'string' || !customerId) throw new BadRequestException('Tài khoản Khách hàng phải chọn thuộc khách nào.');
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { id: true } });
+    if (!customer) throw new BadRequestException('Không tìm thấy khách hàng này.');
+    return customer.id;
+  }
+
   /** Còn ít nhất một Quản trị đang hoạt động khác người này không (để không ai tự khóa mất quyền quản trị) */
   private async otherActiveAdmins(userId: string): Promise<number> {
     return this.prisma.user.count({ where: { role: 'ADMIN', active: true, id: { not: userId } } });
   }
 
-  async updateUser(id: string, input: { displayName?: unknown; role?: unknown; canSeeCost?: unknown; active?: unknown }): Promise<AuthUser> {
+  async updateUser(id: string, input: { displayName?: unknown; role?: unknown; canSeeCost?: unknown; active?: unknown; customerId?: unknown }): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Không thấy tài khoản này.');
     const role = input.role === undefined ? user.role : (input.role as Role);
@@ -166,9 +185,10 @@ export class AuthService {
     const displayName =
       typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim().slice(0, 80) : user.displayName;
     const canSeeCost = role === 'SALES' ? (typeof input.canSeeCost === 'boolean' ? input.canSeeCost : user.canSeeCost) : false;
-    const updated = await this.prisma.user.update({ where: { id }, data: { displayName, role, active, canSeeCost } });
-    // Đổi vai trò hoặc khóa: đăng xuất mọi phiên đang mở để quyền mới có hiệu lực ngay
-    if (role !== user.role || !active) await this.prisma.session.deleteMany({ where: { userId: id } });
+    const customerId = await this.customerFor(role as Role, input.customerId === undefined ? user.customerId : input.customerId);
+    const updated = await this.prisma.user.update({ where: { id }, data: { displayName, role, active, canSeeCost, customerId } });
+    // Đổi vai trò, đổi khách hoặc khóa: đăng xuất mọi phiên đang mở để quyền mới có hiệu lực ngay
+    if (role !== user.role || !active || customerId !== (user.customerId ?? null)) await this.prisma.session.deleteMany({ where: { userId: id } });
     return toAuthUser(updated);
   }
 

@@ -786,6 +786,8 @@ export function useSimulateQuoteMutation() {
       option_ref?: string;
       /** Khách nhận báo giá; bỏ trống = khách lẻ */
       customer_id?: string;
+      /** Phiếu trả lời yêu cầu báo giá nào của khách */
+      request_id?: string;
       weight_kg: number;
       length_cm?: number;
       width_cm?: number;

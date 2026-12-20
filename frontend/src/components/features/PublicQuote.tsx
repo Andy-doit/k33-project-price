@@ -33,7 +33,8 @@ export interface PublicQuoteData {
     lines: Array<{ label: string; amount: number | null; note: string | null }>;
   };
   document: QuoteDocumentSettings;
-  link_expires_at: string;
+  /** null khi xem trong cổng khách (không qua link) */
+  link_expires_at: string | null;
 }
 
 /** Trang khách mở từ link báo giá: chỉ đọc, in được, không cần đăng nhập. */
@@ -58,6 +59,15 @@ export function PublicQuote({ token }: { token: string }) {
     );
   }
 
+  return (
+    <main>
+      <CustomerQuoteView q={q} />
+    </main>
+  );
+}
+
+/** Phiếu như khách thấy: dùng cho trang link và cổng khách. */
+export function CustomerQuoteView({ q, actions }: { q: PublicQuoteData; actions?: React.ReactNode }) {
   const v = q.customer_view;
   const missing = missingForFinalPrice({
     country: q.shipment.country ?? undefined,
@@ -68,7 +78,7 @@ export function PublicQuote({ token }: { token: string }) {
   });
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-5 bg-white p-6 sm:my-6 sm:rounded-xl sm:border sm:border-slate-200 print:my-0 print:border-0">
+    <article className="mx-auto flex max-w-2xl flex-col gap-5 bg-white p-6 sm:my-6 sm:rounded-xl sm:border sm:border-slate-200 print:my-0 print:border-0">
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="min-w-0">
           <QuoteLetterhead doc={q.document} />
@@ -86,9 +96,12 @@ export function PublicQuote({ token }: { token: string }) {
             <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">Báo giá có hiệu lực đến: {formatPlainDate(v.valid_until)}</div>
           )}
         </div>
-        <Button variant="dark" type="button" onClick={() => window.print()} className="shrink-0 print:hidden">
-          <Printer className="size-4" /> In / Lưu PDF
-        </Button>
+        <div className="flex shrink-0 items-center gap-2 print:hidden">
+          <Button variant="dark" type="button" onClick={() => window.print()}>
+            <Printer className="size-4" /> In / Lưu PDF
+          </Button>
+          {actions}
+        </div>
       </div>
 
       {missing.length > 0 && <p className="text-sm font-bold text-amber-800">{estimateNote(missing)}</p>}
@@ -137,7 +150,7 @@ export function PublicQuote({ token }: { token: string }) {
       </div>
       {v.extra_costs_possible && <p className="text-xs text-slate-600">* Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có).</p>}
       <QuoteTerms terms={q.document.terms} />
-      <p className="text-[11px] text-slate-400 print:hidden">Link này mở được đến {formatDateTime(q.link_expires_at)}.</p>
-    </main>
+      {q.link_expires_at && <p className="text-[11px] text-slate-400 print:hidden">Link này mở được đến {formatDateTime(q.link_expires_at)}.</p>}
+    </article>
   );
 }

@@ -6,6 +6,7 @@ import { KeyRound, Lock, Unlock, UserPlus } from 'lucide-react';
 import { Button, Checkbox, Input, Modal, ModalTitle, Select } from '@/components/ui';
 import { useCreateUser, useResetPassword, useUpdateUser, useUsers, type ManagedUser } from '@/hooks/useAdmin';
 import { useMe, type Role } from '@/hooks/useAuth';
+import { useCustomers } from '@/hooks/useCustomers';
 import { formatDateTime } from '@/lib/datetime';
 import type { ToastNotice } from '@/types/pricing';
 
@@ -105,6 +106,7 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
                         </option>
                       ))}
                     </Select>
+                    {u.role === 'CUSTOMER' && <div className="mt-1 text-[11px] text-slate-600">Khách: {u.customer_name ?? 'chưa gắn khách'}</div>}
                   </Table.Cell>
                   <Table.Cell>
                     {u.role === 'SALES' ? (
@@ -159,14 +161,21 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
 
 function CreateUserDialog({ onClose, onNotify }: { onClose: () => void; onNotify: (n: ToastNotice) => void }) {
   const create = useCreateUser();
-  const [form, setForm] = useState({ username: '', display_name: '', password: '', role: 'SALES' as Role, can_see_cost: false });
+  const [form, setForm] = useState({ username: '', display_name: '', password: '', role: 'SALES' as Role, can_see_cost: false, customer_id: '' });
+  const { data: customers = [] } = useCustomers();
+  const needsCustomer = form.role === 'CUSTOMER' && !form.customer_id;
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
   const tooShort = form.password.length > 0 && form.password.length < MIN_PASSWORD;
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     create.mutate(
-      { ...form, username: form.username.trim().toLowerCase(), can_see_cost: form.role === 'SALES' && form.can_see_cost },
+      {
+        ...form,
+        username: form.username.trim().toLowerCase(),
+        can_see_cost: form.role === 'SALES' && form.can_see_cost,
+        customer_id: form.role === 'CUSTOMER' ? form.customer_id : undefined,
+      },
       {
         onSuccess: (u) => {
           onNotify({ type: 'success', message: `Đã tạo tài khoản ${u.username}. Gửi mật khẩu cho người đó qua kênh riêng.` });
@@ -198,6 +207,18 @@ function CreateUserDialog({ onClose, onNotify }: { onClose: () => void; onNotify
             ))}
           </Select>
         </Field>
+        {form.role === 'CUSTOMER' && (
+          <Field id="new-customer" label="Thuộc khách" hint="Người này chỉ thấy yêu cầu và báo giá của khách này.">
+            <Select id="new-customer" value={form.customer_id} onChange={(e) => set('customer_id', e.target.value)}>
+              <option value="">Chọn khách…</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {c.code}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         {form.role === 'SALES' && (
           <label className="inline-flex items-center gap-2">
             <Checkbox checked={form.can_see_cost} onChange={(e) => set('can_see_cost', e.target.checked)} />
@@ -213,7 +234,7 @@ function CreateUserDialog({ onClose, onNotify }: { onClose: () => void; onNotify
           <Button variant="secondary" type="button" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant="primary" type="submit" disabled={create.isPending || !form.username.trim() || form.password.length < MIN_PASSWORD}>
+          <Button variant="primary" type="submit" disabled={create.isPending || !form.username.trim() || form.password.length < MIN_PASSWORD || needsCustomer}>
             {create.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
           </Button>
         </div>

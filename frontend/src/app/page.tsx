@@ -26,6 +26,7 @@ import {
   ScrollText,
   Contact,
   FileText,
+  Inbox,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -49,12 +50,15 @@ import { CustomersScreen } from '@/components/features/CustomersScreen';
 import { PoliciesScreen } from '@/components/features/admin/PoliciesScreen';
 import { QuoteDocumentScreen } from '@/components/features/admin/QuoteDocumentScreen';
 import { NotificationBell } from '@/components/blocks/NotificationBell';
+import { RequestsScreen } from '@/components/features/RequestsScreen';
+import { CustomerPortal } from '@/components/features/CustomerPortal';
+import { useQuoteRequests, type QuoteRequest } from '@/hooks/useQuoteRequests';
 import { AuditScreen } from '@/components/features/admin/AuditScreen';
 import { ChangePasswordDialog } from '@/components/features/admin/ChangePasswordDialog';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
 
-type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'quote-doc' | 'audit';
+type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'requests' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'quote-doc' | 'audit';
 
 const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   assistant: {
@@ -89,6 +93,10 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     title: 'Lịch Sử Báo Giá',
     subtitle: 'Tra cứu lại các phiếu báo giá đã phát hành và in/xuất PDF gửi khách.',
   },
+  requests: {
+    title: 'Yêu Cầu Báo Giá',
+    subtitle: 'Yêu cầu khách gửi từ cổng khách; báo giá xong phiếu hiện ở cổng của khách.',
+  },
   customers: {
     title: 'Khách Hàng',
     subtitle: 'Khách và Sales phụ trách; chọn khách khi so sánh giá để áp đúng mức lời.',
@@ -116,7 +124,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
 };
 
 /** Màn của Sales: không hiện trạng thái AI và nút nạp bảng giá (việc của Ops) ở đầu trang */
-const SALES_NAVS: readonly NavKey[] = ['compare', 'rates', 'quote', 'snapshots', 'customers'];
+const SALES_NAVS: readonly NavKey[] = ['compare', 'rates', 'quote', 'snapshots', 'requests', 'customers'];
 
 const VALID_NAVS: readonly NavKey[] = [
   'assistant',
@@ -127,6 +135,7 @@ const VALID_NAVS: readonly NavKey[] = [
   'compare',
   'quote',
   'snapshots',
+  'requests',
   'customers',
   'ai-settings',
   'users',
@@ -147,7 +156,7 @@ const NAVS_BY_ROLE: Record<Role, readonly NavKey[]> = {
 };
 
 /** Sales chưa được xem giá vốn: chỉ so sánh giá bán và xem phiếu; hai màn còn lại là công cụ soi giá vốn */
-const SALES_WITHOUT_COST: readonly NavKey[] = ['compare', 'snapshots', 'customers'];
+const SALES_WITHOUT_COST: readonly NavKey[] = ['compare', 'snapshots', 'requests', 'customers'];
 
 const navsFor = (me: CurrentUser): readonly NavKey[] =>
   me.role === 'SALES' && !me.sees_cost ? SALES_WITHOUT_COST : NAVS_BY_ROLE[me.role];
@@ -191,6 +200,7 @@ export default function Home() {
     );
   }
   if (!me) return <LoginScreen expired={wasSignedIn.current && !leftOnPurpose} />;
+  if (me.role === 'CUSTOMER') return <CustomerPortal me={me} onLogout={() => logout.mutate()} />;
   if (navsFor(me).length === 0) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
@@ -215,6 +225,9 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [pendingSnapCode, setPendingSnapCode] = useState<string>('');
   const [pendingSnapCustomer, setPendingSnapCustomer] = useState<string>('');
+  const [quotingRequest, setQuotingRequest] = useState<QuoteRequest | null>(null);
+  const { data: openRequestRows = [] } = useQuoteRequests('OPEN', allowedNavs.includes('requests'));
+  const openRequests = openRequestRows.length;
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
   const [uploadOpen, setUploadOpen] = useState<boolean>(false);
   const [aiConfigOpen, setAiConfigOpen] = useState<boolean>(false);
@@ -297,6 +310,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
         { id: 'rates', label: 'Bảng giá đang dùng', icon: Layers },
         { id: 'quote', label: 'Tính giá nhanh', icon: Calculator },
         { id: 'snapshots', label: 'Lịch sử báo giá', icon: History },
+        { id: 'requests', label: 'Yêu cầu báo giá', icon: Inbox, badge: openRequests > 0 ? openRequests : undefined },
         { id: 'customers', label: 'Khách hàng', icon: Contact },
       ],
     },
@@ -513,6 +527,9 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
           {activeNav === 'catalog' && <CatalogAndZonesTab />}
           {activeNav === 'compare' && (
             <CompareQuotesTab
+              key={quotingRequest?.id ?? 'free'}
+              fromRequest={quotingRequest}
+              onLeaveRequest={() => setQuotingRequest(null)}
               onNotify={setNotice}
               onOpenSnapshot={(code) => {
                 setPendingSnapCode(code);
@@ -559,6 +576,19 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
             />
           )}
           {activeNav === 'quote-doc' && <QuoteDocumentScreen onNotify={setNotice} />}
+          {activeNav === 'requests' && (
+            <RequestsScreen
+              onNotify={setNotice}
+              onQuote={(r) => {
+                setQuotingRequest(r);
+                navigateTo('compare');
+              }}
+              onOpenSnapshot={(code) => {
+                setPendingSnapCode(code);
+                navigateTo('snapshots');
+              }}
+            />
+          )}
           {activeNav === 'users' && <UsersScreen onNotify={setNotice} />}
           {activeNav === 'policies' && <PoliciesScreen onNotify={setNotice} />}
           {activeNav === 'audit' && <AuditScreen />}

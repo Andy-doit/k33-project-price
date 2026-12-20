@@ -3,6 +3,7 @@ import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { OPEN_REQUIRED_QUESTIONS } from '@domain/required-question';
 import { vnToday } from '@modules/quote/customer-message';
 import { seesCost, type AuthUser } from '@modules/auth/roles';
+import { QuoteRequestService } from '@modules/quote/quote-request.service';
 
 export type NotificationLevel = 'danger' | 'warn' | 'info';
 
@@ -13,7 +14,7 @@ export interface AppNotification {
   title: string;
   detail: string;
   /** Màn nên mở khi bấm vào */
-  nav: 'assistant' | 'rates' | 'compare';
+  nav: 'assistant' | 'rates' | 'compare' | 'requests';
   batch_id: string | null;
 }
 
@@ -36,12 +37,27 @@ const daysBetween = (from: string, to: string) =>
  */
 @Injectable()
 export class NotificationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly requests: QuoteRequestService,
+  ) {}
 
   async forUser(user: AuthUser, today = vnToday()): Promise<AppNotification[]> {
     const editsPrices = user.role === 'ADMIN' || user.role === 'OPS';
     const showNames = seesCost(user);
     const out: AppNotification[] = [];
+
+    const openRequests = await this.requests.openCount(user);
+    if (openRequests > 0) {
+      out.push({
+        id: `requests:${openRequests}`,
+        level: 'warn',
+        title: `${openRequests} yêu cầu báo giá của khách đang chờ`,
+        detail: 'Mở hộp yêu cầu để báo giá hoặc đóng yêu cầu kèm lý do.',
+        nav: 'requests',
+        batch_id: null,
+      });
+    }
 
     const expiring = await this.prisma.candidateBatch.findMany({
       where: { batchStatus: 'ACTIVE', effectiveTo: { not: null, lte: plusDays(today, EXPIRY_WARN_DAYS) } },

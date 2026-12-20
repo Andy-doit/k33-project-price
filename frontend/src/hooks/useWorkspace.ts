@@ -9,7 +9,7 @@ export interface AppNotification {
   level: 'danger' | 'warn' | 'info';
   title: string;
   detail: string;
-  nav: 'assistant' | 'rates' | 'compare';
+  nav: 'assistant' | 'rates' | 'compare' | 'requests';
   batch_id: string | null;
 }
 

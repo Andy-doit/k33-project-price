@@ -340,6 +340,8 @@ model User {
   role         String
   /// Sales chỉ thấy giá vốn và tên nhà cung cấp khi Quản trị bật cho riêng người đó
   canSeeCost   Boolean   @default(false) @map("can_see_cost")
+  /// Tài khoản Khách hàng: thuộc khách nào (customers.id). Vai trò khác để null.
+  customerId   String?   @map("customer_id")
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
@@ -440,4 +442,33 @@ model QuoteShare {
 
   @@index([snapshotCode])
   @@map("quote_shares")
+}
+
+/// Yêu cầu báo giá khách gửi từ cổng khách. Sales của khách đó trả lời bằng một phiếu báo giá.
+model QuoteRequest {
+  id             String    @id
+  code           String    @unique
+  customerId     String    @map("customer_id")
+  createdBy      String    @map("created_by")
+  country        String
+  destinationZip String?   @map("destination_zip")
+  weightKg       Float     @map("weight_kg")
+  lengthCm       Float?    @map("length_cm")
+  widthCm        Float?    @map("width_cm")
+  heightCm       Float?    @map("height_cm")
+  packageCount   Int?      @map("package_count")
+  goods          String?
+  note           String?
+  /// OPEN: chờ Sales; QUOTED: đã gắn phiếu; CLOSED: Sales đóng (kèm lý do)
+  status         String    @default("OPEN")
+  snapshotCode   String?   @map("snapshot_code")
+  handledBy      String?   @map("handled_by")
+  handledAt      DateTime? @map("handled_at")
+  closeReason    String?   @map("close_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@map("quote_requests")
 }

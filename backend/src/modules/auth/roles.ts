@@ -37,6 +37,8 @@ export interface AuthUser {
   displayName: string;
   role: Role;
   canSeeCost: boolean;
+  /** Tài khoản Khách hàng: thuộc khách nào; vai trò khác là null */
+  customerId?: string | null;
 }
 
 /** Sales mặc định không thấy giá vốn và tên nhà cung cấp; Quản trị và Ops luôn thấy. */

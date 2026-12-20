@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
-import { QuoteShareService, type ShareableSnapshot } from './quote-share.service';
+import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
+import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
 import { QuoteService } from './quote.service';
@@ -16,6 +17,12 @@ export class SimulateQuoteDto {
   @IsOptional()
   @IsString()
   customer_id?: string;
+
+  /** Phiếu này trả lời yêu cầu báo giá nào của khách (gắn tự động khi lưu) */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  request_id?: string;
 
   @ApiProperty({ required: false, example: 'NAM_DE' })
   @IsOptional()
@@ -247,6 +254,7 @@ export class QuoteController {
     private policies: PricingPolicyService,
     private customers: CustomerService,
     private shares: QuoteShareService,
+    private requests: QuoteRequestService,
   ) {}
 
   /** Phiếu theo mã, nếu người này được xem (Sales: phiếu mình lập hoặc của khách mình); không thì 404 như không có */
@@ -344,6 +352,8 @@ export class QuoteController {
         : null;
     if (!target) throw new BadRequestException('Thiếu dịch vụ hoặc tuyến cần tính giá.');
     const customer = await this.customerFor(user, dto.customer_id);
+    // Phiếu trả lời một yêu cầu của khách: kiểm trước khi lưu để không lưu nhầm khách
+    const request = dto.request_id ? await this.requests.assertQuotable(user, dto.request_id, customer?.id) : null;
     const policy = await this.policies.resolve(customer?.id ?? null, target.region);
     const markupPercent = effectiveMarkup(dto.markup_percent, policy.percent, restricted);
     const result = await this.quoteService.simulateQuote({
@@ -367,6 +377,12 @@ export class QuoteController {
       createdBy: user.username,
       customer,
     });
+    // Chỉ gắn vào yêu cầu khi phiếu gửi khách được; không thì yêu cầu vẫn chờ để Sales báo lại
+    const code = (result as { snapshot_code?: string }).snapshot_code;
+    if (request && code) {
+      const saved = await this.quoteService.getSnapshotByCode(code);
+      if (!shareBlockReason(saved as unknown as ShareableSnapshot)) await this.requests.markQuoted(request.id, code, user.username);
+    }
     if (!restricted) return result;
     return salesSimulateResult(result as unknown as Parameters<typeof salesSimulateResult>[0], await this.access.scrubber());
   }

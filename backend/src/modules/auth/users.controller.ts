@@ -26,6 +26,12 @@ class CreateUserDto {
   @IsOptional()
   @IsBoolean()
   can_see_cost?: boolean;
+
+  /** Bắt buộc khi vai trò là Khách hàng */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  customer_id?: string;
 }
 
 class UpdateUserDto {
@@ -45,6 +51,11 @@ class UpdateUserDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  customer_id?: string;
 }
 
 class PasswordDto {
@@ -73,14 +84,15 @@ export class UsersController {
       password: dto.password,
       role: dto.role,
       canSeeCost: dto.can_see_cost,
+      customerId: dto.customer_id,
     });
-    await this.audit.record({ userId: admin.id, username: admin.username, action: 'Tạo tài khoản', target: user.username, detail: { role: user.role, can_see_cost: user.canSeeCost }, status: 201 });
+    await this.audit.record({ userId: admin.id, username: admin.username, action: 'Tạo tài khoản', target: user.username, detail: { role: user.role, can_see_cost: user.canSeeCost, customer_id: user.customerId }, status: 201 });
     return user;
   }
 
   @Patch(':id')
   async update(@Param('id') id: string, @Body() dto: UpdateUserDto, @CurrentUser() admin: AuthUser) {
-    const user = await this.auth.updateUser(id, { displayName: dto.display_name, role: dto.role, canSeeCost: dto.can_see_cost, active: dto.active });
+    const user = await this.auth.updateUser(id, { displayName: dto.display_name, role: dto.role, canSeeCost: dto.can_see_cost, active: dto.active, customerId: dto.customer_id });
     await this.audit.record({ userId: admin.id, username: admin.username, action: 'Sửa tài khoản', target: user.username, detail: { ...dto }, status: 200 });
     return user;
   }
