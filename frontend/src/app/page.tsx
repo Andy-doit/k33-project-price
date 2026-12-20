@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileSpreadsheet,
   Calculator,
@@ -19,6 +19,8 @@ import {
   Sparkles,
   BookOpen,
   MessageSquare,
+  Loader2,
+  LogOut,
 } from 'lucide-react';
 import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries';
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
@@ -36,6 +38,8 @@ import { CatalogAndZonesTab } from '@/components/features/CatalogAndZonesTab';
 import { AiSettingsTab } from '@/components/features/AiSettingsTab';
 import { AssistantTab } from '@/components/features/assistant/AssistantTab';
 import { MandatoryFeesCard } from '@/components/blocks/MandatoryFeesCard';
+import { LoginScreen } from '@/components/features/LoginScreen';
+import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
 
 type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'ai-settings';
@@ -94,14 +98,74 @@ const VALID_NAVS: readonly NavKey[] = [
   'ai-settings',
 ];
 
-function readTabFromUrl(): NavKey {
-  if (typeof window === 'undefined') return 'assistant';
+/** Màn mỗi vai trò được mở. Máy chủ vẫn tự chặn API theo vai trò; đây chỉ để không hiện màn bấm vào là lỗi. */
+const NAVS_BY_ROLE: Record<Role, readonly NavKey[]> = {
+  ADMIN: VALID_NAVS,
+  OPS: VALID_NAVS.filter((n) => n !== 'ai-settings'),
+  SALES: SALES_NAVS,
+  CUSTOMER: [],
+};
+
+function readTabFromUrl(allowed: readonly NavKey[]): NavKey {
+  const fallback = allowed[0] ?? 'compare';
+  if (typeof window === 'undefined') return fallback;
   const param = new URLSearchParams(window.location.search).get('tab');
-  return VALID_NAVS.includes(param as NavKey) ? (param as NavKey) : 'assistant';
+  return allowed.includes(param as NavKey) ? (param as NavKey) : fallback;
 }
 
 export default function Home() {
-  const [activeNav, setActiveNav] = useState<NavKey>('assistant');
+  const { data: me, isLoading, isError, refetch } = useMe();
+  const logout = useLogout();
+  // Đã từng vào được rồi mới mất phiên thì nói rõ là phiên hết, không chỉ hiện màn đăng nhập trống
+  const wasSignedIn = useRef(false);
+  if (me) wasSignedIn.current = true;
+  // Tự bấm đăng xuất thì không phải "phiên hết"; đăng nhập lại thì quên lần đăng xuất đó
+  const leftOnPurpose = logout.isPending || logout.isSuccess;
+  useEffect(() => {
+    if (me && logout.isSuccess) logout.reset();
+  }, [me, logout]);
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center gap-2 text-sm text-slate-500" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        Đang kết nối máy chủ…
+      </main>
+    );
+  }
+  if (isError) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600" role="alert">
+        <AlertTriangle className="h-5 w-5 text-rose-600" aria-hidden="true" />
+        <p>Chưa kết nối được máy chủ. Kiểm tra máy chủ đã chạy chưa rồi thử lại.</p>
+        <Button variant="secondary" type="button" onClick={() => void refetch()}>
+          Thử lại
+        </Button>
+      </main>
+    );
+  }
+  if (!me) return <LoginScreen expired={wasSignedIn.current && !leftOnPurpose} />;
+  if (NAVS_BY_ROLE[me.role].length === 0) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
+        <p>
+          Tài khoản <strong>{me.display_name}</strong> ({me.role_label}) chưa có màn hình nào để dùng.
+        </p>
+        <Button variant="secondary" type="button" onClick={() => logout.mutate()}>
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          Đăng xuất
+        </Button>
+      </main>
+    );
+  }
+  return <Workspace me={me} onLogout={() => logout.mutate()} />;
+}
+
+function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) {
+  const allowedNavs = NAVS_BY_ROLE[me.role];
+  const editsPrices = me.role === 'ADMIN' || me.role === 'OPS';
+  const managesAi = me.role === 'ADMIN';
+  const [activeNav, setActiveNav] = useState<NavKey>(allowedNavs[0]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [pendingSnapCode, setPendingSnapCode] = useState<string>('');
   const [quotePrefill, setQuotePrefill] = useState<QuotePrefill | null>(null);
@@ -111,13 +175,14 @@ export default function Home() {
   const [notice, setNotice] = useState<ToastNotice | null>(null);
 
   useEffect(() => {
-    setActiveNav(readTabFromUrl());
-    const onPopState = () => setActiveNav(readTabFromUrl());
+    setActiveNav(readTabFromUrl(allowedNavs));
+    const onPopState = () => setActiveNav(readTabFromUrl(allowedNavs));
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [allowedNavs]);
 
   const navigateTo = (next: NavKey) => {
+    if (!allowedNavs.includes(next)) return;
     setActiveNav(next);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -208,8 +273,16 @@ export default function Home() {
     setNavCollapsed(!navCollapsed);
   };
 
+  const openAiConfig = () => {
+    if (managesAi) setAiConfigOpen(true);
+    else setNotice({ type: 'info', message: 'Chỉ Quản trị đổi được cài đặt AI và API Key.' });
+  };
+
   const sidebarProps = {
-    groups: navGroups,
+    groups: navGroups
+      .map((g) => ({ ...g, items: g.items.filter((item) => allowedNavs.includes(item.id)) }))
+      .filter((g) => g.items.length > 0),
+    account: { name: me.display_name, role: me.role_label, onLogout },
     activeId: activeNav,
     onSelect: (id: NavKey) => {
       navigateTo(id);
@@ -272,13 +345,13 @@ export default function Home() {
               </div>
             </div>
 
-            {!SALES_NAVS.includes(activeNav) && (
+            {editsPrices && !SALES_NAVS.includes(activeNav) && (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <Button variant="secondary"
                 type="button"
                 className="max-w-full"
                 title={isAiReady ? 'AI Sẵn sàng' : aiStatusLabel}
-                onClick={() => setAiConfigOpen(true)}
+                onClick={openAiConfig}
               >
                 {isAiReady ? (
                   <>
@@ -362,7 +435,7 @@ export default function Home() {
               selectedBatchId={selectedBatchId}
               onSelectBatch={setSelectedBatchId}
               onOpenUpload={() => setUploadOpen(true)}
-              onOpenAiConfig={() => setAiConfigOpen(true)}
+              onOpenAiConfig={openAiConfig}
               onNotify={setNotice}
               onOpenRates={() => navigateTo('rates')}
               onOpenQuote={() => navigateTo('quote')}
@@ -410,6 +483,8 @@ export default function Home() {
         </main>
       </div>
 
+      {editsPrices && (
+      <>
       <UploadDrawer
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
@@ -420,7 +495,8 @@ export default function Home() {
         }}
         onOpenAiConfig={() => {
           setUploadOpen(false);
-          navigateTo('ai-settings');
+          if (managesAi) navigateTo('ai-settings');
+          else openAiConfig();
         }}
         onNotify={setNotice}
       />
@@ -433,11 +509,16 @@ export default function Home() {
         onNotify={setNotice}
       />
 
-      <AiConfigModal
-        open={aiConfigOpen}
-        onClose={() => setAiConfigOpen(false)}
-        onNotify={setNotice}
-      />
+      </>
+      )}
+
+      {managesAi && (
+        <AiConfigModal
+          open={aiConfigOpen}
+          onClose={() => setAiConfigOpen(false)}
+          onNotify={setNotice}
+        />
+      )}
     </div>
   );
 }

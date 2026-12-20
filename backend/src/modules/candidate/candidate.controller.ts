@@ -5,6 +5,7 @@ import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, Arra
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 import { ExpectedItemValues } from './expected-values';
+import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class EditItemDto {
   @ApiProperty({ required: false })
@@ -217,6 +218,7 @@ export class FindingReviewDto {
 }
 
 @ApiTags('Module M01: Ingestion Pipeline & Ops Review Gate')
+@Roles(...PRICE_EDITORS)
 @Controller('api/v1/intake')
 export class CandidateController {
   constructor(private candidateService: CandidateService) {}
@@ -226,6 +228,8 @@ export class CandidateController {
   async getAssistantSummary(@Param('batchId') batchId: string) {
     return this.candidateService.getAssistantSummary(batchId);
   }
+
+  @Roles(...STAFF)
 
   @Get('active-tables/expiring')
   @ApiOperation({ summary: 'Bảng giá đang dùng sắp hết hạn (mặc định 7 ngày) hoặc đã hết hạn' })

@@ -2,6 +2,7 @@ import { Controller, Get, Post, Put, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn } from 'class-validator';
 import { CatalogService } from './catalog.service';
+import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class CreateFuelSurchargeDto {
   @ApiProperty({ example: 'NAM_DE' })
@@ -77,6 +78,7 @@ export class FuelActionDto {
 }
 
 @ApiTags('Module M01: Danh Mục & Bản Đồ Bảng Giá')
+@Roles(...PRICE_EDITORS)
 @Controller('api/v1/catalog')
 export class CatalogController {
   constructor(private catalogService: CatalogService) {}
@@ -93,11 +95,15 @@ export class CatalogController {
     return this.catalogService.getPartners();
   }
 
+  @Roles(...STAFF)
+
   @Get('surcharges/commodities')
   @ApiOperation({ summary: 'Lấy danh mục phụ thu hàng hóa đặc biệt' })
   async getCommodities(@Query('batch_id') batchId?: string) {
     return this.catalogService.getCommodities(batchId);
   }
+
+  @Roles(...STAFF)
 
   @Get('excel-notes')
   @ApiOperation({ summary: 'Lấy toàn bộ lưu ý mặt hàng, phụ phí bắt buộc & nhận xét AI đọc từ Excel gốc' })
@@ -140,6 +146,8 @@ export class CatalogController {
     return this.catalogService.holdFuelSurcharge(id, dto?.actor_name);
   }
 
+  @Roles(...STAFF)
+
   @Get('zones')
   @ApiOperation({ summary: 'Tra cứu bản đồ Quốc gia -> Zone (DHL/UPS/FedEx)' })
   @ApiQuery({ name: 'country', required: false })
@@ -151,11 +159,15 @@ export class CatalogController {
     return this.catalogService.getCountryZones(country, carrier);
   }
 
+  @Roles(...STAFF)
+
   @Get('zipcodes/:zipcode')
   @ApiOperation({ summary: 'Kiểm tra mã bưu chính vùng sâu vùng xa (Remote/DAS)' })
   async checkZipcode(@Param('zipcode') zipcode: string) {
     return this.catalogService.checkZipcode(zipcode);
   }
+
+  @Roles(...STAFF)
 
   @Get('fx-rates')
   @ApiOperation({ summary: 'Lấy bảng tỷ giá quy đổi ngoại tệ nội bộ K33' })

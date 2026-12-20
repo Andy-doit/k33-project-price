@@ -1,8 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { RatesService } from './rates.service';
+import { Roles, STAFF } from '@modules/auth/roles';
 
 @ApiTags('Module M01: Bảng Cước & Soi Vết Đối Soát')
+@Roles(...STAFF)
 @Controller('api/v1/rates')
 export class RatesController {
   constructor(private ratesService: RatesService) {}

@@ -15,6 +15,7 @@ import { ApiTags, ApiOperation, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { IntakeService, decodeParserMeta } from './intake.service';
 import { Request, Response } from 'express';
 import { UploadJob, UploadQueueService } from './upload-queue.service';
+import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 /** Multer đọc tên file theo latin1; trình duyệt gửi UTF-8 nên tên tiếng Việt phải giải mã lại. */
 export function uploadedName(raw: string): string {
@@ -46,6 +47,7 @@ const toJobView = (job: UploadJob) => ({
 });
 
 @ApiTags('Module M01: Ingestion Pipeline & Ops Review Gate')
+@Roles(...PRICE_EDITORS)
 @Controller('api/v1/intake')
 export class IntakeController {
   constructor(
@@ -115,6 +117,8 @@ export class IntakeController {
     assertUploadAllowed(filename);
     return this.intakeService.processUpload(buffer, filename, mimeType, partnerId, model?.trim() || undefined);
   }
+
+  @Roles(...STAFF)
 
   @Get('batches')
   @ApiOperation({ summary: 'Lấy danh sách các đợt bóc tách Candidate Batches' })

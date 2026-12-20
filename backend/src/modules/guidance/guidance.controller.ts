@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/commo
 import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { GuidanceService, MAX_BRIEF_CHARS, MAX_CONTENT_CHARS } from './guidance.service';
+import { Roles, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class CreateGuidanceDto {
   @IsString()
@@ -40,6 +41,7 @@ export class UpdateGuidanceDto {
 }
 
 @ApiTags('Module M01: Tài liệu hướng dẫn cho AI')
+@Roles(...PRICE_EDITORS)
 @Controller('api/v1/guidance')
 export class GuidanceController {
   constructor(private readonly guidanceService: GuidanceService) {}

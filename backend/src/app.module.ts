@@ -10,11 +10,13 @@ import { CatalogModule } from '@modules/catalog/catalog.module';
 import { SkillModule } from '@modules/skill/skill.module';
 import { GuidanceModule } from '@modules/guidance/guidance.module';
 import { HealthController } from '@common/health/health.controller';
+import { AuthModule } from '@modules/auth/auth.module';
 
 @Module({
   imports: [
     PrismaModule,
     CpuWorkerModule,
+    AuthModule,
     AiGatewayModule,
     IntakeModule,
     CandidateModule,

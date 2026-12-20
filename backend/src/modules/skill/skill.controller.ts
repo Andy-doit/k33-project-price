@@ -19,6 +19,7 @@ import {
 import { Type } from 'class-transformer';
 import { Response } from 'express';
 import { SkillService } from './skill.service';
+import { Roles, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class RuleAnswerDto {
   @ApiProperty()
@@ -132,6 +133,7 @@ export class UpdateSkillStatusDto {
 }
 
 @ApiTags('Module M01-Skill: AI Clarification Checklist & Partner Skills')
+@Roles(...PRICE_EDITORS)
 @Controller('api/v1')
 export class SkillController {
   constructor(private readonly skillService: SkillService) {}

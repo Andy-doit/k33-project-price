@@ -8,6 +8,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Phát ra khi máy chủ trả 401: phiên đăng nhập đã hết */
+export const SESSION_EXPIRED_EVENT = 'k33:session-expired';
+
 export const isEditConflict = (err: unknown): boolean => err instanceof ApiError && err.status === 409;
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -23,6 +26,11 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
           ...options.headers,
         },
   });
+
+  // Phiên hết hạn giữa chừng: báo cho app hiện lại màn đăng nhập (trừ chính các lệnh đăng nhập)
+  if (res.status === 401 && typeof window !== 'undefined' && !endpoint.includes('/api/v1/auth/')) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
 
   if (!res.ok) {
     let errorMessage = res.statusText;

@@ -2,6 +2,7 @@ import { Controller, Post, Get, Body, Query, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
 import { QuoteService } from './quote.service';
+import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class SimulateQuoteDto {
   @ApiProperty({ required: false, example: 'NAM_DE' })
@@ -211,6 +212,7 @@ export class CompareQuotesDto {
 }
 
 @ApiTags('Module M01: Mô Phỏng Báo Giá Thực Tế (3 Cấp Độ Giá)')
+@Roles(...STAFF)
 @Controller('api/v1/quotes')
 export class QuoteController {
   constructor(private quoteService: QuoteService) {}
@@ -227,6 +229,8 @@ export class QuoteController {
   async getSnapshot(@Param('code') code: string) {
     return this.quoteService.getSnapshotByCode(code);
   }
+
+  @Roles(...PRICE_EDITORS)
 
   @Get('basic-allin/:batchId')
   @ApiOperation({ summary: 'Basic All-in theo dịch vụ của một bảng giá (cước gốc, PPXD, phụ phí bắt buộc đã duyệt, VAT)' })

@@ -61,4 +61,35 @@ Module._load = function (request, ...rest) {
 };
 
 console.log(`[demo] Dữ liệu demo: ${demo} · AI ${useAi ? 'BẬT' : 'tắt'}`);
-require(path.join(backend, 'dist/main'));
+
+// DB demo mới chưa có ai: tạo sẵn 3 tài khoản thử (Quản trị, Ops, Sales) cùng một mật khẩu.
+// Mật khẩu lấy từ K33_DEMO_PASSWORD, không có thì tạo ngẫu nhiên và ghi vào data/<thư mục>/demo-logins.txt.
+async function seedDemoUsers() {
+  const { PrismaClient } = require('@prisma/client');
+  const prisma = new PrismaClient();
+  try {
+    if ((await prisma.user.count()) > 0) return;
+    const password = process.env.K33_DEMO_PASSWORD || require('node:crypto').randomBytes(9).toString('base64url');
+    const { AuthService } = require(path.join(backend, 'dist/modules/auth/auth.service'));
+    const auth = new AuthService(prisma);
+    for (const [username, role, displayName] of [
+      ['admin', 'ADMIN', 'Quản trị (demo)'],
+      ['ops', 'OPS', 'Ops (demo)'],
+      ['sale', 'SALES', 'Sales (demo)'],
+    ]) {
+      await auth.createUser({ username, role, displayName, password });
+    }
+    const file = path.join(demo, 'demo-logins.txt');
+    fs.writeFileSync(file, `Tài khoản demo: admin / ops / sale\nMật khẩu: ${password}\n`);
+    console.log(`[demo] Đã tạo tài khoản demo admin, ops, sale. Mật khẩu ghi ở ${file}`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+seedDemoUsers()
+  .then(() => require(path.join(backend, 'dist/main')))
+  .catch((error) => {
+    console.error('[demo] Không tạo được tài khoản demo:', error.message);
+    process.exit(1);
+  });

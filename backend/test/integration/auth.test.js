@@ -1,0 +1,240 @@
+// Đăng nhập và phân quyền trên app thật (AppModule), SQLite tạm, không gọi mạng ngoài.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '../..');
+require('tsconfig-paths').register({ baseUrl: path.join(root, 'dist'), paths: {
+  '@domain/*': ['domain/*'], '@modules/*': ['modules/*'], '@infrastructure/*': ['infrastructure/*'], '@common/*': ['common/*'],
+} });
+require('reflect-metadata');
+const dist = (p) => require(path.join(root, 'dist', p));
+
+let temp, prisma, app, base, auth;
+const PASSWORD = 'mat-khau-thu-1';
+
+before(async () => {
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-auth-'));
+  process.env.K33_STORAGE_DIR = path.join(temp, 'raw');
+  process.env.AI_ENABLED = 'off';
+  process.env.AI_PROBE_ON_BOOT = 'off';
+  process.env.K33_CPU_WORKER = 'off';
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace('file:../../data/k33_pricing.db', 'file:./test.db');
+  const schemaPath = path.join(temp, 'schema.prisma');
+  fs.writeFileSync(schemaPath, schema);
+  execFileSync(process.execPath, [path.join(root, 'node_modules/prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaPath], { stdio: 'pipe' });
+
+  const { PrismaService } = dist('infrastructure/prisma/prisma.service');
+  const { AppModule } = dist('app.module');
+  const { AuthService } = dist('modules/auth/auth.service');
+  const { Test } = require('@nestjs/testing');
+  const { ValidationPipe } = require('@nestjs/common');
+  prisma = new PrismaService({ datasources: { db: { url: `file:${path.join(temp, 'test.db').replace(/\\/g, '/')}` } } });
+  await prisma.$connect();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PrismaService).useValue(prisma).compile();
+  app = moduleRef.createNestApplication({ logger: false });
+  app.use(require('express').json());
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
+  auth = app.get(AuthService);
+  for (const [username, role] of [['quantri', 'ADMIN'], ['ops1', 'OPS'], ['sale1', 'SALES'], ['khach1', 'CUSTOMER']]) {
+    await auth.createUser({ username, role, password: PASSWORD });
+  }
+});
+after(async () => {
+  if (app) await app.close();
+  if (prisma) await prisma.$disconnect();
+  if (temp) fs.rmSync(temp, { recursive: true, force: true });
+});
+
+async function call(method, url, { cookie, body } = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* không phải JSON */ }
+  return { status: res.status, body: json, setCookie: res.headers.get('set-cookie') };
+}
+
+async function loginAs(username) {
+  const res = await call('POST', '/api/v1/auth/login', { body: { username, password: PASSWORD } });
+  assert.equal(res.status, 200, `đăng nhập ${username}`);
+  return res.setCookie.split(';')[0];
+}
+
+/** Mọi đường API của app, đọc từ metadata của Nest */
+function allRoutes() {
+  const { ModulesContainer, Reflector } = require('@nestjs/core');
+  const { PATH_METADATA, METHOD_METADATA } = require('@nestjs/common/constants');
+  const { ROLES_KEY, PUBLIC_KEY } = dist('modules/auth/roles');
+  const reflector = app.get(Reflector);
+  const methods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'ALL', 'OPTIONS', 'HEAD'];
+  const routes = [];
+  for (const mod of app.get(ModulesContainer).values()) {
+    for (const wrapper of mod.controllers.values()) {
+      const cls = wrapper.metatype;
+      const prefix = Reflect.getMetadata(PATH_METADATA, cls) || '';
+      for (const name of Object.getOwnPropertyNames(cls.prototype)) {
+        const handler = cls.prototype[name];
+        if (name === 'constructor' || typeof handler !== 'function') continue;
+        const sub = Reflect.getMetadata(PATH_METADATA, handler);
+        if (sub === undefined) continue;
+        routes.push({
+          method: methods[Reflect.getMetadata(METHOD_METADATA, handler)],
+          path: `/${prefix}/${sub}`.replace(/\/+/g, '/').replace(/\/$/, ''),
+          roles: reflector.getAllAndOverride(ROLES_KEY, [handler, cls]),
+          isPublic: Boolean(reflector.getAllAndOverride(PUBLIC_KEY, [handler, cls])),
+          where: `${cls.name}.${name}`,
+        });
+      }
+    }
+  }
+  return routes;
+}
+
+test('mọi đường API đều khai báo ai được gọi (không đường nào bỏ ngỏ)', () => {
+  const routes = allRoutes();
+  assert.ok(routes.length > 60, `chỉ thấy ${routes.length} đường`);
+  const missing = routes.filter((r) => !r.isPublic && !r.roles).map((r) => r.where);
+  assert.deepEqual(missing, []);
+  const publicOnes = routes.filter((r) => r.isPublic).map((r) => `${r.method} ${r.path}`).sort();
+  assert.deepEqual(publicOnes, [
+    'GET /api/v1/auth/me',
+    'GET /api/v1/health/liveness',
+    'GET /api/v1/health/readiness',
+    'POST /api/v1/auth/login',
+    'POST /api/v1/auth/logout',
+  ]);
+  // Khách hàng chưa được gọi đường nào (các đợt sau mới mở)
+  const forCustomer = routes.filter((r) => r.roles?.includes('CUSTOMER')).map((r) => `${r.method} ${r.path}`);
+  assert.deepEqual(forCustomer, []);
+});
+
+test('chưa đăng nhập: mọi đường không công khai trả 401', async () => {
+  for (const r of allRoutes().filter((x) => !x.isPublic)) {
+    const url = r.path.replace(/:[A-Za-z]+/g, 'x');
+    const res = await call(r.method, url, { body: r.method === 'GET' ? undefined : {} });
+    assert.equal(res.status, 401, `${r.method} ${url}`);
+  }
+  assert.equal((await call('GET', '/api/v1/health/readiness')).status, 200);
+});
+
+test('đăng nhập: sai thì 401 cùng một câu, đúng thì cookie HttpOnly và biết vai trò', async () => {
+  const wrong = await call('POST', '/api/v1/auth/login', { body: { username: 'sale1', password: 'sai-mat-khau-1' } });
+  const nobody = await call('POST', '/api/v1/auth/login', { body: { username: 'khong-co-ai', password: 'sai-mat-khau-1' } });
+  assert.equal(wrong.status, 401);
+  assert.equal(nobody.status, 401);
+  assert.equal(wrong.body.message, nobody.body.message);
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: {} })).status, 400);
+
+  const ok = await call('POST', '/api/v1/auth/login', { body: { username: ' Sale1 ', password: PASSWORD } });
+  assert.equal(ok.status, 200);
+  assert.match(ok.setCookie, /k33_session=[\w-]{40,}/);
+  assert.match(ok.setCookie, /HttpOnly/i);
+  assert.match(ok.setCookie, /SameSite=Lax/i);
+  assert.equal(ok.body.role, 'SALES');
+  assert.equal(ok.body.sees_cost, false);
+  assert.equal(JSON.stringify(ok.body).includes('password'), false);
+
+  const me = await call('GET', '/api/v1/auth/me', { cookie: ok.setCookie.split(';')[0] });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user.username, 'sale1');
+  const anonymous = await call('GET', '/api/v1/auth/me');
+  assert.deepEqual([anonymous.status, anonymous.body], [200, { user: null }]);
+  // DB chỉ giữ mã băm: token trong cookie không nằm trong bảng
+  const token = ok.setCookie.split(';')[0].split('=')[1];
+  const sessions = await prisma.session.findMany();
+  assert.ok(sessions.every((s) => s.tokenHash !== token));
+  const user = await prisma.user.findUnique({ where: { username: 'sale1' } });
+  assert.ok(user.passwordHash.startsWith('scrypt$') && !user.passwordHash.includes(PASSWORD));
+});
+
+test('nhập sai 5 lần thì khóa tên đăng nhập đó 15 phút, kể cả mật khẩu đúng', async () => {
+  await auth.createUser({ username: 'bikhoa', role: 'OPS', password: PASSWORD });
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal((await call('POST', '/api/v1/auth/login', { body: { username: 'bikhoa', password: 'sai-mat-khau-' + i } })).status, 401);
+  }
+  const locked = await call('POST', '/api/v1/auth/login', { body: { username: 'bikhoa', password: PASSWORD } });
+  assert.equal(locked.status, 429);
+  const realNow = auth.now;
+  auth.now = () => Date.now() + 16 * 60 * 1000;
+  try {
+    assert.equal((await call('POST', '/api/v1/auth/login', { body: { username: 'bikhoa', password: PASSWORD } })).status, 200);
+  } finally {
+    auth.now = realNow;
+  }
+});
+
+test('vai trò: Sales chỉ vào màn báo giá, Ops không đổi API Key, Quản trị vào hết, khách chưa vào gì', async () => {
+  const sale = await loginAs('sale1');
+  const ops = await loginAs('ops1');
+  const admin = await loginAs('quantri');
+  const khach = await loginAs('khach1');
+
+  assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: sale })).status, 200);
+  assert.equal((await call('GET', '/api/v1/quotes/snapshots', { cookie: sale })).status, 200);
+  assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: sale })).status, 403);
+  assert.equal((await call('GET', '/api/v1/skills', { cookie: sale })).status, 403);
+  assert.equal((await call('PUT', '/api/v1/catalog/fx-rates/USD', { cookie: sale, body: { rate_to_vnd: 1 } })).status, 403);
+  assert.equal((await call('PUT', '/api/v1/system/ai-config/enabled', { cookie: sale, body: { enabled: true } })).status, 403);
+
+  assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: ops })).status, 200);
+  assert.equal((await call('PUT', '/api/v1/system/ai-config', { cookie: ops, body: {} })).status, 403);
+  assert.equal((await call('DELETE', '/api/v1/system/ai-config', { cookie: ops })).status, 403);
+
+  assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: admin })).status, 200);
+  assert.equal((await call('GET', '/api/v1/skills', { cookie: admin })).status, 200);
+
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: khach })).body.user.role, 'CUSTOMER');
+  assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: khach })).status, 403);
+  assert.equal((await call('GET', '/api/v1/quotes/snapshots', { cookie: khach })).status, 403);
+});
+
+test('đăng xuất hoặc bị khóa tài khoản thì phiên cũ hết dùng được', async () => {
+  const sale = await loginAs('sale1');
+  const out = await call('POST', '/api/v1/auth/logout', { cookie: sale });
+  assert.equal(out.status, 200);
+  assert.match(out.setCookie, /k33_session=;/);
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: sale })).body.user, null);
+  assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: sale })).status, 401);
+
+  const ops = await loginAs('ops1');
+  await prisma.user.update({ where: { username: 'ops1' }, data: { active: false } });
+  assert.equal((await call('GET', '/api/v1/auth/me', { cookie: ops })).body.user, null);
+  assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: ops })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { username: 'ops1', password: PASSWORD } })).status, 401);
+  await prisma.user.update({ where: { username: 'ops1' }, data: { active: true } });
+});
+
+test('phiên hết hạn sau 7 ngày không dùng; còn dùng thì tự gia hạn', async () => {
+  const sale = await loginAs('sale1');
+  const realNow = auth.now;
+  try {
+    auth.now = () => Date.now() + 2 * 60 * 60 * 1000;
+    const renewed = await call('GET', '/api/v1/auth/me', { cookie: sale });
+    assert.equal(renewed.status, 200);
+    assert.match(renewed.setCookie || '', /k33_session=/);
+    auth.now = () => Date.now() + 2 * 60 * 60 * 1000 + 8 * 24 * 60 * 60 * 1000;
+    assert.equal((await call('GET', '/api/v1/auth/me', { cookie: sale })).body.user, null);
+  } finally {
+    auth.now = realNow;
+  }
+});
+
+test('tạo tài khoản: chặn mật khẩu ngắn, tên trùng, vai trò lạ; chỉ Sales mới bật được xem giá vốn', async () => {
+  await assert.rejects(auth.createUser({ username: 'ngan', role: 'OPS', password: '123' }), /ít nhất 10/);
+  await assert.rejects(auth.createUser({ username: 'sale1', role: 'OPS', password: PASSWORD }), /đã có/);
+  await assert.rejects(auth.createUser({ username: 'lau', role: 'BOSS', password: PASSWORD }), /Vai trò/);
+  await assert.rejects(auth.createUser({ username: 'Có Dấu', role: 'OPS', password: PASSWORD }), /Tên đăng nhập/);
+  const ops = await auth.createUser({ username: 'ops2', role: 'OPS', password: PASSWORD, canSeeCost: true });
+  assert.equal(ops.canSeeCost, false);
+  const sale = await auth.createUser({ username: 'sale2', role: 'SALES', password: PASSWORD, canSeeCost: true });
+  assert.equal(sale.canSeeCost, true);
+});

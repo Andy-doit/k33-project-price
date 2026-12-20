@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui';
 import React from 'react';
 import { Tooltip } from '@radix-ui/themes';
-import { Package, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { LogOut, Package, PanelLeftClose, PanelLeftOpen, UserRound, type LucideIcon } from 'lucide-react';
 
 export interface SidebarItem<Id extends string> {
   id: Id;
@@ -21,6 +21,8 @@ interface AppSidebarProps<Id extends string> {
   onToggle?: () => void;
   /** pending: chưa nhận được trả lời lần đầu (chấm xám, chưa kết luận) */
   serverStatus: { ok: boolean; pending?: boolean; text: string };
+  /** Người đang đăng nhập và nút đăng xuất */
+  account?: { name: string; role: string; onLogout: () => void };
 }
 
 /** Bọc phần tử bằng chú thích khi menu thu gọn; menu mở thì giữ nguyên. */
@@ -40,6 +42,7 @@ export function AppSidebar<Id extends string>({
   collapsed,
   onToggle,
   serverStatus,
+  account,
 }: AppSidebarProps<Id>) {
   const toggleLabel = collapsed ? 'Mở rộng menu' : 'Thu gọn menu';
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -115,6 +118,29 @@ export function AppSidebar<Id extends string>({
             </div>
           ))}
         </nav>
+
+        {account && (
+          <div className={`flex items-center gap-2 border-t border-slate-200 py-2 ${collapsed ? 'flex-col' : 'px-3'}`}>
+            <Hint show={collapsed} label={`${account.name} · ${account.role}`}>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <UserRound className="h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" />
+                {collapsed ? (
+                  <span className="sr-only">{`${account.name} · ${account.role}`}</span>
+                ) : (
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-slate-800">{account.name}</div>
+                    <div className="truncate text-[11px] text-slate-500">{account.role}</div>
+                  </div>
+                )}
+              </div>
+            </Hint>
+            <Hint show label="Đăng xuất">
+              <Button variant="icon" type="button" aria-label="Đăng xuất" onClick={account.onLogout}>
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Hint>
+          </div>
+        )}
 
         <Hint show={collapsed} label={serverStatus.text}>
           <div
