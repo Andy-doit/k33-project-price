@@ -52,6 +52,25 @@ export interface LlmReply {
   text: string;
   /** Nhà cung cấp không trả thì bỏ trống. */
   usage?: { inputTokens: number; outputTokens: number };
+  /** Lời báo lỗi của nhà cung cấp (không chứa khoá), để biết vì sao bị từ chối */
+  error?: string;
+}
+
+/** Lấy câu báo lỗi trong thân phản hồi lỗi; cắt ngắn, che mọi chuỗi giống khoá */
+async function providerError(response: Response): Promise<string | undefined> {
+  try {
+    const body = (await response.text()).slice(0, 2000);
+    let message = body;
+    try {
+      const parsed = JSON.parse(body) as { error?: { message?: string } | string };
+      message = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message ?? body;
+    } catch {
+      // thân lỗi không phải JSON: giữ nguyên chữ
+    }
+    return message.replace(/(sk|AIza)[-\w]{8,}/g, '[ẩn]').slice(0, 300) || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -94,7 +113,7 @@ async function callGemini(req: LlmRequest): Promise<LlmReply> {
     },
     req.timeoutMs,
   );
-  if (!response.ok) return { ok: false, status: response.status, text: '' };
+  if (!response.ok) return { ok: false, status: response.status, text: '', error: await providerError(response) };
   const data = (await response.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
@@ -127,7 +146,7 @@ async function callOpenAi(req: LlmRequest): Promise<LlmReply> {
     },
     req.timeoutMs,
   );
-  if (!response.ok) return { ok: false, status: response.status, text: '' };
+  if (!response.ok) return { ok: false, status: response.status, text: '', error: await providerError(response) };
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };

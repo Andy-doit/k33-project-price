@@ -609,7 +609,7 @@ Mỗi ô giá:
               ? 'QUOTA_EXCEEDED'
               : 'UPSTREAM_ERROR';
         this.lastStatus = errStatus;
-        this.lastErrorMessage = `${this.label} trả về lỗi HTTP ${response.status} khi đọc ảnh/PDF.`;
+        this.lastErrorMessage = `${this.label} trả về lỗi HTTP ${response.status} khi đọc ảnh/PDF${response.error ? `: ${response.error}` : '.'}`;
         this.lastCheckedAt = checkedAt;
         this.logger.error(this.lastErrorMessage);
         return { status: errStatus, rows: [], errorMessage: this.lastErrorMessage };
