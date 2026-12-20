@@ -19,7 +19,8 @@ interface AppSidebarProps<Id extends string> {
   collapsed: boolean;
   /** Không truyền thì không có nút thu gọn (menu trượt trên màn nhỏ). */
   onToggle?: () => void;
-  serverStatus: { ok: boolean; text: string };
+  /** pending: chưa nhận được trả lời lần đầu (chấm xám, chưa kết luận) */
+  serverStatus: { ok: boolean; pending?: boolean; text: string };
 }
 
 /** Bọc phần tử bằng chú thích khi menu thu gọn; menu mở thì giữ nguyên. */
@@ -121,7 +122,7 @@ export function AppSidebar<Id extends string>({
               collapsed ? 'justify-center' : 'px-3'
             } ${serverStatus.ok ? 'text-slate-600' : 'text-rose-600'}`}
           >
-            <span className={`h-2 w-2 shrink-0 rounded-full ${serverStatus.ok ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${serverStatus.pending ? 'bg-slate-300' : serverStatus.ok ? 'bg-emerald-500' : 'bg-rose-500'}`} />
             {collapsed ? <span className="sr-only">{serverStatus.text}</span> : <span>{serverStatus.text}</span>}
           </div>
         </Hint>

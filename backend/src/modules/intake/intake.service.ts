@@ -6,9 +6,10 @@ import { detectPartnerFromCompanyLines, detectPartnerFromFilename, isSimilarPart
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
 import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
-import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Inject } from '@nestjs/common';
+import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
+import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
 import { readSourceSheets, searchSheets, type SourceSheet } from './source-workbook';
-import { workbookRowRecords } from './sheet-rows';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
@@ -151,6 +152,8 @@ export class IntakeService {
     private parserDispatcher: ParserDispatcher,
     private skillService: SkillService,
     private guidanceService: GuidanceService,
+    /** Đọc Excel trên worker thread; test tự tạo service thì chạy thẳng */
+    @Optional() @Inject(CpuWorkerService) private cpu: CpuRunner = INLINE_CPU,
   ) {}
 
   /** File đang đọc, theo mã băm: hai lần nạp cùng lúc dùng chung một lượt đọc. */
@@ -687,7 +690,7 @@ export class IntakeService {
   /** Bảng còn INGESTING nên lỗi giữa chừng thì đọc lại sẽ ghi lại từ đầu. */
   private async writeSheetRows(fileBuffer: Buffer, filename: string, receiptId: string) {
     if (path.extname(filename).toLowerCase() !== '.xlsx') return;
-    const rows = workbookRowRecords(fileBuffer, receiptId);
+    const rows = await (this.cpu ?? INLINE_CPU).run('rowRecords', fileBuffer, receiptId);
     const CHUNK_SIZE = 2000;
     await this.prisma.$transaction(async (tx) => {
       await tx.sheetRow.deleteMany({ where: { receiptId } });

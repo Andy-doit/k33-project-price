@@ -126,14 +126,19 @@ export default function Home() {
     }
   };
 
-  const { data: readiness } = useReadiness();
-  const { data: aiConfig } = useAiConfig();
+  const { data: readiness, isError: readinessFailed } = useReadiness();
+  const { data: aiConfig, isError: aiConfigFailed } = useAiConfig();
   const { data: batches = [] } = useBatches();
   const isAiReady = Boolean(aiConfig?.configured && aiConfig.lastStatus === 'READY');
   // Nói đúng lý do AI không chạy; hệ thống vẫn tự đọc bằng quy tắc nên không chặn việc nạp file
-  const aiStatusLabel = aiConfig?.enabled === false
+  // Chưa nhận được trả lời (đang tải, máy chủ đang bận đọc file) thì chưa kết luận gì về AI
+  const aiStatusLabel = !aiConfig
+    ? aiConfigFailed
+      ? 'Chưa kiểm tra được AI (máy chủ chưa trả lời)'
+      : 'Đang kiểm tra AI…'
+    : aiConfig.enabled === false
     ? 'AI đang tắt (hệ thống tự đọc bằng quy tắc)'
-    : !aiConfig?.configured
+    : !aiConfig.configured
     ? 'Chưa có AI Key (hệ thống tự đọc bằng quy tắc)'
     : aiConfig.lastStatus === 'QUOTA_EXCEEDED'
       ? 'AI hết hạn mức (hệ thống tự đọc bằng quy tắc)'
@@ -188,7 +193,7 @@ export default function Home() {
           id: 'ai-settings',
           label: 'Cài đặt AI',
           icon: KeyRound,
-          badge: !isAiReady ? 'Thiếu Key' : undefined,
+          badge: aiConfig && aiConfig.enabled !== false && !aiConfig.configured ? 'Thiếu Key' : undefined,
         },
       ],
     },
@@ -210,9 +215,12 @@ export default function Home() {
       navigateTo(id);
       setMobileMenuOpen(false);
     },
+    // Chỉ báo mất kết nối khi đã thử lại mà vẫn lỗi; đang tải lần đầu thì nói là đang kết nối
     serverStatus: readiness
       ? { ok: true, text: `Máy chủ hoạt động (${readiness.batches_in_db} đợt)` }
-      : { ok: false, text: 'Mất kết nối máy chủ' },
+      : readinessFailed
+        ? { ok: false, text: 'Mất kết nối máy chủ' }
+        : { ok: true, pending: true, text: 'Đang kết nối máy chủ…' },
   };
 
   return (

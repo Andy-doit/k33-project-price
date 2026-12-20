@@ -67,7 +67,8 @@ export function useReadiness() {
   return useQuery({
     queryKey: pricingKeys.readiness,
     queryFn: ({ signal }) => fetchApi<ReadinessResponse>('/api/v1/health/readiness', { signal }),
-    retry: 1,
+    // Máy chủ bận đọc file lớn vài giây thì chưa coi là mất kết nối: thử lại 3 lần (1 s, 2 s, 4 s)
+    retry: 3,
   });
 }
 
@@ -75,7 +76,7 @@ export function useAiConfig() {
   return useQuery({
     queryKey: pricingKeys.aiConfig,
     queryFn: ({ signal }) => fetchApi<AiConfigStatus>('/api/v1/system/ai-config', { signal }),
-    retry: 1,
+    retry: 3,
   });
 }
 

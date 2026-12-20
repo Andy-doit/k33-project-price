@@ -1,7 +1,9 @@
 import { findUnreadObjects } from '@modules/intake/source-workbook';
 import { dropAmountsFromGuidance } from './guidance-guard';
 import { verifyAiQuote } from './verify-ai-quote';
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Inject, Optional } from '@nestjs/common';
+import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
+import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
 import {
   AiGatewayService,
   CrossSheetAuditQuestion,
@@ -85,8 +87,7 @@ function isScopedQuote(quote: string | null | undefined): boolean {
 }
 
 /** Nội dung nằm ngoài ô thì không đọc được: phải nói ra để người duyệt mở file xem. Một cảnh báo cho cả file. */
-function unreadObjectFindings(buffer: Buffer): ValidatorFinding[] {
-  const found = findUnreadObjects(buffer);
+function unreadObjectFindings(found: ReturnType<typeof findUnreadObjects>): ValidatorFinding[] {
   if (!found.length) return [];
   const pictures = found.filter((sheet) => sheet.pictures);
   const notes = found.filter((sheet) => sheet.texts.length);
@@ -114,6 +115,8 @@ export class ParserDispatcher {
   constructor(
     private readonly aiVisionStrategy: AiVisionParserStrategy,
     private readonly aiGateway: AiGatewayService,
+    /** Đọc Excel trên worker thread; test tự tạo dispatcher thì chạy thẳng */
+    @Optional() @Inject(CpuWorkerService) private readonly cpu: CpuRunner = INLINE_CPU,
   ) {}
 
   public async parseFile(
@@ -146,7 +149,11 @@ export class ParserDispatcher {
 
     // 1. Excel files (.xlsx, .xls): Hybrid Code (exact freight numbers) + Gemini AI (sheet structure & prose notes)
     if (ext === 'xlsx' || ext === 'xls' || mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
-      const wb = this.excelStrategy.parseWorkbook(buffer, partnerName, partnerId);
+      const cpu = this.cpu ?? INLINE_CPU;
+      const [wb, unreadObjects] = await Promise.all([
+        cpu.run('parseWorkbook', buffer, partnerName, partnerId),
+        cpu.run('unreadObjects', buffer),
+      ]);
 
       const aiOutcome =
         hasAiKey && wb.sheetDigests.length > 0
@@ -528,7 +535,7 @@ export class ParserDispatcher {
         surcharges: mergedSurcharges,
         countryZones: wb.countryZones,
         sheetCatalog: wb.sheetCatalog,
-        validatorFindings: [...validation.findings, ...unreadObjectFindings(buffer)],
+        validatorFindings: [...validation.findings, ...unreadObjectFindings(unreadObjects)],
         fixedFxHints: wb.fixedFxHints,
         unreadCells: lines.remaining,
         hiddenSheets: wb.hiddenSheets,

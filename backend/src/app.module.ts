@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CpuWorkerModule } from '@infrastructure/cpu-worker/cpu-worker.module';
 import { PrismaModule } from '@infrastructure/prisma/prisma.module';
 import { AiGatewayModule } from '@infrastructure/ai-gateway/ai-gateway.module';
 import { IntakeModule } from '@modules/intake/intake.module';
@@ -13,6 +14,7 @@ import { HealthController } from '@common/health/health.controller';
 @Module({
   imports: [
     PrismaModule,
+    CpuWorkerModule,
     AiGatewayModule,
     IntakeModule,
     CandidateModule,
