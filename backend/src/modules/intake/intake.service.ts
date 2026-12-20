@@ -28,6 +28,24 @@ function isWorkbook(buffer: Buffer): boolean {
     return false;
   }
 }
+
+/** File bảng giá thật lớn nhất đang có giải nén ra ~31 MB; chừa rộng gấp hơn 10 lần */
+export const MAX_UNZIPPED_BYTES = 400 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 10_000;
+
+/**
+ * Excel là file nén: file nhỏ có thể giải nén ra hàng GB ("bom nén") làm bộ đọc hết bộ nhớ.
+ * Cộng kích thước khai trong mục lục file nén, quá ngưỡng thì từ chối trước khi đọc.
+ */
+export function workbookTooLarge(buffer: Buffer): boolean {
+  try {
+    const entries = new AdmZip(buffer).getEntries();
+    if (entries.length > MAX_ZIP_ENTRIES) return true;
+    return entries.reduce((sum, e) => sum + e.header.size, 0) > MAX_UNZIPPED_BYTES;
+  } catch {
+    return false;
+  }
+}
 import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
@@ -191,6 +209,11 @@ export class IntakeService {
     if (/\.xlsx?$/i.test(filename) && !isWorkbook(fileBuffer)) {
       throw new BadRequestException(
         'File Excel bị hỏng hoặc không phải Excel. Hãy mở bằng Excel, lưu lại thành .xlsx rồi nạp lại.',
+      );
+    }
+    if (/\.xlsx?$/i.test(filename) && workbookTooLarge(fileBuffer)) {
+      throw new BadRequestException(
+        'File Excel quá lớn sau khi giải nén (vượt 400 MB). Hãy xóa các sheet, ảnh không cần rồi lưu lại và nạp lại.',
       );
     }
 

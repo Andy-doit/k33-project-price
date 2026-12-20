@@ -37,8 +37,15 @@ async function main() {
   });
 
   if (fs.existsSync(dbFile)) {
+    // Chế độ WAL: dồn phần ghi còn ở file -wal vào .db trước khi giữ lại bản đang dùng.
+    // Bản đang dùng hỏng (lý do hay gặp nhất để khôi phục) thì không dồn được: chép kèm file -wal/-shm.
+    const db = new PrismaClient({ datasources: { db: { url: `file:${dbFile.replace(/\\/g, '/')}` } } });
+    await db.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
+    await db.$disconnect().catch(() => undefined);
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-    fs.copyFileSync(dbFile, path.join(backupDir, `k33_truoc_khi_khoi_phuc_${stamp}.db`));
+    const keep = path.join(backupDir, `k33_truoc_khi_khoi_phuc_${stamp}.db`);
+    fs.copyFileSync(dbFile, keep);
+    for (const suffix of ['-wal', '-shm']) if (fs.existsSync(dbFile + suffix)) fs.copyFileSync(dbFile + suffix, keep + suffix);
   }
   // Nhật ký của bản cũ không được áp vào bản vừa khôi phục
   for (const suffix of ['-journal', '-wal', '-shm']) fs.rmSync(dbFile + suffix, { force: true });

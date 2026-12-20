@@ -78,3 +78,32 @@ test('sao lưu khi đang mở database: ra bản dùng được, chưa đổi th
   await prisma.$disconnect();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('chế độ WAL: thay đổi còn ở file -wal vẫn được sao lưu, không chép thiếu file .db', async () => {
+  const { execFileSync } = require('node:child_process');
+  const { PrismaClient } = require('@prisma/client');
+  const root = path.resolve(__dirname, '../..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-wal-'));
+  const db = path.join(dir, 'k33_pricing.db');
+  const url = `file:${db.replace(/\\/g, '/')}`;
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace(/url\s*=\s*"[^"]*"/, `url = "${url}"`);
+  fs.writeFileSync(path.join(dir, 'schema.prisma'), schema);
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', path.join(dir, 'schema.prisma')], { cwd: root, stdio: 'ignore' });
+
+  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL');
+  const run = (sql) => prisma.$executeRawUnsafe(sql);
+  const out = path.join(dir, 'backups');
+  assert.ok(await backupLiveDatabase(run, db, out, 10, new Date(Date.UTC(2026, 0, 1))));
+  await new Promise((r) => setTimeout(r, 50));
+  await prisma.appSetting.create({ data: { key: 'thu-wal', value: '1' } });
+  assert.ok(fs.statSync(`${db}-wal`).size > 0, 'ghi mới nằm ở file -wal');
+  assert.equal(backupDatabase(db, out), null, 'không chép thẳng file .db khi còn phần ghi ở -wal');
+  const second = await backupLiveDatabase(run, db, out, 10, new Date(Date.UTC(2026, 0, 2)));
+  assert.ok(second, 'thay đổi ở -wal phải tính là có thay đổi');
+  const copy = new PrismaClient({ datasources: { db: { url: `file:${second.replace(/\\/g, '/')}` } } });
+  assert.equal((await copy.appSetting.findUnique({ where: { key: 'thu-wal' } }))?.value, '1');
+  await copy.$disconnect();
+  await prisma.$disconnect();
+  fs.rmSync(dir, { recursive: true, force: true });
+});

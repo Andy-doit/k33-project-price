@@ -7,6 +7,9 @@ module.exports = {
       name: 'k33-backend',
       cwd: './backend',
       script: 'dist/main.js',
+      // Một tiến trình: giới hạn gọi API, khóa đăng nhập sai và SQLite đều cần vậy. Không đổi sang cluster.
+      instances: 1,
+      exec_mode: 'fork',
       env: { NODE_ENV: 'production', HOST: '127.0.0.1', PORT: '3001' },
       max_memory_restart: '1G',
     },

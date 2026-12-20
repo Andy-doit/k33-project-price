@@ -36,7 +36,7 @@ export function useMe() {
     queryKey: ME_KEY,
     queryFn: async ({ signal }) => (await fetchApi<{ user: CurrentUser | null }>('/api/v1/auth/me', { signal })).user,
     staleTime: 5 * 60 * 1000,
-    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 3,
+    retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 3,
   });
 }
 

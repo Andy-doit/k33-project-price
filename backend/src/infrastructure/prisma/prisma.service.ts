@@ -7,6 +7,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await this.$connect();
     // Hai thao tác ghi cùng lúc thì chờ tối đa 10 giây thay vì báo lỗi "database is locked"
     await this.$queryRawUnsafe('PRAGMA busy_timeout = 10000');
+    // WAL: đang ghi lô lớn (nạp file nặng) thì người khác vẫn đọc được, không phải chờ vài giây.
+    // Ghi nằm ở file -wal trước khi dồn vào .db: sao lưu phải dùng VACUUM INTO, không chép thẳng file.
+    await this.$queryRawUnsafe('PRAGMA journal_mode = WAL');
   }
 
   async onModuleDestroy() {

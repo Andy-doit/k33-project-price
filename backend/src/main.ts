@@ -23,6 +23,12 @@ async function bootstrap() {
 
   // Máy chạy nhiều ngày vẫn có bản sao mới, không chỉ lúc khởi động
   const prisma = app.get(PrismaService);
+  // Lúc khởi động mà bản chép file bị bỏ qua (còn file -wal) thì sao lưu ngay bằng SQLite
+  if (!backup) {
+    await backupLiveDatabase((sql) => prisma.$executeRawUnsafe(sql), path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'))
+      .then((file) => file && logger.log(`Đã sao lưu DB: ${path.basename(file)}`))
+      .catch((error: Error) => logger.error(`Sao lưu DB lúc khởi động lỗi: ${error.message}`));
+  }
   setInterval(() => {
     backupLiveDatabase((sql) => prisma.$executeRawUnsafe(sql), path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'))
       .then((file) => file && logger.log(`Đã sao lưu DB: ${path.basename(file)}`))

@@ -1,7 +1,7 @@
 import { safeJsonParse } from './shared';
 import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
 import { SkillContext } from './context';
-import { loadPartnerPreset, pricingRuleQuestions } from './pricing-rules';
+import { loadPartnerPreset, pricingRuleQuestions, viNumber } from './pricing-rules';
 import { newSheetsOf } from '@modules/candidate/sheet-novelty';
 import { previousSheetAnswers, withPreviousAnswer } from './previous-answer';
 import { NotFoundException } from '@nestjs/common';
@@ -64,6 +64,68 @@ export function unanimous(values: Array<{ status: SkillDefaults['fuelStatus']; r
   return first && values.every((v) => v.status === first.status && v.ratePercent === first.ratePercent) ? first : null;
 }
 
+/** Cột của phụ phí mà bước đồng bộ câu hỏi dùng tới. */
+export interface QuestionRule {
+  id: string;
+  ruleCategory: string;
+  sourceSheetName: string | null;
+  sourceRowIndex: number | null;
+  zoneType: string | null;
+  chargeScope: string;
+  surchargeAmount: number;
+  surchargeUnit: string;
+  currency: string;
+  ruleStatus: string;
+  verifiedBy: string | null;
+  tiersJson: string | null;
+  commodityCode: string | null;
+  commodityNameVi: string | null;
+  notes: string | null;
+  evidenceNotes: string | null;
+  zipcodePattern: string | null;
+  supersededById: string | null;
+}
+
+/**
+ * Phụ phí của một file cho bước đồng bộ câu hỏi (chạy sau mỗi câu trả lời).
+ * File có bảng vùng xa vài chục nghìn dòng: đọc qua Prisma mất ~1 giây mỗi lần, nên đọc thẳng bằng SQL
+ * và bỏ ghi chú dài của dòng vùng xa / bản đồ ZIP (không dùng ở đây). SQL chuẩn, chạy được cả Postgres.
+ */
+export async function loadRulesForQuestions(prisma: SkillContext['prisma'], receiptId: string | null): Promise<QuestionRule[]> {
+  if (!receiptId) return [];
+  const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT id, rule_category, source_sheet_name, source_row_index, zone_type, charge_scope,
+           surcharge_amount, surcharge_unit, currency, rule_status, verified_by,
+           commodity_code, commodity_name_vi, zipcode_pattern, superseded_by_id,
+           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE tiers_json END AS tiers_json,
+           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE notes END AS notes,
+           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE evidence_notes END AS evidence_notes
+    FROM surcharge_rules
+    WHERE receipt_id = ${receiptId}
+    ORDER BY rule_category ASC, source_sheet_name ASC`;
+  const text = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id),
+    ruleCategory: String(r.rule_category),
+    sourceSheetName: text(r.source_sheet_name),
+    sourceRowIndex: r.source_row_index === null || r.source_row_index === undefined ? null : Number(r.source_row_index),
+    zoneType: text(r.zone_type),
+    chargeScope: String(r.charge_scope),
+    surchargeAmount: Number(r.surcharge_amount),
+    surchargeUnit: String(r.surcharge_unit),
+    currency: String(r.currency),
+    ruleStatus: String(r.rule_status),
+    verifiedBy: text(r.verified_by),
+    tiersJson: text(r.tiers_json),
+    commodityCode: text(r.commodity_code),
+    commodityNameVi: text(r.commodity_name_vi),
+    notes: text(r.notes),
+    evidenceNotes: text(r.evidence_notes),
+    zipcodePattern: text(r.zipcode_pattern),
+    supersededById: text(r.superseded_by_id),
+  }));
+}
+
 export async function syncAndListClarifications(ctx: SkillContext, batchId: string) {
   const batch = await ctx.prisma.candidateBatch.findUnique({
     where: { id: batchId },
@@ -92,17 +154,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         minBillableWeight: true,
       },
     }),
-    ctx.prisma.surchargeRule.findMany({
-      where: { receiptId: batch.receiptId },
-      orderBy: [{ ruleCategory: 'asc' }, { sourceSheetName: 'asc' }],
-      // Bảng vùng xa có hàng chục nghìn dòng: chỉ đọc cột dùng tới, nếu không mỗi câu trả lời chờ thêm vài giây
-      select: {
-        id: true, ruleCategory: true, sourceSheetName: true, sourceRowIndex: true, zoneType: true, chargeScope: true,
-        surchargeAmount: true, surchargeUnit: true, currency: true, ruleStatus: true, verifiedBy: true, tiersJson: true,
-        commodityCode: true, commodityNameVi: true, notes: true, evidenceNotes: true,
-        zipcodePattern: true, supersededById: true,
-      },
-    }),
+    loadRulesForQuestions(ctx.prisma, batch.receiptId),
     ctx.prisma.fxRateConfig.findMany({
       where: { isActive: 1 },
       select: { currency: true },
@@ -405,7 +457,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       const hasFee = rule.surchargeAmount > 0 && rule.surchargeUnit !== 'UNKNOWN_AMOUNT';
       const isResolved = !isUnreviewedRule(rule) && (rule.ruleStatus === 'HOLD' || hasFee);
       const fee = hasFee
-        ? `${rule.surchargeAmount.toLocaleString('vi-VN')} ${rule.currency || 'VND'}${rule.surchargeUnit === 'PER_KG' ? '/kg' : rule.surchargeUnit === 'PER_PACKAGE' ? '/kiện' : '/lô'}`
+        ? `${viNumber(rule.surchargeAmount)} ${rule.currency || 'VND'}${rule.surchargeUnit === 'PER_KG' ? '/kg' : rule.surchargeUnit === 'PER_PACKAGE' ? '/kiện' : '/lô'}`
         : null;
       const cur = remoteZipGroups.get(groupKey);
       if (!cur) {

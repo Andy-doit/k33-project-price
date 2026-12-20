@@ -20,3 +20,27 @@ describe('fetchApi báo lỗi kèm mã', () => {
     expect(isEditConflict(new Error('x'))).toBe(false);
   });
 });
+
+describe('fetchApi khi máy chủ không trả lời bình thường', () => {
+  it('trang lỗi HTML của nginx (502) không in ra màn hình, thay bằng lời nhắn dễ hiểu', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html><body><h1>502 Bad Gateway</h1>nginx</body></html>', { status: 502 })));
+    const err = (await fetchApi('/x').catch((e: unknown) => e)) as ApiError;
+    expect(err.status).toBe(502);
+    expect(err.message).not.toMatch(/html|nginx/i);
+    expect(err.message).toMatch(/máy chủ/);
+  });
+
+  it('mất mạng: báo lỗi có mã 0, không phải lỗi lạ của trình duyệt', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const err = (await fetchApi('/x').catch((e: unknown) => e)) as ApiError;
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.message).toMatch(/mạng/);
+  });
+
+  it('người dùng hủy yêu cầu thì giữ nguyên lỗi hủy', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+    const err = await fetchApi('/x').catch((e: unknown) => e);
+    expect((err as Error).name).toBe('AbortError');
+  });
+});

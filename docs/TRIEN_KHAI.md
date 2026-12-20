@@ -103,7 +103,8 @@ Cookie đăng nhập chỉ gửi qua HTTPS. Vì vậy phải bật HTTPS (certbo
 ## 6. Sao lưu
 
 - Database tự sao lưu mỗi lần khởi động và mỗi 6 giờ vào `data/backups/`, giữ 10 bản gần nhất.
-- Nên chép thêm `data/` và `storage/` ra ngoài server mỗi tuần.
+- Nên chép thêm `data/backups/` và `storage/` ra ngoài server mỗi tuần. **Không chép trực tiếp file `data/k33_pricing.db` khi máy chủ đang chạy**: dữ liệu mới có thể còn nằm ở file `k33_pricing.db-wal` bên cạnh, chép riêng file `.db` sẽ thiếu. Các bản trong `data/backups/` luôn đầy đủ.
+- Dung lượng: mỗi file bảng giá lớn (có bảng vùng xa hàng chục nghìn mã) thêm khoảng 15 MB vào database, và mỗi bản sao lưu là một bản đầy đủ. Kiểm tra ổ trống mỗi tháng.
 - Khôi phục: tắt backend (`pm2 stop k33-backend`), chạy `cd backend && npm run db:restore -- <tên file>`, rồi bật lại.
 
 ## 7. Cập nhật bản mới
@@ -114,6 +115,10 @@ cd backend && npm ci && npx prisma generate && npx prisma db push && npm run bui
 cd frontend && npm ci && npm run build && cd ..
 pm2 restart all
 ```
+
+Giao diện ghi cố định địa chỉ máy chủ API lúc build (mặc định `127.0.0.1:3001`). Đổi cổng backend thì phải đặt `BACKEND_URL` rồi build lại frontend.
+
+Backend chỉ chạy **một** tiến trình (như trong `ecosystem.config.js`). Không bật chế độ cluster của pm2: giới hạn số lần gọi và khóa đăng nhập sai nằm trong bộ nhớ của tiến trình, còn SQLite chỉ hợp với một tiến trình ghi.
 
 `prisma db push` chỉ thêm phần mới vào database. Nếu nó cảnh báo sẽ **mất dữ liệu**, hãy dừng lại và hỏi người phát triển trước khi chạy tiếp.
 

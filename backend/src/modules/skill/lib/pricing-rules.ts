@@ -44,7 +44,10 @@ export interface RuleQuestion {
   isResolvedNow: false;
 }
 
-const kg = (n: number) => `${n.toLocaleString('vi-VN')} kg`;
+/** Dùng lại một bộ định dạng: toLocaleString tạo bộ mới mỗi lần, chậm khi chạy qua hàng chục nghìn dòng vùng xa */
+const VI_NUMBER = new Intl.NumberFormat('vi-VN');
+export const viNumber = (n: number) => VI_NUMBER.format(n);
+const kg = (n: number) => `${viNumber(n)} kg`;
 const sameSheet = (a: string, b: string) => a.normalize('NFC').trim().toUpperCase() === b.normalize('NFC').trim().toUpperCase();
 
 /**
@@ -200,7 +203,7 @@ export function pricingRuleQuestions(
     if (rule.ruleCategory !== 'REMOTE_ZIPCODE' || !rule.zipcodePattern || !(rule.surchargeAmount > 0)) continue;
     const sheet = rule.sourceSheetName || 'DEFAULT';
     const zips = feesByZip.get(sheet) ?? new Map<string, Set<string>>();
-    const fee = `${rule.surchargeAmount.toLocaleString('vi-VN')} ${rule.currency || 'VND'}${rule.surchargeUnit === 'PER_KG' ? '/kg' : ''}`;
+    const fee = `${viNumber(rule.surchargeAmount)} ${rule.currency || 'VND'}${rule.surchargeUnit === 'PER_KG' ? '/kg' : ''}`;
     const zip = rule.zipcodePattern.trim().toUpperCase();
     zips.set(zip, (zips.get(zip) ?? new Set()).add(fee));
     feesByZip.set(sheet, zips);

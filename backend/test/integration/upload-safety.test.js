@@ -1484,3 +1484,18 @@ test('không có mức phí, mức % gợi ý sẵn; số gõ tay phải hợp l
   const rule = await prisma.surchargeRule.findFirst({ where: { receiptId: id, ruleCategory: 'REMOTE_ZIPCODE' } });
   assert.deepEqual([rule.surchargeAmount, rule.surchargeUnit, rule.currency, rule.ruleStatus], [3.5, 'PER_KG', 'AUD', 'APPROVED']);
 });
+
+test('file Excel giải nén quá lớn hoặc quá nhiều mục ("bom nén") bị từ chối trước khi đọc', () => {
+  const AdmZip = require('adm-zip');
+  const { workbookTooLarge } = require('../../src/modules/intake/intake.service');
+  const normal = new AdmZip();
+  normal.addFile('xl/workbook.xml', Buffer.from('<workbook/>'));
+  assert.equal(workbookTooLarge(normal.toBuffer()), false);
+  const many = new AdmZip();
+  many.addFile('xl/workbook.xml', Buffer.from('<workbook/>'));
+  for (let i = 0; i < 10_001; i += 1) many.addFile(`x/${i}.xml`, Buffer.from('a'));
+  assert.equal(workbookTooLarge(many.toBuffer()), true);
+  for (const f of fs.readdirSync(path.join(root, '../tn')).filter((n) => n.endsWith('.xlsx'))) {
+    assert.equal(workbookTooLarge(fs.readFileSync(path.join(root, '../tn', f))), false, `file thật không bị chặn: ${f}`);
+  }
+});
