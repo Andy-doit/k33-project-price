@@ -91,6 +91,14 @@ export function UploadTray({ onOpen, onNotify }: Props) {
     }
   }, [visible, onNotify]);
 
+  // Xong hết và không có gì cần xử lý: tự thu gọn để không che nút của màn đang dùng
+  const allDone = visible.length > 0 && visible.every((j) => kindOf(j) === 'done');
+  useEffect(() => {
+    if (!allDone || tray.minimized) return;
+    const timer = setTimeout(() => setTrayMinimized(true), 5000);
+    return () => clearTimeout(timer);
+  }, [allDone, tray.minimized]);
+
   if (visible.length === 0) return null;
 
   const count = (k: Kind) => visible.filter((j) => kindOf(j) === k).length;
@@ -192,7 +200,15 @@ export function UploadTray({ onOpen, onNotify }: Props) {
                 </p>
               </div>
               {(kind === 'done' || kind === 'noAi') && j.result && (
-                <Button variant="secondary" size="1" type="button" onClick={() => onOpen(j.result!.batchId)}>
+                <Button
+                  variant="secondary"
+                  size="1"
+                  type="button"
+                  onClick={() => {
+                    onOpen(j.result!.batchId);
+                    if (kind === 'done') dismissUploads([j.id]);
+                  }}
+                >
                   Mở
                 </Button>
               )}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatPlainDate } from '@/lib/datetime';
 import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
@@ -27,6 +28,13 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<{ token: string; summary: string; scope: string | null; text: string } | null>(null);
   const [date, setDate] = useState(vnTodayIso());
+  // Đã có nút chọn sẵn thì ô ngày / ô gõ chữ là lối phụ, gập lại cho khỏi rối
+  const hasOptions = question.suggested_options.length > 0;
+  const hasTypedForm =
+    question.question_key === 'BATCH_FOREIGN_CURRENCY' ||
+    (question.status === 'OPEN' && ['FUEL', 'VAT', 'SURCHARGE_AMOUNT', 'REMOTE_ZIP'].includes(question.category));
+  const [otherDate, setOtherDate] = useState(!hasOptions);
+  const [typing, setTyping] = useState(!hasOptions && !hasTypedForm);
   const [error, setError] = useState('');
   const cells = question.target_sheet ? cellsOf(question) : [];
   const [cell, setCell] = useState(cells[0] ?? '');
@@ -110,7 +118,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
         </div>
       ) : (question.target_sheet || question.target_cell_or_ref) && (
         <p className="text-xs text-slate-600">
-          Nguồn: {[question.target_sheet && `sheet ${question.target_sheet}`, question.target_cell_or_ref && `ô ${question.target_cell_or_ref}`]
+          Nguồn: {[question.target_sheet && `sheet ${question.target_sheet}`, question.target_cell_or_ref && sourceRef(question.target_cell_or_ref)]
             .filter(Boolean)
             .join(', ')}
         </p>
@@ -129,7 +137,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
                 void send({ batchId, questionId: question.id, selected_option_value: option.value }, `Đã ghi: ${option.label}`)
               }
             >
-              {option.label}
+              {readableDates(option.label)}
             </Button>
           ))}
         </div>
@@ -142,7 +150,13 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
         onError={setError}
       />
 
-      {question.category === 'EFFECTIVE_DATE' && (
+      {question.category === 'EFFECTIVE_DATE' && !otherDate && (
+        <Button variant="link" type="button" onClick={() => setOtherDate(true)}>
+          Chọn ngày khác
+        </Button>
+      )}
+
+      {question.category === 'EFFECTIVE_DATE' && otherDate && (
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
@@ -154,7 +168,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
           }}
         >
           <label className="flex flex-col gap-1 text-xs text-slate-700">
-            Áp dụng từ ngày
+            <span>Áp dụng từ ngày{date && <span className="font-semibold tabular-nums text-slate-900"> · {formatPlainDate(date)}</span>}</span>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </label>
           <Button variant="dark" type="submit" disabled={busy || !date}>
@@ -163,7 +177,13 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
         </form>
       )}
 
-      {acceptsFreeText(question) && (
+      {acceptsFreeText(question) && !typing && (
+        <Button variant="link" type="button" onClick={() => setTyping(true)}>
+          Không có lựa chọn đúng? Trả lời bằng lời
+        </Button>
+      )}
+
+      {acceptsFreeText(question) && typing && (
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(e) => {
@@ -179,7 +199,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
             }}
             maxLength={400}
             aria-label={`Trả lời câu ${index} bằng lời`}
-            placeholder="Hoặc gõ câu trả lời, VD: chưa gồm, 8%"
+            placeholder={freeTextExample(question)}
             className="min-w-[12rem] flex-1"
           />
           <Button variant="secondary" type="submit" disabled={busy || !text.trim()}>
@@ -223,6 +243,26 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       )}
     </div>
   );
+}
+
+/** Nhãn lựa chọn do máy chủ ghi ngày dạng 2026-12-18: đọc theo kiểu Việt Nam */
+function readableDates(label: string): string {
+  return label.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => `${d}/${m}/${y}`);
+}
+
+/** Chỗ trong file: ô thật (B7) thì ghi "ô B7"; còn lại là tên vùng chữ, không gọi là "ô" */
+function sourceRef(ref: string): string {
+  if (/^(header|metadata|header\s*\/\s*metadata)$/i.test(ref.trim())) return 'phần đầu file';
+  return /^[A-Z]{1,3}\d{1,6}\b/.test(ref.trim()) ? `ô ${ref}` : ref;
+}
+
+/** Gợi ý gõ chữ hợp với loại câu (câu tỷ giá không gợi ý "8%") */
+function freeTextExample(q: ClarificationQuestionItem): string {
+  if (q.question_key === 'BATCH_FOREIGN_CURRENCY' || q.category === 'FX') return 'VD: 1 USD = 25.500 đ';
+  if (q.category === 'FUEL') return 'VD: đã gồm trong giá, hoặc cộng 15%';
+  if (q.category === 'VAT') return 'VD: chưa gồm, cộng 8%';
+  if (q.category === 'SURCHARGE_AMOUNT') return 'VD: 50.000 đ mỗi kiện';
+  return 'Gõ câu trả lời của đại lý';
 }
 
 /** Phần giải thích dài (nhiều số thô) thu gọn 2 dòng, bấm mới mở hết */

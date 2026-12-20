@@ -228,3 +228,25 @@ test('câu quy tắc của sheet mới nói trước là "chưa rõ" sẽ tạm 
   assert.match(label('AIR B'), /tạm khóa báo giá sheet này/);
   assert.match(label('AIR A'), /giữ cách tính hiện tại/);
 });
+
+test('câu hỏi làm tròn nói theo mốc thật của file (21 kg), không cố định 20 kg', () => {
+  const qs = pricingRuleQuestions([item('AIR X', 20.5, 'PER_SHIPMENT'), item('AIR X', 21)], [], null);
+  const q = qs.find((x) => x.questionKey === 'RULE_WEIGHT_STEP:AIR X');
+  assert.match(q.questionVi, /từ 21 kg trở lên/);
+  assert.equal(q.suggestedOptions[0].label, 'Từ 21 kg làm tròn lên 1 kg');
+  assert.match(q.contextVi, /Ví dụ 21,01 kg: làm tròn 0,5 kg là 21,5 kg, lên 1 kg là 22 kg/);
+});
+
+test('khoảng hở 44–45 kg hết khi dòng giá theo kg làm tròn lên 1 kg', () => {
+  const { refreshWeightGapFindings, gapCoveredByStep } = dist('domain/weight-gaps');
+  const row = (from, to, unit, step) => ({ sheetName: 'S', serviceCode: 'A', destZone: 'Z', rateUnit: unit, weightFrom: from, weightTo: to, weightStep: step });
+  const finding = { code: 'WEIGHT_GAP', sheetName: 'S', cellAddress: 'B50', titleVi: 't', detailVi: 'd' };
+  const other = { code: 'TIER_CLIFF', sheetName: 'S', cellAddress: 'B1', titleVi: 't', detailVi: 'd' };
+  const table = (step) => [row(20.5, 20.5, 'PER_SHIPMENT', 0.5), row(21, 44, 'PER_KG', step), row(45, 70, 'PER_KG', step), row(71, 99, 'PER_KG', step)];
+  assert.deepEqual(refreshWeightGapFindings([finding, other], table(1)), [other]);
+  assert.deepEqual(refreshWeightGapFindings([finding, other], table(0.5)), [finding, other]);
+  // Giá theo mốc không làm tròn nên khoảng hở vẫn còn
+  assert.equal(gapCoveredByStep(20, 21, { rateUnit: 'PER_SHIPMENT', weightStep: 1 }), false);
+  assert.equal(gapCoveredByStep(44, 45, { rateUnit: 'PER_KG', weightStep: null }), false);
+  assert.equal(gapCoveredByStep(44, 46, { rateUnit: 'PER_KG', weightStep: 1 }), false);
+});

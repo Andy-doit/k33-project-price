@@ -21,7 +21,9 @@ function stubApi(scenario: Scenario) {
         filename: 'thu.xlsx', created_at: '2026-01-01T00:00:00Z' }]);
     if (path.endsWith('/summary'))
       return json({ batch_id: 'b1', batch_code: 'THU-001', batch_status: scenario.status, effective_from: null,
-        effective_note: null, country_zones_count: 0, variant_breakdown: [], validator_findings: [],
+        effective_note: null, country_zones_count: 0,
+        // Bảng có dòng giá thì bước 1 mới hiện (bảng rỗng không có việc ở bước 1)
+        variant_breakdown: [{ service_group: 'AIR', sheet_name: 'S1', rows_count: 1 }], validator_findings: [],
         surcharge_rules: [], policies: [],
         mandatory_surcharges: scenario.feeStatus ? [{ id: 'r1', rule_status: scenario.feeStatus }] : [] });
     if (path.endsWith('/clarifications'))
@@ -80,7 +82,7 @@ describe('màn duyệt bảng giá', () => {
     const writes = stubApi({ status: 'PENDING_REVIEW', blockers: 2 });
     open();
     // Câu hỏi trả lời ở Trợ lý: bước 1 chỉ còn nút mở Trợ lý
-    await screen.findByRole('button', { name: /2 câu hỏi · trả lời ở Trợ lý/ });
+    await screen.findByRole('button', { name: /Trả lời 2 câu hỏi ở Trợ lý/ });
     expect(isDisabled(await stepTab(3))).toBe(true);
     expect(writes).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { isWeightGap, weightGapText } from '@domain/weight-gaps';
 import {
   ExtractedExcelItem,
   WorkbookParseResult,
@@ -194,10 +195,7 @@ export class RateTableValidator {
 
           // Weight Gap check (e.g. 20kg -> 21kg+ leaving 20.1..20.9kg uncovered)
           if (
-            curr.rateUnit !== 'PER_CBM' &&
-            prev.rateUnit !== 'PER_CBM' &&
-            prev.weightTo < 500 &&
-            curr.weightFrom - prev.weightTo >= 0.9
+            isWeightGap(prev, curr)
           ) {
             const gapKey = `${curr.sheetName}::${prev.weightTo}->${curr.weightFrom}`;
             if (!seenGaps.has(gapKey)) {
@@ -225,11 +223,7 @@ export class RateTableValidator {
     }
 
     for (const { finding, gaps } of gapBySheet.values()) {
-      const [from, to] = gaps[0];
-      const list = gaps.slice(0, 6).map(([x, y]) => `${x}–${y}kg`).join(', ');
-      const more = gaps.length > 6 ? ` và ${gaps.length - 6} khoảng khác` : '';
-      finding.titleVi = `Khoảng hở cân nặng ${from}–${to}kg${gaps.length > 1 ? ` và ${gaps.length - 1} khoảng khác` : ''} (${finding.sheetName})`;
-      finding.detailVi = `Bảng không có dòng cho cân nặng lẻ nằm giữa các mốc: ${list}${more} (VD: ${from + 0.5}kg). Chưa có quy tắc tự làm tròn lên hay lấy mốc dưới — cần xác nhận với hãng. Các mức cân này đang bị khoá khi báo giá.`;
+      Object.assign(finding, weightGapText(finding.sheetName, gaps));
       finding.meta = { ...finding.meta, gapCount: gaps.length };
     }
 

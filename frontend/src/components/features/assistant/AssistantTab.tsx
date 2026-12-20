@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ExternalLink, Paperclip } from 'lucide-react';
+import { ArrowLeft, Paperclip } from 'lucide-react';
 import { Button, Modal, ModalTitle } from '@/components/ui';
 import {
   useAiConfig,
@@ -14,7 +14,7 @@ import {
   useReparseBatchMutation,
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
-import { answeredQuestions, blockerInChat, blockerText, diffChips, pendingFindings, readingText } from '@/lib/assistant';
+import { answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, pendingFindings, readingText } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
@@ -56,6 +56,14 @@ export function AssistantTab({ selectedBatchId, onSelectBatch, onOpenDetail, onO
 const ACCEPT = '.xlsx,.csv,.pdf,.png,.jpg,.jpeg';
 /** Bảng chưa có giá nào vì chưa đọc được file (ảnh/PDF cần AI, hoặc lần nạp bị đứt) */
 const NOT_READ = ['AI_UNAVAILABLE', 'INGESTING'];
+
+/** Bảng đang chờ: nói rõ còn bao nhiêu câu (cùng cách đếm với màn hội thoại) */
+function WaitingLabel({ batchId }: { batchId: string }) {
+  const { data } = useBatchClarifications(batchId);
+  if (!data) return <>Đang chờ</>;
+  const open = buildInterview(data.questions ?? []).openCount;
+  return <>{open > 0 ? `Còn ${open} câu hỏi` : 'Đang chờ duyệt'}</>;
+}
 
 function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
   const upload = useUploadFileMutation();
@@ -173,7 +181,14 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
                       b.batch_status === 'APPROVED' ? 'text-emerald-700' : NOT_READ.includes(b.batch_status) ? 'text-rose-700' : 'text-amber-700'
                     }`}
                   >
-                    {b.batch_status === 'APPROVED' ? 'Đã duyệt, chờ áp dụng' : NOT_READ.includes(b.batch_status) ? 'Chưa đọc được' : 'Đang chờ'} →
+                    {b.batch_status === 'APPROVED' ? (
+                      'Đã duyệt, chờ áp dụng'
+                    ) : NOT_READ.includes(b.batch_status) ? (
+                      'Chưa đọc được'
+                    ) : (
+                      <WaitingLabel batchId={b.id} />
+                    )}{' '}
+                    →
                   </span>
                 </button>
               </li>
@@ -362,7 +377,7 @@ function AssistantChat({
             Xem bảng giá ({s.total_items.toLocaleString('vi-VN')})
           </Button>
           <Button variant="secondary" type="button" onClick={onOpenDetail}>
-            Màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
+            Màn chi tiết
           </Button>
         </ChatHeader>
 
@@ -434,7 +449,7 @@ function AssistantChat({
                 ))}
               </ul>
               <Button variant="secondary" type="button" onClick={onOpenDetail}>
-                Mở màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
+                Mở màn chi tiết
               </Button>
             </div>
           )}
@@ -511,10 +526,10 @@ function AssistantChat({
 
           {editable && !s.ready_to_approve && (
             <Bubble from="bot">
-              <p className="font-semibold">Còn {s.blockers.length} việc trước khi duyệt:</p>
+              <p className="font-semibold">Trước khi duyệt còn:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-slate-700">
-                {s.blockers.map((b) => (
-                  <li key={b.code}>{blockerText(b, taxOpen)}</li>
+                {approvalTodo(s.blockers, taxOpen).map((t) => (
+                  <li key={t.key}>{t.text}</li>
                 ))}
               </ul>
             </Bubble>
@@ -583,7 +598,7 @@ function NotReadChat({
       <div className="flex flex-col gap-4 pb-24">
         <ChatHeader partner={partner} fileName={fileName} version={version} batchCode={batchCode} onBack={onBack}>
           <Button variant="secondary" type="button" onClick={onOpenDetail}>
-            Màn chi tiết <ExternalLink aria-hidden className="size-3.5" />
+            Màn chi tiết
           </Button>
         </ChatHeader>
         <Bubble from="bot">

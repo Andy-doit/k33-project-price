@@ -46,6 +46,19 @@ export interface ExcelNoteSummary {
 }
 
 /** Lý do khóa lúc lập báo giá; bản lưu cũ không có thì trả null, không suy đoán. */
+/** Dòng VAT ngắn cho Sales: tỷ lệ đã cộng, đã gồm, hay chưa tính. null khi chưa rõ (giá đã bị khóa kèm lý do). */
+export function vatNote(breakdown: Array<{ code: string; labelVi: string; status: string }>): string | null {
+  const vat = breakdown.find((b) => b.code === 'TAX_VAT');
+  if (!vat) return null;
+  if (vat.status === 'INCLUDED') return 'VAT đã gồm trong giá file';
+  if (vat.status === 'EXCLUDED') return 'Chưa gồm VAT';
+  if (vat.status === 'CHARGED') {
+    const pct = /VAT\s*([\d.,]+)\s*%/.exec(vat.labelVi)?.[1];
+    return pct ? `Gồm VAT ${pct}%` : 'Gồm VAT';
+  }
+  return null;
+}
+
 function storedUnquotableReason(requestPayload: string | null): string | null {
   return (JSON.parse(requestPayload || '{}') as { unquotableReason?: string }).unquotableReason ?? null;
 }
@@ -264,7 +277,7 @@ export class QuoteService {
       batchId: firstBatchId,
       receiptId: targetReceiptId,
     });
-    const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode };
+    const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode, commodityLabel: await this.commodityLabel(req.commodityCode) };
     if (destCtx.switchedRates && destCtx.switchedRates.length > 0) {
       rates = destCtx.switchedRates;
       targetSheetName = rates[0].provenance.sheetName || targetSheetName;
@@ -1286,6 +1299,7 @@ export class QuoteService {
       await this.loadActiveFxRatesMap(),
     );
     const sheetOrigins = await this.titleOrigins([...byService.values()].map((r) => ({ receiptId: r[0].receiptId, sheetName: r[0].provenance.sheetName })));
+    const commodityLabel = await this.commodityLabel(input.commodityCode);
     for (const [svcCode, svcRates] of byService.entries()) {
       try {
         const sheetName = svcRates[0].provenance.sheetName || '';
@@ -1328,6 +1342,7 @@ export class QuoteService {
           widthCm: input.widthCm,
           heightCm: input.heightCm,
           commodityCode: input.commodityCode,
+          commodityLabel,
           itemCount: input.itemCount,
           packageCount: input.packageCount,
           destinationZip: input.destinationZip,
@@ -1398,6 +1413,7 @@ export class QuoteService {
           markup_percent: markupPct,
           sell_price: sellPrice,
           fuel_status: res.fuelStatus,
+          vat_note: vatNote(res.breakdown),
           quote_status: res.quoteStatus,
           confidence: res.confidence,
           is_quotable: res.isQuotable,
@@ -2092,6 +2108,14 @@ export class QuoteService {
     });
     const metaById = new Map(batches.map((b) => [b.id, b.parserVersion]));
     return (batchId, sheetName) => applySheetFixedFx(base, metaById.get(batchId), sheetName).rates;
+  }
+
+  /** Tên loại hàng đọc từ file (bỏ nhãn "(chưa duyệt)"), để lý do bị chặn không in mã nội bộ. */
+  private async commodityLabel(code: string | undefined): Promise<string | undefined> {
+    if (!code || code === 'GENERAL') return undefined;
+    const rule = await this.prisma.surchargeRule.findFirst({ where: { commodityCode: code }, select: { commodityNameVi: true } });
+    const name = rule?.commodityNameVi?.replace(/\s*\(chưa duyệt\)\s*$/i, '').trim();
+    return name || undefined;
   }
 
   private async loadActiveFxRatesMap(): Promise<Record<string, number>> {

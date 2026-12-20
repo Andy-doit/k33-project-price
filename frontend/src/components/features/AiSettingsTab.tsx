@@ -1,17 +1,15 @@
 'use client';
 
-import { Button } from '@/components/ui';
 import React from 'react';
-import { KeyRound, Cpu, ArrowLeft } from 'lucide-react';
+import { KeyRound, Cpu } from 'lucide-react';
 import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice } from '@/types/pricing';
 
 interface AiSettingsTabProps {
   onNotify: (notice: ToastNotice) => void;
-  onGoToIntake: () => void;
 }
 
-export function AiSettingsTab({ onNotify, onGoToIntake }: AiSettingsTabProps) {
+export function AiSettingsTab({ onNotify }: AiSettingsTabProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
       <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-6 space-y-5 shadow-sm">
@@ -29,14 +27,6 @@ export function AiSettingsTab({ onNotify, onGoToIntake }: AiSettingsTabProps) {
               </p>
             </div>
           </div>
-          <Button variant="secondary"
-            type="button"
-            onClick={onGoToIntake}
-            className="shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Về Kiểm duyệt
-          </Button>
         </div>
 
         <AiConfigPanel onNotify={onNotify} />
@@ -45,19 +35,19 @@ export function AiSettingsTab({ onNotify, onGoToIntake }: AiSettingsTabProps) {
       <aside className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs text-slate-700 shadow-sm">
         <div className="flex items-center gap-2 font-bold text-slate-900">
           <Cpu className="w-4 h-4 text-blue-600 shrink-0" />
-          <span>Cơ chế bảo vệ dữ liệu K33</span>
+          <span>Key được giữ thế nào</span>
         </div>
         <div className="space-y-2 text-[11px] leading-relaxed">
           <p>
-            <strong>1. Bảo mật Key:</strong> Key gửi lên được lưu riêng ở cấu hình máy chủ (<code>mvp-v1/backend/.env</code>).
-            Giao diện chỉ nhận lại bản che (ví dụ <code>sk-a••••xxxx</code>) để kiểm chứng trạng thái.
+            <strong>1. Bảo mật Key:</strong> Key chỉ lưu trên máy chủ. Màn hình chỉ hiện bản che (ví dụ{' '}
+            <code>sk-a••••xxxx</code>) để biết đã có key.
           </p>
           <p>
-            <strong>2. Khi có API Key:</strong> AI đang chọn đọc file Ảnh/PDF scan (kèm tọa độ hộp bao đối soát) và sẵn sàng cho lớp AI Semantic Reader đọc ghi chú Excel ở bước tiếp theo.
+            <strong>2. Khi có API Key:</strong> AI đọc ảnh/PDF bảng giá và ghi chú trong file Excel.
           </p>
           <p>
-            <strong>3. Khi thiếu / gỡ API Key:</strong> Hệ thống không im lặng — mọi file Excel/CSV đều gắn thẻ cảnh báo{' '}
-            <em>&ldquo;Hệ thống tự làm (RULE_ONLY_NO_AI)&rdquo;</em>; còn Ảnh/PDF khóa an toàn ở <em>Chờ AI đọc lại</em> (0 dòng giả) cho tới khi bạn cấp key và bấm đọc lại từ file RAW.
+            <strong>3. Khi chưa có / gỡ API Key:</strong> File Excel/CSV vẫn đọc bằng quy tắc và được ghi rõ &ldquo;chưa có AI
+            đọc ghi chú&rdquo;. Ảnh/PDF chờ ở trạng thái <em>Chờ AI đọc lại</em>, không tạo giá giả, cho tới khi có key và bấm đọc lại.
           </p>
         </div>
       </aside>

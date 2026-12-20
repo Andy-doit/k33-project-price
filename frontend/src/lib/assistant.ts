@@ -191,12 +191,16 @@ export function supplierQuestion(group: FindingGroup, partnerName?: string | nul
 type BlockerCode = ApprovalBlocker['code'];
 
 const IN_CHAT: Partial<Record<BlockerCode, (n: string) => string>> = {
-  OPEN_QUESTIONS: (n) => `Còn ${n} câu hỏi bắt buộc chưa trả lời.`,
+  OPEN_QUESTIONS: (n) => `Còn ${n} câu hỏi chưa trả lời.`,
   UNCONFIRMED_FINDINGS: (n) => `Còn ${n} chỗ chưa xác nhận: bấm "Đúng như file" ở thẻ cần xác nhận, hoặc sửa giá ở màn chi tiết.`,
 };
 
-/** Thuế/phụ phí xăng dầu làm trong hội thoại khi đang có câu hỏi PPXD/VAT ở đây; hết câu thì phải sang màn chi tiết */
-const TAX_IN_CHAT = (n: string) => `Còn ${n} dòng chưa rõ PPXD hoặc VAT: trả lời các câu PPXD/VAT ở trên.`;
+/** Thứ còn thiếu trên các dòng: chỉ PPXD, chỉ VAT, hay cả hai (máy chủ cũ không gửi số tách: nói chung cả hai) */
+function taxSubject(blocker: ApprovalBlocker): string {
+  const fuel = blocker.tax?.fuel_rows ?? 1;
+  const vat = blocker.tax?.vat_rows ?? 1;
+  return fuel > 0 && vat > 0 ? 'PPXD và VAT' : fuel > 0 ? 'PPXD' : 'VAT';
+}
 
 export function blockerInChat(blocker: ApprovalBlocker, taxOpen: boolean): boolean {
   return blocker.code === 'UNVERIFIED_TAX' ? taxOpen : blocker.code in IN_CHAT;
@@ -204,12 +208,44 @@ export function blockerInChat(blocker: ApprovalBlocker, taxOpen: boolean): boole
 
 export function blockerText(blocker: ApprovalBlocker, taxOpen: boolean): string {
   const n = blocker.count.toLocaleString('vi-VN');
-  if (blocker.code === 'UNVERIFIED_TAX') return taxOpen ? TAX_IN_CHAT(n) : `Còn ${n} dòng chưa rõ PPXD hoặc VAT: bổ sung ở màn chi tiết.`;
+  if (blocker.code === 'UNVERIFIED_TAX') {
+    const subject = taxSubject(blocker);
+    return taxOpen ? `Còn ${n} dòng chưa rõ ${subject}: trả lời câu ${subject} ở trên.` : `Còn ${n} dòng chưa rõ ${subject}: bổ sung ở màn chi tiết.`;
+  }
   return IN_CHAT[blocker.code]?.(n) ?? blocker.message;
+}
+
+/**
+ * Danh sách "trước khi duyệt còn" trên màn trợ lý, mỗi dòng là một việc người dùng làm.
+ * Dòng thiếu PPXD/VAT sẽ hết khi trả lời câu PPXD/VAT, nên khi câu đó đang mở ở đây
+ * thì ghép vào dòng câu hỏi thay vì đếm thành một việc nữa.
+ */
+export function approvalTodo(blockers: ApprovalBlocker[], taxOpen: boolean): Array<{ key: string; text: string }> {
+  const questions = blockers.find((b) => b.code === 'OPEN_QUESTIONS');
+  const tax = blockers.find((b) => b.code === 'UNVERIFIED_TAX');
+  const merge = Boolean(questions && tax && taxOpen);
+  return blockers
+    .filter((b) => !(merge && b === tax))
+    .map((b) => {
+      if (merge && tax && b === questions) {
+        const rows = tax.count.toLocaleString('vi-VN');
+        return { key: b.code, text: `${blockerText(b, taxOpen).replace(/\.$/, '')} (trong đó câu ${taxSubject(tax)} áp cho ${rows} dòng giá).` };
+      }
+      return { key: b.code, text: blockerText(b, taxOpen) };
+    });
 }
 
 /** Câu hỏi do AI nêu; nhóm AI_NOTE còn có câu hệ thống tự đặt nên không dựa vào nhóm */
 export const isAiQuestion = (q: Pick<ClarificationQuestionItem, 'question_key'>) => /^AI_(AUDIT|ALERT|POLICY|CONFLICT):/.test(q.question_key);
+
+/** Câu AI nêu: tách câu bắt buộc (đã tính trong "còn N câu") và điểm chỉ nên xem, để không lẫn với số câu cần trả lời */
+function aiQuestionText(total: number, required: number): string {
+  if (total <= 0) return '';
+  const optional = total - required;
+  if (required === 0) return `gợi ý ${total} điểm nên xem (không bắt buộc)`;
+  if (optional === 0) return `nêu ${required} câu bắt buộc (gắn nhãn "AI gợi ý")`;
+  return `nêu ${required} câu bắt buộc và ${optional} điểm nên xem (gắn nhãn "AI gợi ý")`;
+}
 
 /** Một dòng nói file được đọc thế nào: hệ thống tự đọc giá; AI (nếu có) chỉ rà ghi chú và gợi ý, không tự vào giá */
 export function readingText(r: AssistantReading | undefined): string[] {
@@ -218,7 +254,7 @@ export function readingText(r: AssistantReading | undefined): string[] {
   if (r.ai_used) {
     const extra = [
       r.ai_suggested_fees > 0 ? `gợi ý ${r.ai_suggested_fees} phụ phí (đang giữ, chưa tính vào giá)` : '',
-      r.ai_questions > 0 ? `nêu ${r.ai_questions} câu hỏi (gắn nhãn "AI gợi ý")` : '',
+      aiQuestionText(r.ai_questions, r.ai_required_questions ?? 0),
     ].filter(Boolean);
     lines.push(
       `Đọc bởi: hệ thống + AI. Giá do hệ thống đọc; AI rà thêm ghi chú ${r.ai_sheets} sheet` +

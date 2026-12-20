@@ -83,6 +83,15 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
 
                 {(
                   <div className="p-3 space-y-2.5 text-xs">
+                    {onDemandCount > 0 && (
+                      <p role="note" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] leading-relaxed text-blue-950">
+                        <strong>{onDemandCount} khoản &quot;Chưa duyệt&quot;</strong> là phụ phí chỉ áp cho một số loại hàng (hàng fake, pin, mỹ phẩm…). Chúng không chặn
+                        việc duyệt bảng và <strong>không được cộng vào giá</strong>. Khi Sales báo giá đúng loại hàng đó, báo giá bị chặn cho tới khi khoản đó được duyệt.
+                        {canReviewLater
+                          ? ' Bảng đang dùng vẫn duyệt được các khoản này ngay tại đây, không cần tạo bản mới: kiểm số tiền với file rồi bấm "Duyệt", hoặc "Giữ lại" nếu không nhận loại hàng đó.'
+                          : ' Duyệt ngay bây giờ hoặc để sau khi bảng đã đưa vào dùng đều được.'}
+                      </p>
+                    )}
                     {remoteGroups.length > 0 && (
                       <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                         <summary className="cursor-pointer text-xs font-semibold text-slate-900">
@@ -230,7 +239,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                           : 'bg-amber-100 text-amber-800'
                                     }`}
                                   >
-                                    {isOnDemandRule(f) ? 'Chưa duyệt' : RULE_STATUS_LABEL[f.rule_status] || f.rule_status}
+                                    {isOnDemandRule(f) ? 'Chưa duyệt · chưa tính vào giá' : RULE_STATUS_LABEL[f.rule_status] || f.rule_status}
                                   </span>
                                 </div>
                                 <div className="font-semibold text-slate-900">
@@ -251,7 +260,11 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                     </div>
                                   ) : (
                                     <span className="text-[10px] font-semibold text-slate-500">
-                                      {f.surcharge_unit === 'NOTE_ONLY' ? '' : f.surcharge_unit}
+                                      {f.surcharge_unit === 'NOTE_ONLY'
+                                        ? ''
+                                        : f.surcharge_unit === 'MANUAL_CHECK_CASE'
+                                          ? 'Xét từng lô, không có số tiền'
+                                          : 'Chưa có số tiền'}
                                     </span>
                                   )}
                                   {hasTiers(f.tiers_json) && (

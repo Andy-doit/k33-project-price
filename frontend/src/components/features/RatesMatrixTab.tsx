@@ -24,7 +24,12 @@ function vatLabel(r: RateItem): string {
   if (r.vat_status === 'EXCL') return r.vat_rate_percent === null || r.vat_rate_percent === undefined ? 'Thiếu % VAT' : `VAT +${r.vat_rate_percent}%`;
   return 'Chưa rõ VAT';
 }
-const REGIONS = ['ALL', 'USA', 'AU', 'CANADA', 'UK', 'EU', 'MULTI_ZONE'] as const;
+/** Giá trọn gói, hoặc lý do bị khóa */
+function allinText(r: RateItem): string | null {
+  return r.unit_allin !== null && r.unit_allin !== undefined
+    ? `${r.unit_allin.toLocaleString('vi-VN')} ${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}`
+    : null;
+}
 
 interface RatesMatrixTabProps {
   onQuickQuote?: (prefill: { region: string; serviceCode: string; weightKg: number }) => void;
@@ -36,6 +41,9 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
   const [exportMarkup, setExportMarkup] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
   const { data: ratesList = [], isLoading, isError, error, refetch } = useRates(selectedRegion, true);
+  // Tab chỉ gồm các tuyến đang có giá, để không bấm vào tab trống
+  const { data: allRates = [] } = useRates('ALL', true);
+  const regions = ['ALL', ...Array.from(new Set(allRates.map((r) => r.region))).sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
 
   const [showLocal, setShowLocal] = useState<boolean>(false);
   const localCount = ratesList.filter((r) => isLocalDelivery(r.dest_zone)).length;
@@ -108,7 +116,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
     <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
       <div className="p-5 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {REGIONS.map((reg) => (
+          {regions.length > 2 && regions.map((reg) => (
             <Button variant="plain"
               key={reg}
               type="button"
@@ -137,8 +145,9 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                 setSearchText(e.target.value);
                 setPage(0);
               }}
+              aria-label="Tìm trong bảng giá"
               placeholder="Tìm đối tác, dịch vụ, vùng..."
-              className="pl-8 w-56"
+              className="pl-8 w-full sm:w-56"
             />
           </div>
 
@@ -178,7 +187,41 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
           </Button>
         </div>
       )}
-      <div className="overflow-x-auto max-h-[540px]" aria-busy={isLoading}>
+      {/* Điện thoại: mỗi dòng giá là một thẻ để luôn thấy giá */}
+      {!isError && !isLoading && visibleRates.length > 0 && (
+        <ul className="divide-y divide-slate-100 sm:hidden">
+          {visibleRates.map((r) => (
+            <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 text-xs">
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-800 [overflow-wrap:anywhere]">{r.dest_zone || r.service_name}</p>
+                <p className="mt-0.5 text-slate-500">
+                  {r.partner_name} · {formatRegionName(r.region)} · <span className="tabular-nums">{r.weight_kg} kg</span>
+                </p>
+                <p className="mt-0.5 text-slate-500">{formatFuelStatus(r.fuel_status)} · {vatLabel(r)}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                {allinText(r) ? (
+                  <p className="text-sm font-bold tabular-nums text-emerald-700">{allinText(r)}</p>
+                ) : (
+                  <p className="max-w-[9rem] font-semibold text-amber-700">Tạm khóa</p>
+                )}
+                {onQuickQuote && (
+                  <Button
+                    variant="secondary"
+                    size="1"
+                    type="button"
+                    className="mt-1"
+                    onClick={() => onQuickQuote({ region: r.region, serviceCode: r.service_code, weightKg: r.weight_kg })}
+                  >
+                    <Calculator className="w-3.5 h-3.5" /> Tính giá
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={`overflow-x-auto max-h-[540px] ${!isError && !isLoading && visibleRates.length > 0 ? 'hidden sm:block' : ''}`} aria-busy={isLoading}>
         <Table.Root size="1" variant="surface">
           <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
             <Table.Row>
@@ -263,9 +306,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                     </div>
                   </Table.Cell>
                   <Table.Cell className="text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                    {r.unit_allin !== null && r.unit_allin !== undefined ? (
-                      `${r.unit_allin.toLocaleString('vi-VN')} ${r.currency && r.currency !== 'VND' ? r.currency : 'đ'}`
-                    ) : (
+                    {allinText(r) ?? (
                       <span className="font-semibold text-amber-700">Tạm khóa: {r.allin_lock_reason || 'chưa đủ thông tin'}</span>
                     )}
                   </Table.Cell>

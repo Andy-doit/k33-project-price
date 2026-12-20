@@ -8,6 +8,7 @@ import { useBatches, useCountryZones } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { FuelSurchargePanel } from '@/components/features/FuelSurchargePanel';
 import { formatBatchStatus } from '@/lib/labels';
+import { formatPlainDate } from '@/lib/datetime';
 
 export function CatalogAndZonesTab() {
   const { data: batches = [] } = useBatches();
@@ -39,11 +40,9 @@ export function CatalogAndZonesTab() {
 
   return (
     <div className="space-y-6">
-      <FuelSurchargePanel />
-
       {/* Uploaded Batches Catalog */}
       <div className="bg-white p-5 rounded-lg border border-slate-200 space-y-4">
-        <h2 className="text-base font-bold text-slate-800">Lịch Sử Phiên Bản Bảng Giá Đối Tác</h2>
+        <h2 className="text-base font-bold text-slate-800">Các phiên bản bảng giá đối tác</h2>
         <p className="text-xs text-slate-500">
           Theo dõi toàn bộ các phiên bản (v1, v2) và trạng thái áp dụng của từng nhà cung cấp.
         </p>
@@ -67,7 +66,7 @@ export function CatalogAndZonesTab() {
                 </div>
                 {b.effective_from && (
                   <div className="text-[11px] text-slate-600 tabular-nums">
-                    Hiệu lực: {b.effective_from} → {b.effective_to || 'Vô thời hạn'}
+                    Hiệu lực: {formatPlainDate(b.effective_from)} → {b.effective_to ? formatPlainDate(b.effective_to) : 'chưa có ngày hết hạn'}
                   </div>
                 )}
                 <div className="text-blue-600 font-extrabold pt-2 mt-auto text-base tabular-nums">
@@ -84,7 +83,7 @@ export function CatalogAndZonesTab() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-800">
-              Tra Cứu Quốc Gia → Zone (DHL / UPS)
+              Tra nước → zone (DHL / UPS)
             </h2>
             <p className="text-xs text-slate-500">
               Dữ liệu được bóc tách tự động từ các sheet Zone trong file bảng giá hãng.
@@ -98,6 +97,7 @@ export function CatalogAndZonesTab() {
                 type="text"
                 value={countrySearch}
                 onChange={(e) => setCountrySearch(e.target.value)}
+                aria-label="Tìm tên nước"
                 placeholder="Tìm tên nước (VD: Australia, France)..."
                 className="pl-8 w-full sm:w-56"
               />
@@ -107,7 +107,7 @@ export function CatalogAndZonesTab() {
               value={carrierFilter}
               onChange={(e) => setCarrierFilter(e.target.value)}
             >
-              <option value="ALL">Tất cả Hãng</option>
+              <option value="ALL">Tất cả hãng</option>
               <option value="DHL">DHL</option>
               <option value="UPS">UPS</option>
             </Select>
@@ -119,11 +119,11 @@ export function CatalogAndZonesTab() {
             <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
               <Table.Row>
                 <Table.ColumnHeaderCell scope="col">Hãng</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell scope="col">Dịch Vụ</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell scope="col">Quốc Gia / Vùng Lãnh Thổ</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell scope="col" className="text-center">Mã Nước</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col">Dịch vụ</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col">Nước / vùng lãnh thổ</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col" className="text-center">Mã nước</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell scope="col" className="text-center">Zone</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell scope="col">Sheet Nguồn</Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell scope="col">Sheet nguồn</Table.ColumnHeaderCell>
               </Table.Row>
             </Table.Header>
             <Table.Body className="divide-y divide-slate-100">
@@ -161,6 +161,8 @@ export function CatalogAndZonesTab() {
           </Table.Root>
         </div>
       </div>
+
+      <FuelSurchargePanel />
     </div>
   );
 }

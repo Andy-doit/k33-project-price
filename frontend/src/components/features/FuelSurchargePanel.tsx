@@ -15,9 +15,9 @@ import { formatRegionName } from '@/lib/labels';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800' },
-  APPROVED: { label: 'Đã duyệt (Chờ kích hoạt)', cls: 'bg-blue-100 text-blue-800' },
+  APPROVED: { label: 'Đã duyệt, chờ kích hoạt', cls: 'bg-blue-100 text-blue-800' },
   ACTIVE: { label: 'Đang kích hoạt', cls: 'bg-emerald-100 text-emerald-800' },
-  HOLD: { label: 'Tạm giữ (HOLD)', cls: 'bg-rose-100 text-rose-800' },
+  HOLD: { label: 'Tạm giữ', cls: 'bg-rose-100 text-rose-800' },
   SUPERSEDED: { label: 'Đã thay thế', cls: 'bg-slate-200 text-slate-600' },
 };
 
@@ -95,10 +95,10 @@ export function FuelSurchargePanel() {
     <div className="bg-white p-5 rounded-lg border border-slate-200 space-y-5">
       <div>
         <h2 className="text-base font-bold text-slate-800">
-          Quản Lý Quy Tắc Phụ Phí Xăng Dầu (PPXD) &amp; Bằng Chứng Nguồn
+          Phụ phí xăng dầu (PPXD) theo đối tác
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Quản lý PPXD như cấu phần độc lập theo phạm vi, phiên bản và bằng chứng (File / Email / Zalo). Duyệt dữ liệu (APPROVED) tách biệt với Kích hoạt (ACTIVE).
+          Mỗi mức PPXD cần căn cứ (file, email, Zalo). Tạo xong phải duyệt, rồi kích hoạt mới được dùng để tính giá.
         </p>
       </div>
 
@@ -115,8 +115,12 @@ export function FuelSurchargePanel() {
         </div>
       )}
 
-      {/* Create Form */}
-      <form onSubmit={(e) => void handleCreate(e)} className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3 text-xs">
+      {/* Form tạo mới: ít dùng, gập lại để bảng quy tắc lên trước */}
+      <details className="group rounded-lg border border-slate-200 bg-slate-50">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
+        <Plus aria-hidden className="size-3.5 transition-transform group-open:rotate-45" /> Thêm mức PPXD mới
+      </summary>
+      <form onSubmit={(e) => void handleCreate(e)} className="space-y-3 border-t border-slate-200 p-4 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
             <label htmlFor="fuel-partner" className="font-semibold text-slate-700 block mb-1">Đối tác:</label>
@@ -132,7 +136,7 @@ export function FuelSurchargePanel() {
                   {p.name}
                 </option>
               ))}
-              <option value="GENERIC">ĐỐI TÁC CHUNG</option>
+              <option value="GENERIC">Mọi đối tác</option>
             </Select>
           </div>
           <div>
@@ -231,10 +235,10 @@ export function FuelSurchargePanel() {
               onChange={(e) => setCombinationMode(e.target.value as 'UNRESOLVED' | 'OVERRIDE' | 'ADDITIVE' | 'EXCLUSIVE')}
               className="w-full"
             >
-              <option value="OVERRIDE">Thay thế (OVERRIDE)</option>
-              <option value="ADDITIVE">Cộng dồn (ADDITIVE)</option>
-              <option value="EXCLUSIVE">Độc lập (EXCLUSIVE)</option>
-              <option value="UNRESOLVED">Chưa rõ — HOLD nếu trùng</option>
+              <option value="OVERRIDE">Thay mức cũ</option>
+              <option value="ADDITIVE">Cộng thêm vào mức cũ</option>
+              <option value="EXCLUSIVE">Dùng riêng, không gộp</option>
+              <option value="UNRESOLVED">Chưa rõ, tạm giữ nếu trùng</option>
             </Select>
           </div>
           <Button variant="dark"
@@ -243,14 +247,14 @@ export function FuelSurchargePanel() {
             className="w-full"
           >
             <Plus className="w-3.5 h-3.5" />
-            {createMutation.isPending ? 'Đang lưu...' : 'Tạo quy tắc (Chờ duyệt)'}
+            {createMutation.isPending ? 'Đang lưu...' : 'Tạo (chờ duyệt)'}
           </Button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label htmlFor="fuel-ref" className="font-semibold text-slate-700 block mb-1">
-              Căn cứ / Bằng chứng xác nhận (*):
+              Căn cứ xác nhận (bắt buộc):
             </label>
             <Input
               id="fuel-ref"
@@ -276,6 +280,7 @@ export function FuelSurchargePanel() {
           </div>
         </div>
       </form>
+      </details>
 
       {/* Rules Table */}
       <div className="overflow-x-auto border border-slate-200 rounded-lg">

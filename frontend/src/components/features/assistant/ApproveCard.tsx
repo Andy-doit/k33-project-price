@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatPlainDate } from '@/lib/datetime';
 import { Button, Input, Select } from '@/components/ui';
 import {
   useActivateBatchMutation,
@@ -86,11 +87,11 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
         <>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-xs text-slate-700">
-              Áp dụng từ (trống = hôm nay)
+              <span>Áp dụng từ (trống = hôm nay){from && <span className="font-semibold tabular-nums text-slate-900"> · {formatPlainDate(from)}</span>}</span>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-xs text-slate-700">
-              Hết hạn (trống = tới khi có bản mới)
+              <span>Hết hạn (trống = tới khi có bản mới){to && <span className="font-semibold tabular-nums text-slate-900"> · {formatPlainDate(to)}</span>}</span>
               <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
             </label>
           </div>

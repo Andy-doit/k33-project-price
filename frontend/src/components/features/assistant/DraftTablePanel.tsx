@@ -97,7 +97,9 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
 
   const draft = batchStatus === 'PENDING_REVIEW';
   // Tên dịch vụ dài và lặp ý cột "Vùng": chỉ hiện khi mở một dòng
-  const cols = 5;
+  // Cột so bản cũ chỉ có nghĩa khi đại lý có bản trước
+  const hasBaseline = Boolean(diff?.baselineBatchCode);
+  const cols = hasBaseline ? 5 : 4;
   const total = page?.total ?? 0;
 
   return (
@@ -116,10 +118,12 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
             onChange={(e) => setTyped(e.target.value)}
             className="w-64"
           />
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
-            <Checkbox checked={changedOnly} onChange={(e) => setChangedOnly(e.target.checked)} />
-            Chỉ giá đổi
-          </label>
+          {hasBaseline && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
+              <Checkbox checked={changedOnly} onChange={(e) => setChangedOnly(e.target.checked)} />
+              Chỉ giá đổi
+            </label>
+          )}
           {onClose && (
             <Button variant="secondary" type="button" onClick={onClose}>
               Đóng
@@ -158,7 +162,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
               <th className="px-2 py-1.5 font-semibold">Vùng</th>
               <th className="px-2 py-1.5 font-semibold">Cân</th>
               <th className="px-2 py-1.5 text-right font-semibold">Giá file</th>
-              <th className="px-2 py-1.5 text-right font-semibold">Đổi</th>
+              {hasBaseline && <th className="px-2 py-1.5 text-right font-semibold">So bản cũ</th>}
               <th className="px-2 py-1.5 font-semibold">Ô gốc</th>
             </tr>
           </thead>
@@ -194,7 +198,9 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
                     <td className="px-2 py-1.5 text-slate-800">{it.dest_zone}</td>
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-slate-700">{weight(it)}</td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">{money(it.base_rate, it.currency)}</td>
-                    <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${mark?.cls ?? 'text-slate-400'}`}>{mark?.text ?? ''}</td>
+                    {hasBaseline && (
+                      <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${mark?.cls ?? 'text-slate-400'}`}>{mark?.text ?? ''}</td>
+                    )}
                     <td className="whitespace-nowrap px-2 py-1.5 font-mono text-xs text-slate-500">{it.source_cell_address}</td>
                   </tr>
                   {isOpen && (

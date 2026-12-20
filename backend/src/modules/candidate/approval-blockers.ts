@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { OPTIONAL_RULE_FILTERS, UNREVIEWED_RULE_FILTERS } from '@domain/rule-review';
 import { heldTaxSheets } from '@domain/fuel-hold';
+import { OPEN_REQUIRED_QUESTIONS } from '@domain/required-question';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { loadPriceChanges } from './price-change';
 
@@ -23,6 +24,8 @@ export interface ApprovalBlocker {
   code: BlockerCode;
   count: number;
   message: string;
+  /** Chỉ với UNVERIFIED_TAX: số dòng thiếu PPXD, số dòng thiếu VAT (một dòng có thể thiếu cả hai) */
+  tax?: { fuel_rows: number; vat_rows: number };
 }
 
 type Db = Pick<
@@ -79,36 +82,40 @@ export async function listApprovalBlockers(
     });
   }
 
-  const openBlockers = await db.clarificationQuestion.count({
-    where: { batchId: id, severity: 'BLOCKER', status: 'OPEN' },
-  });
-  if (openBlockers > 0) {
+  // Câu bắt buộc gồm cả câu quy tắc tính giá của sheet (làm tròn cân...), không chỉ mức BLOCKER
+  const openRequired = await db.clarificationQuestion.count({ where: { batchId: id, ...OPEN_REQUIRED_QUESTIONS } });
+  if (openRequired > 0) {
     blockers.push({
       code: 'OPEN_QUESTIONS',
-      count: openBlockers,
-      message: `Còn ${openBlockers} câu hỏi bắt buộc chưa trả lời. Vui lòng trả lời trước khi chốt duyệt.`,
+      count: openRequired,
+      message: `Còn ${openRequired} câu hỏi bắt buộc chưa trả lời. Vui lòng trả lời trước khi chốt duyệt.`,
     });
   }
 
   const taxQuestions = await db.clarificationQuestion.findMany({ where: { batchId: id, category: { in: ['FUEL', 'VAT'] } } });
   const heldSheets = heldTaxSheets(taxQuestions, 'FUEL');
   const heldVatSheets = heldTaxSheets(taxQuestions, 'VAT');
-  const unverifiedCount = await db.candidateItem.count({
-    where: {
-      batchId: id,
-      OR: [
-        { fuelStatus: 'UNKNOWN', sourceSheetName: { notIn: heldSheets } },
-        { fuelStatus: 'EXCL', fuelRatePercent: null },
-        { vatStatus: 'UNKNOWN', sourceSheetName: { notIn: heldVatSheets } },
-        { vatStatus: 'EXCL', vatRatePercent: null },
-      ],
-    },
-  });
+  const fuelMissing: Prisma.CandidateItemWhereInput[] = [
+    { fuelStatus: 'UNKNOWN', sourceSheetName: { notIn: heldSheets } },
+    { fuelStatus: 'EXCL', fuelRatePercent: null },
+  ];
+  const vatMissing: Prisma.CandidateItemWhereInput[] = [
+    { vatStatus: 'UNKNOWN', sourceSheetName: { notIn: heldVatSheets } },
+    { vatStatus: 'EXCL', vatRatePercent: null },
+  ];
+  const [unverifiedCount, fuelRows, vatRows] = await Promise.all([
+    db.candidateItem.count({ where: { batchId: id, OR: [...fuelMissing, ...vatMissing] } }),
+    db.candidateItem.count({ where: { batchId: id, OR: fuelMissing } }),
+    db.candidateItem.count({ where: { batchId: id, OR: vatMissing } }),
+  ]);
   if (unverifiedCount > 0) {
+    // Nói đúng thứ còn thiếu: chỉ PPXD, chỉ VAT, hay cả hai
+    const subject = fuelRows > 0 && vatRows > 0 ? 'PPXD và VAT' : fuelRows > 0 ? 'PPXD' : 'tỷ lệ % VAT';
     blockers.push({
       code: 'UNVERIFIED_TAX',
       count: unverifiedCount,
-      message: `Còn ${unverifiedCount} dòng chưa xác minh đủ PPXD hoặc tỷ lệ % VAT (RV-02). Vui lòng trả lời câu hỏi AI để bổ sung trước khi duyệt!`,
+      tax: { fuel_rows: fuelRows, vat_rows: vatRows },
+      message: `Còn ${unverifiedCount} dòng chưa xác minh ${subject}. Vui lòng trả lời câu hỏi ${fuelRows > 0 && vatRows > 0 ? 'PPXD/VAT' : fuelRows > 0 ? 'PPXD' : 'VAT'} trước khi duyệt.`,
     });
   }
 

@@ -52,7 +52,8 @@ export function UploadDrawer({
   const [pickedFiles, setPickedFiles] = useState<File[]>([]);
   const [modelChoice, setModelChoice] = useState<string>('');
   const { data: models = [] } = useImportModels();
-  const model = modelChoice || models[0]?.id || '';
+  // Chọn sẵn model mặc định của máy chủ (id 'default'), không lấy model đầu danh sách vì đó là model đắt nhất
+  const model = modelChoice || models.find((m) => m.id === 'default')?.id || models[0]?.id || '';
   // Việc còn phải làm của file vừa đọc xong
   const resultBatchId = uploadResult?.batchId || '';
   const { data: clarifications } = useBatchClarifications(resultBatchId);

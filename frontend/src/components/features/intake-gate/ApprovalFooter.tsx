@@ -1,6 +1,7 @@
 import { Button, Input, Select } from '@/components/ui';
 import { ChevronLeft, ChevronRight, XCircle, ShieldCheck } from 'lucide-react';
 import { formatBatchStatus } from '@/lib/labels';
+import { formatPlainDate } from '@/lib/datetime';
 import { type ReplaceMode } from '@/types/pricing';
 import { PAGE_LIMIT } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
@@ -61,7 +62,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
             </span>
             {currentBatch?.effective_from && (
               <span className="ml-2 text-slate-500 tabular-nums">
-                (Hiệu lực: {currentBatch.effective_from} → {currentBatch.effective_to || 'Vô thời hạn'})
+                (Hiệu lực: {formatPlainDate(currentBatch.effective_from)} → {currentBatch.effective_to ? formatPlainDate(currentBatch.effective_to) : 'chưa có ngày hết hạn'})
               </span>
             )}
             {currentBatch?.batch_status === 'ACTIVE' && (

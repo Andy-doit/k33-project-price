@@ -9,7 +9,7 @@ describe('dòng "Đọc bởi"', () => {
   });
   it('có AI: nói AI làm gì, gợi ý chưa vào giá, sheet AI chưa đọc, và skill đã dùng', () => {
     const lines = readingText({ ...base, ai_used: true, ai_status: 'SUCCESS', ai_sheets: 12, ai_suggested_fees: 5, ai_questions: 2, ai_failed_sheets: ['UPS'], skill_code: 'SK-1' });
-    expect(lines[0]).toMatch(/hệ thống \+ AI.*12 sheet.*5 phụ phí \(đang giữ, chưa tính vào giá\).*2 câu hỏi/);
+    expect(lines[0]).toMatch(/hệ thống \+ AI.*12 sheet.*5 phụ phí \(đang giữ, chưa tính vào giá\).*gợi ý 2 điểm nên xem \(không bắt buộc\)/);
     expect(lines[1]).toBe('AI chưa đọc được 1 sheet: UPS.');
     expect(lines[2]).toBe('Đã dùng ghi nhớ của đại lý (SK-1).');
   });

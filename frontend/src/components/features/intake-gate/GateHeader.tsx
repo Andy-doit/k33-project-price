@@ -16,6 +16,13 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
   } = model;
   const [browsing, setBrowsing] = useState(false);
   const isExcel = /\.xlsx$/i.test(currentBatch?.source_filename ?? '');
+  // Bảng đọc lúc chưa có AI Key: dải cảnh báo đã có nút đọc lại, bước 1 không lặp nút đó
+  const missingKeyBanner = Boolean(
+    currentBatch &&
+      currentBatch.batch_status === 'PENDING_REVIEW' &&
+      currentBatch.ingestion_mode === 'RULE_ONLY_NO_AI' &&
+      currentBatch.ai_status === 'MISSING_KEY',
+  );
   return (
     <>
       {currentBatch && (
@@ -24,7 +31,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               aria-label="Chọn bảng giá"
               value={selectedBatchId}
               onChange={(e) => onSelectBatch(e.target.value)}
-              className="max-w-md"
+              className="w-full min-w-0 max-w-md"
             >
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -63,6 +70,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               </div>
             )}
 
+            <div className="max-w-full overflow-x-auto">
             <Tabs.Root
               value={activeStep}
               onValueChange={(next) => {
@@ -83,7 +91,9 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               </Tabs.Trigger>
             </Tabs.List>
             </Tabs.Root>
-            {!isBatchLocked && assistantQuestionCount > 0 && (
+            </div>
+            {/* Bước 1 và 2 đã có nút sang Trợ lý riêng, không lặp ở đây */}
+            {!isBatchLocked && assistantQuestionCount > 0 && activeStep === 'apply' && (
               <Button variant="link" type="button" onClick={onOpenAssistant}>
                 {assistantQuestionCount} câu hỏi · trả lời ở Trợ lý →
               </Button>
@@ -92,7 +102,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
         )}
         {browsing && currentBatch && (
           <SourceBrowser
-            key={currentBatch.id}
+            key={`source-${currentBatch.id}`}
             batchId={currentBatch.id}
             fileName={(currentBatch.source_filename || currentBatch.batch_code).normalize('NFC')}
             onClose={() => setBrowsing(false)}
@@ -176,10 +186,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
         )}
 
         {/* Rule-Only Missing Key Warning */}
-        {currentBatch &&
-          currentBatch.batch_status === 'PENDING_REVIEW' &&
-          currentBatch.ingestion_mode === 'RULE_ONLY_NO_AI' &&
-          currentBatch.ai_status === 'MISSING_KEY' && (
+        {missingKeyBanner && currentBatch && (
             <div
               role="status"
               className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg border text-xs ${
@@ -197,13 +204,17 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                 <div className="text-[11px] leading-relaxed">
                   <strong className="text-xs">
                     {currentBatch.ai_status === 'MISSING_KEY'
-                      ? 'Cảnh báo: Hệ thống tự làm bằng Quy tắc (Thiếu AI hỗ trợ đọc ghi chú)'
+                      ? 'Đọc bằng quy tắc, chưa có AI đọc ghi chú'
                       : `Chế độ bóc tách: ${formatIngestionMode(currentBatch.ingestion_mode)}`}
                   </strong>
                   {' — '}
                   <span>
-                    {currentBatch.ai_warning ||
-                      'Bảng này được bóc tách bằng bộ Quy tắc chuẩn; Ops vui lòng đối chiếu lại ghi chú chân bảng.'}
+                    {aiConfig?.enabled === false
+                      ? 'AI đang tắt nên ghi chú chân bảng chưa được AI đọc; hãy đối chiếu ghi chú chân bảng. Muốn AI đọc thì bật AI rồi đọc lại file.'
+                      : aiConfig?.configured
+                      ? 'Lúc đọc file này chưa có AI Key nên ghi chú chân bảng chưa được AI đọc. Key đã có: bấm "Đọc lại bằng AI" để đọc lại.'
+                      : currentBatch.ai_warning ||
+                        'Bảng này được bóc tách bằng bộ Quy tắc chuẩn; Ops vui lòng đối chiếu lại ghi chú chân bảng.'}
                   </span>
                 </div>
               </div>
@@ -214,7 +225,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                     onClick={onOpenAiConfig}
                   >
                     <KeyRound className="w-3 h-3" />
-                    Cấp AI Key
+                    {aiConfig?.enabled === false && aiConfig.providers.some((p) => p.configured) ? 'Bật AI' : 'Cấp AI Key'}
                   </Button>
                 )}
                 <Button variant="secondary" size="1"
@@ -223,7 +234,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                   onClick={() => void handleReparseBatch()}
                 >
                   <RefreshCw className={`w-3 h-3 ${reparseMutation.isPending ? 'animate-spin' : ''}`} />
-                  Đọc lại file
+                  {aiConfig?.configured ? 'Đọc lại bằng AI' : 'Đọc lại file'}
                 </Button>
               </div>
             </div>
@@ -231,13 +242,13 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
 
         {activeStep === 'tasks' && currentBatch && batchSummary && batchSummary.variant_breakdown.length > 0 && (
           <IntakeTaskBoard
-            key={currentBatch.id}
+            key={`tasks-${currentBatch.id}`}
             batchId={currentBatch.id}
             rules={batchSummary.mandatory_surcharges}
             rulePending={reviewRuleMutation.isPending}
             onReviewRule={handleReviewRule}
             onContinue={() => setStep('review')}
-            onReparse={() => void handleReparseBatch()}
+            onReparse={missingKeyBanner ? undefined : () => void handleReparseBatch()}
             isReparsing={reparseMutation.isPending}
             onOpenAssistant={onOpenAssistant}
             onNotify={onNotify}

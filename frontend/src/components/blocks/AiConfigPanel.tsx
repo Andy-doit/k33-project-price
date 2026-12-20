@@ -185,7 +185,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
               value={p.id}
             >
               {p.label}
-              {aiConfig.provider === p.id && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 text-xs text-emerald-800">đang dùng</span>}
+              {aiConfig.provider === p.id && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 text-xs text-emerald-800">{aiOn ? 'đang dùng' : 'đã chọn'}</span>}
               {aiConfig.provider !== p.id && p.configured && <span className="ml-1.5 text-xs font-normal text-slate-500">có key</span>}
             </Tabs.Trigger>
           ))}
@@ -218,7 +218,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
                   type="button"
                   onClick={() => setShowKey((v) => !v)}
                   aria-label={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-700"
                 >
                   {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>

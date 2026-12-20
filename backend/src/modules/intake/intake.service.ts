@@ -1,3 +1,4 @@
+import { refreshWeightGapFindings } from '@domain/weight-gaps';
 import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
@@ -1149,6 +1150,19 @@ export class IntakeService {
       });
     }
 
+    // Khoảng hở cân đã được quy tắc làm tròn (trả lời sau khi đọc file) phủ hết thì không cảnh báo nữa
+    const storedFindings = refreshWeightGapFindings(
+      parserMeta.validatorFindings ?? [],
+      (parserMeta.validatorFindings ?? []).some((f) => f.code === 'WEIGHT_GAP')
+        ? (
+            await this.prisma.candidateItem.findMany({
+              where: { batchId },
+              select: { sourceSheetName: true, serviceCode: true, destZone: true, rateUnit: true, weightFrom: true, weightTo: true, weightStep: true },
+            })
+          ).map((i) => ({ ...i, sheetName: i.sourceSheetName, rateUnit: i.rateUnit ?? '' }))
+        : [],
+    );
+
     // Cảnh báo đã được trả lời ở bước "Trả lời câu hỏi" cũng tính là xong
     const answeredKeys = new Set(
       (
@@ -1201,7 +1215,7 @@ export class IntakeService {
       ai_insights: parserMeta.aiInsights ?? [],
       guidance_used: parserMeta.guidanceUsed ?? [],
       reader_outdated: (parserMeta.readerVersion ?? 0) < READER_VERSION,
-      validator_findings: [...(parserMeta.validatorFindings ?? []), ...(await loadPriceChanges(this.prisma, batchId))].map((f) => ({
+      validator_findings: [...storedFindings, ...(await loadPriceChanges(this.prisma, batchId))].map((f) => ({
         ...f,
         key: findingKey(f),
         must_confirm: mustConfirm(f),

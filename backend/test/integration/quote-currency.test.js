@@ -75,3 +75,13 @@ test('So sánh giá: VND đứng trước dù số ngoại tệ nhỏ hơn, phí
   const result = await service.compareQuotes({ region: 'USA', weightKg: 30 });
   assert.deepEqual(result.options.map((o) => [o.service_code, o.currency]), [['SEA_VND', 'VND'], ['SEA_FREIGHT', 'USD']]);
 });
+
+test('vatNote: Sales thấy tỷ lệ VAT đã cộng, kể cả 0%', () => {
+  const { vatNote } = dist('modules/quote/quote.service');
+  assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT 0%)', status: 'CHARGED' }]), 'Gồm VAT 0%');
+  assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT 8%)', status: 'CHARGED' }]), 'Gồm VAT 8%');
+  assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT)', status: 'EXCLUDED' }]), 'Chưa gồm VAT');
+  assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT)', status: 'INCLUDED' }]), 'VAT đã gồm trong giá file');
+  assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT)', status: 'UNKNOWN' }]), null);
+  assert.equal(vatNote([]), null);
+});

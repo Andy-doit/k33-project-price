@@ -120,18 +120,20 @@ export function pricingRuleQuestions(
   for (const [sheet, rows] of sheets) {
     const heavyBands = rows.filter((r) => r.rateUnit === 'PER_KG' && r.weightFrom >= ABOVE_KG);
     if (heavyBands.length > 0) {
-      const sample = ABOVE_KG + 0.01;
+      // Nói theo mốc thật của file: bảng có thể còn giá theo mốc tới 20,5 kg rồi mới tính theo kg từ 21 kg
+      const fromKg = Math.min(...heavyBands.map((r) => r.weightFrom));
+      const sample = fromKg + 0.01;
       const payload = { above_kg: ABOVE_KG };
       questions.push({
         ...base(sheet),
         questionKey: `${RULE_KEY.weightStep}${sheet}`,
         targetCellOrRef: `${heavyBands.length} dòng giá theo kg`,
         relatedRuleId: null,
-        questionVi: `Sheet "${sheet}": hàng trên ${ABOVE_KG} kg làm tròn thế nào?`,
-        contextVi: `File không ghi cách làm tròn. Ví dụ ${kg(sample)}: làm tròn 0,5 kg là ${kg(Math.ceil(sample * 2) / 2)}, lên 1 kg là ${kg(Math.ceil(sample))}. Dưới ${ABOVE_KG} kg vẫn theo từng mốc 0,5 kg trong file.`,
+        questionVi: `Sheet "${sheet}": hàng từ ${kg(fromKg)} trở lên (giá theo kg) làm tròn thế nào?`,
+        contextVi: `File không ghi cách làm tròn. Ví dụ ${kg(sample)}: làm tròn 0,5 kg là ${kg(Math.ceil(sample * 2) / 2)}, lên 1 kg là ${kg(Math.ceil(sample))}. Dưới ${kg(fromKg)} vẫn theo từng mốc trong file.`,
         suggestedOptions: withPreset(
           [
-            { label: `Trên ${ABOVE_KG} kg làm tròn lên 1 kg`, value: 'STEP_1', action: 'SET_WEIGHT_STEP', payload: { ...payload, step: 1 } },
+            { label: `Từ ${kg(fromKg)} làm tròn lên 1 kg`, value: 'STEP_1', action: 'SET_WEIGHT_STEP', payload: { ...payload, step: 1 } },
             { label: 'Làm tròn 0,5 kg', value: 'STEP_HALF', action: 'SET_WEIGHT_STEP', payload: { ...payload, step: 0.5 } },
             askOption('SET_WEIGHT_STEP', { ...payload, step: 0.5 }),
           ],

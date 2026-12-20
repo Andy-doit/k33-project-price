@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { actorName, answeredQuestions, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
+import { actorName, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, readingText, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
 import { FindingsCard } from '@/components/features/assistant/FindingsCard';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
@@ -98,6 +98,8 @@ describe('câu gõ tay phải được xác nhận', () => {
     });
     wrap(<QuestionCard batchId="b1" question={q({ id: 'v', category: 'VAT' })} index={1} onNotify={() => undefined} />);
 
+    // Câu có ô nhập riêng thì ô gõ chữ gập lại, mở bằng nút
+    fireEvent.click(screen.getByText(/Trả lời bằng lời/));
     fireEvent.change(screen.getByLabelText('Trả lời câu 1 bằng lời'), { target: { value: 'chưa gồm 8%' } });
     fireEvent.click(screen.getByText('Xem em hiểu thế nào'));
     await screen.findByText('Giá chưa gồm VAT, mức 8%');
@@ -314,6 +316,24 @@ describe('việc chặn duyệt nói theo màn trợ lý', () => {
     expect(blockerInChat(blocker('UNVERIFIED_TAX'), true)).toBe(true);
     expect(blockerInChat(blocker('UNVERIFIED_TAX'), false)).toBe(false);
     expect(blockerText(blocker('UNVERIFIED_TAX', 2164), false)).toContain('2.164');
+  });
+
+  it('chỉ thiếu PPXD thì không nhắc VAT', () => {
+    const tax = { ...blocker('UNVERIFIED_TAX', 88), tax: { fuel_rows: 88, vat_rows: 0 } };
+    expect(blockerText(tax, true)).toBe('Còn 88 dòng chưa rõ PPXD: trả lời câu PPXD ở trên.');
+  });
+
+  it('dòng thiếu PPXD ghép vào dòng câu hỏi khi câu PPXD đang mở ở đây, không thành một việc riêng', () => {
+    const tax = { ...blocker('UNVERIFIED_TAX', 88), tax: { fuel_rows: 88, vat_rows: 0 } };
+    const todo = approvalTodo([blocker('OPEN_QUESTIONS', 4), tax], true);
+    expect(todo).toEqual([{ key: 'OPEN_QUESTIONS', text: 'Còn 4 câu hỏi chưa trả lời (trong đó câu PPXD áp cho 88 dòng giá).' }]);
+    expect(approvalTodo([blocker('OPEN_QUESTIONS', 4), tax], false)).toHaveLength(2);
+  });
+
+  it('dòng AI không gọi điểm nên xem là câu hỏi cần trả lời', () => {
+    const reading = { ai_used: true, ai_status: 'SUCCESS', ai_sheets: 3, ai_failed_sheets: [], ai_suggested_fees: 0, skill_code: null, skill_summary: null };
+    expect(readingText({ ...reading, ai_questions: 5, ai_required_questions: 0 })[0]).toContain('gợi ý 5 điểm nên xem (không bắt buộc)');
+    expect(readingText({ ...reading, ai_questions: 5, ai_required_questions: 2 })[0]).toContain('nêu 2 câu bắt buộc và 3 điểm nên xem');
   });
 
   it('việc ở màn chi tiết và mã mới giữ nguyên câu của máy chủ', () => {

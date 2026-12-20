@@ -88,6 +88,8 @@ export interface QuoteRequestModel {
   widthCm?: number;
   heightCm?: number;
   commodityCode?: string;
+  /** Tên loại hàng để in trong lý do bị chặn; thiếu thì in mã */
+  commodityLabel?: string;
   itemCount?: number;
   /** Số kiện trong lô; thiếu thì tính 1 kiện và nói rõ trên báo giá */
   packageCount?: number;

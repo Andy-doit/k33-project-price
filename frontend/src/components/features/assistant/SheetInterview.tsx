@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
 import { useAnswerManyMutation } from '@/hooks/usePricingQueries';
 import {
   copyFrom,
@@ -273,23 +273,36 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
     <div className="space-y-1.5">
       <p className="font-medium text-slate-900">{name}</p>
       <p className="text-xs text-slate-600">{q.question_vi}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label={`${name} sheet ${q.target_sheet}`} value={choice.mode ?? ''} onChange={(e) => onChange({ mode: e.target.value as Choice['mode'] })}>
-          <option value="">Chưa chọn</option>
-          <option value="INCLUDED">Đã gồm trong giá</option>
-          <option value="EXCL">Cộng thêm %</option>
-          {canHold && <option value="HOLD">Chưa rõ – hỏi đại lý, giữ khóa</option>}
-        </Select>
-        {choice.mode === 'EXCL' && (
-          <Input
-            aria-label={`Mức % ${name} sheet ${q.target_sheet}`}
-            inputMode="decimal"
-            className="w-20"
-            value={choice.rate ?? ''}
-            onChange={(e) => onChange({ rate: e.target.value })}
-            placeholder="%"
-          />
-        )}
+      {/* Cùng kiểu radio với các câu khác của sheet: thấy hết lựa chọn, không phải mở dropdown */}
+      <div role="radiogroup" aria-label={`${name} sheet ${q.target_sheet}`} className="flex flex-col gap-1.5">
+        {([
+          ['INCLUDED', 'Đã gồm trong giá'],
+          ['EXCL', 'Cộng thêm %'],
+          ...(canHold ? [['HOLD', 'Chưa rõ – hỏi đại lý, giữ khóa']] : []),
+        ] as Array<[NonNullable<Choice['mode']>, string]>).map(([mode, label]) => (
+          <label key={mode} className="flex cursor-pointer items-center gap-2 text-slate-800">
+            <input
+              type="radio"
+              name={`${q.id}-mode`}
+              value={mode}
+              checked={choice.mode === mode}
+              onChange={() => onChange({ mode })}
+              className="size-4 shrink-0 accent-blue-600"
+            />
+            <span className={mode === 'HOLD' ? 'text-slate-600' : undefined}>{label}</span>
+            {mode === 'EXCL' && choice.mode === 'EXCL' && (
+              <Input
+                aria-label={`Mức % ${name} sheet ${q.target_sheet}`}
+                inputMode="decimal"
+                className="w-20"
+                value={choice.rate ?? ''}
+                onChange={(e) => onChange({ rate: e.target.value })}
+                placeholder="%"
+                autoFocus
+              />
+            )}
+          </label>
+        ))}
       </div>
       {badRate && (
         <p role="alert" className="text-xs font-semibold text-rose-700">

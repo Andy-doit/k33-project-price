@@ -8,6 +8,7 @@ import { NotFoundException } from '@nestjs/common';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { FUEL_HOLD_VALUE, VAT_HOLD_VALUE } from '@domain/fuel-hold';
 import { isUnreviewedRule } from '@domain/rule-review';
+import { isRequiredQuestion } from '@domain/required-question';
 import { v4 as uuidv4 } from 'uuid';
 
 export function computeViolationReasons(
@@ -1135,8 +1136,11 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   }));
 
   const openCount = questions.filter((q) => q.status === 'OPEN').length;
+  // Cùng định nghĩa "câu bắt buộc" với việc chặn duyệt: mức BLOCKER và câu quy tắc tính giá của sheet
   const blockerOpenCount = questions.filter(
-    (q) => q.status === 'OPEN' && q.severity === 'BLOCKER',
+    (q) =>
+      q.status === 'OPEN' &&
+      isRequiredQuestion({ severity: q.severity, questionKey: q.question_key, targetSheet: q.target_sheet ?? null }),
   ).length;
   const answeredCount = questions.filter((q) => q.status === 'ANSWERED').length;
   const autoResolvedCount = questions.filter(

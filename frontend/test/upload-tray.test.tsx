@@ -47,13 +47,20 @@ describe('khung tiến độ đọc file', () => {
     expect(screen.queryByText('KANGO.xlsx')).toBeNull();
   });
 
-  it('đọc xong có nút Mở, không tự chuyển màn; đóng thì ẩn file đã xong', async () => {
+  it('đọc xong có nút Mở, không tự chuyển màn; mở rồi thì file rời khỏi khay', async () => {
     trackUpload('a');
     const onOpen = mount([job({ id: 'a', result: { batchId: 'B1', totalRows: 120 } as never })]);
     await screen.findByText('Xong: 120 giá');
     expect(onOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Mở' }));
     expect(onOpen).toHaveBeenCalledWith('B1');
+    expect(screen.queryByText('bang-gia.xlsx')).toBeNull();
+  });
+
+  it('đóng thì ẩn file đã xong', async () => {
+    trackUpload('d');
+    mount([job({ id: 'd', result: { batchId: 'B1', totalRows: 120 } as never })]);
+    await screen.findByText('Xong: 120 giá');
     fireEvent.click(screen.getByLabelText('Đóng'));
     expect(screen.queryByText('bang-gia.xlsx')).toBeNull();
   });

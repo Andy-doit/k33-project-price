@@ -7,6 +7,7 @@ import { ArrowUpDown, Copy, Check, AlertTriangle, FileText } from 'lucide-react'
 import {
   useCommodities,
   useCompareQuotesMutation,
+  useRates,
   useSimulateQuoteMutation,
 } from '@/hooks/usePricingQueries';
 import { MarkupControl } from '@/components/primitives/MarkupControl';
@@ -30,7 +31,6 @@ interface CompareQuotesTabProps {
   onOpenSnapshot?: (snapshotCode: string) => void;
 }
 
-const REGIONS = ['ALL', 'USA', 'AU', 'CANADA', 'UK', 'EU', 'MULTI_ZONE'] as const;
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
 const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED'];
@@ -58,6 +58,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
   const dimsPartial = !dimsComplete && Boolean(dims.length || dims.width || dims.height);
 
   const { data: commoditiesList = [] } = useCommodities();
+  // Chỉ cho chọn tuyến đang có giá
+  const { data: activeRates = [] } = useRates('ALL', true);
+  const regionOptions = ['ALL', ...Array.from(new Set(activeRates.map((r) => r.region))).sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
   const compareMutation = useCompareQuotesMutation();
   const [packageCountInput, setPackageCountInput] = useState('');
   const packageCount = Math.min(Math.max(Math.trunc(Number(packageCountInput)) || 0, 0), 1000) || undefined;
@@ -142,6 +145,91 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
     const kinds = commoditiesOf(o);
     return kinds.length === 0 || kinds.includes(goodsFilter);
   });
+  /** Cảnh báo giống hệt nhau ở mọi dòng báo được: hiện một lần trên bảng, không lặp từng dòng */
+  const quotable = shownOptions.filter((o) => o.is_quotable);
+  const missingOf = (o: CompareQuoteOption) => (o.assumptions ?? []).filter((a) => MISSING_COST_CODES.includes(a.code));
+  const sharedNotes =
+    quotable.length > 1
+      ? missingOf(quotable[0]).filter((a) => quotable.every((o) => missingOf(o).some((b) => b.code === a.code && b.messageVi === a.messageVi)))
+      : [];
+  const isShared = (a: { code: string; messageVi: string }) => sharedNotes.some((b) => b.code === a.code && b.messageVi === a.messageVi);
+
+  // Dùng chung cho bảng (màn rộng) và thẻ (điện thoại)
+  const renderNotes = (opt: CompareQuoteOption) => (
+      <>
+        {!opt.is_quotable && opt.unquotable_reason && (
+          <div className="mt-0.5 flex max-w-md items-start gap-1 text-[11px] text-rose-700">
+            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{opt.unquotable_reason}</span>
+          </div>
+        )}
+        {opt.is_quotable && missingOf(opt)
+          .filter((a) => !isShared(a))
+          .map((a, i) => (
+            <div key={`${a.code}-${i}`} className="mt-0.5 flex max-w-xs items-start gap-1 text-[11px] text-amber-800">
+              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{a.messageVi}</span>
+            </div>
+          ))}
+        {opt.is_quotable && (opt.assumptions ?? [])
+          .filter((a) => a.code === 'BREAK_WEIGHT_CHEAPER')
+          .map((a, i) => (
+            <div key={`${a.code}-${i}`} className="mt-0.5 max-w-md text-[11px] text-blue-800">
+              Gợi ý: {a.messageVi}
+            </div>
+          ))}
+      </>
+    );
+  const renderPrice = (opt: CompareQuoteOption) => (
+      <>
+        {opt.is_quotable && (opt.sell_price ?? opt.level3_final_allin) !== null ? (
+          <>
+            <span className="text-emerald-700 text-sm">
+              {formatAmount(opt.sell_price ?? opt.level3_final_allin ?? 0, opt.currency)}
+            </span>
+            {(opt.vat_note || opt.chargeable_weight_kg !== weightKg) && (
+              <div className="text-[11px] font-normal text-slate-500">
+                {[opt.chargeable_weight_kg !== weightKg ? `tính theo ${opt.chargeable_weight_kg} kg` : null, opt.vat_note]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
+          </>
+        ) : (
+          <span className="text-slate-400">—</span>
+        )}
+      </>
+    );
+  const renderActions = (opt: CompareQuoteOption) => (
+      <>
+        <div className="inline-flex items-center justify-end gap-1">
+          <Button variant="secondary" size="1"
+            type="button"
+            disabled={!opt.customer_message}
+            title={opt.export_block_reason ?? undefined}
+            onClick={() => void handleCopyQuote(opt)}
+          >
+            {copiedCode === opt.service_code ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" /> Đã copy
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" /> Copy
+              </>
+            )}
+          </Button>
+          <Button variant="secondary" size="1"
+            type="button"
+            disabled={!opt.is_quotable || creatingCode === opt.service_code}
+            onClick={() => void handleCreateSnapshot(opt)}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            {creatingCode === opt.service_code ? 'Đang lưu...' : 'Tạo phiếu'}
+          </Button>
+        </div>
+      </>
+    );
 
   return (
     <div className="space-y-4">
@@ -164,7 +252,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
               onChange={(e) => setRegion(e.target.value)}
               className="w-full"
             >
-              {REGIONS.map((r) => (
+              {regionOptions.map((r) => (
                 <option key={r} value={r}>
                   {formatRegionName(r)}
                 </option>
@@ -174,7 +262,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
           <div>
             <label htmlFor="cmp-country" className="font-semibold text-slate-700 block mb-1">
-              Nước nhận (tìm Zone):
+              Nước nhận:
             </label>
             <Input
               id="cmp-country"
@@ -233,7 +321,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
           <div>
             <label htmlFor="cmp-comm" className="font-semibold text-slate-700 block mb-1">
-              Phụ thu mặt hàng:
+              Loại hàng & phụ thu:
             </label>
             <Select
               id="cmp-comm"
@@ -258,7 +346,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                 onChange={(e) => setRequireVat(e.target.checked)}
                 className="w-3.5"
               />
-              Gồm VAT
+              Xuất hóa đơn VAT
             </label>
           </div>
         </div>
@@ -316,13 +404,59 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
 
       {result && <TopServices options={shownOptions} showInternal={showInternal} />}
 
+      {sharedNotes.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="note">
+          <p className="font-semibold">Lưu ý chung cho các giá dưới đây:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {sharedNotes.map((a) => (
+              <li key={a.code}>{a.messageVi}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
         <Checkbox checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} />
         Hiện thông tin nội bộ (đại lý, giá mua, ô trong file) — không đưa cho khách xem
       </label>
 
+      {/* Điện thoại: mỗi lựa chọn một thẻ, giá bán nằm ngay dưới tên */}
+      {result && shownOptions.length > 0 && (
+        <ul className="space-y-2 sm:hidden">
+          {shownOptions.map((opt, idx) => {
+            const isBest = idx === 0 && opt.is_quotable;
+            return (
+              <li
+                key={opt.service_code}
+                className={`rounded-lg border p-3 text-xs ${isBest ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800">
+                      {opt.is_quotable && <span className="mr-1 tabular-nums text-slate-500">#{idx + 1}</span>}
+                      {opt.dest_zone || opt.service_name}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {formatRegionName(opt.region)}
+                      {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''} · PPXD {formatFuelStatus(opt.fuel_status).toLowerCase()}
+                      {showInternal ? ` · ${opt.partner_name} · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}
+                    </div>
+                  </div>
+                  {isBest && (
+                    <span className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">Tốt nhất</span>
+                  )}
+                </div>
+                <div className="mt-2 text-right font-bold tabular-nums">{renderPrice(opt)}</div>
+                {renderNotes(opt)}
+                <div className="mt-2 flex justify-end">{renderActions(opt)}</div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {/* Results Table */}
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+      <div className={`bg-white rounded-lg border border-slate-200 overflow-hidden ${result && shownOptions.length > 0 ? 'hidden sm:block' : ''}`}>
         <div className="overflow-x-auto">
           <Table.Root size="1" variant="surface">
             <Table.Header className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
@@ -347,7 +481,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
               ) : shownOptions.length === 0 ? (
                 <Table.Row>
                   <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-400 italic">
-                    Không tìm thấy tuyến phù hợp trong bảng giá đang dùng. Vui lòng kiểm tra lại tuyến hoặc phê duyệt bảng giá.
+                    {country.trim()
+                      ? `Chưa có giá đi "${country.trim()}" trong các bảng giá đang dùng. Xóa ô Nước nhận để xem các tuyến đang có, hoặc báo Ops nạp bảng giá cho nước này.`
+                      : 'Chưa có giá cho tuyến này trong các bảng giá đang dùng. Chọn "Tất cả tuyến" để xem các tuyến đang có, hoặc báo Ops nạp bảng giá.'}
                   </Table.Cell>
                 </Table.Row>
               ) : (
@@ -380,27 +516,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                           {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''}
                           {showInternal ? ` · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}
                         </div>
-                        {!opt.is_quotable && opt.unquotable_reason && (
-                          <div className="mt-0.5 flex max-w-md items-start gap-1 text-[11px] text-rose-700">
-                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>{opt.unquotable_reason}</span>
-                          </div>
-                        )}
-                        {opt.is_quotable && (opt.assumptions ?? [])
-                          .filter((a) => MISSING_COST_CODES.includes(a.code))
-                          .map((a, i) => (
-                            <div key={`${a.code}-${i}`} className="mt-0.5 flex max-w-xs items-start gap-1 text-[11px] text-amber-800">
-                              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>{a.messageVi}</span>
-                            </div>
-                          ))}
-                        {opt.is_quotable && (opt.assumptions ?? [])
-                          .filter((a) => a.code === 'BREAK_WEIGHT_CHEAPER')
-                          .map((a, i) => (
-                            <div key={`${a.code}-${i}`} className="mt-0.5 max-w-md text-[11px] text-blue-800">
-                              Gợi ý: {a.messageVi}
-                            </div>
-                          ))}
+                        {renderNotes(opt)}
                       </Table.Cell>
                       {showInternal && (
                       <Table.Cell className="text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
@@ -441,41 +557,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot }: CompareQuotesTabP
                       </Table.Cell>
                       )}
                       <Table.Cell className="text-right font-bold tabular-nums whitespace-nowrap">
-                        {opt.is_quotable && (opt.sell_price ?? opt.level3_final_allin) !== null ? (
-                          <span className="text-emerald-700 text-sm">
-                            {formatAmount(opt.sell_price ?? opt.level3_final_allin ?? 0, opt.currency)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        {renderPrice(opt)}
                       </Table.Cell>
                       <Table.Cell className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1">
-                          <Button variant="secondary" size="1"
-                            type="button"
-                            disabled={!opt.customer_message}
-                            title={opt.export_block_reason ?? undefined}
-                            onClick={() => void handleCopyQuote(opt)}
-                          >
-                            {copiedCode === opt.service_code ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-emerald-600" /> Đã copy
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" /> Copy
-                              </>
-                            )}
-                          </Button>
-                          <Button variant="secondary" size="1"
-                            type="button"
-                            disabled={!opt.is_quotable || creatingCode === opt.service_code}
-                            onClick={() => void handleCreateSnapshot(opt)}
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            {creatingCode === opt.service_code ? 'Đang lưu...' : 'Tạo phiếu'}
-                          </Button>
-                        </div>
+                        {renderActions(opt)}
                       </Table.Cell>
                     </Table.Row>
                   );

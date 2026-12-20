@@ -67,7 +67,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   },
   quote: {
     title: 'Tính Giá Nhanh',
-    subtitle: 'Mô phỏng báo giá chi tiết 3 cấp độ theo thông số kiện hàng thực tế.',
+    subtitle: 'Tính chi tiết một dịch vụ: giá mua, giá vốn trọn gói và giá bán, rồi lưu phiếu báo giá.',
   },
   snapshots: {
     title: 'Lịch Sử Báo Giá',
@@ -78,6 +78,9 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
     subtitle: 'Chọn AI đọc bảng giá và nhập API Key.',
   },
 };
+
+/** Màn của Sales: không hiện trạng thái AI và nút nạp bảng giá (việc của Ops) ở đầu trang */
+const SALES_NAVS: readonly NavKey[] = ['compare', 'rates', 'quote', 'snapshots'];
 
 const VALID_NAVS: readonly NavKey[] = [
   'assistant',
@@ -128,7 +131,9 @@ export default function Home() {
   const { data: batches = [] } = useBatches();
   const isAiReady = Boolean(aiConfig?.configured && aiConfig.lastStatus === 'READY');
   // Nói đúng lý do AI không chạy; hệ thống vẫn tự đọc bằng quy tắc nên không chặn việc nạp file
-  const aiStatusLabel = !aiConfig?.configured
+  const aiStatusLabel = aiConfig?.enabled === false
+    ? 'AI đang tắt (hệ thống tự đọc bằng quy tắc)'
+    : !aiConfig?.configured
     ? 'Chưa có AI Key (hệ thống tự đọc bằng quy tắc)'
     : aiConfig.lastStatus === 'QUOTA_EXCEEDED'
       ? 'AI hết hạn mức (hệ thống tự đọc bằng quy tắc)'
@@ -259,6 +264,7 @@ export default function Home() {
               </div>
             </div>
 
+            {!SALES_NAVS.includes(activeNav) && (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <Button variant="secondary"
                 type="button"
@@ -288,6 +294,7 @@ export default function Home() {
                 Nạp bảng giá mới
               </Button>
             </div>
+            )}
           </div>
         </header>
 
@@ -390,10 +397,7 @@ export default function Home() {
             />
           )}
           {activeNav === 'ai-settings' && (
-            <AiSettingsTab
-              onNotify={setNotice}
-              onGoToIntake={() => navigateTo('intake')}
-            />
+            <AiSettingsTab onNotify={setNotice} />
           )}
         </main>
       </div>

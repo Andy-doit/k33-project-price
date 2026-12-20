@@ -836,7 +836,7 @@ export class DomainPricingEngine {
         }
       } else {
         setLockReason(
-          `Đối tác ${selectedRate.partnerId} chưa có phụ thu đã duyệt cho loại hàng "${req.commodityCode}" ở tuyến ${selectedRate.regionCode} (${selectedRate.provenance.sheetName || ''}). Nếu file có khoản này, mở bảng giá và duyệt nó.`,
+          `Phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" của ${selectedRate.partnerId} chưa được duyệt, nên chưa báo giá được (tuyến ${selectedRate.regionCode}, ${selectedRate.provenance.sheetName || ''}). Báo Ops duyệt khoản này trong danh sách phụ phí của bảng giá (mục Kiểm duyệt).`,
         );
         breakdown.push({
           code: 'SURCHARGE_CUSTOM',

@@ -299,7 +299,7 @@ export class CandidateService {
     const batch = await this.prisma.candidateBatch.findUnique({ where: { id: batchId }, include: { receipt: true } });
     if (!batch) throw new NotFoundException('Không tìm thấy đợt bảng giá!');
 
-    const [blockers, sheets, autofilled, baseline, aiFees, aiQuestions] = await Promise.all([
+    const [blockers, sheets, autofilled, baseline, aiFees, aiQuestions, aiRequired] = await Promise.all([
       batch.batchStatus === 'PENDING_REVIEW' ? listApprovalBlockers(this.prisma, batch) : Promise.resolve([]),
       this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
       this.prisma.clarificationQuestion.count({ where: { batchId, status: 'ANSWERED', answeredBy: { contains: ' · theo ' } } }),
@@ -307,6 +307,10 @@ export class CandidateService {
       this.prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, notes: { contains: '[AI Đọc Sheet' } } }),
       // Nhóm AI_NOTE có cả câu do hệ thống đặt (ô chưa đọc, tỷ giá...): chỉ đếm câu AI nêu
       this.prisma.clarificationQuestion.count({ where: { batchId, OR: AI_QUESTION_PREFIXES.map((p) => ({ questionKey: { startsWith: p } })) } }),
+      // Câu AI nêu ở mức bắt buộc: để màn trợ lý không gọi mọi câu AI là "không bắt buộc"
+      this.prisma.clarificationQuestion.count({
+        where: { batchId, severity: 'BLOCKER', OR: AI_QUESTION_PREFIXES.map((p) => ({ questionKey: { startsWith: p } })) },
+      }),
     ]);
     const meta = decodeParserMeta(batch.parserVersion);
     const diff = baseline
@@ -343,6 +347,7 @@ export class CandidateService {
         ai_failed_sheets: meta.aiFailedSheets ?? [],
         ai_suggested_fees: aiFees,
         ai_questions: aiQuestions,
+        ai_required_questions: aiRequired,
         skill_code: meta.appliedSkillCode ?? null,
         skill_summary: meta.appliedSkillSummary ?? null,
       },

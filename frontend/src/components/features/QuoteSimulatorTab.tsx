@@ -1,6 +1,7 @@
 'use client';
 
 import { parseMoney } from '@/lib/money';
+import { formatPlainDate } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
 import { applicableCommodities } from '@/lib/commodity-scope';
@@ -500,7 +501,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="quote-weight" className="font-bold text-slate-700 block mb-1">
-                  Trọng Lượng Thực (kg):
+                  Trọng lượng (kg):
                 </label>
                 <Input
                   id="quote-weight"
@@ -514,20 +515,20 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
               </div>
               <div>
                 <label htmlFor="quote-country" className="font-bold text-slate-700 block mb-1">
-                  Nước nhận (tính Cao điểm):
+                  Nước nhận:
                 </label>
                 <Input
                   id="quote-country"
                   type="text"
                   value={countryHint}
                   onChange={(e) => setCountryHint(e.target.value)}
-                  placeholder="VD: USA, UK, Australia"
+                  placeholder="VD: New Zealand"
                   className="w-full"
                 />
               </div>
               <div>
                 <label htmlFor="quote-zip" className="font-bold text-slate-700 block mb-1">
-                  Mã Zipcode / Postcode:
+                  Zipcode / Postcode:
                 </label>
                 <Input
                   id="quote-zip"
@@ -572,7 +573,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="quote-commodity" className="font-bold text-slate-700 block mb-1">
-                  Loại Hàng & Phụ Thu:
+                  Loại hàng & phụ thu:
                 </label>
                 <Select
                   id="quote-commodity"
@@ -600,7 +601,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 {requiresItemCount && (
                   <div className="mt-2">
                     <label htmlFor="quote-item-count" className="font-bold text-amber-800 block mb-1 text-[11px]">
-                      Số lượng món / chai / cái (Bắt buộc cho mặt hàng này):
+                      Số lượng món / chai / cái (bắt buộc với loại hàng này):
                     </label>
                     <Input
                       id="quote-item-count"
@@ -632,7 +633,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
               </div>
               <div>
                 <label htmlFor="quote-ship-date" className="font-bold text-slate-700 block mb-1">
-                  Ngày gửi hàng dự kiến:
+                  Ngày gửi hàng dự kiến{shipDate && <span className="font-semibold tabular-nums text-slate-900"> · {formatPlainDate(shipDate)}</span>}
                 </label>
                 <Input
                   id="quote-ship-date"
@@ -746,7 +747,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                               AI
                             </span>
                           )}
-                          <span>{n.title}</span>
+                          <span>{n.notes && n.notes.length > n.title.length && n.notes.includes(n.title) ? `${n.title}…` : n.title}</span>
                         </div>
                         {n.notes && (
                           <div className="text-[10px] text-slate-600 leading-snug">{n.notes}</div>
@@ -779,7 +780,6 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 id="quote-markup"
                 value={markupPercent}
                 onChange={setMarkupPercent}
-                label="Chính sách bán (%)"
               />
             </div>
 
@@ -789,7 +789,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
               className="w-full mt-2"
             >
               <Calculator className="w-4 h-4" />
-              {simulateMutation.isPending ? 'Đang tính toán...' : 'Tính Báo Giá 3 Cấp Độ'}
+              {simulateMutation.isPending ? 'Đang tính toán...' : 'Tính giá & lưu phiếu'}
             </Button>
           </form>
         )}
@@ -797,11 +797,11 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
 
       {/* Result */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-full flex flex-col">
-        <h2 className="text-base font-bold text-slate-800 mb-4">Kết Quả Phân Tích 3 Cấp Độ Giá</h2>
+        <h2 className="text-base font-bold text-slate-800 mb-4">Kết quả: giá mua → giá vốn → giá bán</h2>
 
         {!quoteResult ? (
           <div className="flex-1 min-h-[16rem] flex flex-col items-center justify-center text-slate-400 text-xs text-center border-2 border-dashed border-slate-200 rounded-xl p-6">
-            Chọn tuyến và dịch vụ bên trái, sau đó bấm Tính Báo Giá để xem chi tiết.
+            Chọn tuyến và dịch vụ bên trái, sau đó bấm "Tính giá &amp; lưu phiếu" để xem chi tiết.
           </div>
         ) : (
           <div className="space-y-4">
@@ -959,7 +959,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                       { label: 'PPXD', amount: fuelAmt, color: 'bg-amber-500', dot: 'bg-amber-500' },
                       { label: 'Phụ phí', amount: feeAmt, color: 'bg-violet-600', dot: 'bg-violet-600' },
                       { label: 'Thuế VAT', amount: vatAmt, color: 'bg-pink-600', dot: 'bg-pink-600' },
-                      { label: 'Chính sách bán', amount: markupAmt, color: 'bg-emerald-600', dot: 'bg-emerald-600' },
+                      { label: 'Biên lãi', amount: markupAmt, color: 'bg-emerald-600', dot: 'bg-emerald-600' },
                     ].filter((seg) => seg.amount > 0);
                     const totalSum = segments.reduce((s, seg) => s + seg.amount, 0);
                     if (totalSum <= 0 || segments.length < 2) return null;
@@ -1111,7 +1111,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                               AI
                             </span>
                           )}
-                          <span>{n.title}</span>
+                          <span>{n.notes && n.notes.length > n.title.length && n.notes.includes(n.title) ? `${n.title}…` : n.title}</span>
                           {(n.source_sheet || n.source_row) && (
                             <span className="text-[10px] text-slate-400 font-normal">
                               ({n.source_sheet || ''} {n.source_row ? `Dòng ${n.source_row}` : ''})

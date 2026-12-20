@@ -23,7 +23,7 @@ export function IntakeGateTab(props: IntakeGateTabProps) {
     fitScreen, fitTasks,
     onOpenUpload, batches, setSelectedSheet, setViewMode, reviewView, setReviewView, setFocusCell,
     setStep, currentBatch, isBatchLocked, batchSheets, batchSummary, activeStep,
-    reviewMutation, handleReview, setPendingEdit,
+    reviewMutation, handleReview, setPendingEdit, handleCloneRevision, cloneMutation,
   } = model;
 
   // Chưa tải được danh sách thì không được nói là chưa có bảng giá nào
@@ -91,6 +91,9 @@ export function IntakeGateTab(props: IntakeGateTabProps) {
           findings={batchSummary.validator_findings ?? []}
           rateSheets={batchSheets.map((sh) => sh.sheetName)}
           locked={isBatchLocked}
+          onCreateRevision={currentBatch.batch_status === 'ACTIVE' ? () => void handleCloneRevision() : undefined}
+          revisionLabel={`Tạo bản chỉnh sửa (v${(currentBatch.version_number ?? 1) + 1}) để xử lý`}
+          creatingRevision={cloneMutation.isPending}
           onGoTasks={props.onOpenAssistant}
           onEditPrice={(sheet, cell) => setPendingEdit({ sheet, cell })}
           onReview={(keys, done) => void handleReview(keys, done)}

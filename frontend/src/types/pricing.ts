@@ -557,6 +557,8 @@ export interface CompareQuoteOption {
   markup_percent?: number;
   sell_price?: number | null;
   fuel_status: string;
+  /** "Gồm VAT 8%", "Chưa gồm VAT"…; null khi chưa rõ */
+  vat_note?: string | null;
   is_quotable: boolean;
   unquotable_reason: string | null;
   sheet_name?: string;
@@ -813,6 +815,8 @@ export interface ApprovalBlocker {
   code: 'NO_ROWS' | 'ERROR_ROWS' | 'REMOTE_ZIPS' | 'SURCHARGE_RULES' | 'OPEN_QUESTIONS' | 'UNVERIFIED_TAX' | 'UNCONFIRMED_FINDINGS';
   count: number;
   message: string;
+  /** Chỉ với UNVERIFIED_TAX: số dòng thiếu PPXD, số dòng thiếu VAT */
+  tax?: { fuel_rows: number; vat_rows: number };
 }
 
 export interface AssistantDiffCounts {
@@ -836,6 +840,8 @@ export interface AssistantReading {
   ai_failed_sheets: string[];
   ai_suggested_fees: number;
   ai_questions: number;
+  /** Trong ai_questions, số câu bắt buộc phải trả lời (máy chủ cũ không gửi: coi như 0) */
+  ai_required_questions?: number;
   skill_code: string | null;
   skill_summary: string | null;
 }

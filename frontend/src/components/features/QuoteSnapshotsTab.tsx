@@ -70,6 +70,7 @@ export function QuoteSnapshotsTab({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Tìm phiếu báo giá"
               placeholder="Tìm mã QT-..., dịch vụ, tuyến..."
               className="pl-8 w-64"
             />
@@ -116,8 +117,16 @@ export function QuoteSnapshotsTab({
                       )}
                     </Table.Cell>
                     <Table.Cell>
-                      <div className="font-semibold text-slate-800">{s.service_code}</div>
-                      <div className="text-[11px] text-slate-500">{formatRegionName(s.region)}</div>
+                      {/* Tên dễ đọc như trên phiếu; mã dịch vụ nội bộ để tra lại */}
+                      <div className="font-semibold text-slate-800">
+                        {s.customer_view
+                          ? [s.customer_view.service_name, s.customer_view.delivery_time].filter(Boolean).join(' · ')
+                          : s.service_code}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {s.customer_view?.destination_country || formatRegionName(s.region)}
+                        {s.customer_view && <span className="font-mono"> · {s.service_code}</span>}
+                      </div>
                     </Table.Cell>
                     <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
                       {s.chargeable_weight_kg} kg

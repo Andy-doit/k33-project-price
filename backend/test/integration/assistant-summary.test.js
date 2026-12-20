@@ -75,6 +75,32 @@ test('"còn mấy việc" trùng với điều kiện duyệt: báo đúng việ
   assert.equal((await service.getAssistantSummary(b.id)).ready_to_approve, false, 'đã duyệt thì không còn "sẵn sàng duyệt"');
 });
 
+test('câu quy tắc tính giá của sheet (làm tròn cân) còn mở thì chặn duyệt và được đếm như câu bắt buộc', async () => {
+  const b = await seed({ rows: [{ rate: 100000 }] });
+  const q = (key, severity, targetSheet) => prisma.clarificationQuestion.create({ data: {
+    id: `${b.id}-${key}`, batchId: b.id, questionKey: key, category: 'PRICING_RULE', severity, targetSheet, questionVi: '?',
+    suggestedOptionsJson: '[]', status: 'OPEN', createdAt: '2026-12-01 00:00:00',
+  } });
+  await q('RULE_WEIGHT_STEP:GIA', 'RECOMMENDED', 'GIA');
+  await q('AI_AUDIT:GIA_NOTE', 'RECOMMENDED', 'GIA');
+  const s = await service.getAssistantSummary(b.id);
+  assert.deepEqual(s.blockers.map((x) => [x.code, x.count]), [['OPEN_QUESTIONS', 1]], 'câu quy tắc tính là 1 câu bắt buộc; điểm AI nên xem thì không');
+  assert.equal(s.reading.ai_questions, 1);
+  assert.equal(s.reading.ai_required_questions, 0);
+  await assert.rejects(service.approveBatch(b.id, 'An'), (err) => err.message === s.blockers[0].message);
+
+  await prisma.clarificationQuestion.update({ where: { id: `${b.id}-RULE_WEIGHT_STEP:GIA` }, data: { status: 'ANSWERED' } });
+  assert.equal((await service.getAssistantSummary(b.id)).ready_to_approve, true, 'trả lời câu quy tắc xong thì duyệt được; điểm nên xem không chặn');
+});
+
+test('dòng thiếu thuế nói đúng thứ còn thiếu: chỉ PPXD thì không nhắc VAT', async () => {
+  const b = await seed({ rows: [{ rate: 1, fuel: 'UNKNOWN' }, { rate: 2, from: 1, to: 2, fuel: 'UNKNOWN' }] });
+  const tax = (await service.getAssistantSummary(b.id)).blockers.find((x) => x.code === 'UNVERIFIED_TAX');
+  assert.deepEqual(tax.tax, { fuel_rows: 2, vat_rows: 0 });
+  assert.match(tax.message, /chưa xác minh PPXD\./);
+  assert.doesNotMatch(tax.message, /VAT/);
+});
+
 test('bảng không có dòng giá: báo chặn và duyệt từ chối cùng lời', async () => {
   const b = await seed({ rows: [] });
   const s = await service.getAssistantSummary(b.id);

@@ -63,3 +63,14 @@ body {
     box-shadow: none;
   }
 }
+
+/* Màn cảm ứng: nút cỡ nhỏ (24px) khó bấm trúng, nâng lên 36px; màn chuột giữ gọn như cũ */
+@media (pointer: coarse) {
+  .rt-Button.rt-r-size-1,
+  .rt-IconButton.rt-r-size-1 {
+    min-height: 2.25rem;
+  }
+  .rt-IconButton.rt-r-size-1 {
+    min-width: 2.25rem;
+  }
+}

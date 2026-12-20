@@ -49,7 +49,8 @@ interface IntakeTaskBoardProps {
   rulePending: boolean;
   onReviewRule: (ruleId: string, status: 'APPROVED' | 'HOLD', edits?: RuleEdits) => Promise<boolean>;
   onContinue: () => void;
-  onReparse: () => void;
+  /** Không truyền khi màn trên đã có nút đọc lại */
+  onReparse?: () => void;
   isReparsing: boolean;
   /** Câu hỏi chỉ trả lời ở Trợ lý bảng giá: một nơi, một con số */
   onOpenAssistant: () => void;
@@ -96,25 +97,41 @@ export function IntakeTaskBoard({
         <div className="text-sm font-bold text-slate-900">
           {required.length > 0 ? `Còn ${required.length} phụ phí cần duyệt` : 'Đã duyệt xong phụ phí bắt buộc'}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {blocked && (
+            <span id="continue-blocked-reason" className="text-xs text-slate-600">
+              Còn {[required.length > 0 && `${required.length} phụ phí`, questionCount > 0 && `${questionCount} câu hỏi`]
+                .filter(Boolean)
+                .join(' và ')}{' '}
+              mới sang bước 2
+            </span>
+          )}
+          {onReparse && (
+            <Button
+              variant="secondary"
+              type="button"
+              disabled={isReparsing}
+              onClick={() => {
+                if (window.confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?')) onReparse();
+              }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isReparsing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              {isReparsing ? 'Đang đọc lại…' : 'Đọc lại file'}
+            </Button>
+          )}
           <Button
-            variant="secondary"
+            variant="primary"
             type="button"
-            disabled={isReparsing}
-            onClick={() => {
-              if (window.confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?')) onReparse();
-            }}
+            disabled={blocked}
+            aria-describedby={blocked ? 'continue-blocked-reason' : undefined}
+            onClick={onContinue}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isReparsing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-            {isReparsing ? 'Đang đọc lại…' : 'Đọc lại file'}
-          </Button>
-          <Button variant="primary" type="button" disabled={blocked} onClick={onContinue}>
             Tiếp: xem lại giá →
           </Button>
         </div>
       </div>
 
-      {questionCount > 0 && (
+      {questionCount > 0 && required.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-950">
           <span>
             Còn <b className="tabular-nums">{questionCount}</b> câu hỏi về file (VAT, PPXD, ô chưa đọc, quy tắc tính giá...). Trả lời ở Trợ lý bảng giá, theo từng sheet.
@@ -163,7 +180,7 @@ export function IntakeTaskBoard({
               ))}
             </div>
           ))}
-          {required.length === 0 && <p className="px-3 py-3 text-xs text-emerald-700">Không còn phụ phí bắt buộc cần duyệt.</p>}
+          {required.length === 0 && <p className="px-3 py-3 text-xs text-slate-500">Phụ phí bắt buộc: đã xong.</p>}
           {onDemand.length > 0 && (
             <Button
               variant="plain"
@@ -193,7 +210,9 @@ export function IntakeTaskBoard({
           ) : !current ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center text-slate-600">
               <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-              <p className="text-sm font-semibold text-slate-900">Không còn phụ phí bắt buộc cần duyệt.</p>
+              <p className="text-sm font-semibold text-slate-900">
+                {questionCount > 0 ? `Còn ${questionCount} câu hỏi về file (VAT, PPXD, quy tắc tính giá...)` : 'Bước 1 đã xong'}
+              </p>
               {questionCount > 0 ? (
                 <Button variant="primary" type="button" onClick={onOpenAssistant}>
                   Trả lời {questionCount} câu hỏi ở Trợ lý →

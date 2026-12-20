@@ -29,7 +29,10 @@ export const ANSWER_IN_STEP1 = new Set(['SINGLE_PRICE_CELL', 'DIM_DIVISOR_UNKNOW
 const GUIDE: Record<string, { title: string; todo: string }> = {
   SINGLE_PRICE_CELL: { title: 'Ô giá đứng một mình', todo: 'Mở file gốc xem đây là giá cước hay khoản phí, rồi trả lời ở Trợ lý bảng giá. Nếu là phí, chọn "bỏ khỏi bảng giá".' },
   MISSING_CURRENCY: { title: 'Giá không ghi loại tiền', todo: 'Hỏi nhà cung cấp là USD hay VND, rồi trả lời ở Trợ lý bảng giá. Chưa trả lời thì các giá này không được báo.' },
-  WEIGHT_GAP: { title: 'Thiếu giá cho một khoảng cân', todo: 'Hỏi hãng cân lẻ nằm giữa hai mốc tính thế nào. Chưa rõ thì báo giá cân đó bị chặn.' },
+  WEIGHT_GAP: {
+    title: 'Thiếu giá cho một khoảng cân',
+    todo: 'Cân lẻ nằm giữa hai mốc đang bị chặn báo giá. Nếu là giá theo kg: trả lời câu "làm tròn thế nào" ở Trợ lý, chọn làm tròn lên 1 kg thì hết. Nếu không: hỏi hãng rồi sửa giá, hoặc bấm "Đúng rồi" nếu không nhận cân đó.',
+  },
   WEIGHT_OVERLAP: { title: 'Một mức cân có hai giá', todo: 'Hệ thống đang lấy dòng nhẹ hơn. Nếu hãng muốn lấy dòng nặng hơn thì sửa lại.' },
   PRICE_DROP: { title: 'Cân nặng hơn mà giá rẻ hơn', todo: 'So với file gốc. Nếu file ghi sai, hỏi lại hãng rồi sửa ô giá.' },
   CHANNEL_OFF: { title: 'Tuyến đang tạm ngưng (OFF)', todo: 'Không cần sửa. Báo giá tuyến này sẽ bị chặn.' },
@@ -67,9 +70,15 @@ interface FindingsPanelProps {
   onEditPrice: (sheet: string, cell: string) => void;
   onReview: (keys: string[], done: boolean) => void;
   saving: boolean;
+  /** Bảng đang dùng: chỉ sửa được trên bản chỉnh sửa */
+  onCreateRevision?: () => void;
+  revisionLabel?: string;
+  creatingRevision?: boolean;
 }
 
-export function FindingsPanel({ batchId, findings, rateSheets, locked, onOpenPrices, onGoTasks, onEditPrice, onReview, saving }: FindingsPanelProps) {
+export function FindingsPanel({
+  batchId, findings, rateSheets, locked, onOpenPrices, onGoTasks, onEditPrice, onReview, saving, onCreateRevision, revisionLabel, creatingRevision,
+}: FindingsPanelProps) {
   const [openCode, setOpenCode] = useState<string | null>(null);
   const [shownGrid, setShownGrid] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -91,10 +100,21 @@ export function FindingsPanel({ batchId, findings, rateSheets, locked, onOpenPri
   return (
     <div className="space-y-4 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-700">
-          Còn <strong>{pending.length} chỗ</strong> cần xem{done.length > 0 && `, đã xong ${done.length}`}. Bấm một dòng để biết phải làm gì.
-          {locked && ' Bảng đang khóa: muốn sửa thì bấm "Tạo bản chỉnh sửa" ở phía trên.'}
-        </p>
+        {locked ? (
+          <p className="max-w-3xl text-sm text-slate-700">
+            Bảng này đã duyệt và đang dùng, còn <strong>{pending.length} lưu ý</strong> chưa ai đánh dấu đã kiểm. Bấm một dòng để xem.
+            Thấy cần sửa thì tạo bản chỉnh sửa, xử lý trên bản đó rồi duyệt lại; bảng đang dùng vẫn báo giá bình thường tới khi bản mới được duyệt.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-700">
+            Còn <strong>{pending.length} chỗ</strong> cần xem{done.length > 0 && `, đã xong ${done.length}`}. Bấm một dòng để biết phải làm gì.
+          </p>
+        )}
+        {locked && onCreateRevision && pending.length > 0 && (
+          <Button variant="dark" type="button" disabled={creatingRevision} onClick={onCreateRevision}>
+            {creatingRevision ? 'Đang tạo bản chỉnh sửa…' : revisionLabel ?? 'Tạo bản chỉnh sửa để xử lý'}
+          </Button>
+        )}
         {!locked && (
           <Button variant="primary" type="button" onClick={onGoTasks}>
             Trả lời câu hỏi ở Trợ lý →

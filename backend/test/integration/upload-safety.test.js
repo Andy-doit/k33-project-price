@@ -1167,7 +1167,7 @@ test('phụ thu mặt hàng chưa duyệt không chặn chốt bảng, nhưng kh
   assert.equal(listed.surcharge_amount, 0);
   const locked = await simulate(id, { commodityCode: 'LATE' });
   assert.equal(locked.is_quotable, false);
-  assert.match(locked.unquotable_reason, /chưa có phụ thu đã duyệt/);
+  assert.match(locked.unquotable_reason, /chưa được duyệt, nên chưa báo giá được/);
   assert.equal((await simulate(id)).level3_final_allin, 100000);
 
   // Duyệt sau khi đã áp dụng: có hiệu lực ngay, và chỉ duyệt được lần đầu
