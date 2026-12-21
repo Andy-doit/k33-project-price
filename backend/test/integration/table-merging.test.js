@@ -191,3 +191,15 @@ test('ô chưa đọc ở dòng "< 3KG", "4 - 10KG": ghi kèm mức cân để n
     ['B15', undefined],
   ]);
 });
+
+test('ngày trên tên file: nhận khi đủ ngày tháng năm và chỉ một ngày, còn lại không đoán', () => {
+  const { filenameDate } = require('../../dist/domain/filename-date');
+  assert.equal(filenameDate('PARCEL D2D SERVICE - NCC NOV 30 2026.xlsx'), '2026-11-30');
+  assert.equal(filenameDate('NCC AIR-SEA SERVICES APPLY 07 DEC 2026 (1).xlsx'), '2026-12-07');
+  assert.equal(filenameDate('BẢNG GIÁ FWD 14.12.2026.xlsx'), '2026-12-14');
+  assert.equal(filenameDate('BẢNG GIÁ ÁP DỤNG TỪ NGÀY 07-12-26 .xlsx'), '2026-12-07');
+  assert.equal(filenameDate('NCC_BGDL_19.10.xlsx'), null);
+  assert.equal(filenameDate('NCC 31.02.2026.xlsx'), null);
+  assert.equal(filenameDate('NCC 01.12.2026 - 15.12.2026.xlsx'), null);
+  assert.equal(filenameDate('BẢNG GIÁ - MỚI 2026.xlsx'), null);
+});

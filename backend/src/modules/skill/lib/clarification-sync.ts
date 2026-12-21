@@ -1,4 +1,5 @@
 import { safeJsonParse } from './shared';
+import { filenameDate } from '@domain/filename-date';
 import { SkillDefaults, SuggestedOption, ClarificationQuestionDto } from '../skill.types';
 import { SkillContext } from './context';
 import { loadPartnerPreset, pricingRuleQuestions, viNumber } from './pricing-rules';
@@ -182,6 +183,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   }> = [];
 
   const todayStr = new Date().toISOString().slice(0, 10);
+  const nameDate = batch.effectiveFrom ? null : filenameDate(batch.receipt?.sourceFilename ?? '');
 
   // 1. Effective date check
   desiredQuestions.push({
@@ -198,6 +200,17 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         ? `Chưa chắc ngày hiệu lực. Trong file thấy: ${parserMeta.effectiveNote}`
         : 'Chưa phát hiện ngày hiệu lực rõ ràng trong file gốc.',
     suggestedOptions: [
+      // Ngày trên tên file chỉ là gợi ý: người duyệt vẫn phải bấm chọn
+      ...(nameDate && nameDate !== todayStr
+        ? [
+            {
+              label: `Theo ngày ghi trên tên file (${nameDate})`,
+              value: `DATE_${nameDate}`,
+              action: 'SET_EFFECTIVE_DATE' as const,
+              payload: { effective_from: nameDate },
+            },
+          ]
+        : []),
       {
         label: `Áp dụng từ hôm nay (${todayStr})`,
         value: `DATE_${todayStr}`,
