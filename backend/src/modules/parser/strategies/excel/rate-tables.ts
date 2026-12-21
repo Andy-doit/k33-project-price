@@ -27,6 +27,8 @@ export function extractRateTablesFromSheet(
   if (/^\s*VÙNG\s*(?:SÂU\s*)?XA/i.test(sName.normalize('NFC'))) return [];
 
   const results: ExtractedExcelItem[] = [];
+  // Tiêu đề dài của cột không có tên ngắn, theo "dòng|cột": chỉ dùng sau các bước sửa (xem renameLongHeaded)
+  const longTitles = new Map<string, string>();
   // Ô con của ô đơn giá /kg gộp dọc đã được trải thành khoảng cân: không báo là ô chưa đọc
   const mergedRateChildren = new Set<string>();
   const sortedRows = Object.keys(grid)
@@ -490,6 +492,8 @@ export function extractRateTablesFromSheet(
       for (const rc of sortedRateCols) {
         const parts: string[] = [];
         const ctxParts: string[] = [];
+        // Tiêu đề dài riêng của cột (vd "Nova Scotia (NS), Prince Edward Island (PE), …"): dùng khi cột không còn tên nào khác
+        let longOwnHeader = '';
         if (seg.sectionTitle) ctxParts.push(seg.sectionTitle.toUpperCase());
         for (let hr = headerFloorRow; hr < firstDataRow; hr++) {
           const directVal = grid[hr]?.[rc]?.val?.trim();
@@ -529,6 +533,10 @@ export function extractRateTablesFromSheet(
                 parts.push(firstLine);
               }
             }
+            const ownLine = (rawMulti.split(/\r?\n/)[0] || '').replace(/\s+/g, ' ').trim();
+            if (!longOwnHeader && directVal && spanCols <= 1 && ownLine !== seg.sectionTitle && !isContactOrBannerNoise(ownLine)) {
+              longOwnHeader = ownLine.length > 80 ? `${ownLine.slice(0, 79).trimEnd()}…` : ownLine;
+            }
             continue;
           }
           if (isContactOrBannerNoise(hVal)) continue;
@@ -541,6 +549,7 @@ export function extractRateTablesFromSheet(
         if (parts.length === 0) {
           const goodsTitle = goodsTitleAbove(grid, headerFloorRow, firstDataRow, Math.max(1, wCol - 2), rc);
           if (goodsTitle) parts.push(goodsTitle);
+          else if (longOwnHeader) for (const { rowNum } of weightRows) longTitles.set(`${rowNum}|${rc}`, longOwnHeader);
         }
         if (serviceLabels[rc] && !parts.includes(serviceLabels[rc])) parts.unshift(serviceLabels[rc]);
         if (parts.some((part) => /^Zone \d{1,2}$/.test(part))) {
@@ -800,10 +809,26 @@ export function extractRateTablesFromSheet(
   const repaired = repairRateItems(grid, results);
   diag?.rejectedCells?.push(...repaired.rejected);
   continueZoneRun(repaired.items);
+  renameLongHeaded(repaired.items, longTitles);
   distinguishColumns(grid, mergeGrid, repaired.items);
   // Sheet có cả cột UPS lẫn DHL: hãng của cột lấy theo tên cột, không lấy theo tiêu đề chung của sheet
   for (const item of repaired.items) item.carrierCode = columnCarrier(item.destZone) ?? item.carrierCode;
   return repaired.items;
+}
+
+/**
+ * Cột chỉ có tiêu đề dài (vd "Nova Scotia (NS), Prince Edward Island (PE), …") mang tên "Cột X" qua các bước sửa,
+ * vì các bước đó dựa vào cột không tên để nhận ra phụ phí đặt cạnh hay phần nối tiếp. Cột còn là dòng giá mà
+ * vẫn chưa có tên thì lấy tiêu đề dài làm tên. Tiêu đề nói về phí thì giữ "Cột X": không gọi một khoản phí là tuyến.
+ */
+function renameLongHeaded(items: ExtractedExcelItem[], titles: Map<string, string>): void {
+  for (const item of items) {
+    const letter = /^Cột ([A-Z]+)$/.exec(item.destZone)?.[1];
+    const title = letter ? titles.get(`${item.rowIndex}|${item.colIndex}`) : undefined;
+    if (!title || /^(?:PHỤ\s*)?(?:PHÍ|THU)(?![\p{L}])/iu.test(title.normalize('NFC'))) continue;
+    item.destZone = title;
+    item.serviceName = item.serviceName.replace(`(Cột ${letter})`, `(${title.slice(0, 40).trimEnd()})`);
+  }
 }
 
 const ZONE_ROW_LABEL = /^\s*(?:zones?|vùng)(?![\p{L}])/iu;
