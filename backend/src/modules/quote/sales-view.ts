@@ -57,7 +57,33 @@ const GENERIC_TAIL = /[\s_.,-]+(?:LOGISTICS?|EXPRESS|CARGO|CO\.?|LTD\.?|JSC|COMP
  * Không lấy riêng phần đầu của mã ghép (NAM_DE → NAM, HONG_PHONG → HONG) vì trùng địa danh
  * như "Vân Nam", "Hồng Kông", "Việt Nam".
  */
-export function makeNameScrubber(names: Array<string | null | undefined>): (text: string | null | undefined) => string | null {
+export function makeNameScrubber(
+  names: Array<string | null | undefined>,
+  sheetNames: Array<string | null | undefined> = [],
+): (text: string | null | undefined) => string | null {
+  const hideSheets = makeSheetHider(sheetNames);
+  const hideNames = makeSupplierHider(names);
+  return (text) => (text == null ? null : hideNames(hideSheets(text.normalize('NFC'))));
+}
+
+/**
+ * Tên sheet trong file của nhà cung cấp (vd "Giá KANGO 2026") có thể lộ nguồn giá.
+ * Tên sheet hay là chữ chung ("UPS", "CHINA") nên không thay mọi chỗ, chỉ thay khi câu đang nói về sheet:
+ * `sheet "…"`, `bảng cước "…"`, hoặc chữ Sheet đứng trước đúng một tên sheet có thật.
+ */
+function makeSheetHider(sheetNames: Array<string | null | undefined>): (text: string) => string {
+  const known = [...new Set(sheetNames.map((n) => (n || '').normalize('NFC').trim()).filter((n) => n.length > 0))]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRe);
+  const quoted = /(?:bảng cước|sheet)\s*["“]([^"”]*)["”]/giu;
+  const bare = known.length ? new RegExp(`sheet\\s+(?:${known.join('|')})(?![\\p{L}\\p{N}])`, 'giu') : null;
+  return (text) => {
+    const out = text.replace(quoted, 'bảng giá');
+    return bare ? out.replace(bare, 'bảng giá') : out;
+  };
+}
+
+function makeSupplierHider(names: Array<string | null | undefined>): (text: string) => string {
   const variants = new Set<string>();
   for (const raw of [...names, ...Object.keys(PARTNER_CATALOG), ...Object.values(PARTNER_CATALOG)]) {
     let n = (raw || '').normalize('NFC').trim();
@@ -71,9 +97,9 @@ export function makeNameScrubber(names: Array<string | null | undefined>): (text
   }
   // Tên dài thay trước để "ABC LOGISTICS" không còn sót chữ sau khi thay "ABC"
   const list = [...variants].sort((a, b) => b.length - a.length).map(escapeRe);
-  if (list.length === 0) return (t) => (t == null ? null : t);
+  if (list.length === 0) return (t) => t;
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${list.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
-  return (text) => (text == null ? null : text.normalize('NFC').replace(re, 'nhà cung cấp'));
+  return (text) => text.replace(re, 'nhà cung cấp');
 }
 
 type Scrub = ReturnType<typeof makeNameScrubber>;

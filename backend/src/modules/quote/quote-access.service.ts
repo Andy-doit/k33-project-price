@@ -11,20 +11,21 @@ export class QuoteAccessService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Bộ xóa tên nhà cung cấp, dựng từ mọi mã/tên đại lý có trong DB (nhớ 1 phút) */
+  /** Bộ xóa tên nhà cung cấp và tên sheet trong file của họ, dựng từ DB (nhớ 1 phút) */
   async scrubber(): Promise<ReturnType<typeof makeNameScrubber>> {
     if (this.cached && Date.now() - this.cached.at < CACHE_MS) return this.cached.scrub;
-    const [receipts, items, zones] = await Promise.all([
+    const [receipts, items, zones, sheets] = await Promise.all([
       this.prisma.sourceReceipt.findMany({ select: { partnerId: true, partnerName: true }, distinct: ['partnerId', 'partnerName'] }),
       this.prisma.candidateItem.findMany({ select: { partnerId: true }, distinct: ['partnerId'] }),
       this.prisma.countryZoneMapping.findMany({ select: { partnerId: true }, distinct: ['partnerId'] }),
+      this.prisma.candidateItem.findMany({ select: { sourceSheetName: true }, distinct: ['sourceSheetName'] }),
     ]);
     const names = [
       ...receipts.flatMap((r) => [r.partnerId, r.partnerName]),
       ...items.map((i) => i.partnerId),
       ...zones.map((z) => z.partnerId),
     ];
-    const scrub = makeNameScrubber(names);
+    const scrub = makeNameScrubber(names, sheets.map((s) => s.sourceSheetName));
     this.cached = { at: Date.now(), scrub };
     return scrub;
   }

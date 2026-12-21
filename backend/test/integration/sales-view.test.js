@@ -201,6 +201,17 @@ test('bộ xóa tên nhà cung cấp thay mã, tên đầy đủ, tên bỏ đu�
   assert.equal(scrub('Giá NAM ĐẾ và KANGO'), 'Giá nhà cung cấp và nhà cung cấp');
 });
 
+test('bộ xóa thay tên sheet khi câu nói về sheet, không đụng chữ chung', () => {
+  const { makeNameScrubber } = dist('modules/quote/sales-view');
+  const scrub = makeNameScrubber([PARTNER], ['Giá ZETA 2026', 'UPS', 'Ảnh · CHINA']);
+  assert.equal(scrub('Chưa đủ dữ liệu ở bảng cước "Ảnh · CHINA"'), 'Chưa đủ dữ liệu ở bảng giá');
+  assert.equal(scrub('Sheet "Giá ZETA 2026" thiếu phụ phí'), 'bảng giá thiếu phụ phí');
+  assert.equal(scrub('Sheet UPS chưa có vùng'), 'bảng giá chưa có vùng');
+  assert.equal(scrub('Dịch vụ UPS đi Mỹ'), 'Dịch vụ UPS đi Mỹ');
+  assert.equal(scrub('Sheet UPSX giữ nguyên'), 'Sheet UPSX giữ nguyên');
+  assert.equal(scrub(null), null);
+});
+
 test('dòng đa vùng báo giá được cũng có mã lưu phiếu; dòng không báo giá được thì không', () => {
   const { salesCompareOption, openOptionRef, makeNameScrubber } = dist('modules/quote/sales-view');
   const scrub = makeNameScrubber([PARTNER]);
