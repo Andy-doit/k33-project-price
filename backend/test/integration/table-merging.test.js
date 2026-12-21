@@ -76,6 +76,28 @@ test('bảng mã bưu chính chỉ áp cho đúng mã dịch vụ ghi trên cộ
   assert.deepEqual(guide.map((r) => [r.targetRegion, r.zipcodePattern, r.zoneType]), [['NZ', '0110', 'NIO']]);
 });
 
+test('bảng "ZONE …" không ghi mã dịch vụ là bảng vùng của sheet giá cùng tên, không phải vùng xa', () => {
+  const { extractPostcodeZones } = require('../../src/modules/parser/strategies/excel/postcode-zones');
+  const { zonedColumn, zoneTableServesSheet } = require('../../src/domain/postcode-zone');
+  const toGrid = (cells) => Object.fromEntries(Object.entries(cells).map(([r, row]) => [r, Object.fromEntries(row.map((val, i) => [i + 1, { val, ref: '' }]).filter(([, c]) => c.val !== ''))]));
+  const mel = toGrid({ 1: ['Postcode', 'Khu vực / Bang', 'Zone', 'Postcode', 'Khu vực / Bang', 'Zone'], 2: ['200', 'ANU (ACT)', 'Zone 4', '3000', 'MELBOURNE (VIC)', 'Zone 1'], 3: ['3000', 'Melbourne', 'Zone 1', 'abc', '', 'Zone 9x'] });
+  assert.deepEqual(extractPostcodeZones(mel, 'ZONE ÚC MEL', 'P').map((r) => [r.zipcodePattern, r.zoneType, JSON.parse(r.tiersJson).table]), [
+    ['0200', 'Zone 4', 'ÚC MEL'],
+    ['3000', 'Zone 1', 'ÚC MEL'],
+  ]);
+  const sea = toGrid({ 1: ['ZONE', '', '', 'ZONE CHECK POSTCODE+ TOWN'], 2: ['POST CODE', 'ZONE', '', 'Town', 'Postcode', 'State', 'Deed RF', 'ZONE'], 3: ['3000', 'METRO 1', '', 'LEURA', '2780', 'NSW', 'SYD', 'METRO 2'] });
+  assert.deepEqual(extractPostcodeZones(sea, 'ZONE AUS', 'P').map((r) => [r.zipcodePattern, r.zoneType]), [['3000', 'METRO 1'], ['2780', 'METRO 2']]);
+  assert.deepEqual(extractPostcodeZones(mel, 'VÙNG XA ÚC', 'P'), []);
+  assert.deepEqual(extractPostcodeZones(mel, 'ZONE UK', 'P'), []);
+  assert.equal(zoneTableServesSheet('ZONE ÚC MEL', 'CT ÚC MEL'), true);
+  assert.equal(zoneTableServesSheet('ZONE AUS', 'SEA AUS'), true);
+  assert.equal(zoneTableServesSheet('ZONE AUS', 'AIR AUSTRIA'), false);
+  assert.equal(zoneTableServesSheet('ZONE ÚC MEL', 'CT ÚC SYD'), false);
+  assert.deepEqual(zonedColumn('BAY THẲNG VN -MEL · Zone 1', 'AU'), { region: 'AU', zones: ['Zone 1'], codes: [] });
+  assert.deepEqual(zonedColumn('20-35 Days · METRO 1', 'AU'), { region: 'AU', zones: ['METRO 1'], codes: [] });
+  assert.equal(zonedColumn('20-35 Days', 'AU'), undefined);
+});
+
 test('tuyến châu Âu: cột ghi tên nước phải đúng nước, cột ghi vùng theo bảng vùng cùng sheet', () => {
   const { europeanColumnServes, europeanNames } = require('../../src/domain/europe');
   const de = europeanNames('Đức');

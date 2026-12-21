@@ -3,7 +3,7 @@ import { parseViolationReasons } from '@domain/violation-reasons';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zipNotServedMessage } from '@domain/destination';
 import { europeanColumnServes, europeanNames } from '@domain/europe';
-import { codeSpellings, zonedColumn } from '@domain/postcode-zone';
+import { codeSpellings, zonedColumn, zoneTableServesSheet } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
@@ -888,7 +888,27 @@ export class QuoteService {
         ? { note: `Postcode ${postcode} thuộc ${zones[0]} (${where}).` }
         : { block: `Postcode ${postcode} thuộc ${zones[0]} (${where}), cột giá này là ${column.zones.join(' + ')}.` };
     }
-    return {};
+    // "gửi từ TP.HCM" là nơi gửi, không phải mã dịch vụ: cột có mã thật (AIR-AU…) mà không có bảng cho mã đó thì không đoán
+    if (column.region !== 'AU' || column.codes.some((c) => /^[A-Z]{2,}(?:-[A-Z0-9]{1,6})+$/.test(c))) return {};
+    return this.sheetZone(rate, column.zones, postcode);
+  }
+
+  /** Cột giá không ghi mã dịch vụ: tra bảng "ZONE …" cùng tên với sheet giá ("ZONE ÚC MEL" ↔ "CT ÚC MEL") */
+  private async sheetZone(rate: CandidateItemModel, columnZones: string[], postcode: string): Promise<{ block?: string; note?: string }> {
+    const base = { receiptId: rate.receiptId, ruleCategory: 'ZIP_ZONE_MAP', targetRegion: 'AU', tiersJson: { contains: '"scheme":"SHEET_ZONES"' } };
+    const tables = (await this.prisma.surchargeRule.findMany({ where: base, select: { sourceSheetName: true }, distinct: ['sourceSheetName'] }))
+      .map((t) => t.sourceSheetName)
+      .filter((name): name is string => Boolean(name) && zoneTableServesSheet(name!, rate.provenance.sheetName || ''));
+    if (tables.length === 0) return {};
+    if (tables.length > 1) return { block: `Có ${tables.length} bảng vùng cùng khớp sheet giá này (${tables.join(', ')}), cần chọn bảng đúng.` };
+    const hits = await this.prisma.surchargeRule.findMany({ where: { ...base, sourceSheetName: tables[0], zipcodePattern: postcode } });
+    if (hits.length === 0) return { block: `Postcode ${postcode} không có trong bảng vùng "${tables[0]}", cần hỏi đại lý vùng nào.` };
+    const zones = [...new Set(hits.map((h) => h.zoneType ?? ''))];
+    const where = `sheet "${tables[0]}" dòng ${hits[0].sourceRowIndex}`;
+    if (zones.length > 1) return { block: `Postcode ${postcode} được ghi nhiều vùng (${zones.join(', ')}) ở ${where}, cần hỏi đại lý.` };
+    return columnZones.includes(zones[0])
+      ? { note: `Postcode ${postcode} thuộc ${zones[0]} (${where}).` }
+      : { block: `Postcode ${postcode} thuộc ${zones[0]} (${where}), cột giá này là ${columnZones.join(' + ')}.` };
   }
 
   private async loadRemoteZipContext(

@@ -1,4 +1,5 @@
 import type { ExtractedSurchargeRule } from './types';
+import { zoneLabel, zoneTableLabel } from '../../../../domain/postcode-zone';
 
 type Grid = Record<number, Record<number, { val: string; ref: string }>>;
 
@@ -50,11 +51,11 @@ export function extractPostcodeZones(grid: Grid, sheetName: string, partnerId: s
   const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
   const text = (r: number, c: number) => (grid[r]?.[c]?.val || '').replace(/\s+/g, ' ').trim();
   const headerRow = rows.slice(0, 5).find((r) => /^post\s*code$/i.test(text(r, 1)));
-  if (headerRow === undefined) return [];
+  if (headerRow === undefined) return extractSheetZoneTable(grid, sheetName, partnerId);
   const serviceRow = rows.find(
     (r) => r > headerRow && r <= headerRow + 2 && Object.keys(grid[r]).some((c) => SERVICE_LIST.test(text(r, Number(c)))),
   );
-  if (serviceRow === undefined) return [];
+  if (serviceRow === undefined) return extractSheetZoneTable(grid, sheetName, partnerId);
   const columns = Object.keys(grid[serviceRow]).map(Number).flatMap((col) =>
     SERVICE_LIST.test(text(serviceRow, col)) ? [{ col, services: text(serviceRow, col).split(/\s*,\s*/) }] : [],
   );
@@ -74,6 +75,39 @@ export function extractPostcodeZones(grid: Grid, sheetName: string, partnerId: s
     }
   }
   return rules;
+}
+
+/**
+ * Bảng "ZONE ÚC MEL": các khối "Postcode | Khu vực | Zone" không ghi mã dịch vụ.
+ * Chỉ nhận nhãn vùng rõ ràng (Zone N, METRO N, OTHER, REMOTE); vùng áp cho sheet giá cùng tên (xem zoneTableServesSheet).
+ */
+function extractSheetZoneTable(grid: Grid, sheetName: string, partnerId: string): ExtractedSurchargeRule[] {
+  const label = zoneTableLabel(sheetName);
+  if (!label || !/(?:^|\s)(?:ÚC|UC|AUS|AU|AUSTRALIA)(?:\s|$)/.test(label)) return [];
+  const rows = Object.keys(grid).map(Number).sort((a, b) => a - b);
+  const text = (r: number, c: number) => (grid[r]?.[c]?.val || '').replace(/\s+/g, ' ').trim();
+  for (const header of rows.slice(0, 5)) {
+    const cols = Object.keys(grid[header]).map(Number).sort((a, b) => a - b);
+    const postcodeCols = cols.filter((c) => /^post\s*code$/i.test(text(header, c)));
+    const pairs = postcodeCols.flatMap((postcodeCol, i) => {
+      const next = postcodeCols[i + 1] ?? Infinity;
+      const zoneCol = cols.find((c) => c > postcodeCol && c < next && /^zone$/i.test(text(header, c)));
+      return zoneCol === undefined ? [] : [{ postcodeCol, zoneCol }];
+    });
+    if (pairs.length === 0) continue;
+    const seen = new Set<string>();
+    const rules = rows.filter((r) => r > header).flatMap((r) =>
+      pairs.flatMap(({ postcodeCol, zoneCol }) => {
+        const postcode = text(r, postcodeCol);
+        const zone = zoneLabel(text(r, zoneCol));
+        if (!/^\d{3,4}$/.test(postcode) || !zone || seen.has(`${postcode}|${zone}`)) return [];
+        seen.add(`${postcode}|${zone}`);
+        return [rule(partnerId, 'AU', postcode, zone, { scheme: 'SHEET_ZONES', table: label }, sheetName, r)];
+      }),
+    );
+    if (rules.length > 0) return rules;
+  }
+  return [];
 }
 
 /**
