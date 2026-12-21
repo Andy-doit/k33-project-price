@@ -43,6 +43,16 @@ interface CompareQuotesTabProps {
 
 const sizeText = (v: number | null) => (v ? String(v) : '');
 
+/**
+ * Tên lựa chọn. Cột giá mà file không ghi tiêu đề mang tên tạm "Cột Q": nói rõ là chưa rõ tên tuyến,
+ * kẻo người báo giá tưởng đó là tên dịch vụ. Tên sheet chỉ hiện cho người được xem nguồn.
+ */
+const optionTitle = (opt: CompareQuoteOption, showInternal: boolean) => {
+  const col = /^Cột ([A-Z]+)$/.exec(opt.dest_zone ?? '')?.[1];
+  if (!col) return opt.dest_zone || opt.service_name;
+  return showInternal && opt.sheet_name ? `${opt.sheet_name} · cột ${col} (file không ghi tên)` : `Chưa rõ tên tuyến (cột ${col})`;
+};
+
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
 /** Khóa của một lựa chọn: mã lựa chọn (người không xem giá vốn) hoặc mã dịch vụ */
@@ -522,7 +532,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                   <div className="min-w-0">
                     <div className="font-semibold text-slate-800">
                       {opt.is_quotable && <span className="mr-1 tabular-nums text-slate-500">#{idx + 1}</span>}
-                      {opt.dest_zone || opt.service_name}
+                      {optionTitle(opt, showInternal)}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {formatRegionName(opt.region)}
@@ -598,7 +608,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                       </Table.Cell>
                       )}
                       <Table.Cell>
-                        <div className="font-semibold text-slate-800">{opt.dest_zone || opt.service_name}</div>
+                        <div className="font-semibold text-slate-800">{optionTitle(opt, showInternal)}</div>
                         <div className="text-[11px] text-slate-500">
                           {formatRegionName(opt.region)}
                           {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''}
