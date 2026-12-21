@@ -72,3 +72,25 @@ test('giá bất thường chưa xác nhận thì không chốt duyệt được
   await service.setFindingReviews('b3', [key], true);
   assert.equal((await service.approveBatch('b3')).status, 'APPROVED');
 });
+
+test('"Đúng như file" ở ô nặng hơn mà rẻ hơn: báo giá dùng giá file; bỏ xác nhận thì quay lại giá sàn', async () => {
+  await prisma.candidateBatch.create({ data: { id: 'b4', receiptId: 'r1', batchCode: 'B4', totalRowsExtracted: 1, parserVersion: encodeParserMeta({ ingestionMode: 'RULE_ONLY_NO_AI', aiUsed: false, aiStatus: 'MISSING_KEY', validatorFindings: [finding] }) } });
+  await prisma.candidateItem.create({ data: {
+    id: 'b4-i1', batchId: 'b4', rowSequence: 1, partnerId: 'p', serviceCode: 'S', serviceName: 'S', serviceType: 'FLAT', regionCode: 'USA',
+    destZone: 'US', weightFrom: 22, weightTo: 22, rateUnit: 'PER_SHIPMENT', baseRate: 6000, currency: 'VND', vatStatus: 'INCLUDED', fuelStatus: 'INCLUDED',
+    sourceSheetIndex: 0, sourceSheetName: 'AIR', sourceCellAddress: 'F36', sourceRowIndex: 36, sourceColIndex: 6,
+    footnoteText: 'Ghi chú [PRICE_FLOOR:9000|PREV:F35]', ruleViolationReasons: JSON.stringify(['UNKNOWN_VAT', 'PRICE_DROP_FLOOR_9000']),
+  } });
+  const item = () => prisma.candidateItem.findUnique({ where: { id: 'b4-i1' } });
+  const { filePriceAccepted } = dist('domain/price-floor');
+  await service.setFindingReviews('b4', [key], true);
+  let row = await item();
+  assert.equal(row.footnoteText, 'Ghi chú [PRICE_FLOOR_OK:9000|PREV:F35]');
+  assert.equal(filePriceAccepted(row.footnoteText), true);
+  assert.deepEqual(JSON.parse(row.ruleViolationReasons), ['UNKNOWN_VAT']);
+  await service.setFindingReviews('b4', [key], false);
+  row = await item();
+  assert.equal(row.footnoteText, 'Ghi chú [PRICE_FLOOR:9000|PREV:F35]');
+  assert.equal(filePriceAccepted(row.footnoteText), false);
+  assert.deepEqual(JSON.parse(row.ruleViolationReasons), ['UNKNOWN_VAT', 'PRICE_DROP_FLOOR_9000']);
+});

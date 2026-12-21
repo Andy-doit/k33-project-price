@@ -65,8 +65,8 @@ export function FindingsCard({ batchId, findings, partnerName, onShowSheet, onOp
       </p>
       {groups.some((g) => g.code === 'PRICE_DROP') && (
         <p className="max-w-[80ch] text-xs text-slate-700">
-          Ô nặng hơn mà rẻ hơn: báo giá đang tạm dùng giá của mốc nhẹ hơn (cột &quot;Báo giá dùng&quot;) để không báo dưới giá vốn. Đúng như
-          file thì bấm xác nhận; nghi đại lý gõ nhầm thì chép câu hỏi gửi họ. Bảng chỉ duyệt được khi mọi ô đã xác nhận hoặc đã sửa.
+          Ô nặng hơn mà rẻ hơn: báo giá đang tạm dùng giá của mốc nhẹ hơn (cột &quot;Báo giá dùng&quot;) để không báo dưới giá vốn. Bấm
+          &quot;Đúng như file&quot; thì báo giá dùng đúng giá trong file; nghi đại lý gõ nhầm thì chép câu hỏi gửi họ. Bảng chỉ duyệt được khi mọi ô đã xác nhận hoặc đã sửa.
         </p>
       )}
       <ul className="space-y-3">

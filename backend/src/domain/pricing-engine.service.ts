@@ -1,3 +1,4 @@
+import { filePriceAccepted } from './price-floor';
 import { EXCLUDED_FEES } from './quote-coverage';
 import { cheaperNextBand } from './break-weight';
 import { reducedVatExpired, REDUCED_VAT_EXPIRED_REASON } from './vat-policy';
@@ -307,6 +308,8 @@ export class DomainPricingEngine {
     let priceFloorAppliedNote = '';
     if (stepFirst) {
       // Giá cộng dồn từ hai ô: không áp sàn hay so bậc cân
+    } else if (!isPerKg && filePriceAccepted(rateFootnote)) {
+      // Ops đã xác nhận ô rẻ hơn mốc nhẹ là đúng như file: dùng đúng giá file
     } else if (!isPerKg) {
       const lowerBandMax = kgRates
         .filter((r) => r.rateUnit === 'PER_SHIPMENT' && r.weightTo < selectedRate!.weightTo)

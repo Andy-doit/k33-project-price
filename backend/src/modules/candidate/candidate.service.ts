@@ -1,3 +1,6 @@
+import type { Prisma } from '@prisma/client';
+import { floorReasons, markFilePrice } from '@domain/price-floor';
+import { parseViolationReasons } from '@domain/violation-reasons';
 import { assertIsoDate } from '@domain/iso-date';
 import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, type ReplaceCandidate } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
@@ -890,8 +893,35 @@ export class CandidateService {
           })),
         });
       }
+      await this.applyPriceDropReviews(tx, batchId, unique, done);
       return { updated: unique.length, done };
     });
+  }
+
+  /** Xác nhận ô "nặng hơn mà rẻ hơn" đúng như file: báo giá dùng giá file thay vì giá sàn; bỏ xác nhận thì quay lại giá sàn. */
+  private async applyPriceDropReviews(tx: Prisma.TransactionClient, batchId: string, keys: string[], accept: boolean) {
+    const cells = keys.flatMap((key) => {
+      try {
+        const [code, sheetName, cellAddress] = JSON.parse(key) as string[];
+        return code === 'PRICE_DROP' && cellAddress ? [{ sourceSheetName: sheetName, sourceCellAddress: cellAddress }] : [];
+      } catch {
+        return [];
+      }
+    });
+    if (cells.length === 0) return;
+    const items = await tx.candidateItem.findMany({
+      where: { batchId, OR: cells },
+      select: { id: true, footnoteText: true, ruleViolationReasons: true },
+    });
+    for (const item of items) {
+      const footnoteText = markFilePrice(item.footnoteText, accept);
+      if (footnoteText === item.footnoteText) continue;
+      const reasons = floorReasons(parseViolationReasons(item.ruleViolationReasons), footnoteText);
+      await tx.candidateItem.update({
+        where: { id: item.id },
+        data: { footnoteText, ruleViolationReasons: reasons.length ? JSON.stringify(reasons) : null },
+      });
+    }
   }
 
   /**
