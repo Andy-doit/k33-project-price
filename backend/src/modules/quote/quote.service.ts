@@ -2104,6 +2104,8 @@ export class QuoteService {
       is_preview: isPreview,
       partner_id: r.partnerId,
       service_code: r.serviceCode,
+      // Tên dịch vụ như trong bảng giá (phần tử cuối của serviceTexts), để màn nội bộ không phải hiện mã
+      service_name: serviceTexts.at(-1) ?? null,
       region: r.region,
       actual_weight_kg: r.actualWeightKg,
       chargeable_weight_kg: r.chargeableWeightKg,

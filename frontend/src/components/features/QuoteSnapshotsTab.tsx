@@ -151,11 +151,11 @@ export function QuoteSnapshotsTab({
                       <div className="font-semibold text-slate-800">
                         {s.customer_view
                           ? [s.customer_view.service_name, s.customer_view.delivery_time].filter(Boolean).join(' · ')
-                          : s.service_code ?? formatRegionName(s.region)}
+                          : s.service_name ?? formatRegionName(s.region)}
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {s.customer_view?.destination_country || formatRegionName(s.region)}
-                        {s.customer_view && s.service_code && <span className="font-mono"> · {s.service_code}</span>}
+                        {s.service_code && <span className="font-mono"> · {s.service_code}</span>}
                       </div>
                     </Table.Cell>
                     <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
@@ -207,7 +207,7 @@ export function QuoteSnapshotsTab({
 
       {/* Printable Snapshot Modal */}
       {activeSnap && (
-        <Modal onClose={() => setActiveSnap(null)} className="print-sheet max-w-2xl space-y-5">
+        <Modal onClose={() => setActiveSnap(null)} className="print-sheet max-w-2xl space-y-5 overflow-x-hidden">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <QuoteLetterhead doc={doc} />

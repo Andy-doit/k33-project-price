@@ -598,6 +598,8 @@ export interface QuoteSnapshotItem {
   id: string;
   snapshot_code: string;
   partner_id?: string;
+  /** Tên dịch vụ như trong bảng giá; chỉ màn nội bộ có (Sales không nhận) */
+  service_name?: string | null;
   service_code?: string;
   region: string;
   actual_weight_kg: number;
