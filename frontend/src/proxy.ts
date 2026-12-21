@@ -36,7 +36,7 @@ export function isPublicPath(pathname: string): boolean {
   return /^\/q\/[A-Za-z0-9_-]+\/?$/.test(pathname) || /^\/api\/v1\/public\/quotes\/[A-Za-z0-9_-]+$/.test(pathname);
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next();
   const expected = process.env.SITE_PASSWORD?.trim();
   if (!expected) return NextResponse.next();

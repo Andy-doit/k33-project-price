@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-export default function PublicQuotePage({ params }: { params: { token: string } }) {
-  return <PublicQuote token={params.token} />;
+export default async function PublicQuotePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  return <PublicQuote token={token} />;
 }

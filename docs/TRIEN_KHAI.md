@@ -8,7 +8,7 @@ Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng
 |---|---|
 | VPS Linux (Ubuntu 22.04 trở lên) có quyền SSH | Hosting chỉ chạy PHP thì **không chạy được** app này |
 | RAM 2 GB trở lên, ổ trống 10 GB | Bản build của frontend tốn RAM |
-| Node.js 20 trở lên, `git`, `nginx`, `pm2` | `npm i -g pm2` |
+| Node.js 22 LTS (tối thiểu 20.9), `git`, `nginx`, `pm2` | `npm i -g pm2` |
 | Một tên miền con trỏ về IP của server | Ví dụ `gia.k33.com.vn` |
 
 Hosting cPanel có mục "Setup Node.js App" vẫn có thể chạy được, nhưng phải cài theo cách riêng của cPanel. Khi đó hãy báo lại để có hướng dẫn riêng.

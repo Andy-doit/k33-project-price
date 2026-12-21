@@ -9,7 +9,7 @@ Nạp file bảng giá của nhà cung cấp vận chuyển quốc tế → hệ
 
 ## Chạy trên máy mới
 
-Cần Node.js 20 trở lên.
+Cần Node.js 22 LTS (tối thiểu 20.9).
 
 ```bash
 # Backend (http://127.0.0.1:3001, tài liệu API: /api/docs, bản production tắt)
