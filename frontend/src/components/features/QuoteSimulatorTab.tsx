@@ -978,17 +978,20 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                           b.amount > 0,
                       )
                       .reduce((s, b) => s + b.amount, 0);
-                    const markupAmt =
-                      quoteResult.sell_price &&
-                      quoteResult.level3_final_allin &&
-                      quoteResult.sell_price > quoteResult.level3_final_allin
-                        ? quoteResult.sell_price - quoteResult.level3_final_allin
+                    const allin = quoteResult.level3_final_allin ?? 0;
+                    const gap =
+                      quoteResult.sell_price && allin > 0 && quoteResult.sell_price > allin
+                        ? quoteResult.sell_price - allin
                         : 0;
+                    // Giá bán = All-in đã gồm VAT × (1 + lãi%): trong phần chênh có cả VAT trên tiền lãi,
+                    // nên tách ra để "Biên lãi" chỉ là tiền lãi thật (chưa VAT).
+                    const markupAmt = allin > 0 ? Math.round((gap * (allin - vatAmt)) / allin) : 0;
+                    const vatTotal = vatAmt + (gap - markupAmt);
                     const segments = [
                       { label: 'Cước cơ bản', amount: baseAmt, color: 'bg-sky-600', dot: 'bg-sky-600' },
                       { label: 'PPXD', amount: fuelAmt, color: 'bg-amber-500', dot: 'bg-amber-500' },
                       { label: 'Phụ phí', amount: feeAmt, color: 'bg-violet-600', dot: 'bg-violet-600' },
-                      { label: 'Thuế VAT', amount: vatAmt, color: 'bg-pink-600', dot: 'bg-pink-600' },
+                      { label: 'Thuế VAT', amount: vatTotal, color: 'bg-pink-600', dot: 'bg-pink-600' },
                       { label: 'Biên lãi', amount: markupAmt, color: 'bg-emerald-600', dot: 'bg-emerald-600' },
                     ].filter((seg) => seg.amount > 0);
                     const totalSum = segments.reduce((s, seg) => s + seg.amount, 0);
