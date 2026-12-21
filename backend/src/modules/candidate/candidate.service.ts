@@ -25,7 +25,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { assertUnchanged, ExpectedItemValues } from './expected-values';
 
 export interface EditCandidateItemInput {

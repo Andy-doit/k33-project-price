@@ -5,7 +5,7 @@ import { SkillSheetOverride, SkillDefaults, SkillSurchargeTemplate, SuggestedOpt
 import { learnedAnswer, unanimous } from './clarification-sync';
 import { remoteGroupKeys, ruleMemoryKey } from '../rule-memory';
 import { answerMemoryKey } from '../answer-memory';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 
 export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: string, createdBy = 'Ops Manager') {
   const batch = await ctx.prisma.candidateBatch.findUnique({

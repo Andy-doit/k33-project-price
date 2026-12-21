@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { createHash, randomBytes } from 'crypto';
-import { v4 as uuidv4 } from 'uuid';
+import { createHash, randomBytes, randomUUID as uuidv4 } from 'crypto';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { hashPassword, passwordProblem, verifyPassword } from './password';
 import { ROLES, type AuthUser, type Role } from './roles';

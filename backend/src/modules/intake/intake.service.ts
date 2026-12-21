@@ -50,7 +50,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
 import { XMLParser } from 'fast-xml-parser';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 
 /** Đọc lúc chạy để test trỏ được sang thư mục tạm. */
 export const storageDir = () => process.env.K33_STORAGE_DIR || path.resolve(__dirname, '..', '..', '..', '..', 'storage', 'raw');

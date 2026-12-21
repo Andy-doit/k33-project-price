@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { perBillLimitKg, SPLIT_BILLS } from '@domain/file-limits';
 import { MAX_PROVISIONAL } from '@domain/remote-zip-duplicate';
 import { SuggestedOption } from '../skill.types';

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { SettingsService } from '@modules/settings/settings.service';
 import { vnToday } from './customer-message';

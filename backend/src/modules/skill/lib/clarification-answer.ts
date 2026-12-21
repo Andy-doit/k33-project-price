@@ -1,6 +1,6 @@
 import { assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { vnShortTime } from '../../candidate/expected-values';
 import { safeJsonParse } from './shared';

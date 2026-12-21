@@ -1,7 +1,7 @@
 import { assertPlausibleRate } from '@domain/fx-sanity';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 
 @Injectable()
 export class CatalogService {

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 
 export const MAX_MARKUP_PERCENT = 300;

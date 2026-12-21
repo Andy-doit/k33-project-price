@@ -9,7 +9,7 @@ import { decodeParserMeta } from '@modules/intake/intake.service';
 import { FUEL_HOLD_VALUE, VAT_HOLD_VALUE } from '@domain/fuel-hold';
 import { isUnreviewedRule } from '@domain/rule-review';
 import { isRequiredQuestion } from '@domain/required-question';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 
 export function computeViolationReasons(
   fuelStatus: string,

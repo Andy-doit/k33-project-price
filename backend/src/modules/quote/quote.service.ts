@@ -13,7 +13,7 @@ import {
   buildRemoteZipLookupKeys,
   resolvePostalRegion,
 } from '@domain/pricing-engine.service';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { applySheetFixedFx } from '@domain/sheet-fx';
 import { buildCustomerView, filterByAskedGoods, isLocalDelivery } from './customer-view';
