@@ -15,8 +15,12 @@ import {
   useUpsertFxRateMutation,
   useSimulateQuoteMutation,
   useSmartQueryQuotesMutation,
+  usePricingPolicies,
+  policyPercentFor,
 } from '@/hooks/usePricingQueries';
-import { MarkupControl } from '@/components/primitives/MarkupControl';
+import { useCustomers } from '@/hooks/useCustomers';
+import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
+import { useMe } from '@/hooks/useAuth';
 import { formatRegionName } from '@/lib/labels';
 import type { QuoteResult, ToastNotice } from '@/types/pricing';
 
@@ -66,7 +70,16 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const [packageCountInput, setPackageCountInput] = useState<string>('');
   const [destinationZip, setDestinationZip] = useState<string>('');
   const [shipDate, setShipDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [markupPercent, setMarkupPercent] = useState<number>(0);
+  /** '' = khách lẻ */
+  const [customerId, setCustomerId] = useState<string>('');
+  const { data: customers = [] } = useCustomers();
+  const { data: policyTiers } = usePricingPolicies();
+  /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của khách và tuyến */
+  const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
+  const seesCost = useMe().data?.sees_cost ?? false;
+  const policyPercent = policyPercentFor(policyTiers, selectedRegion || null, customerId || null);
+  // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
+  const markupPercent = chosenMarkup ?? policyPercent ?? 0;
   const [requireVat, setRequireVat] = useState<boolean>(true);
   const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
 
@@ -223,7 +236,8 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
         ship_date: shipDate || undefined,
         country: (override?.country ?? countryHint).trim() || undefined,
         batch_id: draftBatchId || undefined,
-        markup_percent: markupPercent,
+        ...(chosenMarkup === null ? {} : { markup_percent: chosenMarkup }),
+        ...(customerId ? { customer_id: customerId } : {}),
       });
       setQuoteResult(result);
     } catch (err) {
@@ -454,6 +468,23 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                   )}
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-full sm:w-80">
+                <label htmlFor="quote-customer" className="font-bold text-slate-700 block mb-1">
+                  Khách hàng:
+                </label>
+                <Select id="quote-customer" value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-full">
+                  <option value="">Khách lẻ (chưa chọn khách)</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.code}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <p className="pb-2 text-[11px] text-slate-500">Chọn khách để áp mức lời riêng của khách và lưu phiếu vào lịch sử của khách đó.</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -776,11 +807,10 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                   Xuất hóa đơn VAT
                 </label>
               </div>
-              <MarkupControl
-                id="quote-markup"
-                value={markupPercent}
-                onChange={setMarkupPercent}
-              />
+              <div className="flex flex-col items-end gap-1">
+                <MarkupControl id="quote-markup" value={markupPercent} onChange={setChosenMarkup} />
+                <MarkupPolicyNote policyPercent={policyPercent} restricted={!seesCost} chosen={markupPercent} />
+              </div>
             </div>
 
             <Button variant="primary"
