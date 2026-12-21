@@ -7,7 +7,7 @@ import { CurrentUser } from '@modules/auth/current-user.decorator';
 import { makeNameScrubber, salesCommodities } from '@modules/quote/sales-view';
 
 export class CreateFuelSurchargeDto {
-  @ApiProperty({ example: 'NAM_DE' })
+  @ApiProperty({ example: 'PARTNER_A' })
   @IsString()
   @IsNotEmpty()
   partner_id: string;

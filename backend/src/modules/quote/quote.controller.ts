@@ -24,13 +24,13 @@ export class SimulateQuoteDto {
   @IsString()
   request_id?: string;
 
-  @ApiProperty({ required: false, example: 'NAM_DE' })
+  @ApiProperty({ required: false, example: 'PARTNER_A' })
   @IsOptional()
   @IsString()
   partner_id?: string;
 
   /** Người xem được giá vốn gửi mã dịch vụ + tuyến; người không xem được gửi option_ref lấy từ kết quả so sánh */
-  @ApiProperty({ required: false, example: 'ND_AIR_USA_CALI' })
+  @ApiProperty({ required: false, example: 'PARTNER_A_AIR_US' })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
