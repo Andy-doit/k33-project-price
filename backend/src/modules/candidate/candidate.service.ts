@@ -1,5 +1,5 @@
 import { assertIsoDate } from '@domain/iso-date';
-import { activeSiblings, ReplaceMode } from './replace-scope';
+import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, type ReplaceCandidate } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
@@ -628,7 +628,8 @@ export class CandidateService {
     const batch = await this.prisma.candidateBatch.findUnique({ where: { id }, include: { receipt: true } });
     if (!batch) throw new NotFoundException('Không tìm thấy đợt bóc tách!');
     const { same, other } = await activeSiblings(this.prisma, id, batch.receipt?.partnerId || '');
-    return { same: same.map((b) => b.sourceFilename), other: other.map((b) => b.sourceFilename) };
+    const file = (b: ReplaceCandidate) => ({ name: b.sourceFilename, effective_from: b.effectiveFrom, lost_sheets: b.lostSheets });
+    return { effective_from: batch.effectiveFrom ?? null, same: same.map(file), other: other.map(file) };
   }
 
   /**
@@ -703,6 +704,9 @@ export class CandidateService {
         : { same: [], other: [] };
       const replaced = replaceMode === 'REPLACE_ALL' ? [...siblings.same, ...siblings.other] : siblings.same;
       const replacedIds = replaced.map((b) => b.id);
+      // Nạp nhầm file cũ sau file mới: không để giá cũ âm thầm thay giá đang dùng
+      const newer = newerThan(replaced, effectiveFrom);
+      if (newer.length > 0) throw new ConflictException(olderFileMessage(newer, effectiveFrom));
 
       if (replacedIds.length > 0) {
         if (isScheduledFuture) {

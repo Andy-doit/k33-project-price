@@ -9,6 +9,23 @@ export interface ReplaceCandidate {
   id: string;
   receiptId: string | null;
   sourceFilename: string;
+  effectiveFrom: string | null;
+  /** Sheet giá của bảng này mà bảng mới không có: thay bảng này là mất các dịch vụ đó */
+  lostSheets: string[];
+}
+
+/** Bảng đang dùng có ngày hiệu lực sau bảng sắp áp dụng: thay thì đưa giá cũ hơn vào dùng */
+export function newerThan(replaced: ReplaceCandidate[], effectiveFrom: string): ReplaceCandidate[] {
+  return replaced.filter((b) => Boolean(b.effectiveFrom) && b.effectiveFrom! > effectiveFrom);
+}
+
+const viDate = (iso: string) => iso.split('-').reverse().join('/');
+
+export function olderFileMessage(newer: ReplaceCandidate[], effectiveFrom: string): string {
+  const latest = newer.map((b) => b.effectiveFrom!).sort().pop()!;
+  const names = newer.map((b) => `"${b.sourceFilename}" (từ ${viDate(b.effectiveFrom!)})`).join(', ');
+  return `File đang dùng ${names} có ngày hiệu lực sau file này (từ ${viDate(effectiveFrom)}). Áp dụng sẽ đưa giá cũ hơn vào thay giá mới. ` +
+    `Nếu đúng là muốn quay lại bảng này, sửa ngày bắt đầu hiệu lực thành từ ${viDate(latest)} trở đi rồi áp dụng.`;
 }
 
 /** Chia các bảng đang áp dụng của cùng đại lý thành "cùng dịch vụ" và "khác dịch vụ" so với bảng mới. */
@@ -30,8 +47,16 @@ export async function activeSiblings(
   const same: ReplaceCandidate[] = [];
   const other: ReplaceCandidate[] = [];
   for (const batch of actives) {
-    const entry = { id: batch.id, receiptId: batch.receiptId, sourceFilename: batch.receipt?.sourceFilename || batch.batchCode };
-    (sameService(mine, scopes.get(batch.id)!) ? same : other).push(entry);
+    const theirs = scopes.get(batch.id)!;
+    const lostSheets = [...theirs.sheets].filter((s) => !mine.sheets.has(s)).map((s) => theirs.names.get(s) || s);
+    const entry = {
+      id: batch.id,
+      receiptId: batch.receiptId,
+      sourceFilename: batch.receipt?.sourceFilename || batch.batchCode,
+      effectiveFrom: batch.effectiveFrom ?? null,
+      lostSheets,
+    };
+    (sameService(mine, theirs) ? same : other).push(entry);
   }
   return { same, other };
 }

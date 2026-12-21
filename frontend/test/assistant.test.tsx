@@ -151,7 +151,7 @@ describe('duyệt trong hội thoại', () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (!init?.method || init.method === 'GET') {
-        if (url.includes('replace-preview')) return new Response(JSON.stringify({ same: ['B-1'], other: [] }));
+        if (url.includes('replace-preview')) return new Response(JSON.stringify({ effective_from: null, same: [{ name: 'B-1', effective_from: null, lost_sheets: [] }], other: [] }));
         return new Response(JSON.stringify({ mandatory_surcharges: [{ rule_status: 'HOLD' }] }));
       }
       const body = JSON.parse(String(init.body));

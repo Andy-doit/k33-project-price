@@ -1269,12 +1269,40 @@ test('thay bảng cũ cùng dịch vụ: file khác dịch vụ của cùng đ�
   const epacket = await make('ACTIVE', 'LOG_US Epacket');
   const oldParcel = await make('ACTIVE', 'LOG_US');
   const newParcel = await make('APPROVED', 'LOG_US');
-  assert.deepEqual(await candidate.replacePreview(newParcel), { same: ['LOG_US.xlsx'], other: ['LOG_US Epacket.xlsx'] });
+  const preview = await candidate.replacePreview(newParcel);
+  assert.deepEqual([preview.same.map((f) => f.name), preview.other.map((f) => f.name)], [['LOG_US.xlsx'], ['LOG_US Epacket.xlsx']]);
   await candidate.activateBatch(newParcel, 'QA');
   const status = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
   assert.deepEqual([await status(epacket), await status(oldParcel), await status(newParcel)], ['ACTIVE', 'SUPERSEDED', 'ACTIVE']);
   const rules = async (receiptId) => (await prisma.surchargeRule.findMany({ where: { receiptId } })).map((r) => r.ruleStatus);
   assert.deepEqual([await rules(epacket), await rules(oldParcel)], [['ACTIVE'], ['SUPERSEDED']]);
+});
+
+test('nạp lại file cũ sau file mới: không cho giá cũ thay giá đang dùng; báo sheet sẽ mất', async () => {
+  const partner = randomUUID();
+  const make = async (status, name, sheets, effectiveFrom) => {
+    const id = await seedBatch(status);
+    await prisma.candidateBatch.update({ where: { id }, data: { effectiveFrom } });
+    await prisma.sourceReceipt.update({ where: { id }, data: { partnerId: partner, sourceFilename: name } });
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: sheets[0] } });
+    for (const [i, sheet] of sheets.slice(1).entries()) {
+      const item = await prisma.candidateItem.findFirst({ where: { batchId: id } });
+      await prisma.candidateItem.create({ data: { ...item, id: randomUUID(), rowSequence: i + 2, sourceSheetName: sheet } });
+    }
+    return id;
+  };
+  const nov = await make('ACTIVE', 'PARCEL NOV 30.xlsx', ['PARCEL', 'SEA ÚC'], '2026-11-30');
+  const oct = await make('APPROVED', 'PARCEL OCT 05.xlsx', ['PARCEL'], '2026-10-05');
+  const preview = await candidate.replacePreview(oct);
+  assert.deepEqual(preview.same, [{ name: 'PARCEL NOV 30.xlsx', effective_from: '2026-11-30', lost_sheets: ['SEA ÚC'] }]);
+  assert.equal(preview.effective_from, '2026-10-05');
+  await assert.rejects(candidate.activateBatch(oct, 'QA'), /PARCEL NOV 30\.xlsx.*30\/11\/2026.*sửa ngày bắt đầu hiệu lực thành từ 30\/11\/2026/s);
+  const status = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
+  assert.deepEqual([await status(nov), await status(oct)], ['ACTIVE', 'APPROVED']);
+  // Cố ý quay lại bảng cũ: đặt ngày hiệu lực từ hôm nay thì được
+  const today = new Date().toISOString().slice(0, 10);
+  await candidate.activateBatch(oct, 'QA', 'REPLACE_SAME', today);
+  assert.deepEqual([await status(nov), await status(oct)], ['SUPERSEDED', 'ACTIVE']);
 });
 
 test('ô chưa đọc mà cần dùng: không chặn duyệt, báo giá nhắc; đổi ý thì bỏ khoản đó', async () => {

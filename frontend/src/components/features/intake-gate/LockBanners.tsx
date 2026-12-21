@@ -49,7 +49,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
                   <option value="KEEP_OLD">Giữ song song bản cũ</option>
                 </Select>
               </div>
-              {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
+              {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} effectiveFrom={effectiveFrom} />}
               <ReviewerFields name={reviewerName} onNameChange={setReviewerName} className="bg-white/80 rounded-lg border border-blue-200 px-2.5 py-1.5" />
               {confirmAction === 'ACTIVATE' ? (
                 <div className="flex items-center gap-2 bg-white border border-blue-300 px-3 py-1.5 rounded-lg">

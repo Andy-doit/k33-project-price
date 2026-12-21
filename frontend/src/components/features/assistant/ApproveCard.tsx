@@ -22,7 +22,7 @@ interface Props {
 
 /**
  * Duyệt và áp dụng trong một bước: ghi tên người duyệt, cam kết, rồi máy chủ kiểm lại toàn bộ điều kiện.
- * Duyệt xong mà áp dụng lỗi thì bảng ở trạng thái "đã duyệt", bấm lại để áp dụng.
+ * Duyệt xong mà áp dụng lỗi thì bảng ở trạng thái "đã duyệt": sửa ngày hoặc cách thay rồi bấm lại để áp dụng.
  */
 export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   const approve = useApproveBatchMutation();
@@ -83,8 +83,8 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
         <p className="text-xs text-slate-600">Khoản giữ lại và phụ phí chưa duyệt sẽ không được cộng vào giá. Muốn duyệt thì mở màn chi tiết.</p>
       )}
 
-      {!approved && (
-        <>
+      {/* Đã duyệt mà áp dụng bị chặn (vd. file đang dùng mới hơn): vẫn phải sửa được ngày và cách thay */}
+      <>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-xs text-slate-700">
               <span>Áp dụng từ (trống = hôm nay){from && <span className="font-semibold tabular-nums text-slate-900"> · {formatPlainDate(from)}</span>}</span>
@@ -108,9 +108,8 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
               <option value="KEEP_OLD">Giữ song song bảng cũ</option>
             </Select>
           </label>
-          <ReplaceWarning batchId={summary.batch_id} mode={mode} />
-        </>
-      )}
+          <ReplaceWarning batchId={summary.batch_id} mode={mode} effectiveFrom={from} />
+      </>
 
       <ReviewerFields name={reviewer} onNameChange={setReviewer} agreed={agreed} onAgreedChange={setAgreed} />
       <Button variant="success" size="3" type="button" disabled={!canSubmit} onClick={() => void run()}>

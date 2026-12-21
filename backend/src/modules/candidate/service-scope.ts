@@ -9,6 +9,8 @@ import { originOf, type Origin } from '@domain/origin';
  */
 export interface ServiceScope {
   sheets: Set<string>;
+  /** Tên sheet như file ghi, theo khóa trong sheets: để báo cho người dùng */
+  names: Map<string, string>;
   origin: Origin | null;
 }
 
@@ -28,7 +30,7 @@ export async function serviceScopes(
   batches: Array<{ id: string; sourceFilename: string | null | undefined }>,
 ): Promise<Map<string, ServiceScope>> {
   const scopes = new Map<string, ServiceScope>(
-    batches.map((b) => [b.id, { sheets: new Set<string>(), origin: originOf(b.sourceFilename) }]),
+    batches.map((b) => [b.id, { sheets: new Set<string>(), names: new Map<string, string>(), origin: originOf(b.sourceFilename) }]),
   );
   if (batches.length === 0) return scopes;
   // groupBy chạy GROUP BY trong SQLite; distinct của Prisma tải hết dòng giá lên rồi mới lọc
@@ -36,6 +38,11 @@ export async function serviceScopes(
     by: ['batchId', 'sourceSheetName'],
     where: { batchId: { in: batches.map((b) => b.id) } },
   });
-  for (const row of rows) scopes.get(row.batchId)?.sheets.add(sheetKey(row.sourceSheetName || ''));
+  for (const row of rows) {
+    const scope = scopes.get(row.batchId);
+    const key = sheetKey(row.sourceSheetName || '');
+    scope?.sheets.add(key);
+    if (scope && !scope.names.has(key)) scope.names.set(key, (row.sourceSheetName || '').trim());
+  }
   return scopes;
 }

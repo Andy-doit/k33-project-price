@@ -180,7 +180,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
               <option value="REPLACE_ALL">Thay mọi bảng của đại lý này</option>
               <option value="KEEP_OLD">Giữ song song bảng giá cũ</option>
             </Select>
-            {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} />}
+            {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} effectiveFrom={effectiveFrom} />}
 
             <ReviewerFields name={reviewerName} onNameChange={setReviewerName} agreed={agreed} onAgreedChange={setAgreed} />
 

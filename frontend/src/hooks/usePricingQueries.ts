@@ -174,11 +174,24 @@ export function useBatches(enabled = true) {
   });
 }
 
+export interface ReplacedFile {
+  name: string;
+  effective_from: string | null;
+  /** Sheet giá của file đang dùng mà file mới không có */
+  lost_sheets: string[];
+}
+
+export interface ReplacePreview {
+  effective_from: string | null;
+  same: ReplacedFile[];
+  other: ReplacedFile[];
+}
+
 export function useReplacePreview(batchId: string) {
   return useQuery({
     queryKey: [...pricingKeys.batches, batchId, 'replace-preview'],
     queryFn: ({ signal }) =>
-      fetchApi<{ same: string[]; other: string[] }>(`/api/v1/intake/batches/${batchId}/replace-preview`, { signal }),
+      fetchApi<ReplacePreview>(`/api/v1/intake/batches/${batchId}/replace-preview`, { signal }),
     enabled: Boolean(batchId),
   });
 }
