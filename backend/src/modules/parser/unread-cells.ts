@@ -6,6 +6,19 @@
 export interface UnreadCell {
   cellAddress: string;
   value: string;
+  /** Dòng ghi rõ mức cân ("< 3KG", "4 - 10KG"): người duyệt có thể xác nhận đây là giá trọn gói cho mức cân đó */
+  band?: { from: number; to: number; label: string; row: number; col: number; amount: number };
+}
+
+/** Chỉ hai dạng viết rõ: "< 3KG" (0–3) và "4 - 10KG" (4–10). Dạng khác không đoán. */
+export function weightBand(label: string): { from: number; to: number } | null {
+  const text = label.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const num = (s: string) => Number(s.replace(',', '.'));
+  const below = /^<\s*(\d+(?:[.,]\d+)?)\s*kgs?$/i.exec(text);
+  if (below) return { from: 0, to: num(below[1]) };
+  const range = /^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*kgs?$/i.exec(text);
+  if (range && num(range[1]) < num(range[2])) return { from: num(range[1]), to: num(range[2]) };
+  return null;
 }
 
 /** Các ô chưa đọc của một cột: người duyệt xác nhận theo nhóm có tiêu đề, không phải 12 ô mẫu. */
@@ -182,11 +195,27 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
     }
     groupsByColumn.set(letter, group);
   };
+  /** Mức cân ghi ở ô chữ đầu dòng, bên trái ô giá */
+  const bandOf = (row: number, col: number): UnreadCell['band'] => {
+    const left = Object.keys(grid[row]).map(Number).filter((c) => c < col).sort((a, b) => a - b);
+    for (const c of left) {
+      const label = (grid[row][c]?.val || '').trim();
+      if (!label) continue;
+      const band = weightBand(label);
+      return band ? { ...band, label: label.replace(/\s+/g, ' '), row, col, amount: 0 } : undefined;
+    }
+    return undefined;
+  };
+  const entry = (row: number, col: number, cell: { ref: string; val: string }): UnreadCell => {
+    const band = bandOf(row, col);
+    const amount = toNumber(cell.val);
+    return { cellAddress: cell.ref, value: cell.val.trim(), ...(band && amount && amount > 0 ? { band: { ...band, amount } } : {}) };
+  };
   for (const row of rows) {
     for (const [colKey, cell] of Object.entries(grid[row])) {
       if (usedCells.has(cell.ref)) continue;
       if (suspectCells?.has(cell.ref)) {
-        unread.push({ cellAddress: cell.ref, value: cell.val.trim() });
+        unread.push(entry(row, Number(colKey), cell));
         addToGroup(Number(colKey), row, cell);
         continue;
       }
@@ -198,7 +227,7 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
       const inPriceColumn =
         column !== undefined && column.count >= PRICE_COLUMN_MIN_ITEMS && value >= column.min * 0.2;
       if (!inPriceColumn && (value < LOOKS_LIKE_MONEY || isDateSerial(value))) continue;
-      unread.push({ cellAddress: cell.ref, value: cell.val.trim() });
+      unread.push(entry(row, Number(colKey), cell));
         addToGroup(Number(colKey), row, cell);
     }
   }

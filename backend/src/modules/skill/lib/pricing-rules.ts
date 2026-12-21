@@ -307,7 +307,8 @@ export async function applyPricingRuleAnswer(
     if (min !== null && !(typeof min === 'number' && min > 0 && min < 1000)) {
       throw new BadRequestException('Cân tính tối thiểu không hợp lệ!');
     }
-    await updateItems({ NOT: { rateUnit: 'PER_CBM' } }, 'minBillableWeight', min as number | null);
+    // Dòng giá trọn gói cả lô người duyệt đã thêm cho hàng nhẹ ("< 3KG") không bị kéo lên cân tối thiểu của bảng
+    await updateItems({ NOT: [{ rateUnit: 'PER_CBM' }, { id: { startsWith: 'flat:' } }] }, 'minBillableWeight', min as number | null);
   } else if (action === 'SET_BILL_LIMIT' || action === 'SET_REMOTE_DUPLICATE') {
     if (!receiptId) throw new BadRequestException('Không tìm thấy file gốc của đợt này!');
     const mode = action === 'SET_BILL_LIMIT' ? (payload.mode === SPLIT_BILLS ? SPLIT_BILLS : 'UNRESOLVED') : payload.mode === MAX_PROVISIONAL ? MAX_PROVISIONAL : 'UNRESOLVED';

@@ -166,3 +166,28 @@ test('lưu mọi dòng của file; danh sách dải mã bưu chính tách đư�
   assert.deepEqual(records.map((r) => [r.country, r.lowCode, r.highCode]), [[null, null, null], [null, null, null], ['Angola', '000000', '999999'], ['Argentina', '1917', '1917']]);
   assert.equal(JSON.parse(records[2].cellsJson).C, '000000');
 });
+
+test('ô chưa đọc ở dòng "< 3KG", "4 - 10KG": ghi kèm mức cân để người duyệt xác nhận giá trọn gói; dạng khác không đoán', () => {
+  const { findUnreadPriceCells, weightBand } = require('../../src/modules/parser/unread-cells');
+  assert.deepEqual(weightBand('< 3KG'), { from: 0, to: 3 });
+  assert.deepEqual(weightBand('4 - 10KG'), { from: 4, to: 10 });
+  assert.equal(weightBand('>1000KG'), null);
+  assert.equal(weightBand('Giá từ 3kg'), null);
+  assert.equal(weightBand('10 - 4KG'), null);
+  const cell = (val, ref) => ({ val, ref });
+  const grid = {
+    9: { 1: cell('TRỌNG LƯỢNG', 'A9'), 2: cell('HÀNG THƯỜNG (VNĐ / KG)', 'B9') },
+    10: { 1: cell('< 3KG', 'A10'), 2: cell('850000', 'B10') },
+    11: { 1: cell('4 - 10KG', 'A11'), 2: cell('1.000.000', 'B11') },
+    12: { 1: cell('11 - 20KG', 'A12'), 2: cell('120000', 'B12') },
+    13: { 1: cell('21 - 50KG', 'A13'), 2: cell('110000', 'B13') },
+    14: { 1: cell('51 - 100KG', 'A14'), 2: cell('100000', 'B14') },
+    15: { 1: cell('Ghi chú', 'A15'), 2: cell('950000', 'B15') },
+  };
+  const out = findUnreadPriceCells({ sheetName: 'MM', grid, usedCells: new Set(['B12', 'B13', 'B14']), usedRows: new Set() });
+  assert.deepEqual(out.sample.map((c) => [c.cellAddress, c.band && [c.band.from, c.band.to, c.band.amount, c.band.col]]), [
+    ['B10', [0, 3, 850000, 2]],
+    ['B11', [4, 10, 1000000, 2]],
+    ['B15', undefined],
+  ]);
+});

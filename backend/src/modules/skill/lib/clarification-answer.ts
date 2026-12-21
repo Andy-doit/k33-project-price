@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -170,6 +171,13 @@ export async function answerClarification(ctx: SkillContext,
     if (/^UNREAD_(CELLS|TEXT):/.test(question.questionKey)) {
       const ruleId = `unread:${batchId}:${question.questionKey}`;
       await tx.surchargeRule.deleteMany({ where: { id: ruleId } });
+      // Dòng giá trọn gói tạo từ lần trả lời trước của câu này: trả lời lại thì làm lại từ đầu
+      const flatIds = { startsWith: flatItemPrefix(batchId, question.targetSheet || '') };
+      await tx.candidateEditLog.deleteMany({ where: { batchId, itemId: flatIds } });
+      await tx.candidateItem.deleteMany({ where: { batchId, id: flatIds } });
+      if (actionType === 'ADD_FLAT_BANDS') {
+        await addFlatBandItems(tx, batchId, question.targetSheet || '', payload.bands);
+      }
       if (actionType === 'HOLD_UNREAD') {
         const receipt = await tx.sourceReceipt.findUnique({ where: { id: batch.receiptId || '' } });
         if (!receipt) throw new NotFoundException('Không tìm thấy file gốc của đợt này!');
@@ -732,4 +740,55 @@ export async function recordAutoResolvedQuestions(ctx: SkillContext,
       }),
     ),
   );
+}
+
+const flatItemPrefix = (batchId: string, sheet: string) => `flat:${batchId}:${sheet}:`;
+
+interface FlatBand {
+  cellAddress: string;
+  from: number;
+  to: number;
+  label: string;
+  row: number;
+  col: number;
+  amount: number;
+}
+
+/**
+ * Người duyệt xác nhận ô chưa đọc ở dòng "< 3KG" là giá trọn gói cả lô: thêm dòng giá theo lô cho đúng mức cân đó,
+ * lấy dịch vụ, tiền tệ, PPXD, VAT của các ô đã đọc cùng cột. Cột không có ô đã đọc thì không tạo gì (không đoán dịch vụ).
+ */
+async function addFlatBandItems(tx: Prisma.TransactionClient, batchId: string, sheet: string, raw: unknown) {
+  const bands = (Array.isArray(raw) ? raw : []) as FlatBand[];
+  const last = await tx.candidateItem.aggregate({ where: { batchId }, _max: { rowSequence: true } });
+  let sequence = last._max.rowSequence ?? 0;
+  for (const band of bands) {
+    if (!(band.amount > 0) || !(band.to > band.from)) continue;
+    const sibling = await tx.candidateItem.findFirst({
+      where: { batchId, sourceSheetName: sheet, sourceColIndex: band.col, NOT: { id: { startsWith: flatItemPrefix(batchId, sheet) } } },
+      orderBy: { weightFrom: 'asc' },
+    });
+    if (!sibling) continue;
+    sequence += 1;
+    const footnote = (sibling.footnoteText || '').replace(/\s*\[(?:PRICE_FLOOR(?:_OK)?|TIER_CLIFF):[^\]]*\]/g, '').trim();
+    await tx.candidateItem.create({
+      data: {
+        ...sibling,
+        id: `${flatItemPrefix(batchId, sheet)}${band.cellAddress}`,
+        rowSequence: sequence,
+        weightFrom: band.from,
+        weightTo: band.to,
+        minBillableWeight: null,
+        rateUnit: 'PER_SHIPMENT',
+        baseRate: band.amount,
+        baselineAllinRate: null,
+        sourceCellAddress: band.cellAddress,
+        sourceRowIndex: band.row,
+        sourceColIndex: band.col,
+        rawTextValue: String(band.amount),
+        footnoteText: `${footnote} [FLAT_BAND:${band.label}] Giá trọn gói cả lô ${band.label}, người duyệt xác nhận`.trim(),
+        ruleViolationReasons: null,
+      },
+    });
+  }
 }

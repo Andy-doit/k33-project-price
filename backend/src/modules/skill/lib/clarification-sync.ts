@@ -859,6 +859,10 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     const isReadback = kind === 'READBACK';
     const isZone = kind === 'ZONE';
     const sample = cells.map((c) => `${c.cellAddress}=${c.value}`).join(isText ? '\n' : ', ');
+    // Mọi ô chưa đọc đều nằm ở dòng ghi rõ mức cân: có thể là giá trọn gói cả lô (vd. "< 3KG" trong cột "VNĐ / KG")
+    const flatBands = !kind && cells.length === count && cells.every((c) => c.band)
+      ? cells.map((c) => ({ cellAddress: c.cellAddress, ...c.band! }))
+      : [];
     desiredQuestions.push({
       questionKey: `${isText ? 'UNREAD_TEXT' : isReadback ? 'READBACK_MISMATCH' : 'UNREAD_CELLS'}:${sheetName}`,
       category: 'AI_NOTE',
@@ -891,6 +895,16 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           action: 'ACK_ALERT',
           payload: { status: 'ANSWERED', note: `Người duyệt xác nhận bỏ qua ${count} ${isText ? 'câu' : 'ô'}` },
         },
+        ...(flatBands.length > 0
+          ? [
+              {
+                label: `Đây là giá trọn gói cả lô cho mức cân đó (${flatBands.map((b) => `${b.cellAddress} ${b.label} = ${b.amount.toLocaleString('vi-VN')}`).join('; ')})`,
+                value: 'UNREAD_FLAT_BANDS',
+                action: 'ADD_FLAT_BANDS' as const,
+                payload: { status: 'ANSWERED', sheet: sheetName, bands: flatBands },
+              },
+            ]
+          : []),
         ...(isReadback
           ? []
           : [
@@ -1138,16 +1152,16 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     );
   }
 
-  // Nhóm vùng xa đã duyệt hết thì không còn trong danh sách cần hỏi: đóng câu còn mở
+  // Nhóm vùng xa đã duyệt hết, hoặc sheet đã có giá cho hàng nhẹ (thêm giá trọn gói): câu không còn cần hỏi thì đóng
   const staleRemote = existingRows.filter(
-    (r) => r.status === 'OPEN' && r.questionKey.startsWith('REMOTE_ZIP_GROUP:') && !dedupedMap.has(r.questionKey),
+    (r) => r.status === 'OPEN' && (r.questionKey.startsWith('REMOTE_ZIP_GROUP:') || r.questionKey.startsWith('RULE_MIN_BILLABLE:')) && !dedupedMap.has(r.questionKey),
   );
   for (const row of staleRemote) {
     await ctx.prisma.clarificationQuestion.update({
       where: { id: row.id },
       data: {
         status: 'ANSWERED',
-        answerRaw: row.answerRaw ?? 'Đã xử lý trực tiếp trên bảng kiểm duyệt',
+        answerRaw: row.answerRaw ?? (row.questionKey.startsWith('RULE_MIN_BILLABLE:') ? 'Sheet đã có giá cho hàng nhẹ hơn' : 'Đã xử lý trực tiếp trên bảng kiểm duyệt'),
         answeredBy: row.answeredBy ?? 'SYSTEM_EXTRACTOR',
         answeredAt: row.answeredAt ?? nowIso,
       },

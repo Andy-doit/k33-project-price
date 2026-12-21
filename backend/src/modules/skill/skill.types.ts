@@ -12,6 +12,7 @@ export interface SuggestedOption {
     | 'SET_SURCHARGE_AMOUNT'
     | 'REVIEW_RULE'
     | 'HOLD_UNREAD'
+    | 'ADD_FLAT_BANDS'
     | 'DROP_SHEET'
     | 'ACK_ALERT'
     | 'SET_WEIGHT_STEP'
