@@ -1850,7 +1850,7 @@ export class QuoteService {
   }
 
   /**
-   * Basic All-in của một bảng (chưa duyệt cũng xem được), theo mẫu anh Khoa:
+   * Basic All-in của một bảng (chưa duyệt cũng xem được), theo mẫu báo giá đang dùng:
    * Kg | Cước gốc | PPXD | Phí khác | VAT | All-in. Chạy đúng bộ tính báo giá cho từng mức cân.
    * "Phí khác" chỉ gồm phụ phí bắt buộc đã duyệt có số tiền; phí có điều kiện (vùng xa, mặt hàng) để ở Final All-in.
    * Thiếu thông tin nào thì dòng đó ghi lý do, không ra số.

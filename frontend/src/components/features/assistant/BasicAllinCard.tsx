@@ -8,7 +8,7 @@ const money = (v: number | null | undefined, currency: string) =>
   v === null || v === undefined ? '—' : v.toLocaleString('vi-VN', { maximumFractionDigits: currency === 'VND' ? 0 : 2 });
 
 /**
- * Basic All-in theo dịch vụ, theo mẫu anh Khoa: Kg | Cước gốc | PPXD | Phí khác | VAT | All-in.
+ * Basic All-in theo dịch vụ, theo mẫu báo giá đang dùng: Kg | Cước gốc | PPXD | Phí khác | VAT | All-in.
  * Hệ thống tính bằng đúng bộ tính báo giá (không phải AI). Mở ra mới tải.
  */
 export function BasicAllinCard({ batchId }: { batchId: string }) {

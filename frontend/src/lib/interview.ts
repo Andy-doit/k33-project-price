@@ -1,5 +1,5 @@
 /**
- * Hỏi theo từng sheet, giống cách anh Khoa làm với ChatGPT: việc chung của file trước,
+ * Hỏi theo từng sheet, giống cách người báo giá vẫn hỏi đại lý: việc chung của file trước,
  * rồi mỗi sheet một vòng vài câu, có "Giống sheet X" và "Chưa rõ – hỏi đại lý".
  * Chỉ sắp xếp câu hỏi có sẵn; không tự trả lời gì.
  */

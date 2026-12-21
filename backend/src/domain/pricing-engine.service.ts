@@ -379,7 +379,7 @@ export class DomainPricingEngine {
         ? `Cước cơ bản (${formatMoney(stepFirst.baseRate, rateCurrency)} cho ${stepFirst.weightTo}kg đầu + ${stepCount} × ${formatMoney(selectedRate.baseRate, rateCurrency)} mỗi ${selectedRate.weightStep || 0.5}kg tiếp theo)`
         : isPerKg
         ? `Cước cơ bản (${formatMoney(selectedRate.baseRate, rateCurrency)}/kg × ${chargeableWeightKg}kg)`
-        : `Cước cơ bản chặng bay (${selectedRate.weightTo}kg)`,
+        : `Cước cơ bản trọn gói (mốc đến ${selectedRate.weightTo}kg)`,
       amount: level1Raw,
       status: 'CHARGED',
       confidence: rateConfidence,
