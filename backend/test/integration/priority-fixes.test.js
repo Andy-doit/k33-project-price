@@ -255,6 +255,8 @@ test('SQLite: approve is separate from activate and HOLD never activates', async
   await candidate.activateBatch(id, 'QA');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: held.id } })).ruleStatus, 'HOLD');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'ACTIVE');
+  // Duyệt lại bảng đang áp dụng: thông báo dùng lời người dùng, không lộ mã ACTIVE
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), (e) => /"Đang áp dụng"/.test(e.message) && !/ACTIVE/.test(e.message));
 });
 
 test('file ghi "chưa gồm phí" chưa tính được: vẫn ra cước cơ bản nhưng có giả định chặn gửi khách', () => {

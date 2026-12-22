@@ -8,6 +8,7 @@ import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
 import { listApprovalBlockers } from './approval-blockers';
 import { computeBaselineAllin } from '@domain/baseline-allin';
+import { batchStatusLabel } from '@domain/batch-status-label';
 
 /** Câu hỏi do AI nêu (khác câu hệ thống tự đặt dù cùng nhóm AI_NOTE) */
 const AI_QUESTION_PREFIXES = ['AI_AUDIT:', 'AI_ALERT:', 'AI_POLICY:', 'AI_CONFLICT:'];
@@ -145,7 +146,7 @@ export class CandidateService {
 
       if (item.batch.batchStatus !== 'PENDING_REVIEW') {
         throw new ConflictException(
-          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${item.batch.batchStatus}.`,
+          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${batchStatusLabel(item.batch.batchStatus)}.`,
         );
       }
 
@@ -432,7 +433,7 @@ export class CandidateService {
       }
       if (batch.batchStatus !== 'PENDING_REVIEW') {
         throw new ConflictException(
-          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${batch.batchStatus}.`,
+          `Không thể chỉnh sửa vì đợt bóc tách đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}.`,
         );
       }
 
@@ -588,7 +589,7 @@ export class CandidateService {
 
       if (batch.batchStatus !== 'PENDING_REVIEW') {
         throw new ConflictException(
-          `Đợt bóc tách đang ở trạng thái ${batch.batchStatus}, không thể phê duyệt lại.`,
+          `Đợt bóc tách đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}, không thể phê duyệt lại.`,
         );
       }
 
@@ -704,7 +705,7 @@ export class CandidateService {
           throw new ConflictException('Đợt bảng giá này đã được kích hoạt (ACTIVE) trên Kho P0.');
         }
         throw new ConflictException(
-          `Không thể kích hoạt đợt đang ở trạng thái ${batch.batchStatus}.`,
+          `Không thể kích hoạt đợt đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}.`,
         );
       }
 
@@ -929,7 +930,7 @@ export class CandidateService {
 
       if (!['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(batch.batchStatus || '')) {
         throw new ConflictException(
-          `Đợt bóc tách đang ở trạng thái ${batch.batchStatus}, không thể từ chối.`,
+          `Đợt bóc tách đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}, không thể từ chối.`,
         );
       }
 

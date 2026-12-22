@@ -1,3 +1,4 @@
+import { batchStatusLabel } from '@domain/batch-status-label';
 import { refreshWeightGapFindings } from '@domain/weight-gaps';
 import { captureManualEdits, carryMessage, mergeSnapshots, replayManualEdits, type CarryResult, type ManualEditsSnapshot } from './manual-edits-carry';
 import type { PreviousAnswer } from '@modules/skill/lib/clarification-answer';
@@ -780,7 +781,7 @@ export class IntakeService {
     }
     if (!['PENDING_REVIEW', 'AI_UNAVAILABLE', 'INGESTING'].includes(batch.batchStatus || '')) {
       throw new ConflictException(
-        `Không thể đọc lại đợt đang ở trạng thái ${batch.batchStatus}. Hãy tạo bản chỉnh sửa mới nếu cần.`,
+        `Không thể đọc lại đợt đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}. Hãy tạo bản chỉnh sửa mới nếu cần.`,
       );
     }
     const artifact = batch.receipt.artifacts[0];
