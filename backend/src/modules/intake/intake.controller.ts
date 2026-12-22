@@ -35,6 +35,12 @@ export function assertUploadAllowed(filename: string): void {
   }
 }
 
+/** File chọn được nhưng không có nội dung (0 byte): nói rõ thay vì bảo "chọn file". */
+export function emptyFileMessage(filename: string): string {
+  const base = filename.split(/[\\/]/).pop() || 'file';
+  return `File "${base}" rỗng (0 byte). Hãy mở file gốc, lưu lại rồi nạp lại.`;
+}
+
 const toJobView = (job: UploadJob) => ({
   id: job.id,
   filename: job.filename,
@@ -64,7 +70,8 @@ export class IntakeController {
     @Query('partner_id') partnerId?: string,
     @Query('model') model?: string,
   ) {
-    if (!file?.buffer.length) throw new BadRequestException('Vui lòng chọn file tải lên!');
+    if (!file) throw new BadRequestException('Vui lòng chọn file tải lên!');
+    if (!file.buffer.length) throw new BadRequestException(emptyFileMessage(uploadedName(file.originalname)));
     assertUploadAllowed(uploadedName(file.originalname));
     return toJobView(
       this.uploadQueue.submit({
@@ -114,6 +121,7 @@ export class IntakeController {
       throw new BadRequestException('Vui lòng chọn hoặc truyền nội dung file tải lên!');
     }
 
+    if (!buffer.length) throw new BadRequestException(emptyFileMessage(filename));
     assertUploadAllowed(filename);
     return this.intakeService.processUpload(buffer, filename, mimeType, partnerId, model?.trim() || undefined);
   }

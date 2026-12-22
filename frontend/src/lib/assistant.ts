@@ -302,6 +302,8 @@ export function readingText(r: AssistantReading | undefined): string[] {
     lines.push(...coverageLines(r.ai_coverage));
   } else if (r.ai_status === 'MISSING_KEY') {
     lines.push('Đọc bởi: hệ thống (lúc đọc AI đang tắt hoặc chưa có Key nên AI chưa rà ghi chú).');
+  } else if (r.ai_status === 'CSV_RULE_ONLY') {
+    lines.push('Đọc bởi: hệ thống. File CSV chỉ có bảng số, không có ghi chú để AI rà.');
   } else if (r.ai_status === 'LEGACY' || r.ai_status === 'UNKNOWN') {
     lines.push('Đọc bởi: hệ thống.');
   } else {

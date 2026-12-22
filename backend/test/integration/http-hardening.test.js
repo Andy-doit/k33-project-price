@@ -70,6 +70,14 @@ test('chỉ nhận đuôi file mà bộ đọc hỗ trợ', () => {
   for (const bad of ['a.exe', 'a.html', 'a', 'a.xlsx.js', '.xlsx.svg']) assert.throws(() => assertUploadAllowed(bad), BadRequestException, bad);
 });
 
+test('file rỗng 0 byte báo "rỗng", không bảo "chọn file"', () => {
+  const { IntakeController } = require('../../src/modules/intake/intake.controller');
+  const ctrl = Object.create(IntakeController.prototype);
+  const empty = { buffer: Buffer.alloc(0), originalname: 'bang-gia.csv' };
+  assert.throws(() => ctrl.queueUpload(empty), (e) => e instanceof BadRequestException && /"bang-gia\.csv" rỗng \(0 byte\)/.test(e.message));
+  assert.throws(() => ctrl.queueUpload(undefined), (e) => e instanceof BadRequestException && /Vui lòng chọn file/.test(e.message));
+});
+
 test('nhận ra nhà cung cấp từ tên file, mơ hồ thì không đoán', () => {
   const { detectPartnerFromFilename } = require('../../src/domain/partner-code');
   const cases = {

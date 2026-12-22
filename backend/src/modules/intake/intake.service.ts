@@ -663,6 +663,9 @@ export class IntakeService {
     if (parserMeta.ingestionMode === 'RULE_ONLY_NO_AI' && parserMeta.aiStatus === 'MISSING_KEY') {
       return `File '${filename}' đã được hệ thống tự bóc bằng Quy tắc (${totalRows} dòng) do chưa có AI API Key — vui lòng kiểm tra lại ghi chú.`;
     }
+    if (parserMeta.aiStatus === 'CSV_RULE_ONLY') {
+      return `File '${filename}' đã bóc ${totalRows} dòng cước bằng Quy tắc. File CSV chỉ có bảng số, không có ghi chú để AI rà; các câu hỏi bắt buộc vẫn đầy đủ.`;
+    }
     if (parserMeta.ingestionMode === 'RULE_ONLY_NO_AI' && parserMeta.aiStatus !== 'SUCCESS') {
       return `File '${filename}' đã bóc ${totalRows} dòng cước bằng Quy tắc. AI chưa rà được file này (${parserMeta.aiStatus}) — các câu hỏi bắt buộc vẫn đầy đủ, có thể bấm "Đọc lại file" sau để AI rà thêm.`;
     }

@@ -13,6 +13,10 @@ describe('dòng "Đọc bởi"', () => {
     expect(lines[1]).toBe('AI chưa đọc được 1 sheet: UPS.');
     expect(lines[2]).toBe('Đã dùng ghi nhớ của đại lý (SK-1).');
   });
+  it('file CSV: không hiện mã nội bộ, không hứa AI rà thêm', () => {
+    const lines = readingText({ ...base, ai_status: 'CSV_RULE_ONLY' });
+    expect(lines).toEqual(['Đọc bởi: hệ thống. File CSV chỉ có bảng số, không có ghi chú để AI rà.']);
+  });
   it('file ảnh/PDF: nói rõ giá do AI đọc, không nói "giá do hệ thống đọc"', () => {
     const lines = readingText({ ...base, ingestion_mode: 'AI_VISION', ai_used: true, ai_status: 'SUCCESS' });
     expect(lines[0]).toMatch(/^Đọc bởi: AI \(file ảnh\/PDF\)\. Giá do AI đọc/);
