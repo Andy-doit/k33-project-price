@@ -68,4 +68,18 @@ describe('file trùng nội dung lần nạp trước', () => {
     expect(duplicateNote('Đại lý B', 'ACTIVE')).toMatch(/bảng cũ của Đại lý B \(bảng này đã duyệt\), không tạo bảng mới/);
     expect(duplicateNote('Đại lý B', 'PENDING_REVIEW')).toMatch(/đang chờ duyệt/);
   });
+
+  it('file nạp trước không bị làm mờ (giữ đủ tương phản chữ)', () => {
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T00:10:00Z')}
+        onOpen={vi.fn()}
+        jobs={[
+          job({ id: 'cu', filename: 'cu.csv', status: 'DONE', created_at: '2026-12-11T00:00:00Z', result: { batchId: 'B0', totalRows: 3 } as UploadResponse }),
+          job({ id: 'moi', filename: 'moi.csv', status: 'DONE', created_at: '2026-12-11T00:09:00Z', result: { batchId: 'B1', totalRows: 5 } as UploadResponse }),
+        ]}
+      />,
+    );
+    Array.from(document.querySelectorAll("li")).forEach((li) => expect(li.className).not.toMatch(/opacity-/));
+  });
 });

@@ -41,8 +41,9 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
       <ul aria-live="polite" className="divide-y divide-slate-100">
         {sorted.map((job) => {
           const newest = isCurrent(job);
+          // File cũ không làm mờ: mờ 70% thì chữ xám chỉ còn tương phản ~2,7:1. File mới đã có nền xanh + nhãn "Mới nạp"
           return (
-          <li key={job.id} className={newest ? 'flex items-start gap-2 px-3 py-2 bg-blue-50/60' : 'flex items-start gap-2 px-3 py-2 opacity-70'}>
+          <li key={job.id} className={newest ? 'flex items-start gap-2 px-3 py-2 bg-blue-50/60' : 'flex items-start gap-2 px-3 py-2'}>
             <span className="mt-0.5">{ICONS[job.status]}</span>
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold text-slate-800" title={job.filename}>
