@@ -85,3 +85,14 @@ test('vatNote: Sales thấy tỷ lệ VAT đã cộng, kể cả 0%', () => {
   assert.equal(vatNote([{ code: 'TAX_VAT', labelVi: 'Thuế GTGT (VAT)', status: 'UNKNOWN' }]), null);
   assert.equal(vatNote([]), null);
 });
+
+test('So sánh giá: hiện tên đại lý như lúc nạp file, không hiện mã nội bộ', async () => {
+  await prisma.sourceReceipt.update({ where: { id: 'r1' }, data: { partnerName: 'Đại lý Thử P' } });
+  try {
+    const result = await service.compareQuotes({ region: 'USA', weightKg: 30 });
+    assert.ok(result.options.length > 0);
+    for (const o of result.options) assert.equal(o.partner_name, 'Đại lý Thử P');
+  } finally {
+    await prisma.sourceReceipt.update({ where: { id: 'r1' }, data: { partnerName: 'P' } });
+  }
+});

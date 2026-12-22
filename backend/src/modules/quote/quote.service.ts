@@ -1221,7 +1221,9 @@ export class QuoteService {
 
     const allRates = await this.prisma.candidateItem.findMany({
       where: whereRates,
-      include: { batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true } } } } },
+      include: {
+        batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } } },
+      },
       orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
     });
     // Hạn bảng giá và nơi nhận hàng của từng đợt, để tin nhắn khách ghi hạn báo giá và kho nhận
@@ -1232,6 +1234,12 @@ export class QuoteService {
     const rawRates = allRates.filter(
       (r) => !isLocalDelivery(r.destZone) && destinationMatch(input.country || '', r) !== 'OTHER_COUNTRY',
     );
+    // Tên đại lý cho người đọc ("Đại lý Thử A"), không phải mã nội bộ ("DAI_LY_THU_A")
+    const partnerDisplay = new Map<string, string>();
+    for (const r of allRates) {
+      const name = PARTNER_CATALOG[r.partnerId] || r.batch?.receipt?.partnerName?.trim();
+      if (name && !partnerDisplay.has(r.partnerId)) partnerDisplay.set(r.partnerId, name);
+    }
 
     const ruleStatusFilter = isPreviewMode ? ['ACTIVE', 'APPROVED', 'PENDING_REVIEW'] : ['ACTIVE'];
     const [rawComms, rawMandatory, rawBlocking, rawExemptions] = await Promise.all([
@@ -1465,7 +1473,7 @@ export class QuoteService {
             : null;
         comparisons.push({
           partner_id: res.partnerId,
-          partner_name: res.partnerName,
+          partner_name: partnerDisplay.get(res.partnerId) || res.partnerName,
           service_code: res.serviceCode,
           service_name: res.serviceName,
           dest_zone: svcRates[0].destZone,
@@ -1513,7 +1521,7 @@ export class QuoteService {
             : `Quốc gia "${hit.countryName}" thuộc ${hit.zoneCode} trên sheet ${hit.sourceSheetName}, nhưng bảng giá chưa có cột cước cho ${hit.zoneCode}.`;
         blockedCountryRoutes.push({
           partner_id: hit.partnerId,
-          partner_name: hit.partnerId,
+          partner_name: partnerDisplay.get(hit.partnerId) || PARTNER_CATALOG[hit.partnerId] || hit.partnerId,
           service_code: `${hit.partnerId}_${hit.sourceSheetName}_${hit.zoneCode}`,
           service_name: `${hit.partnerId} · ${hit.sourceSheetName} (${hit.serviceName || hit.zoneCode})`,
           dest_zone: hit.zoneCode,
