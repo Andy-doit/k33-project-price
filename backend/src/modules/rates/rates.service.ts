@@ -3,13 +3,14 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { unitAllin } from '@domain/unit-allin';
+import { vnToday } from '@domain/vn-date';
 
 @Injectable()
 export class RatesService {
   constructor(private prisma: PrismaService) {}
 
   private buildActiveBatchFilter(targetDate?: string) {
-    const refDate = targetDate || new Date().toISOString().slice(0, 10);
+    const refDate = targetDate || vnToday();
     return {
       batchStatus: 'ACTIVE',
       AND: [
@@ -65,7 +66,7 @@ export class RatesService {
       vat_rate_percent: r.vatRatePercent,
       baseline_allin: r.baselineAllinRate,
       ...(() => {
-        const u = unitAllin(r, new Date().toISOString().slice(0, 10));
+        const u = unitAllin(r, vnToday());
         return { unit_allin: u.value, allin_lock_reason: u.lockReason };
       })(),
       provenance: {

@@ -206,6 +206,16 @@ test('vai trò: Sales chỉ vào màn báo giá, Ops không đổi API Key, Qu�
   assert.equal((await call('GET', '/api/v1/quotes/snapshots', { cookie: khach })).status, 403);
 });
 
+test('người ngoài nhập sai liên tục chỉ khóa máy của họ, chủ tài khoản ở máy khác vẫn vào được', async () => {
+  await auth.createUser({ username: 'bidoso', role: 'OPS', password: PASSWORD });
+  for (let i = 0; i < 5; i += 1) {
+    await assert.rejects(auth.login('bidoso', 'sai-' + i, '203.0.113.9'), (e) => e.getStatus() === 401);
+  }
+  await assert.rejects(auth.login('bidoso', PASSWORD, '203.0.113.9'), (e) => e.getStatus() === 429);
+  const ok = await auth.login('bidoso', PASSWORD, '198.51.100.7');
+  assert.equal(ok.user.username, 'bidoso');
+});
+
 test('đăng xuất hoặc bị khóa tài khoản thì phiên cũ hết dùng được', async () => {
   const sale = await loginAs('sale1');
   const out = await call('POST', '/api/v1/auth/logout', { cookie: sale });

@@ -10,7 +10,26 @@ import { listApprovalBlockers } from './approval-blockers';
 
 /** Câu hỏi do AI nêu (khác câu hệ thống tự đặt dù cùng nhóm AI_NOTE) */
 const AI_QUESTION_PREFIXES = ['AI_AUDIT:', 'AI_ALERT:', 'AI_POLICY:', 'AI_CONFLICT:'];
-import { vnToday } from '@modules/quote/customer-message';
+
+/** Loại quy tắc phụ phí của bảng cũ bị tắt khi bảng mới thay nó */
+const REPLACED_RULE_CATEGORIES = [
+  'MANDATORY_FEE',
+  'COMMODITY',
+  'IMPORT_SURCHARGE',
+  'CONDITION_NOTE',
+  'UNSUPPORTED_RULE',
+  'REMOTE_ZIPCODE',
+  'ZIP_ZONE_MAP',
+  'EXEMPTION',
+  'LIMIT',
+];
+
+/** Người khác vừa đổi trạng thái bảng này giữa lúc kiểm và lúc lưu */
+const RACE_MESSAGE = 'Bảng giá này vừa được người khác xử lý. Tải lại trang để xem trạng thái mới.';
+const dayBeforeIso = (iso: string) => plusDaysIso(iso, -1);
+
+const stamp = (now: Date) => now.toISOString().replace('T', ' ').slice(0, 19);
+import { plusDaysIso, vnToday } from '@domain/vn-date';
 import {
   INFO_ONLY_FILTER,
   isOptionalRule,
@@ -564,7 +583,7 @@ export class CandidateService {
       }
 
       const now = new Date();
-      const today = now.toISOString().slice(0, 10);
+      const today = vnToday(now);
       const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
       const effectiveTo = effectiveToInput?.trim() || batch.effectiveTo || null;
 
@@ -577,8 +596,9 @@ export class CandidateService {
       const reviewedAt = now.toISOString().replace('T', ' ').slice(0, 19);
       const reviewer = reviewerName || 'Chưa ghi tên';
 
-      await tx.candidateBatch.update({
-        where: { id },
+      // Cập nhật có điều kiện: hai người bấm duyệt cùng lúc thì người sau nhận 409, không duyệt hai lần
+      const claimed = await tx.candidateBatch.updateMany({
+        where: { id, batchStatus: 'PENDING_REVIEW' },
         data: {
           batchStatus: 'APPROVED',
           effectiveFrom,
@@ -587,6 +607,7 @@ export class CandidateService {
           reviewedAt,
         },
       });
+      if (claimed.count === 0) throw new ConflictException(RACE_MESSAGE);
 
       if (batch.receiptId) {
         // Khoản mang chữ "đã duyệt" mà không có người duyệt (dữ liệu cũ) không được theo bảng lên dùng
@@ -671,7 +692,7 @@ export class CandidateService {
       }
 
       const now = new Date();
-      const today = now.toISOString().slice(0, 10);
+      const today = vnToday(now);
       const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
       const effectiveTo =
         effectiveToInput !== undefined
@@ -699,6 +720,18 @@ export class CandidateService {
         ? null
         : `P0-VER-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
 
+      // Nhận bảng trước khi đụng bảng khác: hai người bấm áp dụng cùng lúc thì người sau nhận 409
+      const claimed = await tx.candidateBatch.updateMany({
+        where: { id, batchStatus: batch.batchStatus },
+        data: {
+          batchStatus: targetStatus,
+          effectiveFrom,
+          effectiveTo,
+          ...(p0VersionId ? { p0HandoffId: p0VersionId } : {}),
+        },
+      });
+      if (claimed.count === 0) throw new ConflictException(RACE_MESSAGE);
+
       let supersededCount = 0;
       let scheduledCutoverCount = 0;
 
@@ -713,9 +746,8 @@ export class CandidateService {
 
       if (replacedIds.length > 0) {
         if (isScheduledFuture) {
-          const dt = new Date(`${effectiveFrom}T00:00:00Z`);
-          dt.setUTCDate(dt.getUTCDate() - 1);
-          const dayBefore = dt.toISOString().slice(0, 10);
+          // Gắn hết hạn đúng ngày trước ngày hiệu lực: tới ngày, activateDueScheduled dựa vào dấu này để biết bảng nào bị thay
+          const dayBefore = dayBeforeIso(effectiveFrom);
 
           const res = await tx.candidateBatch.updateMany({
             where: {
@@ -740,16 +772,6 @@ export class CandidateService {
         }
       }
 
-      await tx.candidateBatch.update({
-        where: { id },
-        data: {
-          batchStatus: targetStatus,
-          effectiveFrom,
-          effectiveTo,
-          ...(p0VersionId ? { p0HandoffId: p0VersionId } : {}),
-        },
-      });
-
       if (!isScheduledFuture && batch.receiptId) {
         // Thay cả đại lý: tắt mọi quy tắc cũ. Thay cùng dịch vụ: chỉ tắt quy tắc của các file bị thay.
         const oldReceipts = replaced.map((b) => b.receiptId).filter((r): r is string => Boolean(r) && r !== batch.receiptId);
@@ -757,19 +779,7 @@ export class CandidateService {
           await tx.surchargeRule.updateMany({
             where: {
               partnerId: batch.receipt.partnerId,
-              ruleCategory: {
-                in: [
-                  'MANDATORY_FEE',
-                  'COMMODITY',
-                  'IMPORT_SURCHARGE',
-                  'CONDITION_NOTE',
-                  'UNSUPPORTED_RULE',
-                  'REMOTE_ZIPCODE',
-                  'ZIP_ZONE_MAP',
-                  'EXEMPTION',
-                  'LIMIT',
-                ],
-              },
+              ruleCategory: { in: REPLACED_RULE_CATEGORIES },
               ruleStatus: 'ACTIVE',
               receiptId: replaceMode === 'REPLACE_ALL' ? { not: batch.receiptId } : { in: oldReceipts },
             },
@@ -821,6 +831,76 @@ export class CandidateService {
   }
 
   /**
+   * Bảng đã hẹn ngày (SCHEDULED) tới ngày hiệu lực (giờ VN) thì đưa vào dùng.
+   * Bảng bị thay là các bảng đang dùng của cùng đại lý mà lúc hẹn đã được gắn hết hạn đúng ngày trước ngày hiệu lực,
+   * tức đúng lựa chọn thay bảng của người duyệt; lúc hẹn chọn giữ bảng cũ thì không bảng nào bị thay.
+   * Bảng đã hết hạn trước khi tới lượt thì để nguyên, thông báo nhắc Ops xem lại.
+   */
+  public async activateDueScheduled(now: Date = new Date()) {
+    const today = vnToday(now);
+    const due = await this.prisma.candidateBatch.findMany({
+      where: { batchStatus: 'SCHEDULED', effectiveFrom: { not: null, lte: today } },
+      select: { id: true },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    const activated: Array<{ batch_id: string; partner_name: string; effective_from: string; superseded_batches_count: number }> = [];
+    for (const { id } of due) {
+      const done = await this.prisma.$transaction(async (tx) => {
+        const batch = await tx.candidateBatch.findUnique({ where: { id }, include: { receipt: true } });
+        if (!batch?.effectiveFrom || batch.batchStatus !== 'SCHEDULED' || batch.effectiveFrom > today) return null;
+        if (batch.effectiveTo && batch.effectiveTo < today) return null;
+
+        // Nhận việc trước: hai lần chạy chồng nhau thì chỉ một lần đổi được trạng thái
+        const claimed = await tx.candidateBatch.updateMany({
+          where: { id, batchStatus: 'SCHEDULED' },
+          data: { batchStatus: 'ACTIVE', p0HandoffId: `P0-VER-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}` },
+        });
+        if (claimed.count === 0) return null;
+
+        const partnerId = batch.receipt?.partnerId;
+        const replaced = partnerId
+          ? await tx.candidateBatch.findMany({
+              where: { id: { not: id }, batchStatus: 'ACTIVE', effectiveTo: dayBeforeIso(batch.effectiveFrom), receipt: { partnerId } },
+              select: { id: true, receiptId: true },
+            })
+          : [];
+        if (replaced.length > 0) {
+          await tx.candidateBatch.updateMany({
+            where: { id: { in: replaced.map((b) => b.id) } },
+            data: { batchStatus: 'SUPERSEDED', supersededByBatchId: id },
+          });
+          const oldReceipts = replaced.map((b) => b.receiptId).filter((r) => r && r !== batch.receiptId);
+          if (oldReceipts.length > 0) {
+            await tx.surchargeRule.updateMany({
+              where: { partnerId, ruleCategory: { in: REPLACED_RULE_CATEGORIES }, ruleStatus: 'ACTIVE', receiptId: { in: oldReceipts } },
+              data: { ruleStatus: 'SUPERSEDED', effectiveTo: dayBeforeIso(batch.effectiveFrom) },
+            });
+          }
+        }
+        // Chỉ quy tắc đã duyệt mới lên dùng, giống lúc kích hoạt bằng tay
+        await tx.surchargeRule.updateMany({
+          where: { receiptId: batch.receiptId, ruleStatus: 'APPROVED' },
+          data: {
+            ruleStatus: 'ACTIVE',
+            activatedBy: `Tự áp dụng khi tới ngày (người duyệt: ${batch.reviewedBy || 'chưa ghi tên'})`,
+            activatedAt: stamp(now),
+            effectiveFrom: batch.effectiveFrom,
+            effectiveTo: batch.effectiveTo,
+          },
+        });
+        return {
+          batch_id: id,
+          partner_name: batch.receipt?.partnerName || batch.batchCode,
+          effective_from: batch.effectiveFrom,
+          superseded_batches_count: replaced.length,
+        };
+      });
+      if (done) activated.push(done);
+    }
+    return activated;
+  }
+
+  /**
    * Reject an invalid/junk batch in PENDING_REVIEW state.
    */
   public async rejectBatch(id: string, reviewerName?: string) {
@@ -839,14 +919,15 @@ export class CandidateService {
       const reviewedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
       const reviewer = reviewerName || 'Chưa ghi tên';
 
-      await tx.candidateBatch.update({
-        where: { id },
+      const claimed = await tx.candidateBatch.updateMany({
+        where: { id, batchStatus: batch.batchStatus },
         data: {
           batchStatus: 'REJECTED',
           reviewedBy: reviewer,
           reviewedAt,
         },
       });
+      if (claimed.count === 0) throw new ConflictException(RACE_MESSAGE);
 
       return {
         status: 'REJECTED',

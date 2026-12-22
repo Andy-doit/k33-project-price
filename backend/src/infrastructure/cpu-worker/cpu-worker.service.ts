@@ -7,7 +7,13 @@ import { CpuRunner, CpuTaskArgs, CpuTaskName, CpuTaskResult, INLINE_CPU } from '
 interface Pending {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
+  timer: NodeJS.Timeout;
 }
+
+/** Một file đọc quá lâu (file hỏng, vòng lặp) thì dừng worker, không để hàng đợi kẹt mãi */
+const TASK_TIMEOUT_MS = Number(process.env.K33_CPU_TASK_TIMEOUT_MS) || 180_000;
+/** Giới hạn bộ nhớ của worker: file quá nặng làm worker dừng chứ không làm sập cả máy chủ */
+const WORKER_HEAP_MB = Number(process.env.K33_CPU_WORKER_HEAP_MB) || 1024;
 
 /**
  * Một worker thread dùng chung cho việc đọc Excel. Hàng đợi nạp file đã chạy lần lượt,
@@ -31,18 +37,26 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
     const worker = this.ensureWorker();
     const id = this.nextId++;
     return new Promise<CpuTaskResult<K>>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const timer = setTimeout(() => {
+        // Worker đang kẹt: dừng hẳn; các việc đang chờ cùng worker bị báo lỗi, lần sau tạo worker mới
+        this.logger.error(`Đọc file quá ${Math.round(TASK_TIMEOUT_MS / 1000)} giây (${task}), dừng worker.`);
+        this.failAll(worker, new Error(`Đọc file quá ${Math.round(TASK_TIMEOUT_MS / 1000)} giây nên đã dừng. File có thể quá lớn hoặc bị hỏng.`));
+        void worker.terminate();
+      }, TASK_TIMEOUT_MS);
+      timer.unref();
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       worker.postMessage({ id, task, args });
     });
   }
 
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
-    const worker = new Worker(this.entry);
+    const worker = new Worker(this.entry, { resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB } });
     worker.on('message', (msg: { id: number; result?: unknown; error?: { message: string; stack?: string } }) => {
       const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
+      clearTimeout(p.timer);
       if (msg.error) {
         const err = new Error(msg.error.message);
         if (msg.error.stack) err.stack = msg.error.stack;
@@ -51,9 +65,7 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
     });
     const fail = (err: Error) => {
       this.logger.error(`Worker đọc file dừng: ${err.message}`);
-      for (const p of this.pending.values()) p.reject(err);
-      this.pending.clear();
-      this.worker = null;
+      this.failAll(worker, err);
     };
     worker.on('error', fail);
     worker.on('exit', (code) => {
@@ -64,6 +76,16 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
     worker.unref();
     this.worker = worker;
     return worker;
+  }
+
+  /** Báo lỗi mọi việc đang chờ và bỏ worker này (lần gọi sau tạo worker mới) */
+  private failAll(worker: Worker, err: Error): void {
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(err);
+    }
+    this.pending.clear();
+    if (this.worker === worker) this.worker = null;
   }
 
   async onModuleDestroy() {

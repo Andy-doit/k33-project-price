@@ -9,8 +9,8 @@ require('tsconfig-paths').register({ baseUrl: root, paths: {
   '@infrastructure/*': ['src/infrastructure/*'],
 } });
 const { HttpException, BadRequestException, NotFoundException } = require('@nestjs/common');
-const { AllExceptionsFilter } = require('../../src/common/filters/all-exceptions.filter');
-const { writeRateLimit, publicRateLimit } = require('../../src/common/http/security.middleware');
+const { AllExceptionsFilter, isDbBusy } = require('../../src/common/filters/all-exceptions.filter');
+const { writeRateLimit, publicRateLimit, sameOriginWrites } = require('../../src/common/http/security.middleware');
 const { assertUploadAllowed } = require('../../src/modules/intake/intake.controller');
 
 function fakeRes() {
@@ -119,4 +119,30 @@ test('tên người duyệt/sửa lấy theo tài khoản đăng nhập, không 
   assert.deepEqual(run({ user: undefined, body: { reviewer_name: 'khách' } }), { reviewer_name: 'khách' });
   const raw = Buffer.from('abc');
   assert.equal(run({ user, body: raw }), raw);
+});
+
+test('chặn thao tác ghi do trang khác gửi kèm cookie (CSRF), không chặn chính ứng dụng hay script', () => {
+  const guard = sameOriginWrites(['https://app.k33.test']);
+  const call = (method, headers) => { const res = fakeRes(); let passed = false; guard({ method, headers }, res, () => { passed = true; }); return { passed, res }; };
+  assert.ok(call('POST', { 'sec-fetch-site': 'same-origin', origin: 'https://app.k33.test' }).passed);
+  assert.ok(call('GET', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }).passed, 'GET không đổi dữ liệu');
+  assert.ok(call('POST', {}).passed, 'curl / script không có cookie trình duyệt');
+  assert.ok(call('POST', { origin: 'https://app.k33.test/' }).passed, 'origin trong danh sách');
+  assert.ok(call('POST', { origin: 'https://abc.ngrok.test', host: 'abc.ngrok.test' }).passed, 'trình duyệt cũ, cùng tên miền');
+  const cross = call('POST', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' });
+  assert.equal(cross.passed, false);
+  assert.equal(cross.res.code, 403);
+  assert.equal(call('DELETE', { 'sec-fetch-site': 'same-site', origin: 'https://other.k33.test' }).passed, false);
+  assert.equal(call('POST', { origin: 'https://evil.test', host: 'app.k33.test' }).passed, false);
+});
+
+test('DB đang bận thì báo 503 thử lại, không báo lỗi hệ thống', () => {
+  assert.ok(isDbBusy(Object.assign(new Error('Transaction failed due to a write conflict'), { code: 'P2034' })));
+  assert.ok(isDbBusy(new Error('SqliteFailure: database is locked')));
+  assert.equal(isDbBusy(new Error('Unique constraint failed')), false);
+  const res = fakeRes();
+  new AllExceptionsFilter().catch(new Error('Error code 5: database is locked'), hostOf(res));
+  assert.equal(res.code, 503);
+  assert.equal(res.headers['Retry-After'], '5');
+  assert.doesNotMatch(JSON.stringify(res.body), /locked/);
 });

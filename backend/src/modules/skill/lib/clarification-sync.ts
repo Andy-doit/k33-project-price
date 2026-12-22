@@ -11,6 +11,7 @@ import { FUEL_HOLD_VALUE, VAT_HOLD_VALUE } from '@domain/fuel-hold';
 import { isUnreviewedRule } from '@domain/rule-review';
 import { isRequiredQuestion } from '@domain/required-question';
 import { randomUUID as uuidv4 } from 'crypto';
+import { vnToday } from '@domain/vn-date';
 
 export function computeViolationReasons(
   fuelStatus: string,
@@ -182,7 +183,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     isResolvedNow: boolean;
   }> = [];
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = vnToday();
   const nameDate = batch.effectiveFrom ? null : filenameDate(batch.receipt?.sourceFilename ?? '');
 
   // 1. Effective date check

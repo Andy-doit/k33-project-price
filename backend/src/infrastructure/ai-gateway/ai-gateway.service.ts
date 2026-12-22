@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { DEFAULT_MODEL_CHOICE, IMPORT_MODELS, type AiUsageTotals } from './ai-run';
 import { readCachedReply, writeCachedReply } from './ai-cache';
 import { callLlm, listModels, probeModel, PROVIDERS, PROVIDER_IDS, type LlmReply, type ProviderId } from './llm-providers';
+import { plusDaysIso, vnToday } from '@domain/vn-date';
 
 export interface VisionExtractedRow {
   table_title?: string;
@@ -1497,7 +1498,7 @@ status INCLUDED nghĩa là đã gồm trong giá; EXCL là cộng thêm rate_per
       return fallback;
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = vnToday();
     const prompt = `Bạn là trợ lý chuẩn hóa câu trả lời nghiệp vụ bảng giá Logistics K33 (BE-32: không tự bịa số, chỉ trích xuất từ câu trả lời của người dùng).
 Ngày hôm nay là: ${todayStr}.
 Loại câu hỏi: ${params.category}
@@ -1602,7 +1603,7 @@ Hãy trả về JSON đúng 1 object với schema sau:
         lower.includes('bây giờ') ||
         lower.includes('hiện tại')
       ) {
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = vnToday();
         return {
           action: 'SET_EFFECTIVE_DATE',
           effective_from: todayStr,
@@ -1611,7 +1612,7 @@ Hãy trả về JSON đúng 1 object với schema sau:
         };
       }
       if (lower.includes('ngày mai') || lower === 'mai') {
-        const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+        const tmr = plusDaysIso(vnToday(), 1);
         return {
           action: 'SET_EFFECTIVE_DATE',
           effective_from: tmr,

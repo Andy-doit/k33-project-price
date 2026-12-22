@@ -32,7 +32,11 @@ export function toAuthUser(u: UserRow): AuthUser {
 
 @Injectable()
 export class AuthService {
-  /** Đếm lần nhập sai theo tên đăng nhập (một máy chủ nên giữ trong bộ nhớ là đủ) */
+  /**
+   * Đếm lần nhập sai theo tên đăng nhập + địa chỉ máy (một máy chủ nên giữ trong bộ nhớ là đủ).
+   * Theo cả địa chỉ để người ngoài nhập sai liên tục không khóa được tài khoản của người khác;
+   * dò mật khẩu từ nhiều máy vẫn bị giới hạn chung theo địa chỉ ở writeRateLimit.
+   */
   private failures = new Map<string, { count: number; lockedUntil: number; firstAt: number }>();
   /** Băm giả để người không tồn tại tốn thời gian như người có thật, không đoán được tên đăng nhập */
   private dummyHash: Promise<string> | null = null;
@@ -42,13 +46,14 @@ export class AuthService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async login(usernameRaw: unknown, password: unknown): Promise<{ token: string; expiresAt: Date; user: AuthUser }> {
+  async login(usernameRaw: unknown, password: unknown, clientIp = 'unknown'): Promise<{ token: string; expiresAt: Date; user: AuthUser }> {
     const username = normalizeUsername(usernameRaw);
     if (!username || typeof password !== 'string' || !password) {
       throw new BadRequestException('Nhập tên đăng nhập và mật khẩu.');
     }
     const t = this.now();
-    const state = this.failures.get(username);
+    const failKey = `${username}|${clientIp}`;
+    const state = this.failures.get(failKey);
     if (state && state.lockedUntil > t) {
       const minutes = Math.ceil((state.lockedUntil - t) / 60000);
       throw new HttpException(`Nhập sai quá nhiều lần. Thử lại sau ${minutes} phút.`, HttpStatus.TOO_MANY_REQUESTS);
@@ -58,10 +63,10 @@ export class AuthService {
       ? await verifyPassword(password, user.passwordHash)
       : await verifyPassword(password, await (this.dummyHash ??= hashPassword(randomBytes(16).toString('hex')))).then(() => false);
     if (!user || !ok || !user.active) {
-      this.recordFailure(username, t);
+      this.recordFailure(failKey, t);
       throw new UnauthorizedException('Tên đăng nhập hoặc mật khẩu không đúng.');
     }
-    this.failures.delete(username);
+    this.failures.delete(failKey);
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(t + SESSION_DAYS * 24 * 60 * 60 * 1000);
     await this.prisma.session.create({
@@ -72,12 +77,12 @@ export class AuthService {
     return { token, expiresAt, user: toAuthUser(user) };
   }
 
-  private recordFailure(username: string, t: number): void {
+  private recordFailure(key: string, t: number): void {
     if (this.failures.size > 5000) for (const [k, v] of this.failures) if (v.lockedUntil < t && t - v.firstAt > LOCK_MS) this.failures.delete(k);
-    const prev = this.failures.get(username);
+    const prev = this.failures.get(key);
     const fresh = !prev || t - prev.firstAt > LOCK_MS;
     const count = fresh ? 1 : prev.count + 1;
-    this.failures.set(username, {
+    this.failures.set(key, {
       count,
       firstAt: fresh ? t : prev.firstAt,
       lockedUntil: count >= MAX_FAILURES ? t + LOCK_MS : 0,

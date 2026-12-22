@@ -3,6 +3,7 @@ import {
   ExtractedExcelItem,
   WorkbookParseResult,
 } from '../strategies/excel-parser.strategy';
+import { vnToday } from '@domain/vn-date';
 
 export type ValidatorCode =
   | 'UNREAD_OBJECTS'
@@ -73,7 +74,7 @@ export class RateTableValidator {
     const findings: ValidatorFinding[] = [];
     const priceDropFloors = new Map<string, PriceDropFloorInfo>();
     const cliffServices = new Map<string, TierCliffInfo>();
-    const refDateStr = (referenceDateIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const refDateStr = (referenceDateIso || vnToday()).slice(0, 10);
 
     // Group rate items by sheet + serviceCode + destZone
     const bySeries = new Map<string, ExtractedExcelItem[]>();

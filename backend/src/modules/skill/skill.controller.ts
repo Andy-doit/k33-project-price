@@ -18,7 +18,9 @@ import {
   IsObject, MaxLength, IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Response } from 'express';
+import { fileNote, qaLogMarkdown } from './lib/qa-log';
 import { SkillService } from './skill.service';
+import { QuoteService } from '@modules/quote/quote.service';
 import { Roles, PRICE_EDITORS } from '@modules/auth/roles';
 
 export class RuleAnswerDto {
@@ -136,7 +138,10 @@ export class UpdateSkillStatusDto {
 @Roles(...PRICE_EDITORS)
 @Controller('api/v1')
 export class SkillController {
-  constructor(private readonly skillService: SkillService) {}
+  constructor(
+    private readonly skillService: SkillService,
+    private readonly quoteService: QuoteService,
+  ) {}
 
   @Get('intake/batches/:batchId/clarifications')
   @ApiOperation({ summary: 'Lấy bảng câu hỏi Checklist các phần còn thiếu của đợt bảng giá' })
@@ -148,6 +153,29 @@ export class SkillController {
   @ApiOperation({ summary: 'Quy tắc tính giá theo từng sheet: đã chốt, còn câu nào, chờ đại lý, đang khóa' })
   getSheetRules(@Param('batchId') batchId: string) {
     return this.skillService.listSheetRules(batchId);
+  }
+
+  @Get('intake/batches/:batchId/qa-log')
+  @ApiOperation({ summary: 'Xuất biên bản của đợt: máy/AI hỏi gì, trả lời gì, đã áp dụng gì và bảng giá Basic All-in cuối cùng (.md hoặc .json)' })
+  @ApiQuery({ name: 'format', required: false, enum: ['md', 'json'] })
+  async exportQaLog(@Param('batchId') batchId: string, @Query('format') format: string = 'md', @Res() res: Response) {
+    const log = await this.skillService.qaLog(batchId);
+    // Kết quả cuối lấy từ đúng bộ tính Basic All-in mà màn Trợ lý hiển thị, từng dịch vụ một
+    const first = await this.quoteService.basicAllin(batchId);
+    const fileRates = await this.skillService.fileRates(batchId);
+    for (const svc of first.services) {
+      const res = svc.service_code === first.selected ? first : await this.quoteService.basicAllin(batchId, svc.service_code);
+      const rows = res.rows.map((r) => {
+        const inFile = r.cell ? fileRates.get(`${svc.sheet}|${r.cell}`) : undefined;
+        return { ...r, file_note: fileNote(r.base, r.weight_label, inFile) };
+      });
+      log.final_prices.push({ ...svc, currency: res.currency, fees_used: res.fees_used, fees_pending: res.fees_pending, rows });
+    }
+    const json = format.toLowerCase() === 'json';
+    const name = `bien-ban-bang-gia_${log.batch_code.replace(/[^A-Z0-9_-]/gi, '_')}.${json ? 'json' : 'md'}`;
+    res.setHeader('Content-Type', `${json ? 'application/json' : 'text/markdown'}; charset=utf-8`);
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(json ? JSON.stringify(log, null, 2) : qaLogMarkdown(log));
   }
 
   @Post('intake/batches/:batchId/clarifications/answer-many')

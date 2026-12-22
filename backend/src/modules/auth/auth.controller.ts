@@ -48,9 +48,9 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  async login(@Body() body: LoginDto, @Res({ passthrough: true }) res: Response) {
+  async login(@Body() body: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {
-      const { token, expiresAt, user } = await this.auth.login(body?.username, body?.password);
+      const { token, expiresAt, user } = await this.auth.login(body?.username, body?.password, req.ip ?? 'unknown');
       setSessionCookie(res, token, expiresAt);
       await this.audit.record({ userId: user.id, username: user.username, action: 'Đăng nhập', status: 200 });
       return me(user);

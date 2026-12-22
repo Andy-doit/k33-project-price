@@ -24,6 +24,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
+    // DB đang bận ghi (SQLite khóa / xung đột ghi / hết giờ chờ giao dịch): báo thử lại, không phải lỗi hệ thống
+    if (isDbBusy(exception)) {
+      this.logger.warn(`${req.method} ${req.url.split('?')[0]} → 503: DB đang bận (${(exception as Error).message.split('\n')[0].slice(0, 200)})`);
+      if (res.headersSent) return;
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ statusCode: 503, message: 'Hệ thống đang bận lưu dữ liệu khác. Vui lòng thử lại sau vài giây.' });
+      return;
+    }
+
     const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const detail = exception instanceof Error ? exception.stack ?? exception.message : String(exception);
     this.logger.error(`${req.method} ${req.url.split('?')[0]} → ${status}: ${detail}`);
@@ -33,4 +42,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: 'Hệ thống gặp lỗi khi xử lý yêu cầu. Vui lòng thử lại; nếu vẫn lỗi, báo quản trị viên.',
     });
   }
+}
+
+/** Lỗi do DB đang bận chứ không phải dữ liệu sai: Prisma P2034 (xung đột ghi), P2028 (hết giờ giao dịch), SQLite BUSY/locked. */
+export function isDbBusy(exception: unknown): boolean {
+  if (!(exception instanceof Error)) return false;
+  const code = (exception as { code?: unknown }).code;
+  if (code === 'P2034' || code === 'P2028') return true;
+  return /SQLITE_BUSY|database is locked|Socket timeout|Timed out fetching a new connection/i.test(exception.message);
 }

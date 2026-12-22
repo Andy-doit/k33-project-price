@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { makeNameScrubber } from './sales-view';
+import { vnToday } from '@domain/vn-date';
 
 const CACHE_MS = 60_000;
 
@@ -32,7 +33,7 @@ export class QuoteAccessService {
 
   /** Tuyến đang có bảng giá dùng được hôm nay (cho ô chọn tuyến, không cần đọc cả bảng giá) */
   async activeRegions(): Promise<string[]> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vnToday();
     const rows = await this.prisma.candidateItem.findMany({
       where: {
         ruleCheckStatus: { not: 'ERROR' },

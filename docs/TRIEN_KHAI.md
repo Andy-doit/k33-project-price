@@ -8,7 +8,7 @@ Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng
 |---|---|
 | VPS Linux (Ubuntu 22.04 trở lên) có quyền SSH | Hosting chỉ chạy PHP thì **không chạy được** app này |
 | RAM 2 GB trở lên, ổ trống 10 GB | Bản build của frontend tốn RAM |
-| Node.js 22 LTS (tối thiểu 20.9), `git`, `nginx`, `pm2` | `npm i -g pm2` |
+| Node.js 24 LTS (đúng bản 24, ghi trong `.nvmrc`), `git`, `nginx`, `pm2` | Cài Node qua `nvm install` trong thư mục repo; `npm i -g pm2` |
 | Một tên miền con trỏ về IP của server | Ví dụ `gia.k33.com.vn` |
 
 Hosting cPanel có mục "Setup Node.js App" vẫn có thể chạy được, nhưng phải cài theo cách riêng của cPanel. Khi đó hãy báo lại để có hướng dẫn riêng.
@@ -37,6 +37,12 @@ cd ..
 
 pm2 start ecosystem.config.js
 pm2 save && pm2 startup       # tự chạy lại khi server khởi động lại
+
+# Xoay vòng log: mỗi file tối đa 20 MB, giữ 14 file, nén file cũ (không thì log đầy ổ dần)
+pm2 install pm2-logrotate
+pm2 set pm2-logrotate:max_size 20M
+pm2 set pm2-logrotate:retain 14
+pm2 set pm2-logrotate:compress true
 
 # Tài khoản Quản trị đầu tiên: mật khẩu gõ trên terminal (không hiện, không lưu vào lịch sử lệnh)
 cd backend && node scripts/create-user.js --username=admin --role=ADMIN --name="Quản trị" && cd ..
@@ -105,12 +111,23 @@ Cookie đăng nhập chỉ gửi qua HTTPS. Vì vậy phải bật HTTPS (certbo
 - Database tự sao lưu mỗi lần khởi động và mỗi 6 giờ vào `data/backups/`, giữ 10 bản gần nhất.
 - Nên chép thêm `data/backups/` và `storage/` ra ngoài server mỗi tuần. **Không chép trực tiếp file `data/k33_pricing.db` khi máy chủ đang chạy**: dữ liệu mới có thể còn nằm ở file `k33_pricing.db-wal` bên cạnh, chép riêng file `.db` sẽ thiếu. Các bản trong `data/backups/` luôn đầy đủ.
 - Dung lượng: mỗi file bảng giá lớn (có bảng vùng xa hàng chục nghìn mã) thêm khoảng 15 MB vào database, và mỗi bản sao lưu là một bản đầy đủ. Kiểm tra ổ trống mỗi tháng.
-- Khôi phục: tắt backend (`pm2 stop k33-backend`), chạy `cd backend && npm run db:restore -- <tên file>`, rồi bật lại.
+- Khôi phục: tắt backend (`pm2 stop k33-backend`), chạy `cd backend && npm run db:restore -- <tên file>`, rồi bật lại. Lệnh kiểm tra file sao lưu có hỏng không trước khi thay, từ chối nếu máy chủ còn chạy, và giữ lại bản đang dùng thành `k33_truoc_khi_khoi_phuc_<giờ>.db`.
+- **Thử khôi phục một lần ngay sau khi cài** (và sau mỗi lần đổi server), trên bản chép, không đụng database thật:
+
+```bash
+mkdir -p /tmp/k33-thu/backups
+cp "data/backups/$(ls -t data/backups | grep '^k33_auto_' | head -1)" /tmp/k33-thu/backups/thu.db
+cd backend && K33_DATA_DIR=/tmp/k33-thu PORT=3999 npm run db:restore -- thu.db && cd ..
+rm -rf /tmp/k33-thu
+```
+
+  Phải in ra "Đã khôi phục từ thu.db: … bảng giá, … dòng cước" với số khớp dữ liệu đang có.
 
 ## 7. Cập nhật bản mới
 
 ```bash
 cd k33 && git pull
+node -v                       # phải là v24.x (đổi bản: nvm install)
 cd backend && npm ci && npx prisma generate && npx prisma db push && npm run build && cd ..
 cd frontend && npm ci && npm run build && cd ..
 pm2 restart all
@@ -122,7 +139,7 @@ Backend chỉ chạy **một** tiến trình (như trong `ecosystem.config.js`).
 
 `prisma db push` chỉ thêm phần mới vào database. Nếu nó cảnh báo sẽ **mất dữ liệu**, hãy dừng lại và hỏi người phát triển trước khi chạy tiếp.
 
-Trước khi chạy, hãy sao lưu: `cp data/k33_pricing.db data/backups/truoc-cap-nhat.db`. Bản có đăng nhập thêm các bảng: người dùng, phiên đăng nhập, mức lời, nhật ký thao tác, khách hàng, mẫu phiếu báo giá, link gửi khách, yêu cầu báo giá. Nếu không chạy được `db push`, có thể chạy câu lệnh SQL tương ứng trong `backend/prisma/sql/` theo thứ tự ngày. Cập nhật từ bản chưa có đăng nhập thì sau đó phải tạo tài khoản Quản trị đầu tiên như ở mục 2.
+Trước khi chạy, hãy sao lưu: `pm2 stop k33-backend && cp data/k33_pricing.db data/backups/truoc-cap-nhat.db`. Phải tắt backend trước khi chép (xem mục 6). Bản có đăng nhập thêm các bảng: người dùng, phiên đăng nhập, mức lời, nhật ký thao tác, khách hàng, mẫu phiếu báo giá, link gửi khách, yêu cầu báo giá. Nếu không chạy được `db push`, có thể chạy câu lệnh SQL tương ứng trong `backend/prisma/sql/` theo thứ tự ngày. Cập nhật từ bản chưa có đăng nhập thì sau đó phải tạo tài khoản Quản trị đầu tiên như ở mục 2.
 
 ## 8. Kiểm tra sau khi cài
 

@@ -119,6 +119,27 @@ export class NotificationService {
 
     if (!editsPrices) return out;
 
+    // Bảng hẹn ngày đã tới ngày mà chưa lên dùng: máy chủ chưa kịp chạy, hoặc bảng hết hạn trước khi tới lượt
+    const overdue = await this.prisma.candidateBatch.findMany({
+      where: { batchStatus: 'SCHEDULED', effectiveFrom: { not: null, lte: today } },
+      include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    for (const b of overdue) {
+      const name = b.receipt?.partnerName || b.receipt?.sourceFilename || b.batchCode;
+      const expired = Boolean(b.effectiveTo && b.effectiveTo < today);
+      out.push({
+        id: `overdue:${b.id}:${today}`,
+        level: 'danger',
+        title: `Bảng giá ${name} tới ngày áp dụng (${ddmmyyyy(b.effectiveFrom as string)}) nhưng chưa được dùng`,
+        detail: expired
+          ? `Bảng này đã hết hạn ngày ${ddmmyyyy(b.effectiveTo as string)} trước khi được dùng. Sửa ngày hết hạn hoặc nạp bảng giá mới.`
+          : 'Hệ thống sẽ tự áp dụng trong vài phút. Nếu vẫn thấy thông báo này, mở bảng và bấm áp dụng.',
+        nav: 'assistant',
+        batch_id: b.id,
+      });
+    }
+
     const waiting = await this.prisma.candidateBatch.findMany({
       where: { batchStatus: { in: ['PENDING_REVIEW', 'AI_UNAVAILABLE'] } },
       include: { receipt: { select: { partnerName: true, sourceFilename: true } } },

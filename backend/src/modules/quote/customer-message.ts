@@ -48,10 +48,8 @@ export interface MessageRequest {
   today?: string;
 }
 
-/** Ngày hôm nay theo giờ Việt Nam (YYYY-MM-DD): máy chủ chạy giờ UTC thì 0h–7h sáng vẫn là hôm qua */
-export function vnToday(now: Date = new Date()): string {
-  return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
-}
+/** Ngày hôm nay theo giờ Việt Nam: hàm nằm ở domain, giữ export ở đây cho chỗ đang dùng */
+export { vnToday } from '@domain/vn-date';
 
 const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 

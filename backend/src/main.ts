@@ -8,7 +8,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { publicRateLimit, securityHeaders, writeRateLimit } from './common/http/security.middleware';
+import { publicRateLimit, sameOriginWrites, securityHeaders, writeRateLimit } from './common/http/security.middleware';
 
 async function bootstrap() {
   process.env.K33_AI_CACHE_DIR ??= path.resolve(__dirname, '..', '..', 'data', 'ai-cache');
@@ -41,6 +41,9 @@ async function bootstrap() {
   app.set('trust proxy', trustProxy === 'off' ? false : trustProxy);
 
   app.use(securityHeaders);
+  const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(',');
+  // Chặn thao tác ghi do trang khác gửi kèm cookie (CSRF)
+  app.use(sameOriginWrites(corsOrigins));
   // Giới hạn thao tác ghi: tránh vòng lặp lỗi hoặc script làm đầy hàng đợi đọc file
   app.use(writeRateLimit(Number(process.env.WRITE_RATE_LIMIT) || 300, 60_000));
   // Link báo giá cho khách không cần đăng nhập: chặn dò token hàng loạt
@@ -54,7 +57,7 @@ async function bootstrap() {
   // CORS
   app.enableCors({
     // Chỉ giao diện của chính ứng dụng được gọi API kèm cookie đăng nhập
-    origin: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(','),
+    origin: corsOrigins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });

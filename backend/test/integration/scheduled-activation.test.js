@@ -1,0 +1,143 @@
+// Bảng giá hẹn ngày (SCHEDULED) tự lên dùng khi tới ngày hiệu lực theo giờ Việt Nam,
+// thay đúng các bảng người duyệt đã chọn thay lúc hẹn. Chạy trên bản build (dist), SQLite tạm.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '../..');
+require('tsconfig-paths').register({ baseUrl: path.join(root, 'dist'), paths: {
+  '@domain/*': ['domain/*'], '@modules/*': ['modules/*'], '@infrastructure/*': ['infrastructure/*'],
+} });
+require('reflect-metadata');
+const dist = (p) => require(path.join(root, 'dist', p));
+const { PrismaService } = dist('infrastructure/prisma/prisma.service');
+const { CandidateService } = dist('modules/candidate/candidate.service');
+const { NotificationService } = dist('modules/notification/notification.service');
+const { vnToday } = dist('domain/vn-date');
+
+let temp, prisma, service;
+
+const receipt = (id, partnerId) => prisma.sourceReceipt.create({ data: {
+  id, receiptCode: id, partnerId, partnerName: `Đại lý ${partnerId}`, channel: 'UPLOAD', receivedAt: '2026-12-01',
+  sourceFilename: `${id}.xlsx`, fileSha256: id, fileSizeBytes: 1, intakeStatus: 'DONE',
+} });
+const batch = (id, receiptId, data) => prisma.candidateBatch.create({ data: {
+  id, receiptId, batchCode: id, parserVersion: 'test', reviewedBy: 'Người duyệt', ...data,
+} });
+const rule = (id, receiptId, partnerId, ruleStatus) => prisma.surchargeRule.create({ data: {
+  id, receiptId, partnerId, ruleCategory: 'MANDATORY_FEE', targetRegion: 'ALL', surchargeAmount: 1000,
+  surchargeUnit: 'PER_SHIPMENT', ruleStatus,
+} });
+const statusOf = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
+
+before(async () => {
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-sched-'));
+  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace('file:../../data/k33_pricing.db', 'file:./test.db');
+  assert(!schema.includes('k33_pricing.db'), 'phải trỏ sang database tạm trước khi db push');
+  const schemaPath = path.join(temp, 'schema.prisma');
+  fs.writeFileSync(schemaPath, schema);
+  execFileSync(process.execPath, [path.join(root, 'node_modules/prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaPath], { stdio: 'pipe' });
+  prisma = new PrismaService({ datasources: { db: { url: `file:${path.join(temp, 'test.db').split(path.sep).join('/')}` } } });
+  await prisma.$connect();
+  service = new CandidateService(prisma);
+});
+after(async () => {
+  if (prisma) await prisma.$disconnect();
+  if (temp) fs.rmSync(temp, { recursive: true, force: true });
+});
+
+test('"hôm nay" theo giờ Việt Nam: 0h–7h sáng giờ VN vẫn là hôm qua theo UTC', () => {
+  assert.equal(vnToday(new Date('2027-01-09T16:59:59Z')), '2027-01-09');
+  assert.equal(vnToday(new Date('2027-01-09T17:00:00Z')), '2027-01-10');
+});
+
+test('bảng hẹn ngày lên dùng đúng 0h giờ VN và thay bảng cũ đã chọn thay, kèm quy tắc phụ phí', async () => {
+  await receipt('R-OLD', 'P1');
+  await receipt('R-NEW', 'P1');
+  await batch('B-OLD', 'R-OLD', { batchStatus: 'ACTIVE', effectiveFrom: '2026-12-01' });
+  await batch('B-NEW', 'R-NEW', { batchStatus: 'APPROVED', effectiveFrom: '2027-01-10' });
+  await rule('RULE-OLD', 'R-OLD', 'P1', 'ACTIVE');
+  await rule('RULE-NEW', 'R-NEW', 'P1', 'APPROVED');
+
+  // Kích hoạt bằng tay khi ngày hiệu lực còn ở tương lai: xếp lịch, bảng cũ hết hạn ngày trước đó
+  const res = await service.activateBatch('B-NEW', 'Ops', 'REPLACE_ALL');
+  assert.equal(res.status, 'SCHEDULED');
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'B-OLD' } })).effectiveTo, '2027-01-09');
+
+  // 23h59 ngày 09/01 giờ VN: chưa tới ngày
+  assert.deepEqual(await service.activateDueScheduled(new Date('2027-01-09T16:59:00Z')), []);
+  assert.equal(await statusOf('B-NEW'), 'SCHEDULED');
+
+  // 0h01 ngày 10/01 giờ VN (vẫn là 09/01 theo UTC): lên dùng
+  const done = await service.activateDueScheduled(new Date('2027-01-09T17:01:00Z'));
+  assert.equal(done.length, 1);
+  assert.equal(done[0].batch_id, 'B-NEW');
+  assert.equal(done[0].superseded_batches_count, 1);
+  assert.equal(await statusOf('B-NEW'), 'ACTIVE');
+  const old = await prisma.candidateBatch.findUnique({ where: { id: 'B-OLD' } });
+  assert.equal(old.batchStatus, 'SUPERSEDED');
+  assert.equal(old.supersededByBatchId, 'B-NEW');
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: 'RULE-OLD' } })).ruleStatus, 'SUPERSEDED');
+  const fresh = await prisma.surchargeRule.findUnique({ where: { id: 'RULE-NEW' } });
+  assert.equal(fresh.ruleStatus, 'ACTIVE');
+  assert.match(fresh.activatedBy, /Tự áp dụng khi tới ngày/);
+
+  // Chạy lại không làm gì thêm
+  assert.deepEqual(await service.activateDueScheduled(new Date('2027-01-09T18:00:00Z')), []);
+});
+
+test('lúc hẹn chọn giữ bảng cũ thì tới ngày bảng cũ vẫn được dùng', async () => {
+  await receipt('R-KEEP-OLD', 'P2');
+  await receipt('R-KEEP-NEW', 'P2');
+  await batch('K-OLD', 'R-KEEP-OLD', { batchStatus: 'ACTIVE', effectiveFrom: '2026-12-01' });
+  await batch('K-NEW', 'R-KEEP-NEW', { batchStatus: 'APPROVED', effectiveFrom: '2027-02-01' });
+  assert.equal((await service.activateBatch('K-NEW', 'Ops', 'KEEP_OLD')).status, 'SCHEDULED');
+
+  const done = await service.activateDueScheduled(new Date('2027-02-01T03:00:00Z'));
+  assert.deepEqual(done.map((d) => [d.batch_id, d.superseded_batches_count]), [['K-NEW', 0]]);
+  assert.equal(await statusOf('K-OLD'), 'ACTIVE');
+  assert.equal(await statusOf('K-NEW'), 'ACTIVE');
+});
+
+test('bảng hết hạn trước khi tới lượt thì không lên dùng, Ops nhận cảnh báo đỏ', async () => {
+  await receipt('R-LATE', 'P3');
+  await batch('L-1', 'R-LATE', { batchStatus: 'SCHEDULED', effectiveFrom: '2027-03-01', effectiveTo: '2027-03-05' });
+  assert.deepEqual(await service.activateDueScheduled(new Date('2027-03-10T03:00:00Z')), []);
+  assert.equal(await statusOf('L-1'), 'SCHEDULED');
+
+  const notifications = new NotificationService(prisma, { openCount: async () => 0 });
+  const ops = { id: 'u1', username: 'ops', displayName: 'Ops', role: 'OPS', canSeeCost: true };
+  const list = await notifications.forUser(ops, '2027-03-10');
+  const overdue = list.find((n) => n.batch_id === 'L-1');
+  assert.equal(overdue?.level, 'danger');
+  assert.match(overdue.detail, /đã hết hạn ngày 05\/03\/2027/);
+
+  // Sales không làm bảng giá thì không nhận việc này
+  const sales = { id: 'u2', username: 'sale', displayName: 'Sale', role: 'SALES', canSeeCost: false };
+  assert.equal((await notifications.forUser(sales, '2027-03-10')).some((n) => n.batch_id === 'L-1'), false);
+});
+
+test('bảng vừa bị người khác đổi trạng thái giữa lúc kiểm và lúc lưu thì báo 409, không ghi đè', async () => {
+  await receipt('R-RACE', 'P9');
+  await batch('B-RACE', 'R-RACE', { batchStatus: 'APPROVED', effectiveFrom: '2026-12-01' });
+  // Giả lập người khác áp dụng xong ngay sau khi lần này đọc trạng thái
+  const real = prisma.$transaction.bind(prisma);
+  prisma.$transaction = (fn, opts) => real(async (tx) => {
+    const findUnique = tx.candidateBatch.findUnique.bind(tx.candidateBatch);
+    const read = async (args) => {
+      const row = await findUnique(args);
+      await tx.candidateBatch.update({ where: { id: 'B-RACE' }, data: { batchStatus: 'REJECTED' } });
+      return row;
+    };
+    return fn(new Proxy(tx, { get: (t, k) => (k === 'candidateBatch' ? new Proxy(t.candidateBatch, { get: (c, m) => (m === 'findUnique' ? read : c[m]) }) : t[k]) }));
+  }, opts);
+  try {
+    await assert.rejects(service.activateBatch('B-RACE', 'Ops', 'KEEP_OLD'), (e) => e.getStatus() === 409);
+  } finally {
+    prisma.$transaction = real;
+  }
+  assert.equal(await statusOf('B-RACE'), 'APPROVED', 'giao dịch hỏng thì trả lại như cũ');
+});

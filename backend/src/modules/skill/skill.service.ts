@@ -11,6 +11,7 @@ import { findActiveSkillForPartner, applySkillToParsedData } from './lib/skill-a
 import { FileParseOutput } from '@modules/parser/parser.dispatcher';
 import { SkillAutoApplyResult, PartnerSkillDto } from './skill.types';
 import { mapSkillToDto } from './lib/shared';
+import { assertQaLogReady, buildQaLog, fileRatesOf } from './lib/qa-log';
 
 @Injectable()
 export class SkillService {
@@ -44,6 +45,16 @@ export class SkillService {
 
   public answerMany(batchId: string, answers: RuleAnswer[], editor?: string) {
     return this.inBatchOrder(batchId, () => answerMany(this.context(), batchId, answers, editor));
+  }
+
+  /** Biên bản hỏi đáp của một đợt (chỉ đọc) */
+  public async qaLog(batchId: string) {
+    await assertQaLogReady(this.prisma, batchId);
+    return buildQaLog(this.prisma, batchId);
+  }
+
+  public fileRates(batchId: string) {
+    return fileRatesOf(this.prisma, batchId);
   }
 
   public splitTaxSentence(batchId: string, category: TaxCategory, text: string) {

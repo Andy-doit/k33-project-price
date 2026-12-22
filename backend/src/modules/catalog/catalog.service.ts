@@ -2,6 +2,7 @@ import { assertPlausibleRate } from '@domain/fx-sanity';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { randomUUID as uuidv4 } from 'crypto';
+import { vnToday } from '@domain/vn-date';
 
 @Injectable()
 export class CatalogService {
@@ -358,7 +359,7 @@ export class CatalogService {
     const accountCode = dto.account_code?.trim() || null;
     const serviceCode = dto.service_code?.trim() || null;
     const targetRegion = dto.target_region.trim().toUpperCase();
-    const effFrom = dto.effective_from?.trim() || new Date().toISOString().slice(0, 10);
+    const effFrom = dto.effective_from?.trim() || vnToday();
     const effTo = dto.effective_to?.trim() || null;
 
     const existingSameScope = await this.prisma.surchargeRule.findMany({

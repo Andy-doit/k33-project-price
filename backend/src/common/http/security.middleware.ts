@@ -49,3 +49,31 @@ export function writeRateLimit(limit: number, windowMs: number, now: () => numbe
 export function publicRateLimit(limit: number, windowMs: number, now: () => number = Date.now) {
   return fixedWindowLimit(limit, windowMs, (req) => (req.originalUrl || req.url).startsWith('/api/v1/public/'), now);
 }
+
+/**
+ * Chặn yêu cầu ghi do trang web khác gửi kèm cookie đăng nhập (CSRF), thêm một lớp ngoài SameSite=Lax.
+ * Trình duyệt hiện đại gửi Sec-Fetch-Site: same-origin cho chính ứng dụng (kể cả qua proxy của Next).
+ * Không có cả Sec-Fetch-Site lẫn Origin thì không phải trình duyệt (curl, script nội bộ): cho qua,
+ * vì những nơi đó không mang cookie của người dùng.
+ */
+export function sameOriginWrites(allowedOrigins: string[]) {
+  const allowed = new Set(allowedOrigins.map((o) => o.trim().replace(/\/$/, '')).filter(Boolean));
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const site = String(req.headers['sec-fetch-site'] ?? '');
+    const origin = String(req.headers.origin ?? '').replace(/\/$/, '');
+    if (site === 'same-origin' || site === 'none') return next();
+    if (origin && allowed.has(origin)) return next();
+    if (!site && !origin) return next();
+    if (!site && origin) {
+      // Trình duyệt cũ không gửi Sec-Fetch-Site: so tên miền của Origin với tên miền người dùng đang mở
+      const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+      try {
+        if (host && new URL(origin).host === host) return next();
+      } catch {
+        /* Origin hỏng: chặn bên dưới */
+      }
+    }
+    res.status(403).json({ statusCode: 403, message: 'Yêu cầu không đến từ trang của ứng dụng nên bị chặn.' });
+  };
+}
