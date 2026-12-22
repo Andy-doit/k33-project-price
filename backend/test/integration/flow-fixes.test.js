@@ -68,6 +68,25 @@ test('một ngày duy nhất ghi trên sheet cước vẫn được tự nhận'
   assert.equal(result.effectiveFromHint, '2026-03-05');
 });
 
+test('ô giá gõ dạng chữ "400.000" (shared string) đọc thành 400.000 đ, không thành 400', () => {
+  const AdmZip = require('adm-zip');
+  const z = new AdmZip();
+  const shared = ['Weight', 'USA', '400.000', '12.500'];
+  z.addFile('xl/sharedStrings.xml', Buffer.from(`<sst>${shared.map((v) => `<si><t>${v}</t></si>`).join('')}</sst>`));
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR US" r:id="rId1"/></sheets></workbook>'));
+  const s = (ref, i) => `<c r="${ref}" t="s"><v>${i}</v></c>`;
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1">${s('A1', 0)}${s('B1', 1)}</row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>200000</v></c></row>
+    <row r="3"><c r="A3"><v>2</v></c><c r="B3"><v>300000</v></c></row>
+    <row r="4"><c r="A4"><v>3</v></c>${s('B4', 2)}</row>
+    <row r="5"><c r="A5"><v>0.5</v></c>${s('B5', 3)}</row></sheetData></worksheet>`));
+  const result = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
+  const rate = (w) => result.items.find((i) => i.weightFrom === w)?.baseRate;
+  assert.equal(rate(3), 400000);
+  assert.equal(rate(0.5), 12500);
+});
+
 test('bảng "TÊN MẶT HÀNG | ĐƠN GIÁ PHỤ THU" là phụ thu chờ duyệt, không phải giá cước', () => {
   const AdmZip = require('adm-zip');
   const z = new AdmZip();

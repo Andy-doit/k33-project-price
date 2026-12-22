@@ -52,6 +52,10 @@ const decodeNumericEntities = (text: string): string =>
     return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
   });
 
+/** '400.000', '12.500', '1.200.000': dấu chấm ngăn nghìn kiểu Việt Nam, không phải số thập phân */
+const THOUSANDS_GROUPED = /^\d{1,3}(?:\.\d{3})+$/;
+const unmarkGrouped = (val: string) => (val.startsWith(' ') && THOUSANDS_GROUPED.test(val.slice(1)) ? val.slice(1) : val);
+
 export class ExcelParserStrategy {
   private xmlParser: XMLParser;
 
@@ -59,6 +63,10 @@ export class ExcelParserStrategy {
     this.xmlParser = new XMLParser({
       ignoreAttributes: false,
       attributeNamePrefix: '@_',
+      // Bộ đọc XML tự đổi chữ trông như số thành số; giữ cách đó (tiêu đề vùng "06" → 6),
+      // trừ số tiền phân nhóm nghìn: "400.000" mà thành 400 thì giá sai mà không ai biết.
+      // Trả chuỗi khác đi (thêm dấu cách đầu) thì bộ đọc để nguyên; dấu cách bỏ đi khi đặt vào lưới ô.
+      tagValueProcessor: (_tag: string, value: string) => (THOUSANDS_GROUPED.test(value.trim()) ? ` ${value.trim()}` : value),
     });
   }
 
@@ -212,7 +220,7 @@ export class ExcelParserStrategy {
           if (colMatch) {
             const cIdx = colToIndex(colMatch[0]);
             if (cIdx > maxColIdx) maxColIdx = cIdx;
-            grid[rNum][cIdx] = { val: decodeNumericEntities(val), ref };
+            grid[rNum][cIdx] = { val: decodeNumericEntities(unmarkGrouped(val)), ref };
           }
         }
       }
