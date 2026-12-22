@@ -73,3 +73,15 @@ describe('khung tiến độ đọc file', () => {
     expect(screen.getByRole('button', { name: 'Đọc file này' })).toBeTruthy();
   });
 });
+
+describe('khay: lần hỏi đại lý đã được thay', () => {
+  it('ẩn câu hỏi đại lý khi cùng file đã nạp lại sau đó', async () => {
+    const { supersededAsk } = await import('@/components/features/UploadTray');
+    const ask = { id: 'a', filename: 'b.csv', file_sha256: 'x', status: 'FAILED', created_at: '2026-12-23T00:00:00Z', started_at: null, finished_at: null, error: 'Không nhận ra nhà cung cấp từ file. Hãy chọn nhà cung cấp…', result: null } as const;
+    const redo = { ...ask, id: 'b', status: 'DONE', error: null, created_at: '2026-12-23T00:01:00Z' } as const;
+    const other = { ...redo, id: 'c', file_sha256: 'y' } as const;
+    expect(supersededAsk(ask, [ask, redo])).toBe(true);
+    expect(supersededAsk(ask, [ask, other])).toBe(false);
+    expect(supersededAsk(ask, [ask, { ...redo, status: 'FAILED' }])).toBe(false);
+  });
+});

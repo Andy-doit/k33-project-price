@@ -20,6 +20,14 @@ const isReading = (j: UploadJob) => j.status === 'QUEUED' || j.status === 'RUNNI
 /** Máy chủ không nhận ra đại lý: hỏi rồi đọc lại bằng file còn giữ */
 const needsPartner = (j: UploadJob) => j.status === 'FAILED' && /chọn nhà cung cấp/i.test(j.error ?? '');
 
+/** Lần hỏi đại lý đã cũ: cùng file đã được nạp lại sau đó (đang đọc hoặc đã xong) */
+export function supersededAsk(j: UploadJob, jobs: UploadJob[]): boolean {
+  if (!needsPartner(j) || !j.file_sha256) return false;
+  return jobs.some(
+    (o) => o.id !== j.id && o.file_sha256 === j.file_sha256 && o.status !== 'FAILED' && Date.parse(o.created_at) > Date.parse(j.created_at),
+  );
+}
+
 function kindOf(j: UploadJob): Kind {
   if (j.status === 'QUEUED') return 'queued';
   if (j.status === 'RUNNING') return 'reading';
@@ -65,7 +73,7 @@ export function UploadTray({ onOpen, onNotify }: Props) {
   const seen = useRef(new Map<string, UploadJob['status']>());
 
   const visible = jobs
-    .filter((j) => (tray.ids.includes(j.id) || isReading(j)) && !tray.dismissed.includes(j.id))
+    .filter((j) => (tray.ids.includes(j.id) || isReading(j)) && !tray.dismissed.includes(j.id) && !supersededAsk(j, jobs))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const reading = visible.filter(isReading);
 

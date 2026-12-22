@@ -44,6 +44,7 @@ export function emptyFileMessage(filename: string): string {
 const toJobView = (job: UploadJob) => ({
   id: job.id,
   filename: job.filename,
+  file_sha256: job.fileSha256,
   status: job.status,
   created_at: job.createdAt,
   started_at: job.startedAt,

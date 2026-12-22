@@ -817,6 +817,8 @@ export interface PartnerSkillItem {
 export interface UploadJob {
   id: string;
   filename: string;
+  /** Cùng nội dung file thì cùng mã: biết lần nạp sau đã thay lần lỗi trước */
+  file_sha256?: string;
   status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
   created_at: string;
   started_at: string | null;
