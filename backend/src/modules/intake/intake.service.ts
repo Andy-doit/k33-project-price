@@ -1565,7 +1565,8 @@ export class IntakeService {
       }
     } else {
       const zip = new AdmZip(fileInfo.storageUri);
-      const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+      // Khung xem ô gốc để người duyệt đối chiếu: hiện đúng chữ trong file ("400.000", "06"), không để bộ đọc XML đổi thành số
+      const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', parseTagValue: false });
 
       const sharedStrings: string[] = [];
       const sstEntry = zip.getEntry('xl/sharedStrings.xml');

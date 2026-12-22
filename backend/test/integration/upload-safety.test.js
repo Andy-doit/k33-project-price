@@ -1094,6 +1094,27 @@ test('hàng đợi nạp: nạp trùng chỉ đọc một lần, lỗi máy th�
   fs.rmSync(`${broken}.bad`, { force: true });
 });
 
+test('khung xem ô gốc hiện đúng chữ trong file: "400.000" và "06" không bị đổi thành 400 hay bỏ trống', async () => {
+  const z = new AdmZip();
+  const shared = ['Weight', 'USA', '400.000', '06'];
+  z.addFile('xl/sharedStrings.xml', Buffer.from(`<sst>${shared.map((v) => `<si><t>${v}</t></si>`).join('')}</sst>`));
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR US" r:id="rId1"/></sheets></workbook>'));
+  z.addFile('xl/_rels/workbook.xml.rels', Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'));
+  const sc = (ref, i) => `<c r="${ref}" t="s"><v>${i}</v></c>`;
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1">${sc('A1', 0)}${sc('B1', 1)}${sc('C1', 3)}</row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>200000</v></c></row>
+    <row r="3"><c r="A3"><v>2</v></c><c r="B3"><v>300000</v></c></row>
+    <row r="4"><c r="A4"><v>3</v></c>${sc('B4', 2)}</row></sheetData></worksheet>`));
+  const intake = intakeService();
+  const up = await intake.processUpload(z.toBuffer(), 'xem-o-goc.xlsx', XLSX, 'Đại lý xem ô');
+  const view = await intake.getSheetPreview(up.batchId, 'AIR US', 'B4', 3, 1);
+  const cell = (address) => view.rows.flatMap((r) => r.cells).find((c) => c.address === address)?.value;
+  assert.equal(cell('B4'), '400.000');
+  assert.equal(cell('C1'), '06');
+  assert.equal(cell('B2'), '200000');
+});
+
 test('nhà cung cấp mới được thêm vào danh sách; chọn lại bằng mã vẫn giữ tên đã đặt', async () => {
   const csv = (rate) => Buffer.from(`weight;rate;service\n1;${rate};Tuyến thử\n`);
   const intake = intakeService();
