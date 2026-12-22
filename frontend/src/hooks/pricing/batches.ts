@@ -21,6 +21,9 @@ export function useReparseBatchMutation() {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.aiConfig });
+      // Đọc lại thay toàn bộ dữ liệu của bảng (câu hỏi, quy tắc theo sheet, tóm tắt trợ lý...):
+      // làm mới mọi truy vấn có mã bảng này, để không hiện câu hỏi cũ của lần đọc trước
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(batchId) });
     },
   });
 }
