@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Select } from '@/components/ui';
+import { InfoTip, Select, TERM_HINTS } from '@/components/ui';
 import { useBasicAllin } from '@/hooks/usePricingQueries';
 
 const money = (v: number | null | undefined, currency: string) =>
@@ -74,11 +74,11 @@ export function BasicAllinCard({ batchId }: { batchId: string }) {
                 <thead className="sticky top-0 bg-slate-50 text-slate-700">
                   <tr>
                     <th scope="col" className="px-2 py-1.5 text-left font-semibold">Kg</th>
-                    <th scope="col" className="px-2 py-1.5 font-semibold">Cước gốc</th>
-                    <th scope="col" className="px-2 py-1.5 font-semibold">PPXD</th>
-                    <th scope="col" className="px-2 py-1.5 font-semibold">Phí khác</th>
-                    <th scope="col" className="px-2 py-1.5 font-semibold">VAT</th>
-                    <th scope="col" className="px-2 py-1.5 font-semibold">All-in ({currency})</th>
+                    <th scope="col" className="px-2 py-1.5 font-semibold">Cước gốc<InfoTip text={TERM_HINTS.base} /></th>
+                    <th scope="col" className="px-2 py-1.5 font-semibold">PPXD<InfoTip text={TERM_HINTS.ppxd} /></th>
+                    <th scope="col" className="px-2 py-1.5 font-semibold">Phí khác<InfoTip text={TERM_HINTS.other} /></th>
+                    <th scope="col" className="px-2 py-1.5 font-semibold">VAT<InfoTip text={TERM_HINTS.vat} /></th>
+                    <th scope="col" className="px-2 py-1.5 font-semibold">All-in ({currency})<InfoTip text={TERM_HINTS.allin} /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

@@ -129,7 +129,7 @@ export function QuoteDocumentScreen({ onNotify }: { onNotify: (n: ToastNotice) =
           <div className="text-xs text-slate-500">Mã phiếu, ngày lập, khách, hạn hiệu lực và chi tiết giá in ở đây.</div>
         </div>
         <QuoteTerms terms={form.terms} />
-        {!form.terms.trim() && <p className="text-[11px] italic text-slate-400">Chưa có điều khoản nên phiếu không in phần này.</p>}
+        {!form.terms.trim() && <p className="text-[11px] italic text-slate-500">Chưa có điều khoản nên phiếu không in phần này.</p>}
       </section>
     </div>
   );

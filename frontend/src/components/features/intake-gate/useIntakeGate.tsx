@@ -9,6 +9,8 @@ import { type RuleEdits } from '../PolicyRuleActions';
 import { PAGE_LIMIT } from './constants';
 import { rememberReviewer } from '@/lib/assistant';
 import { buildInterview } from '@/lib/interview';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
+import { vnTodayIso } from '@/lib/datetime';
 
 export interface IntakeGateTabProps {
   selectedBatchId: string;
@@ -32,6 +34,7 @@ export function useIntakeGate({
   onOpenQuote,
   onOpenAssistant,
 }: IntakeGateTabProps) {
+  const confirm = useConfirm();
   const { data: batches = [] } = useBatches();
   const { data: aiConfig } = useAiConfig();
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -61,7 +64,7 @@ export function useIntakeGate({
   const stepSetFor = useRef<string>('');
   const generateSkillMutation = useGeneratePartnerSkillMutation();
   const [replaceMode, setReplaceMode] = useState<ReplaceMode>('REPLACE_SAME');
-  const [effectiveFrom, setEffectiveFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState<string>(() => vnTodayIso());
   const [effectiveTo, setEffectiveTo] = useState<string>('');
   const [confirmAction, setConfirmAction] = useState<'APPROVE' | 'ACTIVATE' | 'REJECT' | null>(null);
   // Ai duyệt / áp dụng / từ chối: người dùng tự gõ, không ghi tên thay
@@ -138,7 +141,7 @@ export function useIntakeGate({
     if (currentBatch?.effective_from) {
       setEffectiveFrom(currentBatch.effective_from);
     } else {
-      setEffectiveFrom(new Date().toISOString().slice(0, 10));
+      setEffectiveFrom(vnTodayIso());
     }
     setEffectiveTo(currentBatch?.effective_to || '');
   }, [currentBatch?.id, currentBatch?.effective_from, currentBatch?.effective_to]);
@@ -217,7 +220,7 @@ export function useIntakeGate({
     if (!selectedBatchId) return;
     if (
       currentBatch?.batch_status === 'PENDING_REVIEW' &&
-      !window.confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?')
+      !(await confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?', { confirmLabel: 'Đọc lại', danger: true }))
     ) {
       return;
     }
@@ -352,7 +355,7 @@ export function useIntakeGate({
   const handleBulkReview = async (ruleIds: string[], ruleStatus: 'APPROVED' | 'HOLD', sheetName: string) => {
     if (!selectedBatchId || ruleIds.length === 0) return;
     const action = ruleStatus === 'APPROVED' ? 'DUYỆT' : 'GIỮ LẠI (HOLD)';
-    if (!window.confirm(`${action} ${ruleIds.length} khoản cần kiểm của sheet "${sheetName}"? Hãy chắc bạn đã đọc hết các dòng đang hiện.`)) {
+    if (!(await confirm(`${action} ${ruleIds.length} khoản cần kiểm của sheet "${sheetName}"? Hãy chắc bạn đã đọc hết các dòng đang hiện.`, { confirmLabel: ruleStatus === 'APPROVED' ? 'Duyệt' : 'Giữ lại' }))) {
       return;
     }
     setIsBulkReviewing(true);

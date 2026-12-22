@@ -9,6 +9,7 @@ import { BulkRulePanel } from '@/components/features/BulkRulePanel';
 import { PolicyRuleActions, type RuleEdits } from '@/components/features/PolicyRuleActions';
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 import { buildInterview } from '@/lib/interview';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
@@ -72,6 +73,7 @@ export function IntakeTaskBoard({
   onOpenAssistant,
   onNotify,
 }: IntakeTaskBoardProps) {
+  const confirm = useConfirm();
   const { data } = useBatchClarifications(batchId);
   const [selectedKey, setSelectedKey] = useState('');
   const [bulkMode, setBulkMode] = useState<'' | 'required' | 'onDemand'>('');
@@ -111,8 +113,8 @@ export function IntakeTaskBoard({
               variant="secondary"
               type="button"
               disabled={isReparsing}
-              onClick={() => {
-                if (window.confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?')) onReparse();
+              onClick={async () => {
+                if (await confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?', { confirmLabel: 'Đọc lại', danger: true })) onReparse();
               }}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isReparsing ? 'animate-spin motion-reduce:animate-none' : ''}`} />

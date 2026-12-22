@@ -150,7 +150,7 @@ export function CustomerQuoteView({ q, actions }: { q: PublicQuoteData; actions?
       </div>
       {v.extra_costs_possible && <p className="text-xs text-slate-600">* Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có).</p>}
       <QuoteTerms terms={q.document.terms} />
-      {q.link_expires_at && <p className="text-[11px] text-slate-400 print:hidden">Link này mở được đến {formatDateTime(q.link_expires_at)}.</p>}
+      {q.link_expires_at && <p className="text-[11px] text-slate-500 print:hidden">Link này mở được đến {formatDateTime(q.link_expires_at)}.</p>}
     </article>
   );
 }

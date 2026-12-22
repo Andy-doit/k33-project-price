@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useBulkReviewRulesMutation } from '@/hooks/usePricingQueries';
 import { groupIdenticalRules, hasTiers, placesOf, sourceText } from '@/lib/group-rules';
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
@@ -31,6 +32,7 @@ export function BulkRulePanel({
   groups: Array<[string, PolicyRule[]]>;
   onNotify: (notice: ToastNotice) => void;
 }) {
+  const confirm = useConfirm();
   const bulk = useBulkReviewRulesMutation();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
@@ -58,7 +60,7 @@ export function BulkRulePanel({
     const question = status === 'APPROVED'
       ? `Duyệt ${chosen.length} khoản đã chọn? Số tiền đang hiện sẽ được dùng khi báo giá.`
       : `Giữ lại ${chosen.length} khoản đã chọn? Chúng chưa được dùng để báo giá.`;
-    if (!window.confirm(question)) return;
+    if (!(await confirm(question, { confirmLabel: status === 'APPROVED' ? 'Duyệt' : 'Giữ lại' }))) return;
     setError('');
     setSkipped([]);
     try {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Checkbox, Input, Select } from '@/components/ui';
+import { Button, Checkbox, InfoTip, Input, Select, TERM_HINTS } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -257,7 +257,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
             )}
           </>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-slate-500">—</span>
         )}
       </>
     );
@@ -443,7 +443,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
 
         <fieldset className="text-xs">
           <legend className="font-semibold text-slate-700 mb-1">
-            Kích thước mỗi kiện (cm), các kiện cùng cỡ. Có đủ thì tính cân quy đổi, giá không còn là tạm tính:
+            Kích thước mỗi kiện (cm), các kiện cùng cỡ. Có đủ thì tính cân quy đổi, giá không còn là tạm tính:<InfoTip text={TERM_HINTS.dim} label="Cân quy đổi" />
           </legend>
           <div className="grid grid-cols-3 gap-3 sm:max-w-md">
             {(['length', 'width', 'height'] as const).map((k) => (
@@ -562,23 +562,23 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                 <Table.ColumnHeaderCell scope="col" className="text-center w-14">Hạng</Table.ColumnHeaderCell>
                 {showInternal && <Table.ColumnHeaderCell scope="col">Đại lý</Table.ColumnHeaderCell>}
                 <Table.ColumnHeaderCell scope="col">Dịch Vụ / Vùng</Table.ColumnHeaderCell>
-                {showInternal && <Table.ColumnHeaderCell scope="col" className="text-right">Cước gốc</Table.ColumnHeaderCell>}
-                <Table.ColumnHeaderCell scope="col" className="text-center">PPXD</Table.ColumnHeaderCell>
-                {showInternal && <Table.ColumnHeaderCell scope="col" className="text-right">Giá mua</Table.ColumnHeaderCell>}
-                <Table.ColumnHeaderCell scope="col" className="text-right">Giá Bán Khách</Table.ColumnHeaderCell>
+                {showInternal && <Table.ColumnHeaderCell scope="col" className="text-right">Cước gốc<InfoTip text={TERM_HINTS.base} /></Table.ColumnHeaderCell>}
+                <Table.ColumnHeaderCell scope="col" className="text-center">PPXD<InfoTip text={TERM_HINTS.ppxd} /></Table.ColumnHeaderCell>
+                {showInternal && <Table.ColumnHeaderCell scope="col" className="text-right">Giá mua<InfoTip text={TERM_HINTS.allin} /></Table.ColumnHeaderCell>}
+                <Table.ColumnHeaderCell scope="col" className="text-right">Giá Bán Khách<InfoTip text={TERM_HINTS.sell} /></Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell scope="col" className="text-right">Thao Tác</Table.ColumnHeaderCell>
               </Table.Row>
             </Table.Header>
             <Table.Body className="divide-y divide-slate-100">
               {!result ? (
                 <Table.Row>
-                  <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-400">
+                  <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-500">
                     Nhập thông số kiện hàng ở trên rồi bấm <strong>So sánh giá</strong> để xếp hạng các hãng từ rẻ nhất.
                   </Table.Cell>
                 </Table.Row>
               ) : shownOptions.length === 0 ? (
                 <Table.Row>
-                  <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-400 italic">
+                  <Table.Cell colSpan={showInternal ? 8 : 5} className="text-center text-slate-500 italic">
                     {country.trim()
                       ? `Chưa có giá đi "${country.trim()}" trong các bảng giá đang dùng. Xóa ô Nước nhận để xem các tuyến đang có, hoặc báo Ops nạp bảng giá cho nước này.`
                       : 'Chưa có giá cho tuyến này trong các bảng giá đang dùng. Chọn "Tất cả tuyến" để xem các tuyến đang có, hoặc báo Ops nạp bảng giá.'}
@@ -599,7 +599,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                             `#${idx + 1}`
                           )
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-500">—</span>
                         )}
                       </Table.Cell>
                       {showInternal && (

@@ -82,7 +82,7 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
           <Table.Body>
             {(isPending || isError || shown.length === 0) && (
               <Table.Row>
-                <Table.Cell colSpan={4} className={`text-center ${isError ? 'text-rose-700' : 'text-slate-400'}`}>
+                <Table.Cell colSpan={4} className={`text-center ${isError ? 'text-rose-700' : 'text-slate-500'}`}>
                   {isPending ? (
                     'Đang tải…'
                   ) : isError ? (
@@ -102,11 +102,11 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
             )}
             {!isPending &&
               shown.map((c) => (
-                <Table.Row key={c.id} className={c.active ? '' : 'bg-slate-50 text-slate-400'}>
+                <Table.Row key={c.id} className={c.active ? '' : 'bg-slate-50 text-slate-500'}>
                   <Table.Cell>
                     <div className="font-semibold text-slate-800">
                       {c.name}
-                      {!c.active && <span className="ml-1 rounded bg-slate-200 px-1.5 text-[10px] font-bold text-slate-600">Đã khóa</span>}
+                      {!c.active && <span className="ml-1 rounded bg-slate-200 px-1.5 text-[11px] font-bold text-slate-600">Đã khóa</span>}
                     </div>
                     <div className="font-mono text-[11px] text-slate-500">{c.code}</div>
                   </Table.Cell>

@@ -114,7 +114,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
           <Table.Body>
             {tiers.length === 0 && (
               <Table.Row>
-                <Table.Cell colSpan={5} className="text-center text-slate-400">
+                <Table.Cell colSpan={5} className="text-center text-slate-500">
                   {isPending ? 'Đang tải…' : 'Chưa đặt mức lời nào.'}
                 </Table.Cell>
               </Table.Row>

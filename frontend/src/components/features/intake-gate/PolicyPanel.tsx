@@ -54,26 +54,26 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                     <span className="font-bold text-slate-900">
                       Phụ phí &amp; điều kiện ({allRules.length} khoản)
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums">
                       Đang áp dụng: {activeCount}
                     </span>
                     {holdCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
                         Tạm giữ, chưa tính: {holdCount}
                       </span>
                     )}
                     {pendingCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-semibold tabular-nums">
                         Chờ rà: {pendingCount}
                       </span>
                     )}
                     {onDemandCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-900 text-[10px] font-semibold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-900 text-[11px] font-semibold tabular-nums">
                         Chưa duyệt, duyệt khi cần: {onDemandCount}
                       </span>
                     )}
                     {needReviewCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-bold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 text-[11px] font-bold tabular-nums">
                         Cần kiểm trước khi chốt duyệt: {needReviewCount}
                       </span>
                     )}
@@ -123,7 +123,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                   ? `${zg.surcharge_amount.toLocaleString('vi-VN')}${curLabel}${zg.surcharge_unit === 'PER_KG' ? '/kg' : zg.surcharge_unit === 'PER_PACKAGE' ? '/kiện' : '/lô'}`
                                   : 'Chưa có tiền'}
                               </span>
-                              <span className="px-1.5 py-0.2 rounded bg-white border border-blue-200 text-[10px] font-semibold">
+                              <span className="px-1.5 py-0.2 rounded bg-white border border-blue-200 text-[11px] font-semibold">
                                 {RULE_STATUS_LABEL[zg.rule_status] || zg.rule_status}
                               </span>
                             </Button>
@@ -223,15 +223,15 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                             >
                               <div className="space-y-0.5 min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">
                                     {f.source_sheet_name || 'N/A'}
                                     {f.source_row_index ? ` · dòng ${f.source_row_index}` : ''}
                                   </span>
-                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
                                     {RULE_CATEGORY_LABEL[f.rule_category || ''] || f.rule_category}
                                   </span>
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                                       ['ACTIVE', 'APPROVED'].includes(f.rule_status)
                                         ? 'bg-emerald-50 text-emerald-700'
                                         : f.rule_status === 'HOLD'
@@ -259,7 +259,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                       {f.surcharge_unit === 'PER_KG' ? '/kg' : ''}
                                     </div>
                                   ) : (
-                                    <span className="text-[10px] font-semibold text-slate-500">
+                                    <span className="text-[11px] font-semibold text-slate-500">
                                       {f.surcharge_unit === 'NOTE_ONLY'
                                         ? ''
                                         : f.surcharge_unit === 'MANUAL_CHECK_CASE'
@@ -268,7 +268,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                     </span>
                                   )}
                                   {hasTiers(f.tiers_json) && (
-                                    <div className="text-[10px] text-emerald-700 font-semibold">
+                                    <div className="text-[11px] text-emerald-700 font-semibold">
                                       Có nấc tự nhảy
                                     </div>
                                   )}

@@ -4,6 +4,46 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  /* Màu thương hiệu K33 (đo từ logo). Cam chỉ làm điểm nhấn: chữ trắng trên cam chỉ 2,6:1, không dùng làm nền chữ trắng */
+  --k33-blue: #004b89;
+  --k33-orange: #f48120;
+  --k33-ink: #0b2c4d;
+}
+
+/*
+ * Accent "blue" của Radix đổi sang thang màu xanh K33 (bậc 9 = #004B89).
+ * Đặt trên .radix-themes (gần hơn :root) nên thắng cả bản màu P3 của Radix; cửa sổ nổi (dialog, tooltip) cũng có lớp này.
+ * Tương phản: chữ trắng trên bậc 9 là 8,9:1; chữ bậc 11 trên nền bậc 2 là 6,8:1.
+ */
+.radix-themes {
+  --blue-1: #fafcfe;
+  --blue-2: #f2f7fc;
+  --blue-3: #e3eef8;
+  --blue-4: #d3e3f3;
+  --blue-5: #c0d6ec;
+  --blue-6: #a8c6e2;
+  --blue-7: #86afd4;
+  --blue-8: #5b90c2;
+  --blue-9: #004b89;
+  --blue-10: #003f74;
+  --blue-11: #11589a;
+  --blue-12: #0b2c4d;
+  --blue-a1: #0066cc05;
+  --blue-a2: #0062c40d;
+  --blue-a3: #0064bf1c;
+  --blue-a4: #005db92c;
+  --blue-a5: #0059b23f;
+  --blue-a6: #0058aa57;
+  --blue-a7: #0056a479;
+  --blue-a8: #0052a0a4;
+  --blue-a9: #004b89ff;
+  --blue-a10: #003f74ff;
+  --blue-a11: #004c93ee;
+  --blue-a12: #002245f4;
+  --blue-contrast: #fff;
+  --blue-surface: #f2f7fccc;
+  --blue-indicator: #004b89;
+  --blue-track: #004b89;
 }
 
 body {

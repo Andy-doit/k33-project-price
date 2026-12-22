@@ -45,7 +45,7 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
             <span className="mt-0.5">{ICONS[job.status]}</span>
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold text-slate-800" title={job.filename}>
-                {newest && <span className="mr-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">Mới nạp</span>}
+                {newest && <span className="mr-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold text-white">Mới nạp</span>}
                 {job.filename}
               </div>
               <div className={job.status === 'FAILED' ? 'text-rose-800' : 'text-slate-500'}>{describe(job, now)}</div>

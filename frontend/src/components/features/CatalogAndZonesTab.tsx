@@ -137,7 +137,7 @@ export function CatalogAndZonesTab() {
                 <TableSkeletonRows columns={6} rows={5} />
               ) : zones.length === 0 ? (
                 <Table.Row>
-                  <Table.Cell colSpan={6} className="text-center text-slate-400 italic">
+                  <Table.Cell colSpan={6} className="text-center text-slate-500 italic">
                     Chưa có dữ liệu Zone hoặc không tìm thấy quốc gia phù hợp.
                   </Table.Cell>
                 </Table.Row>

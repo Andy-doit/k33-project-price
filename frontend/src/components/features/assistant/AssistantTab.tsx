@@ -112,6 +112,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
         {aiConfig?.enabled === false && <p className="mt-1 text-xs font-semibold text-amber-800">AI đang tắt: ảnh và PDF chưa đọc được, Excel/CSV vẫn đọc bình thường.</p>}
         <input
           ref={inputRef}
+          name="price-file"
           type="file"
           accept={ACCEPT}
           multiple
@@ -288,7 +289,7 @@ function ChatHeader({
           </p>
         </div>
       </div>
-      {children && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
+      {children && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
@@ -362,6 +363,8 @@ function AssistantChat({
   const taxOpen = interview.sheets.some((sh) => sh.open.some((q) => q.category === 'VAT' || q.category === 'FUEL'));
   const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen) && !(b.code === 'REMOTE_ZIPS' && interview.remote.length > 0));
   const state = summaryState(s, workLeft(interview.openCount, findings.length, s.blockers));
+  // Biên bản chỉ xuất khi bảng đã chỉnh xong (đủ điều kiện duyệt) hoặc đã duyệt; máy chủ cũng chặn như vậy
+  const exportReady = s.ready_to_approve || ['APPROVED', 'ACTIVE', 'SCHEDULED', 'SUPERSEDED'].includes(s.batch_status);
 
   return (
     <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
@@ -378,6 +381,24 @@ function AssistantChat({
           </Button>
           <Button variant="secondary" type="button" onClick={onOpenDetail}>
             Màn chi tiết
+          </Button>
+          <Button
+            variant="secondary"
+            type="button"
+            aria-disabled={!exportReady}
+            className={exportReady ? undefined : 'opacity-60'}
+            title={
+              exportReady
+                ? 'Một file .md: máy/AI đã hỏi gì, trả lời gì, áp dụng gì và bảng giá All-in cuối cùng (để đưa AI khác đối chiếu)'
+                : 'Xử lý hết các việc ở mục "Trước khi duyệt còn" rồi mới tải được biên bản'
+            }
+            onClick={() =>
+              exportReady
+                ? window.location.assign(`/api/v1/intake/batches/${batchId}/qa-log?format=md`)
+                : onNotify({ type: 'info', message: 'Chưa tải được biên bản: bảng giá còn việc chưa xong. Xử lý hết các mục ở "Trước khi duyệt còn" (cuối trang) rồi tải lại.' })
+            }
+          >
+            Tải biên bản
           </Button>
         </ChatHeader>
 

@@ -12,6 +12,7 @@ import {
 } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
+import { vnTodayIso } from '@/lib/datetime';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800' },
@@ -35,7 +36,7 @@ export function FuelSurchargePanel() {
   const [targetRegion, setTargetRegion] = useState<string>('ALL');
   const [ratePercent, setRatePercent] = useState<string>('');
   const [combinationMode, setCombinationMode] = useState<'UNRESOLVED' | 'OVERRIDE' | 'ADDITIVE' | 'EXCLUSIVE'>('OVERRIDE');
-  const [effectiveFrom, setEffectiveFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState<string>(() => vnTodayIso());
   const [effectiveTo, setEffectiveTo] = useState<string>('');
   const [channel, setChannel] = useState<'FILE' | 'EMAIL' | 'ZALO' | 'NOTICE'>('ZALO');
   const [confirmationRef, setConfirmationRef] = useState<string>('');
@@ -307,7 +308,7 @@ export function FuelSurchargePanel() {
               <TableSkeletonRows columns={7} rows={4} />
             ) : rules.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={7} className="text-center text-slate-400 italic">
+                <Table.Cell colSpan={7} className="text-center text-slate-500 italic">
                   Chưa có quy tắc PPXD độc lập nào. Hãy tạo quy tắc mới ở khung trên.
                 </Table.Cell>
               </Table.Row>
@@ -342,7 +343,7 @@ export function FuelSurchargePanel() {
                         [{r.confirmation_channel || 'N/A'}] {r.confirmation_ref}
                       </div>
                       {r.verified_by && (
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[11px] text-slate-500">
                           Duyệt: {r.verified_by} {r.activated_by ? `· Kích hoạt: ${r.activated_by}` : ''}
                         </div>
                       )}

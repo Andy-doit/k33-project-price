@@ -1,8 +1,10 @@
 import { Button, Input, Select } from '@/components/ui';
 import { Search } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 export function ListTools({ model }: { model: IntakeGateModel }) {
+  const confirm = useConfirm();
   const {
     statusFilter, setStatusFilter, selectedSheet, setSelectedSheet, setViewMode, showDiff, searchTerm,
     setSearchTerm, reviewView, currentBatch, isBatchLocked, batchSheets, diffData, toolsOpen,
@@ -54,10 +56,10 @@ export function ListTools({ model }: { model: IntakeGateModel }) {
             <Button variant="link"
               type="button"
               disabled={bulkMutation.isPending}
-              onClick={() => {
+              onClick={async () => {
                 const rowCount = batchSheets.find((s) => s.sheetName === selectedSheet)?.total ?? 0;
                 const question = `Đánh dấu ${rowCount.toLocaleString('vi-VN')} dòng của sheet "${selectedSheet}" là ĐÃ GỒM phụ phí nhiên liệu?\nGiá báo khách của các dòng này sẽ không cộng thêm nhiên liệu.`;
-                if (window.confirm(question)) void handleBulkUpdate('INCLUDED', selectedSheet);
+                if (await confirm(question, { confirmLabel: 'Đánh dấu' })) void handleBulkUpdate('INCLUDED', selectedSheet);
               }}
             >
               Đánh dấu cả sheet đã gồm phụ phí xăng dầu

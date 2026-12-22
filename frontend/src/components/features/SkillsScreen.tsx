@@ -8,6 +8,7 @@ import { fetchApi } from '@/lib/api-client';
 import { PartnerSkillsTab } from '@/components/features/PartnerSkillsTab';
 import type { ToastNotice } from '@/types/pricing';
 import { actorName } from '@/lib/assistant';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 interface GuidanceDoc {
   id: string;
@@ -27,6 +28,7 @@ const NEW_PARTNER = '__NEW__';
 const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800';
 
 function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }) {
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const { data: docs = [], isLoading, isError, refetch } = useQuery({
     queryKey: KEY,
@@ -157,6 +159,7 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
             <Upload className="h-4 w-4" aria-hidden="true" />
             {create.isPending ? 'Đang tải…' : 'Tải tài liệu (.md, .txt)'}
             <input
+              name="skill-document"
               type="file"
               accept=".md,.txt"
               className="sr-only"
@@ -204,13 +207,14 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
                 >
                   {STATUS_LABEL[doc.status]}
                 </span>
-                <span className="text-slate-400">
+                <span className="text-slate-500">
                   file gốc {doc.content_chars.toLocaleString('vi-VN')} ký tự
                 </span>
               </div>
               <label className="block space-y-1 font-semibold text-slate-700">
                 Tóm tắt gửi cho AI ({brief.length.toLocaleString('vi-VN')}/{BRIEF_LIMIT.toLocaleString('vi-VN')})
                 <TextArea
+                  name="skill-brief"
                   value={brief}
                   maxLength={BRIEF_LIMIT}
                   rows={5}
@@ -223,9 +227,9 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
                 <Button variant="secondary"
                   type="button"
                   disabled={suggest.isPending}
-                  onClick={() => {
+                  onClick={async () => {
                     const sent = Math.min(doc.content_chars, 60000).toLocaleString('vi-VN');
-                    if (window.confirm(`Gửi ${sent} ký tự của "${doc.title}" tới nhà cung cấp AI đang chọn để tóm tắt? Đừng gửi nếu tài liệu có thông tin không được đưa ra ngoài.`)) {
+                    if (await confirm(`Gửi ${sent} ký tự của "${doc.title}" tới nhà cung cấp AI đang chọn để tóm tắt? Đừng gửi nếu tài liệu có thông tin không được đưa ra ngoài.`, { confirmLabel: 'Gửi cho AI' })) {
                       suggest.mutate(doc.id);
                     }
                   }}
@@ -253,8 +257,8 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
                   <Button variant="softDanger"
                     type="button"
                     disabled={remove.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Xóa hẳn "${doc.title}" bản ${doc.version}?`)) remove.mutate(doc.id);
+                    onClick={async () => {
+                      if (await confirm(`Xóa hẳn "${doc.title}" bản ${doc.version}?`, { confirmLabel: 'Xóa', danger: true })) remove.mutate(doc.id);
                     }}
                   >
                     Xóa

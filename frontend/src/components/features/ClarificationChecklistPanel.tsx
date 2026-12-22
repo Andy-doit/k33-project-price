@@ -216,7 +216,7 @@ export function InlineClarifyBox({
               </Button>
             </div>
           )}
-          <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer">
+          <label className="flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
             <Checkbox
               checked={saveToSkill}
               onChange={(e) => setSaveToSkill(e.target.checked)}
@@ -245,13 +245,13 @@ export function InlineClarifyBox({
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold text-slate-900">{q.question_vi}</p>
             {q.status !== 'OPEN' && (
-              <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+              <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                 Đã xử lý
               </span>
             )}
           </div>
           {q.answer_raw && (
-            <p className="text-[10px] text-emerald-700 font-medium">Đã chốt: {q.answer_raw}</p>
+            <p className="text-[11px] text-emerald-700 font-medium">Đã chốt: {q.answer_raw}</p>
           )}
           {q.suggested_options.length > 0 && (
             <div className="flex flex-wrap gap-1">

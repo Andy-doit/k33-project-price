@@ -66,7 +66,7 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
           <Table.Body>
             {isPending && (
               <Table.Row>
-                <Table.Cell colSpan={5} className="text-center text-slate-400">
+                <Table.Cell colSpan={5} className="text-center text-slate-500">
                   Đang tải…
                 </Table.Cell>
               </Table.Row>
@@ -84,12 +84,12 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
             {users.map((u) => {
               const self = u.id === me?.id;
               return (
-                <Table.Row key={u.id} className={u.active ? '' : 'bg-slate-50 text-slate-400'}>
+                <Table.Row key={u.id} className={u.active ? '' : 'bg-slate-50 text-slate-500'}>
                   <Table.Cell>
                     <div className="font-semibold text-slate-800">
                       {u.display_name}
                       {self && <span className="ml-1 text-[11px] font-normal text-slate-500">(bạn)</span>}
-                      {!u.active && <span className="ml-1 rounded bg-slate-200 px-1.5 text-[10px] font-bold text-slate-600">Đã khóa</span>}
+                      {!u.active && <span className="ml-1 rounded bg-slate-200 px-1.5 text-[11px] font-bold text-slate-600">Đã khóa</span>}
                     </div>
                     <div className="font-mono text-[11px] text-slate-500">{u.username}</div>
                   </Table.Cell>

@@ -130,7 +130,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                       <div className="text-[11px] text-slate-600 truncate max-w-xs" title={item.service_name}>
                         {item.service_name}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500">
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-500">
                         <span className="font-semibold text-blue-700">{formatRegionName(item.region_code)}</span>
                         <span>·</span>
                         <span>Sheet {item.source_sheet_name}</span>
@@ -139,7 +139,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                     <Table.Cell className="text-center font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                       <div>{weightLabel}</div>
                       {item.min_billable_weight ? (
-                        <div className="text-[10px] font-bold text-indigo-700">
+                        <div className="text-[11px] font-bold text-indigo-700">
                           Min {item.min_billable_weight}kg
                         </div>
                       ) : null}
@@ -150,7 +150,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                         {item.currency && item.currency !== 'VND' ? item.currency : 'đ'}
                       </div>
                       {item.raw_text_value && (
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                           Gốc: {item.raw_text_value}
                         </div>
                       )}
@@ -174,7 +174,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                               {item.currency && item.currency !== 'VND' ? item.currency : 'đ'}
                             </span>
                             {item.fuel_status === 'EXCL' && item.fuel_rate_percent ? (
-                              <div className="text-[10px] text-blue-600">+{item.fuel_rate_percent}% PPXD</div>
+                              <div className="text-[11px] text-blue-600">+{item.fuel_rate_percent}% PPXD</div>
                             ) : null}
                           </div>
                         ) : (
@@ -186,9 +186,9 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                       <Table.Cell className="text-right text-[11px] font-semibold tabular-nums whitespace-nowrap">
                         {(() => {
                           const d = diffData?.diffs?.[item.id];
-                          if (!d) return <span className="text-slate-400">—</span>;
+                          if (!d) return <span className="text-slate-500">—</span>;
                           if (d.changeType === 'NEW') return <span className="text-blue-700">Mới</span>;
-                          if (d.changeType === 'SAME') return <span className="text-slate-400">Không đổi</span>;
+                          if (d.changeType === 'SAME') return <span className="text-slate-500">Không đổi</span>;
                           if (d.changeType === 'UP') {
                             return (
                               <span className="text-rose-700">
@@ -232,7 +232,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                       )}
                       {item.vat_status && (
                         <div
-                          className={`text-[10px] font-medium mt-0.5 ${
+                          className={`text-[11px] font-medium mt-0.5 ${
                             item.vat_status === 'UNKNOWN' ? 'text-amber-700' : 'text-slate-600'
                           }`}
                         >
@@ -256,7 +256,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                         {item.source_sheet_name} ({item.source_cell_address})
                       </Button>
                       {item.provenance_type === 'IMAGE_BBOX' && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-purple-700 mt-0.5 block">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-purple-700 mt-0.5 block">
                           <Sparkles className="w-3 h-3" /> Ảnh OCR
                         </span>
                       )}
@@ -272,7 +272,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                             <AlertTriangle className="w-3 h-3" /> {formatRuleStatus(item.rule_check_status)}
                           </span>
                           {reasonTexts(item.rule_violation_reasons).length > 0 && (
-                            <div className="mt-0.5 max-w-[14rem] whitespace-normal text-left text-[10px] leading-snug text-amber-800">
+                            <div className="mt-0.5 max-w-[14rem] whitespace-normal text-left text-[11px] leading-snug text-amber-800">
                               {reasonTexts(item.rule_violation_reasons).join('; ')}
                             </div>
                           )}

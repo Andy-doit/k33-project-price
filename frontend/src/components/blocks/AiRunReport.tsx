@@ -68,7 +68,7 @@ export function AiRunReport({ result }: { result: UploadResponse }) {
               <Table.Row key={`${h.at}-${i}`}>
                 <Table.Cell>
                   <div className="font-medium">{h.model}</div>
-                  <div className="text-[10px] text-slate-500">{h.at}</div>
+                  <div className="text-[11px] text-slate-500">{h.at}</div>
                 </Table.Cell>
                 <Table.Cell className="text-right">{usd(h.costUsd)}</Table.Cell>
                 <Table.Cell className="text-right">{seconds(h.durationMs)}</Table.Cell>

@@ -307,11 +307,11 @@ export function ProvenanceModal({
               {preview?.source_filename ? ` (${preview.source_filename})` : ''}
             </span>
             {preview?.file_sha256 && (
-              <span className="text-slate-400 tabular-nums">SHA-256: {preview.file_sha256.slice(0, 12)}…</span>
+              <span className="text-slate-500 tabular-nums">SHA-256: {preview.file_sha256.slice(0, 12)}…</span>
             )}
           </div>
           {isLoadingPreview ? (
-            <div className="p-6 text-center text-xs text-slate-400">Đang đọc lưới ô từ file Excel gốc...</div>
+            <div className="p-6 text-center text-xs text-slate-500">Đang đọc lưới ô từ file Excel gốc...</div>
           ) : !preview || !preview.is_spreadsheet || preview.rows.length === 0 ? (
             <div className="p-4 text-xs text-slate-500 bg-slate-50">
               {preview?.message || 'Không có dữ liệu lưới ô Excel cho dòng này.'}
@@ -474,7 +474,7 @@ export function AuditLogModal({
                   <span className="line-through text-rose-600">{log.oldValue ?? '(rỗng)'}</span> →{' '}
                   <span className="font-bold text-emerald-700">{log.newValue ?? '(rỗng)'}</span>
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-slate-500">
                   Người sửa: {log.editedBy} · Lý do: {log.reason || 'Chỉnh sửa thủ công'}
                 </div>
               </div>

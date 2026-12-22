@@ -36,7 +36,7 @@ const UNITS: Array<[string, string]> = [
   ['NOTE_ONLY', 'Chỉ ghi chú'],
 ];
 const CURRENCIES = ['VND', 'USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD'];
-const FIELD = 'rounded border border-slate-300 bg-white px-1.5 py-1 text-[10px] tabular-nums';
+const FIELD = 'rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] tabular-nums';
 
 function readTiers(json?: string | null): StoredTiers {
   if (!json) return {};
@@ -156,7 +156,7 @@ export function PolicyRuleActions({
       {open && (
         <div className="flex max-w-md flex-wrap justify-end gap-1.5 rounded border border-slate-200 bg-slate-50 p-2">
           {amountFields.map((field) => (
-            <label key={field.key} className="flex items-center gap-1 text-[10px] text-slate-600">
+            <label key={field.key} className="flex items-center gap-1 text-[11px] text-slate-600">
               {field.label}
               <Input
                 type="text"
@@ -196,7 +196,7 @@ export function PolicyRuleActions({
               </option>
             ))}
           </Select>
-          <label className="flex items-center gap-1 text-[10px] text-slate-600">
+          <label className="flex items-center gap-1 text-[11px] text-slate-600">
             Tối thiểu
             <Input
               type="text"
@@ -208,11 +208,11 @@ export function PolicyRuleActions({
               className={`${FIELD} w-24 text-right`}
             />
           </label>
-          <span className="w-full text-right text-[10px] text-slate-500">Sửa xong bấm Duyệt hoặc Giữ lại để lưu.</span>
+          <span className="w-full text-right text-[11px] text-slate-500">Sửa xong bấm Duyệt hoặc Giữ lại để lưu.</span>
         </div>
       )}
       {error && (
-        <span role="alert" className="text-[10px] font-semibold text-red-700">
+        <span role="alert" className="text-[11px] font-semibold text-red-700">
           {error}
         </span>
       )}

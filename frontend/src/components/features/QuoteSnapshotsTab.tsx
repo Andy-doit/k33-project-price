@@ -128,7 +128,7 @@ export function QuoteSnapshotsTab({
                 <TableSkeletonRows columns={7} rows={6} />
               ) : snapshots.length === 0 ? (
                 <Table.Row>
-                  <Table.Cell colSpan={7} className="text-center text-slate-400 italic">
+                  <Table.Cell colSpan={7} className="text-center text-slate-500 italic">
                     {customerId || debounced.trim()
                       ? 'Không có phiếu khớp bộ lọc.'
                       : 'Chưa có phiếu báo giá nào. Bấm "Tạo phiếu" ở màn So sánh giá để lưu phiếu đầu tiên.'}
@@ -140,7 +140,7 @@ export function QuoteSnapshotsTab({
                     <Table.Cell className="font-bold text-blue-700 whitespace-nowrap tabular-nums">
                       {s.snapshot_code}
                       {s.is_preview && (
-                        <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                        <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-800">
                           NHÁP
                         </span>
                       )}
@@ -174,12 +174,12 @@ export function QuoteSnapshotsTab({
                       ) : s.is_quotable ? (
                         <div className="mx-auto max-w-[220px] whitespace-normal">
                           <span className="text-[11px] font-medium text-amber-800">Chưa gửi khách được</span>
-                          <div className="text-[10px] text-slate-500">{s.export_block_reason}</div>
+                          <div className="text-[11px] text-slate-500">{s.export_block_reason}</div>
                         </div>
                       ) : (
                         <div className="mx-auto max-w-[220px] whitespace-normal">
                           <span className="text-[11px] font-medium text-rose-700">Tạm khóa</span>
-                          <div className="text-[10px] text-slate-500">
+                          <div className="text-[11px] text-slate-500">
                             {s.unquotable_reason ?? 'Bản lưu cũ không ghi lý do'}
                           </div>
                         </div>

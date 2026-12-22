@@ -20,6 +20,7 @@ import {
   useTestAiConfigMutation,
 } from '@/hooks/usePricingQueries';
 import type { AiProviderId, ToastNotice } from '@/types/pricing';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 interface AiConfigPanelProps {
   onNotify: (notice: ToastNotice) => void;
@@ -28,6 +29,7 @@ interface AiConfigPanelProps {
 }
 
 export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPanelProps) {
+  const confirm = useConfirm();
   const { data: aiConfig, isLoading } = useAiConfig();
   const saveMutation = useSaveAiKeyMutation();
   const testMutation = useTestAiConfigMutation();
@@ -118,7 +120,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
   };
 
   const handleClear = async () => {
-    if (!window.confirm(`Gỡ API Key của ${selected?.label} khỏi máy chủ?`)) return;
+    if (!(await confirm(`Gỡ API Key của ${selected?.label} khỏi máy chủ?`, { confirmLabel: 'Gỡ Key', danger: true }))) return;
     setLocalError(null);
     try {
       await clearMutation.mutateAsync(selectedId);
@@ -218,7 +220,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
                   type="button"
                   onClick={() => setShowKey((v) => !v)}
                   aria-label={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
-                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-700"
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-700"
                 >
                   {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>

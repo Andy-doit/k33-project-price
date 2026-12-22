@@ -74,7 +74,7 @@ export function MarkupControl({ id, value, onChange, label = 'Biên lãi (%)' }:
           aria-label="Nhập % biên lãi tùy chỉnh"
           className="w-16"
         />
-        <span className="text-[11px] text-slate-400 font-semibold -ml-4 pointer-events-none">%</span>
+        <span className="text-[11px] text-slate-500 font-semibold -ml-4 pointer-events-none">%</span>
       </div>
     </div>
   );

@@ -15,7 +15,9 @@ import {
   Select as RadixSelect,
   TextArea as RadixTextArea,
   TextField,
+  Tooltip,
 } from '@radix-ui/themes';
+import { Info } from 'lucide-react';
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   /** plain: giữ nguyên kiểu riêng (dòng danh sách, ô bảng, thẻ chọn). */
@@ -25,7 +27,8 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const LOOK = {
   primary: { variant: 'solid', color: 'blue', highContrast: false },
-  dark: { variant: 'solid', color: 'gray', highContrast: true },
+  // Nút hành động chính của mỗi màn: xanh K33 (trước đây đen)
+  dark: { variant: 'solid', color: 'blue', highContrast: false },
   success: { variant: 'solid', color: 'green', highContrast: false },
   warn: { variant: 'solid', color: 'amber', highContrast: false },
   danger: { variant: 'solid', color: 'red', highContrast: false },
@@ -34,26 +37,76 @@ const LOOK = {
   link: { variant: 'ghost', color: 'blue', highContrast: false },
 } as const;
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = '2', color: _color, ...props },
-  ref,
-) {
+/**
+ * Chú thích khi rê chuột hoặc dùng bàn phím tới nút.
+ * Nút có khai báo title thì luôn được bọc, kể cả lúc title đang trống (chỉ tắt việc hiện):
+ * nếu lúc bọc lúc không, React dựng lại nút và người dùng mất chỗ đang focus.
+ */
+function withTip(element: React.ReactElement, tip: React.ReactNode, declared: boolean) {
+  if (!declared) return element;
+  return (
+    <Tooltip content={tip} open={tip ? undefined : false}>
+      {element}
+    </Tooltip>
+  );
+}
+
+/**
+ * Nút dùng chung. Có `title` thì hiện thành chú thích của app (hiện nhanh, dùng được bằng bàn phím) thay cho chú thích trình duyệt.
+ * Nút chỉ có icon (`variant="icon"`) bắt buộc có `aria-label`: chữ này vừa cho trình đọc màn hình, vừa hiện khi rê chuột.
+ */
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(allProps, ref) {
+  const { variant = 'secondary', size = '2', color: _color, title, ...props } = allProps;
+  const declared = 'title' in allProps;
   if (variant === 'plain') {
     return (
       <Reset>
-        <button ref={ref} {...props} />
+        <button ref={ref} title={title} {...props} />
       </Reset>
     );
   }
   if (variant === 'icon') {
-    return <IconButton ref={ref} size={size} variant="ghost" color="gray" {...props} />;
+    return withTip(<IconButton ref={ref} size={size} variant="ghost" color="gray" {...props} />, title ?? props['aria-label'], true);
   }
-  return <RadixButton ref={ref} size={size} {...LOOK[variant]} {...props} />;
+  return withTip(<RadixButton ref={ref} size={size} {...LOOK[variant]} {...props} />, title, declared);
 });
+
+/**
+ * Icon ⓘ cạnh một chữ khó (PPXD, All-in, DIM…): rê chuột hoặc Tab tới để đọc giải thích ngắn.
+ * Bấm vào không làm gì, nên đặt được trong tiêu đề cột hay nhãn ô nhập.
+ */
+export function InfoTip({ text, label = 'Giải thích' }: { text: React.ReactNode; label?: string }) {
+  return (
+    <Tooltip content={text}>
+      <span
+        tabIndex={0}
+        role="img"
+        aria-label={typeof text === 'string' ? `${label}: ${text}` : label}
+        className="ml-1 inline-flex cursor-help align-middle text-slate-500 outline-none hover:text-blue-600 focus-visible:rounded-full focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
+        <Info className="h-3.5 w-3.5" aria-hidden="true" />
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Giải thích ngắn các chữ viết tắt trong bảng giá, dùng chung cho mọi màn */
+export const TERM_HINTS = {
+  base: 'Cước gốc: giá trong file của nhà cung cấp theo mức cân, chưa cộng phụ phí.',
+  ppxd: 'PPXD: phụ phí xăng dầu, tính theo % trên cước gốc theo mức nhà cung cấp công bố.',
+  other: 'Phí khác: các phụ phí bắt buộc của nhà cung cấp đã được duyệt.',
+  vat: 'VAT: thuế giá trị gia tăng. Có file đã gồm VAT trong giá, có file phải cộng thêm.',
+  allin: 'All-in: tổng phải trả = cước gốc + PPXD + phí khác + VAT. Đây là giá vốn, chưa cộng mức lời.',
+  dim: 'DIM: cân quy đổi theo thể tích = dài × rộng × cao (cm) ÷ hệ số. Tính cước theo số lớn hơn giữa cân thật và cân quy đổi.',
+  sell: 'Giá bán khách: giá All-in cộng mức lời đang áp cho khách và tuyến này.',
+} as const;
 
 type InputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size' | 'color'>;
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input({ type = 'text', ...props }, ref) {
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input({ type = 'text', ...rawProps }, ref) {
+  // Ô nào cũng có id: trình duyệt tự điền được, nhãn gắn đúng ô, console không cảnh báo
+  const autoId = React.useId();
+  const props = rawProps.id || rawProps.name ? rawProps : { ...rawProps, id: autoId };
   // Ô chọn file không có bản Radix.
   if (type === 'file' || type === 'hidden') return <input ref={ref} type={type} {...props} />;
   if (type === 'radio') {

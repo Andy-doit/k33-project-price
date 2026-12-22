@@ -50,6 +50,7 @@ export function SupplierQuestionsCard({ list, partnerName, filename, onNotify }:
       </p>
       {showText && (
         <textarea
+          name="supplier-questions"
           aria-label="Đoạn chữ gửi đại lý"
           readOnly
           rows={Math.min(10, list.length + 3)}

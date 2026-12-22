@@ -49,7 +49,7 @@ export function NotificationBell({ username, onOpenItem }: { username: string; o
         <Button variant="secondary" type="button" aria-label={unseen ? `Thông báo, ${unseen} việc mới` : 'Thông báo'} className="relative shrink-0">
           <Bell className="size-4" aria-hidden="true" />
           {unseen > 0 && (
-            <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white tabular-nums">
+            <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-rose-600 px-1 text-center text-[11px] font-bold leading-[18px] text-white tabular-nums">
               {unseen > 9 ? '9+' : unseen}
             </span>
           )}

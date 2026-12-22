@@ -280,7 +280,7 @@ export function GuidedIntakeWizard({
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm">Trợ lý AI Đọc &amp; Chốt Bảng Giá</span>
               {clarifications?.applied_skill && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/30 border border-indigo-400/40 px-2 py-0.5 text-[10px] font-semibold text-indigo-100">
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/30 border border-indigo-400/40 px-2 py-0.5 text-[11px] font-semibold text-indigo-100">
                   <Wand2 className="w-3 h-3" />
                   {clarifications.applied_skill.skill_code}
                 </span>
@@ -356,7 +356,7 @@ export function GuidedIntakeWizard({
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
-              <span className="text-[10px] font-semibold text-slate-600 tabular-nums shrink-0">
+              <span className="text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">
                 {totalResolvedCount}/{questions.length} mục ({progressPercent}%)
               </span>
             </div>
@@ -455,7 +455,7 @@ export function GuidedIntakeWizard({
                 <div className="flex items-start justify-end gap-2.5">
                   <div className="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-3.5 py-2 shadow-sm max-w-xl">
                     <div className="font-medium">{q.answer_raw || 'Đã xác nhận'}</div>
-                    <div className="text-[10px] text-indigo-200 mt-0.5 flex items-center justify-between gap-2">
+                    <div className="text-[11px] text-indigo-200 mt-0.5 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
                         {q.status === 'AUTO_RESOLVED_BY_SKILL'
@@ -487,7 +487,7 @@ export function GuidedIntakeWizard({
                 </div>
                 <div className="bg-white border-2 border-indigo-200 rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-indigo-600">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-indigo-600">
                       Câu hỏi {answeredQuestions.length + 1} / {questions.length}
                       {currentQuestion.target_sheet ? ` · Sheet ${currentQuestion.target_sheet}` : ''}
                     </span>
@@ -495,7 +495,7 @@ export function GuidedIntakeWizard({
                       <Button variant="plain" size="1"
                         type="button"
                         onClick={() => setSkipOffset((s) => s + 1)}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-700"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-700"
                       >
                         <SkipForward className="w-3 h-3" />
                         Đổi câu khác

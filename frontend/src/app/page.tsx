@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui';
 import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import {
   FileSpreadsheet,
   Calculator,
@@ -32,31 +33,40 @@ import { useAiConfig, useReadiness, useBatches } from '@/hooks/usePricingQueries
 import { OfflineStatusBar } from '@/components/features/OfflineStatusBar';
 import { UploadDrawer } from '@/components/features/UploadDrawer';
 import { UploadTray } from '@/components/features/UploadTray';
-import { SkillsScreen } from '@/components/features/SkillsScreen';
 import { AppSidebar } from '@/components/blocks/AppSidebar';
 import { AiConfigModal } from '@/components/blocks/AiConfigModal';
-import { IntakeGateTab } from '@/components/features/IntakeGateTab';
-import { RatesMatrixTab } from '@/components/features/RatesMatrixTab';
-import { QuoteSimulatorTab, type QuotePrefill } from '@/components/features/QuoteSimulatorTab';
-import { CompareQuotesTab } from '@/components/features/CompareQuotesTab';
-import { QuoteSnapshotsTab } from '@/components/features/QuoteSnapshotsTab';
-import { CatalogAndZonesTab } from '@/components/features/CatalogAndZonesTab';
-import { AiSettingsTab } from '@/components/features/AiSettingsTab';
-import { AssistantTab } from '@/components/features/assistant/AssistantTab';
-import { MandatoryFeesCard } from '@/components/blocks/MandatoryFeesCard';
+import type { QuotePrefill } from '@/components/features/QuoteSimulatorTab';
 import { LoginScreen } from '@/components/features/LoginScreen';
-import { UsersScreen } from '@/components/features/admin/UsersScreen';
-import { CustomersScreen } from '@/components/features/CustomersScreen';
-import { PoliciesScreen } from '@/components/features/admin/PoliciesScreen';
-import { QuoteDocumentScreen } from '@/components/features/admin/QuoteDocumentScreen';
 import { NotificationBell } from '@/components/blocks/NotificationBell';
-import { RequestsScreen } from '@/components/features/RequestsScreen';
-import { CustomerPortal } from '@/components/features/CustomerPortal';
 import { useQuoteRequests, type QuoteRequest } from '@/hooks/useQuoteRequests';
-import { AuditScreen } from '@/components/features/admin/AuditScreen';
-import { ChangePasswordDialog } from '@/components/features/admin/ChangePasswordDialog';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
 import type { ToastNotice } from '@/types/pricing';
+
+// Mỗi màn chỉ tải khi được mở: lần đầu vào nhẹ hơn, Sales không phải tải các màn quản trị
+const TabLoading = () => (
+  <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
+    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+    Đang mở màn hình…
+  </div>
+);
+const SkillsScreen = dynamic(() => import('@/components/features/SkillsScreen').then((m) => m.SkillsScreen), { loading: TabLoading });
+const IntakeGateTab = dynamic(() => import('@/components/features/IntakeGateTab').then((m) => m.IntakeGateTab), { loading: TabLoading });
+const RatesMatrixTab = dynamic(() => import('@/components/features/RatesMatrixTab').then((m) => m.RatesMatrixTab), { loading: TabLoading });
+const CompareQuotesTab = dynamic(() => import('@/components/features/CompareQuotesTab').then((m) => m.CompareQuotesTab), { loading: TabLoading });
+const QuoteSnapshotsTab = dynamic(() => import('@/components/features/QuoteSnapshotsTab').then((m) => m.QuoteSnapshotsTab), { loading: TabLoading });
+const CatalogAndZonesTab = dynamic(() => import('@/components/features/CatalogAndZonesTab').then((m) => m.CatalogAndZonesTab), { loading: TabLoading });
+const AiSettingsTab = dynamic(() => import('@/components/features/AiSettingsTab').then((m) => m.AiSettingsTab), { loading: TabLoading });
+const AssistantTab = dynamic(() => import('@/components/features/assistant/AssistantTab').then((m) => m.AssistantTab), { loading: TabLoading });
+const MandatoryFeesCard = dynamic(() => import('@/components/blocks/MandatoryFeesCard').then((m) => m.MandatoryFeesCard), { loading: TabLoading });
+const UsersScreen = dynamic(() => import('@/components/features/admin/UsersScreen').then((m) => m.UsersScreen), { loading: TabLoading });
+const CustomersScreen = dynamic(() => import('@/components/features/CustomersScreen').then((m) => m.CustomersScreen), { loading: TabLoading });
+const PoliciesScreen = dynamic(() => import('@/components/features/admin/PoliciesScreen').then((m) => m.PoliciesScreen), { loading: TabLoading });
+const QuoteDocumentScreen = dynamic(() => import('@/components/features/admin/QuoteDocumentScreen').then((m) => m.QuoteDocumentScreen), { loading: TabLoading });
+const RequestsScreen = dynamic(() => import('@/components/features/RequestsScreen').then((m) => m.RequestsScreen), { loading: TabLoading });
+const CustomerPortal = dynamic(() => import('@/components/features/CustomerPortal').then((m) => m.CustomerPortal), { loading: TabLoading });
+const ChangePasswordDialog = dynamic(() => import('@/components/features/admin/ChangePasswordDialog').then((m) => m.ChangePasswordDialog));
+const AuditScreen = dynamic(() => import('@/components/features/admin/AuditScreen').then((m) => m.AuditScreen), { loading: TabLoading });
+const QuoteSimulatorTab = dynamic(() => import('@/components/features/QuoteSimulatorTab').then((m) => m.QuoteSimulatorTab), { loading: TabLoading });
 
 type NavKey = 'assistant' | 'intake' | 'skills' | 'catalog' | 'compare' | 'rates' | 'quote' | 'snapshots' | 'requests' | 'customers' | 'ai-settings' | 'users' | 'policies' | 'quote-doc' | 'audit';
 
@@ -283,10 +293,11 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
 
   const navGroups: Array<{
     group: string;
-    items: Array<{ id: NavKey; label: string; icon: typeof FileSpreadsheet; badge?: string | number }>;
+    foldable?: boolean;
+    items: Array<{ id: NavKey; label: string; icon: typeof FileSpreadsheet; badge?: string | number; badgeTone?: 'count' | 'warn' }>;
   }> = [
     {
-      group: 'Vận hành (Ops)',
+      group: 'Vận hành',
       items: [
         {
           id: 'assistant',
@@ -304,7 +315,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
       ],
     },
     {
-      group: 'Kinh doanh (Sales)',
+      group: 'Kinh doanh',
       items: [
         { id: 'compare', label: 'So sánh giá', icon: ArrowUpDown },
         { id: 'rates', label: 'Bảng giá đang dùng', icon: Layers },
@@ -315,19 +326,16 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
       ],
     },
     {
-      group: 'Hệ thống & AI',
+      group: 'Quản trị',
+      foldable: true,
       items: [
         {
           id: 'ai-settings',
           label: 'Cài đặt AI',
           icon: KeyRound,
           badge: aiConfig && aiConfig.enabled !== false && !aiConfig.configured ? 'Thiếu Key' : undefined,
+          badgeTone: 'warn',
         },
-      ],
-    },
-    {
-      group: 'Quản trị',
-      items: [
         { id: 'users', label: 'Người dùng', icon: Users },
         { id: 'policies', label: 'Mức lời', icon: Percent },
         { id: 'quote-doc', label: 'Mẫu phiếu báo giá', icon: FileText },

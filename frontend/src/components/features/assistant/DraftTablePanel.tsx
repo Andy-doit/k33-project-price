@@ -199,7 +199,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-slate-700">{weight(it)}</td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">{money(it.base_rate, it.currency)}</td>
                     {hasBaseline && (
-                      <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${mark?.cls ?? 'text-slate-400'}`}>{mark?.text ?? ''}</td>
+                      <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${mark?.cls ?? 'text-slate-500'}`}>{mark?.text ?? ''}</td>
                     )}
                     <td className="whitespace-nowrap px-2 py-1.5 font-mono text-xs text-slate-500">{it.source_cell_address}</td>
                   </tr>

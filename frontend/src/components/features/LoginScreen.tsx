@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Package, LogIn, AlertTriangle } from 'lucide-react';
+import { LogIn, AlertTriangle } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { useLogin } from '@/hooks/useAuth';
 
@@ -18,12 +18,19 @@ export function LoginScreen({ expired = false }: { expired?: boolean }) {
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-2">
-          <Package className="h-6 w-6 text-slate-900" aria-hidden="true" />
+    <main className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-blue-50 to-slate-50 p-4">
+      <div className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        {/* Vạch hai màu thương hiệu ở đỉnh thẻ */}
+        <div className="flex h-1.5" aria-hidden="true">
+          <span className="flex-[3] bg-k33-blue" />
+          <span className="flex-1 bg-k33-orange" />
+        </div>
+        <div className="p-6">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nhỏ, không cần tối ưu ảnh */}
+          <img src="/brand/k33-logo.png" alt="K33 Express & Logistics" className="h-14 w-auto" />
           <div>
-            <h1 className="text-lg font-extrabold text-slate-900">K33 Pricing</h1>
+            <h1 className="text-lg font-extrabold text-slate-900">Hệ thống bảng giá K33</h1>
             <p className="text-xs text-slate-500">Đăng nhập bằng tài khoản Quản trị cấp cho bạn.</p>
           </div>
         </div>
@@ -80,6 +87,7 @@ export function LoginScreen({ expired = false }: { expired?: boolean }) {
         </form>
 
         <p className="mt-4 text-[11px] text-slate-500">Quên mật khẩu? Nhờ Quản trị đặt lại.</p>
+        </div>
       </div>
     </main>
   );

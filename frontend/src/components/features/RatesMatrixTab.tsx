@@ -9,6 +9,7 @@ import { useRates } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatFuelStatus, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateItem } from '@/types/pricing';
+import { vnTodayIso } from '@/lib/datetime';
 
 const PAGE_SIZE = 100;
 
@@ -107,7 +108,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `K33_BangGia_${selectedRegion}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `K33_BangGia_${selectedRegion}_${vnTodayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -250,7 +251,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
               <TableSkeletonRows columns={10} rows={6} />
             ) : filteredRates.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={10} className="text-center text-slate-400 italic">
+                <Table.Cell colSpan={10} className="text-center text-slate-500 italic">
                   Chưa có bảng giá đang áp dụng cho {formatRegionName(selectedRegion)}. Hãy nạp và duyệt bảng giá ở mục Kiểm duyệt.
                 </Table.Cell>
               </Table.Row>
@@ -268,7 +269,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                   <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
                     <div>{r.weight_kg} kg</div>
                     {r.min_billable_weight ? (
-                      <div className="text-[10px] font-bold text-indigo-700">Min {r.min_billable_weight}kg</div>
+                      <div className="text-[11px] font-bold text-indigo-700">Min {r.min_billable_weight}kg</div>
                     ) : null}
                   </Table.Cell>
                   <Table.Cell className="text-right font-bold text-slate-800 tabular-nums whitespace-nowrap">
@@ -301,7 +302,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                       />
                       {formatFuelStatus(r.fuel_status)}
                     </span>
-                    <div className={`text-[10px] font-medium mt-0.5 ${r.vat_status === 'UNKNOWN' ? 'text-amber-700' : 'text-slate-500'}`}>
+                    <div className={`text-[11px] font-medium mt-0.5 ${r.vat_status === 'UNKNOWN' ? 'text-amber-700' : 'text-slate-500'}`}>
                       {vatLabel(r)}
                     </div>
                   </Table.Cell>

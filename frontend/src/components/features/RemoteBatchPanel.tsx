@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Checkbox } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 const feeOf = (q: ClarificationQuestionItem) => q.question_vi.match(/file ghi mức thu (.+)\. Duyệt/)?.[1] ?? 'xem câu gốc';
 const zoneOf = (q: ClarificationQuestionItem) => q.question_key.split(':').slice(2).join(':');
@@ -18,6 +19,7 @@ export function RemoteBatchPanel({
   questions: ClarificationQuestionItem[];
   onNotify: (notice: ToastNotice) => void;
 }) {
+  const confirm = useConfirm();
   const answer = useAnswerClarificationMutation();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
@@ -36,7 +38,7 @@ export function RemoteBatchPanel({
 
   const save = async (value: 'APPROVE_AS_READ' | 'HOLD_RULE') => {
     const approve = value === 'APPROVE_AS_READ';
-    if (!window.confirm(`${approve ? 'Duyệt' : 'Giữ lại'} ${chosen.length} nhóm vùng xa đã chọn?`)) return;
+    if (!(await confirm(`${approve ? 'Duyệt' : 'Giữ lại'} ${chosen.length} nhóm vùng xa đã chọn?`, { confirmLabel: approve ? 'Duyệt' : 'Giữ lại' }))) return;
     setError('');
     setSaving(true);
     let done = 0;

@@ -9,6 +9,7 @@ import { TypedAnswerForms } from './TypedAnswerForms';
 import { acceptsFreeText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 interface Props {
   batchId: string;
@@ -24,6 +25,7 @@ interface Props {
  * câu gõ tay thì AI diễn giải trước, người dùng phải bấm "Đúng, lưu" mới ghi.
  */
 export function QuestionCard({ batchId, question, index, onNotify, onDone }: Props) {
+  const confirm = useConfirm();
   const answer = useAnswerClarificationMutation();
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<{ token: string; summary: string; scope: string | null; text: string } | null>(null);
@@ -55,7 +57,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       const message = err instanceof Error ? err.message : '';
       // Tỷ giá lệch xa mức thường gặp: hỏi lại rồi mới cho lưu
       const inner = payload.payload as Record<string, unknown> | undefined;
-      if (inner?.rates && !inner.confirm_unusual && message.includes('bất thường') && window.confirm(`${message}\n\nVẫn lưu số này?`)) {
+      if (inner?.rates && !inner.confirm_unusual && message.includes('bất thường') && (await confirm(`${message}\n\nVẫn lưu số này?`, { confirmLabel: 'Vẫn lưu' }))) {
         return send({ ...payload, payload: { ...inner, confirm_unusual: true } }, done);
       }
       setError(message || 'Không ghi được câu trả lời.');

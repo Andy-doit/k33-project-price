@@ -70,7 +70,7 @@ export function RequestsScreen({
               <TableSkeletonRows columns={4} rows={4} />
             ) : rows.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={4} className="text-center italic text-slate-400">
+                <Table.Cell colSpan={4} className="text-center italic text-slate-500">
                   {status === 'OPEN' ? 'Không có yêu cầu nào đang chờ.' : 'Không có yêu cầu nào.'}
                 </Table.Cell>
               </Table.Row>

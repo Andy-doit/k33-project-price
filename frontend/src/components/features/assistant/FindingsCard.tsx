@@ -173,6 +173,7 @@ function DropGroup({
         <label className="block space-y-1 text-xs text-slate-700">
           <span>Trình duyệt không cho tự chép. Bôi đen đoạn dưới rồi bấm Ctrl+C:</span>
           <textarea
+            name="copy-text"
             readOnly
             rows={Math.min(8, manualText.split('\n').length)}
             value={manualText}
