@@ -20,6 +20,14 @@ import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice, UploadResponse } from '@/types/pricing';
 import { UploadJobList } from '@/components/features/UploadJobList';
 
+const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
+
+/** File trùng nội dung một lần nạp trước: dùng lại bảng cũ, đại lý theo lần nạp đó */
+export function duplicateNote(partnerName: string, batchStatus: string): string {
+  const state = LIVE_STATUSES.includes(batchStatus) ? 'bảng này đã duyệt' : 'bảng này đang chờ duyệt';
+  return `Nội dung giống hệt một file đã nạp trước nên hệ thống dùng lại bảng cũ của ${partnerName} (${state}), không tạo bảng mới.`;
+}
+
 interface UploadDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -418,8 +426,11 @@ export function UploadDrawer({
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2 text-xs text-emerald-950">
               <div className="flex items-center gap-2 font-bold text-emerald-800">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Đã đọc xong: {uploadResult.filename}</span>
+                <span>{uploadResult.isDuplicate ? 'File này đã có sẵn' : 'Đã đọc xong'}: {uploadResult.filename}</span>
               </div>
+              {uploadResult.isDuplicate && (
+                <p className="text-emerald-900">{duplicateNote(uploadResult.partnerName, uploadResult.batchStatus)}</p>
+              )}
               <div className="text-emerald-800">
                 Đối tác: <strong>{uploadResult.partnerName}</strong> ·{' '}
                 <strong>{uploadResult.totalRows.toLocaleString('vi-VN')}</strong> dòng cước (
@@ -427,7 +438,9 @@ export function UploadDrawer({
                 <strong>{uploadResult.warningRows.toLocaleString('vi-VN')}</strong> chưa rõ phụ phí nhiên liệu)
               </div>
               <div className="rounded-lg border border-emerald-200 bg-white p-2.5 text-[11px] text-slate-800">
-                {!clarifications || !resultSummary ? (
+                {uploadResult.isDuplicate && LIVE_STATUSES.includes(uploadResult.batchStatus) ? (
+                  'Bảng này đã duyệt, không cần làm gì thêm.'
+                ) : !clarifications || !resultSummary ? (
                   'Đang kiểm tra việc còn phải làm…'
                 ) : requiredQuestions + rulesToCheck === 0 ? (
                   'Không còn việc bắt buộc. Bạn xem lại giá rồi chốt duyệt.'

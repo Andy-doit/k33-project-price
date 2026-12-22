@@ -9,6 +9,7 @@ function describe(job: UploadJob, now: number): string {
   if (job.status === 'QUEUED') return 'Đang chờ đến lượt';
   if (job.status === 'RUNNING') return `Đang đọc… ${seconds(job.started_at ?? job.created_at, now)} giây`;
   if (job.status === 'FAILED') return job.error ?? 'Không đọc được file';
+  if (job.result?.isDuplicate) return `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ`;
   return `Đã đọc xong: ${(job.result?.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước`;
 }
 

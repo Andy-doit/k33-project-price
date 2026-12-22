@@ -51,3 +51,21 @@ describe('danh sách tiến độ nạp', () => {
     expect(onOpen).toHaveBeenLastCalledWith('OLD');
   });
 });
+
+describe('file trùng nội dung lần nạp trước', () => {
+  it('danh sách nói "đã có sẵn", không nói "đã đọc xong"', () => {
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T00:00:05Z')}
+        onOpen={() => undefined}
+        jobs={[job({ filename: 'trung.csv', status: 'DONE', result: { batchId: 'B1', totalRows: 5, isDuplicate: true } as UploadResponse })]}
+      />,
+    );
+    expect(screen.getByText('File đã có sẵn: 5 dòng cước, dùng lại bảng cũ')).toBeTruthy();
+  });
+  it('ghi chú nêu đại lý của lần nạp trước và bảng đã duyệt hay chưa', async () => {
+    const { duplicateNote } = await import('@/components/features/UploadDrawer');
+    expect(duplicateNote('Đại lý B', 'ACTIVE')).toMatch(/bảng cũ của Đại lý B \(bảng này đã duyệt\), không tạo bảng mới/);
+    expect(duplicateNote('Đại lý B', 'PENDING_REVIEW')).toMatch(/đang chờ duyệt/);
+  });
+});
