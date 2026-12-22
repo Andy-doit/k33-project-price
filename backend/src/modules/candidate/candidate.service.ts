@@ -660,7 +660,7 @@ export class CandidateService {
         superseded_batches_count: 0,
         reviewed_by: reviewer,
         reviewed_at: reviewedAt,
-        handoff_message: `Đợt v${batch.versionNumber} đã được Phê duyệt dữ liệu (APPROVED · Đã khóa sửa, CHƯA kích hoạt vào Kho P0). Bấm "Áp dụng bảng giá" để đưa vào sử dụng.`,
+        handoff_message: `Đã duyệt bản v${batch.versionNumber}: đã khóa sửa, chưa dùng để báo giá. Bấm "Áp dụng bảng giá" để đưa vào sử dụng.`,
       };
     });
   }
@@ -826,9 +826,9 @@ export class CandidateService {
 
       let extraMsg = '';
       if (isScheduledFuture) {
-        extraMsg = ` Ngày hiệu lực ${effectiveFrom} ở tương lai nên được xếp lịch SCHEDULED (chưa áp dụng hôm nay; ${scheduledCutoverCount} bản cũ được gắn ngày kết thúc).`;
+        extraMsg = ` Ngày hiệu lực ở tương lai nên chưa dùng hôm nay; ${scheduledCutoverCount} bảng cũ được gắn ngày kết thúc trước ngày đó.`;
       } else if (supersededCount > 0) {
-        extraMsg = ` Đã thay thế ${supersededCount} bản ACTIVE trước đó của ${batch.receipt.partnerName} sang SUPERSEDED.`;
+        extraMsg = ` Đã thay ${supersededCount} bảng cũ của ${batch.receipt.partnerName} (chuyển sang ${batchStatusLabel('SUPERSEDED')}).`;
       }
 
       return {
@@ -842,8 +842,8 @@ export class CandidateService {
         activated_by: activator,
         activated_at: activatedAt,
         handoff_message: isScheduledFuture
-          ? `Đã xếp lịch hiệu lực v${batch.versionNumber} (${effectiveFrom})!${extraMsg}`
-          : `Đã kích hoạt v${batch.versionNumber} vào Kho P0 chính thức (ACTIVE · ${p0VersionId})!${extraMsg}`,
+          ? `Đã hẹn bản v${batch.versionNumber} tự dùng để báo giá từ ${effectiveFrom.split('-').reverse().join('/')}.${extraMsg}`
+          : `Đã kích hoạt bản v${batch.versionNumber}: bảng giá đang dùng để báo giá.${extraMsg}`,
       };
     });
   }

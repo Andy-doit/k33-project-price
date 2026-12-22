@@ -250,9 +250,14 @@ test('SQLite: approve is separate from activate and HOLD never activates', async
   const pending = await addRule(id, { ruleStatus: 'PENDING_REVIEW', commodityCode: 'GREEN' });
   await assert.rejects(() => candidate.approveBatch(id, 'QA'), /cần kiểm/);
   await candidate.reviewSurchargeRule(pending.id, { rule_status: 'APPROVED', reviewer_name: 'QA' });
-  assert.equal((await candidate.approveBatch(id, 'QA')).status, 'APPROVED');
+  const approved = await candidate.approveBatch(id, 'QA');
+  assert.equal(approved.status, 'APPROVED');
+  // Thông báo cho người dùng không lộ mã trạng thái/mã kho nội bộ
+  assert.doesNotMatch(approved.handoff_message, /\b(ACTIVE|APPROVED|SUPERSEDED|SCHEDULED|P0)\b/);
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'APPROVED');
-  await candidate.activateBatch(id, 'QA');
+  const activated = await candidate.activateBatch(id, 'QA');
+  assert.doesNotMatch(activated.handoff_message, /\b(ACTIVE|APPROVED|SUPERSEDED|SCHEDULED|P0)\b/);
+  assert.match(activated.handoff_message, /đang dùng để báo giá/);
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: held.id } })).ruleStatus, 'HOLD');
   assert.equal((await prisma.surchargeRule.findUnique({ where: { id: pending.id } })).ruleStatus, 'ACTIVE');
   // Duyệt lại bảng đang áp dụng: thông báo dùng lời người dùng, không lộ mã ACTIVE

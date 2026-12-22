@@ -1303,7 +1303,9 @@ test('thay bảng cũ cùng dịch vụ: file khác dịch vụ của cùng đ�
   const newParcel = await make('APPROVED', 'LOG_US');
   const preview = await candidate.replacePreview(newParcel);
   assert.deepEqual([preview.same.map((f) => f.name), preview.other.map((f) => f.name)], [['LOG_US.xlsx'], ['LOG_US Epacket.xlsx']]);
-  await candidate.activateBatch(newParcel, 'QA');
+  const done = await candidate.activateBatch(newParcel, 'QA');
+  assert.doesNotMatch(done.handoff_message, /\b(ACTIVE|APPROVED|SUPERSEDED|SCHEDULED|P0)\b/);
+  assert.match(done.handoff_message, /thay 1 bảng cũ/);
   const status = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
   assert.deepEqual([await status(epacket), await status(oldParcel), await status(newParcel)], ['ACTIVE', 'SUPERSEDED', 'ACTIVE']);
   const rules = async (receiptId) => (await prisma.surchargeRule.findMany({ where: { receiptId } })).map((r) => r.ruleStatus);

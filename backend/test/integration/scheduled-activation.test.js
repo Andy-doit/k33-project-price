@@ -65,6 +65,7 @@ test('bảng hẹn ngày lên dùng đúng 0h giờ VN và thay bảng cũ đã 
   // Kích hoạt bằng tay khi ngày hiệu lực còn ở tương lai: xếp lịch, bảng cũ hết hạn ngày trước đó
   const res = await service.activateBatch('B-NEW', 'Ops', 'REPLACE_ALL');
   assert.equal(res.status, 'SCHEDULED');
+  assert.doesNotMatch(res.handoff_message, /\b(ACTIVE|APPROVED|SUPERSEDED|SCHEDULED|P0)\b/);
   assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'B-OLD' } })).effectiveTo, '2027-01-09');
 
   // 23h59 ngày 09/01 giờ VN: chưa tới ngày
