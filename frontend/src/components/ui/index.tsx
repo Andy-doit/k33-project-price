@@ -245,6 +245,7 @@ export function Modal({ onClose, dismissable = true, closeOnOutside = true, clas
   );
 }
 
-export function ModalTitle(props: { id?: string; className?: string; children: React.ReactNode }) {
+/** Tiêu đề hộp thoại. Không nhận id riêng: Radix tự nối id này với aria-labelledby của hộp thoại, đặt id khác thì hộp thoại mất tên. */
+export function ModalTitle(props: { className?: string; children: React.ReactNode }) {
   return <Dialog.Title mb="0" {...props} />;
 }

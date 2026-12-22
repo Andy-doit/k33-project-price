@@ -146,7 +146,7 @@ export function UploadDrawer({
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <ModalTitle id="upload-drawer-title" className="text-base font-bold text-slate-900">
+              <ModalTitle className="text-base font-bold text-slate-900">
                 Nạp Bảng Giá Mới
               </ModalTitle>
               <p className="text-xs text-slate-500">Excel (.xlsx), CSV, PDF hoặc ảnh chụp</p>

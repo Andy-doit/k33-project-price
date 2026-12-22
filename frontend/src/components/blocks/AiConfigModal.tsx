@@ -23,7 +23,7 @@ export function AiConfigModal({ open, onClose, onNotify }: AiConfigModalProps) {
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <ModalTitle id="ai-config-modal-title" className="text-sm font-bold text-slate-900">
+              <ModalTitle className="text-sm font-bold text-slate-900">
                 Cấu Hình AI API Key &amp; Chế Độ Dự Phòng
               </ModalTitle>
               <p className="text-[11px] text-slate-500">

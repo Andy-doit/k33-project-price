@@ -211,7 +211,7 @@ export function QuoteSnapshotsTab({
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <QuoteLetterhead doc={doc} />
-                <ModalTitle id="snap-print-title" className="text-lg font-bold text-slate-900 mt-3">
+                <ModalTitle className="text-lg font-bold text-slate-900 mt-3">
                   {activeSnap.is_preview ? 'BẢN TÍNH THỬ NỘI BỘ' : 'PHIẾU BÁO GIÁ VẬN CHUYỂN QUỐC TẾ'}
                 </ModalTitle>
                 {activeSnap.is_preview && (

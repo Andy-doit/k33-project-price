@@ -37,7 +37,7 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
   const isCurrent = (job: UploadJob) => latest - Date.parse(job.created_at) <= SAME_ROUND_MS;
   return (
     <section aria-label="Tiến độ nạp file" className="rounded-lg border border-slate-200 text-xs">
-      <h3 className="px-3 py-2 font-bold text-slate-700 border-b border-slate-200">File đang và vừa nạp</h3>
+      <h2 className="px-3 py-2 font-bold text-slate-700 border-b border-slate-200">File đang và vừa nạp</h2>
       <ul aria-live="polite" className="divide-y divide-slate-100">
         {sorted.map((job) => {
           const newest = isCurrent(job);

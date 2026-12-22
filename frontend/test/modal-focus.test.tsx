@@ -33,4 +33,14 @@ describe('hộp thoại', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Đóng' }));
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
+
+  it('hộp thoại có tên đọc được (trình đọc màn hình nói tiêu đề khi mở)', async () => {
+    render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mở hộp' }));
+    expect(await screen.findByRole('dialog', { name: 'Hộp thử' })).toBeTruthy();
+  });
 });
+
+// Đặt id riêng cho tiêu đề làm hộp thoại mất tên (Radix nối aria-labelledby bằng id tự sinh): không cho phép
+// @ts-expect-error ModalTitle không nhận id
+export const titleWithId = <ModalTitle id="x">x</ModalTitle>;

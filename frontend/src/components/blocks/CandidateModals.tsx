@@ -60,7 +60,7 @@ export function EditCandidateModal({
 
   return (
     <Modal onClose={onClose} dismissable={!isSaving} closeOnOutside={false} className="max-w-md space-y-4">
-        <ModalTitle id="edit-dialog-title" className="font-bold text-base text-slate-900">
+        <ModalTitle className="font-bold text-base text-slate-900">
           Chỉnh Sửa Ô Cước
         </ModalTitle>
         <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-0.5">
@@ -268,7 +268,7 @@ export function ProvenanceModal({
     <Modal onClose={onClose} className={`${isImage ? 'max-w-5xl' : 'max-w-3xl'} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
-            <ModalTitle id="inspect-dialog-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
+            <ModalTitle className="font-bold text-base text-slate-900 flex items-center gap-2">
               <Eye className="w-5 h-5 text-blue-600" aria-hidden="true" />
               {isImage ? 'Đối chiếu ảnh gốc ↔ giá đọc được' : 'Đối Chiếu Lưới Excel Gốc ↔ Dữ Liệu Bóc Tách'}
             </ModalTitle>
@@ -452,7 +452,7 @@ export function AuditLogModal({
 
   return (
     <Modal onClose={onClose} className="max-w-lg space-y-4">
-        <ModalTitle id="audit-dialog-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
+        <ModalTitle className="font-bold text-base text-slate-900 flex items-center gap-2">
           <History className="w-5 h-5 text-blue-600" aria-hidden="true" />
           Lịch Sử Chỉnh Sửa
         </ModalTitle>
