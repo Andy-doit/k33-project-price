@@ -87,6 +87,23 @@ test('ô giá gõ dạng chữ "400.000" (shared string) đọc thành 400.000 �
   assert.equal(rate(0.5), 12500);
 });
 
+test('ô giá lỗi công thức (#REF!) giữa bảng giá được báo là ô chưa đọc, không mất im lặng', () => {
+  const AdmZip = require('adm-zip');
+  const z = new AdmZip();
+  const text = (ref, value) => `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR UK" r:id="rId1"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1">${text('A1', 'Weight')}${text('B1', 'UK')}</row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>250000</v></c></row>
+    <row r="3"><c r="A3"><v>2</v></c><c r="B3" t="e"><f>B2*#REF!</f><v>#REF!</v></c></row>
+    <row r="4"><c r="A4"><v>3</v></c><c r="B4"><v>420000</v></c></row>
+    <row r="5"><c r="A5"><v>4</v></c><c r="B5"><v>500000</v></c></row></sheetData></worksheet>`));
+  const result = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
+  assert.equal(result.items.length, 3);
+  const cells = result.unreadCells.flatMap((u) => u.sample.map((c) => c.cellAddress));
+  assert(cells.includes('B3'), 'ô #REF! phải nằm trong danh sách ô chưa đọc');
+});
+
 test('bảng "TÊN MẶT HÀNG | ĐƠN GIÁ PHỤ THU" là phụ thu chờ duyệt, không phải giá cước', () => {
   const AdmZip = require('adm-zip');
   const z = new AdmZip();

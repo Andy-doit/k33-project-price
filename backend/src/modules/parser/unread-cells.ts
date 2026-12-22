@@ -76,6 +76,8 @@ const PLAIN_NUMBER = /^\s*(\d+(?:[.,]\d+)*)\s*(?:đ|vnđ|vnd|usd|\$)?\s*(?:\/\s*
 const LOOKS_LIKE_MONEY = 10_000;
 /** Cột có từ chừng này ô đã đọc làm giá thì được coi là cột giá. */
 const PRICE_COLUMN_MIN_ITEMS = 3;
+/** Giá trị lỗi Excel lưu sẵn trong ô công thức */
+const EXCEL_ERROR = /^#(?:REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA)$/;
 
 function toNumber(raw: string): number | null {
   const match = raw.match(PLAIN_NUMBER);
@@ -155,15 +157,18 @@ export function findSilentSheet(sheetName: string, grid: Grid): UnreadSheet | nu
 }
 
 export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, suspectCells, ruleCells }: UnreadCellInput): UnreadSheet | null {
-  const priceColumns = new Map<number, { count: number; min: number }>();
+  const priceColumns = new Map<number, { count: number; min: number; firstRow: number; lastRow: number }>();
   for (const rowKey of Object.keys(grid)) {
     for (const [colKey, cell] of Object.entries(grid[Number(rowKey)])) {
       if (!usedCells.has(cell.ref)) continue;
       const value = toNumber(cell.val);
       if (value === null) continue;
-      const column = priceColumns.get(Number(colKey)) || { count: 0, min: value };
+      const row = Number(rowKey);
+      const column = priceColumns.get(Number(colKey)) || { count: 0, min: value, firstRow: row, lastRow: row };
       column.count += 1;
       column.min = Math.min(column.min, value);
+      column.firstRow = Math.min(column.firstRow, row);
+      column.lastRow = Math.max(column.lastRow, row);
       priceColumns.set(Number(colKey), column);
     }
   }
@@ -221,9 +226,17 @@ export function findUnreadPriceCells({ sheetName, grid, usedCells, usedRows, sus
       }
       if (usedRows.has(row)) continue;
       if (ruleCells?.has(cell.ref)) continue;
+      const column = priceColumns.get(Number(colKey));
+      // Ô lỗi công thức (#REF!, #N/A...) giữa bảng giá: giá ô đó mất, phải báo chứ không bỏ im lặng
+      if (EXCEL_ERROR.test(cell.val.trim())) {
+        if (column && column.count >= PRICE_COLUMN_MIN_ITEMS && row >= column.firstRow && row <= column.lastRow) {
+          unread.push(entry(row, Number(colKey), cell));
+          addToGroup(Number(colKey), row, cell);
+        }
+        continue;
+      }
       const value = toNumber(cell.val);
       if (value === null || value <= 0) continue;
-      const column = priceColumns.get(Number(colKey));
       const inPriceColumn =
         column !== undefined && column.count >= PRICE_COLUMN_MIN_ITEMS && value >= column.min * 0.2;
       if (!inPriceColumn && (value < LOOKS_LIKE_MONEY || isDateSerial(value))) continue;
