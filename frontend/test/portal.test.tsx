@@ -64,6 +64,23 @@ describe('cổng khách', () => {
     expect(sent.find((r) => r.method === 'POST')!.body).toEqual({ country: 'Mỹ', weight_kg: 5.5, length_cm: 30, width_cm: 20, height_cm: 10, goods: 'Quần áo' });
   });
 
+  it('cân nặng gõ sai (âm, 0, chữ) thì báo ngay cạnh ô, không chỉ khóa nút', async () => {
+    stub((url) => (url.endsWith('/portal/summary') ? { customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: null, requests: [] } : []));
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    const weight = await screen.findByLabelText('Cân nặng (kg) *');
+    fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: 'Mỹ' } });
+    for (const bad of ['-3', '0', 'abc']) {
+      fireEvent.change(weight, { target: { value: bad } });
+      expect(screen.getByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeTruthy();
+      expect(weight.getAttribute('aria-invalid')).toBe('true');
+    }
+    fireEvent.change(weight, { target: { value: '' } });
+    expect(screen.queryByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeNull();
+    fireEvent.change(weight, { target: { value: '2,5' } });
+    expect(screen.queryByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeNull();
+    expect(screen.getByRole('button', { name: /Gửi yêu cầu/ })).toHaveProperty('disabled', false);
+  });
+
   it('yêu cầu đã có báo giá thì mở xem được; yêu cầu đã đóng hiện lý do', async () => {
     stub((url) => {
       if (url.endsWith('/portal/summary')) {

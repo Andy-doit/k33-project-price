@@ -35,6 +35,8 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
 
   const set = (k: keyof typeof EMPTY, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const weight = num(form.weight);
+  /** Đã gõ mà không đọc được thành số > 0 thì nói ngay cạnh ô, không chỉ khóa nút */
+  const weightBad = form.weight.trim() !== '' && !weight;
   const dims = [num(form.length), num(form.width), num(form.height)];
   const dimsPartial = dims.some(Boolean) && !dims.every(Boolean);
   const canSend = Boolean(form.country.trim()) && Boolean(weight) && !dimsPartial && !send.isPending;
@@ -124,7 +126,20 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
           </PortalField>
           <div className="grid grid-cols-2 gap-3">
             <PortalField id="req-weight" label="Cân nặng (kg) *">
-              <Input id="req-weight" inputMode="decimal" value={form.weight} onChange={(e) => set('weight', e.target.value)} required />
+              <Input
+                id="req-weight"
+                inputMode="decimal"
+                value={form.weight}
+                onChange={(e) => set('weight', e.target.value)}
+                required
+                aria-invalid={weightBad || undefined}
+                aria-describedby={weightBad ? 'req-weight-error' : undefined}
+              />
+              {weightBad && (
+                <p id="req-weight-error" className="text-[11px] text-rose-700">
+                  Cân nặng phải là số lớn hơn 0, ví dụ 2,5.
+                </p>
+              )}
             </PortalField>
             <PortalField id="req-packages" label="Số kiện">
               <Input id="req-packages" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value)} />
