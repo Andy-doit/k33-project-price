@@ -1,0 +1,54 @@
+import React from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Theme } from '@radix-ui/themes';
+import { ApproveCard } from '@/components/features/assistant/ApproveCard';
+import type { AssistantSummary } from '@/types/pricing';
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('nút "Duyệt & áp dụng"', () => {
+  it('bấm đúp chỉ gửi một lệnh duyệt và một lệnh áp dụng', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') calls.push(url.replace(/^.*\/batches\/[^/]+\//, ''));
+      const body = url.includes('/auth/me')
+        ? { username: 'ops', display_name: 'Ops Thử', role: 'OPS' }
+        : url.endsWith('/activate')
+          ? { handoff_message: 'Đã áp dụng' }
+          : url.includes('/replace-preview')
+            ? { effective_from: null, same: [], other: [] }
+            : {};
+      await new Promise((r) => setTimeout(r, 20));
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    const summary = { batch_id: 'b1', batch_status: 'PENDING_REVIEW', total_items: 5, effective_from: null, effective_to: null } as unknown as AssistantSummary;
+    const onActivated = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <ApproveCard summary={summary} onNotify={() => undefined} onActivated={onActivated} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    const reviewer = screen.queryByPlaceholderText('Gõ tên của bạn');
+    if (reviewer) fireEvent.change(reviewer, { target: { value: 'Ops Thử' } });
+    fireEvent.click(await screen.findByRole('checkbox'));
+    const button = screen.getByRole('button', { name: 'Duyệt & áp dụng' });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(onActivated).toHaveBeenCalled());
+    expect(calls.filter((c) => c === 'approve')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'activate')).toHaveLength(1);
+  });
+});

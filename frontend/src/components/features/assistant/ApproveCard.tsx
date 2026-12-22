@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatPlainDate } from '@/lib/datetime';
 import { Button, Input, Select } from '@/components/ui';
 import {
@@ -35,6 +35,8 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   const [to, setTo] = useState(summary.effective_to ?? '');
   const [mode, setMode] = useState<ReplaceMode>('REPLACE_SAME');
   const [error, setError] = useState('');
+  // isPending đổi trễ một nhịp; bấm đúp vẫn lọt lần hai nếu chỉ dựa vào nút bị khoá
+  const running = useRef(false);
 
   const approved = summary.batch_status === 'APPROVED';
   const busy = approve.isPending || activate.isPending;
@@ -43,6 +45,8 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   const counts = surchargeCounts(batchSummary?.mandatory_surcharges);
 
   const run = async () => {
+    if (running.current) return;
+    running.current = true;
     setError('');
     const name = reviewer.trim();
     rememberReviewer(name);
@@ -58,6 +62,8 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
       onActivated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không duyệt được.');
+    } finally {
+      running.current = false;
     }
   };
 
