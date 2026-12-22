@@ -397,7 +397,8 @@ export class RateTableValidator {
             code: 'SURCHARGE_BOUNDARY_GAP',
             severity: 'WARNING',
             sheetName: rule.sourceSheetName,
-            cellAddress: `R${rule.sourceRowIndex}`,
+            // Phụ phí chỉ lưu số dòng: trỏ về đầu dòng (tên mặt hàng) để xem ô gốc cả dòng, không ghi "R4" (sẽ bị hiểu là cột R)
+            cellAddress: `A${rule.sourceRowIndex}`,
             titleVi: `Nấc hở ranh giới phụ phí "${rule.commodityNameVi}"`,
             detailVi: `Điều kiện ghi toán tử mở ("<" và ">") gây hở đúng mốc ${parsed.boundaryGapValues.join(', ')}${parsed.requiresItemCount ? ' món' : ' kg'}. Khi khách chọn đúng mốc này cần cảnh báo giả định và hỏi lại hãng.`,
           });

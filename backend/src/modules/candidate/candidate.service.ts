@@ -7,6 +7,7 @@ import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
 import { listApprovalBlockers } from './approval-blockers';
+import { computeBaselineAllin } from '@domain/baseline-allin';
 
 /** Câu hỏi do AI nêu (khác câu hệ thống tự đặt dù cùng nhóm AI_NOTE) */
 const AI_QUESTION_PREFIXES = ['AI_AUDIT:', 'AI_ALERT:', 'AI_POLICY:', 'AI_CONFLICT:'];
@@ -121,18 +122,6 @@ function lateReviewData(
   };
 }
 
-function computeBaselineAllin(
-  baseRate: number,
-  fuelStatus: string,
-  fuelRatePercent?: number | null,
-): number | null {
-  if (fuelStatus === 'UNKNOWN') return null;
-  if (fuelStatus === 'EXCL' && fuelRatePercent && fuelRatePercent > 0) {
-    return Math.round(baseRate * (1 + fuelRatePercent / 100));
-  }
-  return baseRate;
-}
-
 @Injectable()
 export class CandidateService {
   constructor(private prisma: PrismaService) {}
@@ -218,6 +207,17 @@ export class CandidateService {
 
       if (dto.fuel_rate_percent !== undefined && dto.fuel_rate_percent !== item.fuelRatePercent) {
         dataToUpdate.fuelRatePercent = dto.fuel_rate_percent;
+        logs.push({
+          id: uuidv4(),
+          itemId: id,
+          batchId: item.batchId,
+          editedBy: editor,
+          fieldName: 'fuel_rate_percent',
+          oldValue: item.fuelRatePercent === null ? null : String(item.fuelRatePercent),
+          newValue: dto.fuel_rate_percent === null ? null : String(dto.fuel_rate_percent),
+          reason: dto.reason || 'Ops Inline Edit',
+          editedAt: nowIso,
+        });
       }
 
       if (dto.vat_status !== undefined && dto.vat_status !== (item.vatStatus || 'UNKNOWN')) {
@@ -367,6 +367,8 @@ export class CandidateService {
         ai_status: meta.aiStatus,
         ai_sheets: meta.aiInsights?.length ?? 0,
         ai_failed_sheets: meta.aiFailedSheets ?? [],
+        /** null: bản đọc cũ chưa ghi AI đọc bao nhiêu */
+        ai_coverage: meta.aiCoverage ?? null,
         ai_suggested_fees: aiFees,
         ai_questions: aiQuestions,
         ai_required_questions: aiRequired,
@@ -479,6 +481,19 @@ export class CandidateService {
             fieldName: 'fuel_status',
             oldValue: item.fuelStatus,
             newValue: fuelStatus,
+            reason: 'Ops Bulk Edit',
+            editedAt: nowIso,
+          });
+        }
+        if (fuelRatePercent !== undefined && item.fuelRatePercent !== fuelRatePercent) {
+          logs.push({
+            id: uuidv4(),
+            itemId: item.id,
+            batchId,
+            editedBy: editor,
+            fieldName: 'fuel_rate_percent',
+            oldValue: item.fuelRatePercent === null ? null : String(item.fuelRatePercent),
+            newValue: String(fuelRatePercent),
             reason: 'Ops Bulk Edit',
             editedAt: nowIso,
           });

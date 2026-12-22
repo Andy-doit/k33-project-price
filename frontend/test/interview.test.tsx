@@ -65,6 +65,20 @@ describe('hỏi theo từng sheet', () => {
     expect(defaultChoice(held)).toEqual({ mode: 'HOLD', rate: '' });
     expect(buildInterview([held]).sheets[0].status).toBe('WAITING_SUPPLIER');
   });
+
+  it('câu không bắt buộc của cả file và của sheet chỉ có phụ phí không bị rơi mất; câu AI lên trước', () => {
+    const iv = buildInterview([
+      ...questions,
+      q({ question_key: 'VAL:UNREAD_OBJECTS:Cả file', severity: 'RECOMMENDED', target_sheet: null }),
+      q({ question_key: 'AI_AUDIT:FEES', severity: 'RECOMMENDED', target_sheet: null }),
+      q({ question_key: 'VAL:GAP:Phụ phí', severity: 'RECOMMENDED', target_sheet: 'Phụ phí' }),
+      q({ question_key: 'AI_AUDIT:OLD', severity: 'RECOMMENDED', target_sheet: null, status: 'ANSWERED' }),
+    ]);
+    expect(iv.optional.map((x) => x.question_key)).toEqual(['AI_AUDIT:FEES', 'VAL:UNREAD_OBJECTS:Cả file', 'VAL:GAP:Phụ phí']);
+    expect(iv.sheets.map((s) => s.sheet)).toEqual(['AIR A', 'AIR B']);
+    expect(iv.sheets[1].optional.map((x) => x.question_key)).toEqual(['VAL:DIM:AIR B']);
+    expect(iv.openCount).toBe(5);
+  });
 });
 
 beforeAll(() => {

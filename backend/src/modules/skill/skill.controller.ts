@@ -61,11 +61,13 @@ export class AnswerClarificationDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   selected_option_value?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   free_text_answer?: string;
 
   @ApiProperty({ required: false })
@@ -91,6 +93,7 @@ export class AnswerClarificationDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   editor_name?: string;
 
   @ApiProperty({ required: false, default: false })
@@ -161,15 +164,17 @@ export class SkillController {
   async exportQaLog(@Param('batchId') batchId: string, @Query('format') format: string = 'md', @Res() res: Response) {
     const log = await this.skillService.qaLog(batchId);
     // Kết quả cuối lấy từ đúng bộ tính Basic All-in mà màn Trợ lý hiển thị, từng dịch vụ một
-    const first = await this.quoteService.basicAllin(batchId);
+    // Đọc dữ liệu bảng một lần cho mọi dịch vụ (bảng 80+ dịch vụ đọc lại từng lần mất vài phút)
+    const all = await this.quoteService.basicAllinAll(batchId);
     const fileRates = await this.skillService.fileRates(batchId);
-    for (const svc of first.services) {
-      const res = svc.service_code === first.selected ? first : await this.quoteService.basicAllin(batchId, svc.service_code);
-      const rows = res.rows.map((r) => {
+    for (const allin of all) {
+      const svc = allin.services.find((s) => s.service_code === allin.selected);
+      if (!svc) continue;
+      const rows = allin.rows.map((r) => {
         const inFile = r.cell ? fileRates.get(`${svc.sheet}|${r.cell}`) : undefined;
         return { ...r, file_note: fileNote(r.base, r.weight_label, inFile) };
       });
-      log.final_prices.push({ ...svc, currency: res.currency, fees_used: res.fees_used, fees_pending: res.fees_pending, rows });
+      log.final_prices.push({ ...svc, currency: allin.currency, fees_used: allin.fees_used, fees_pending: allin.fees_pending, rows });
     }
     const json = format.toLowerCase() === 'json';
     const name = `bien-ban-bang-gia_${log.batch_code.replace(/[^A-Z0-9_-]/gi, '_')}.${json ? 'json' : 'md'}`;

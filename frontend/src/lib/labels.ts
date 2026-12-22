@@ -122,3 +122,20 @@ export function perStepLabel(step?: number | null): string {
   const size = step && step > 0 ? step : 0.5;
   return `mỗi ${size.toLocaleString('vi-VN')} kg thêm`;
 }
+
+const EDIT_FIELD_LABELS: Record<string, string> = {
+  base_rate: 'Giá cước',
+  fuel_status: 'Phụ phí xăng dầu (PPXD)',
+  fuel_rate_percent: '% PPXD',
+  vat_status: 'VAT',
+  vat_rate_percent: '% VAT',
+  footnote_text: 'Ghi chú',
+  currency: 'Loại tiền',
+  dim_divisor: 'Hệ số DIM',
+  weight_step: 'Bước làm tròn cân',
+};
+
+/** Tên trường trong lịch sử sửa (máy ghi tên kỹ thuật) */
+export function formatEditField(field: string): string {
+  return EDIT_FIELD_LABELS[field] ?? field;
+}

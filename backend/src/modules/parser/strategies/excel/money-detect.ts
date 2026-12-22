@@ -206,6 +206,10 @@ export function parseSurchargeTiers(feeCell: string, currency: string): string |
   if (rangeMatch && weightTiers.length === 0) {
     rangeMin = normalizeMoney(`${rangeMatch[1]}${rangeMatch[2] || ''}`);
     rangeMax = normalizeMoney(`${rangeMatch[3]}${rangeMatch[4] || ''}`);
+    // "100 - 300.000": số đầu viết tắt, cùng hàng nghìn với số sau. Nhân lên mà vượt số sau thì không đoán.
+    if (currency === 'VND' && !rangeMatch[2] && rangeMin < 1000 && rangeMax >= 1000) {
+      rangeMin = rangeMin * 1000 <= rangeMax ? rangeMin * 1000 : undefined;
+    }
   }
 
   const extraPieceMatch = cleanRangeText.match(/\+\s*(\d+(?:[.,]\d+)?)\s*(k|tr)?\s*(?:\/\s*)?(chai|món|mon|con|kg)\b/i);

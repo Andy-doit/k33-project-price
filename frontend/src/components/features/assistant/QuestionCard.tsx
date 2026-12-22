@@ -200,7 +200,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
               setPreview(null);
             }}
             maxLength={400}
-            aria-label={`Trả lời câu ${index} bằng lời`}
+            aria-label={index > 0 ? `Trả lời câu ${index} bằng lời` : `Trả lời bằng lời: ${question.question_vi.slice(0, 80)}`}
             placeholder={freeTextExample(question)}
             className="min-w-[12rem] flex-1"
           />

@@ -1,4 +1,4 @@
-import type { AssistantReading, ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
+import type { AiSheetCoverage, AssistantReading, ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 /**
  * Trợ lý bảng giá: các hàm sắp xếp, đếm và diễn đạt việc còn lại (câu hỏi theo sheet ở lib/interview).
@@ -238,6 +238,18 @@ export function approvalTodo(blockers: ApprovalBlocker[], taxOpen: boolean): Arr
 /** Câu hỏi do AI nêu; nhóm AI_NOTE còn có câu hệ thống tự đặt nên không dựa vào nhóm */
 export const isAiQuestion = (q: Pick<ClarificationQuestionItem, 'question_key'>) => /^AI_(AUDIT|ALERT|POLICY|CONFLICT):/.test(q.question_key);
 
+/** Câu AI đọc chéo cả file tự đặt: lựa chọn được áp vào bảng, sửa được cả sau khi duyệt */
+export const isAuditQuestion = (q: Pick<ClarificationQuestionItem, 'question_key'>) => q.question_key.startsWith('AI_AUDIT:');
+
+/** Câu AI hỏi đã trả lời "khóa báo giá": nói rõ sheet nào đang không báo giá được và vì câu nào */
+export function aiQuoteHolds(
+  questions: Pick<ClarificationQuestionItem, 'question_key' | 'status' | 'answer_payload' | 'target_sheet' | 'question_vi'>[],
+): string[] {
+  return questions
+    .filter((q) => isAuditQuestion(q) && q.status !== 'OPEN' && q.answer_payload?.hold_quote === true)
+    .map((q) => `${q.target_sheet ? `Sheet "${q.target_sheet}"` : 'Cả bảng'} đang khóa báo giá vì câu: "${q.question_vi}". Khi đã chốt, trả lời lại câu đó để mở.`);
+}
+
 /** Câu AI nêu: tách câu bắt buộc (đã tính trong "còn N câu") và điểm chỉ nên xem, để không lẫn với số câu cần trả lời */
 function aiQuestionText(total: number, required: number): string {
   if (total <= 0) return '';
@@ -245,6 +257,28 @@ function aiQuestionText(total: number, required: number): string {
   if (required === 0) return `gợi ý ${total} điểm nên xem (không bắt buộc)`;
   if (optional === 0) return `nêu ${required} câu bắt buộc (gắn nhãn "AI gợi ý")`;
   return `nêu ${required} câu bắt buộc và ${optional} điểm nên xem (gắn nhãn "AI gợi ý")`;
+}
+
+/** AI đọc đủ mọi dòng có chữ của sheet, không ô nào bị rút gọn */
+export const readFully = (c: AiSheetCoverage) =>
+  !c.failed && !c.compacted && c.cutCells === 0 && c.noteRowsTotal !== null && c.noteRowsSent === c.noteRowsTotal;
+
+/** Nói thẳng AI được đọc bao nhiêu: đủ thì một dòng, chưa đủ thì nêu từng sheet */
+export function coverageLines(list: AiSheetCoverage[] | null | undefined): string[] {
+  if (list === undefined) return [];
+  if (list === null) return ['Bản đọc này có từ trước khi hệ thống ghi AI đọc bao nhiêu dòng. Đọc lại file để biết.'];
+  // Sheet AI không đọc được đã nêu riêng ở dòng "AI chưa đọc được"
+  const read = list.filter((c) => !c.failed);
+  if (read.length === 0) return [];
+  const short = read.filter((c) => !readFully(c));
+  if (short.length === 0) return [`AI đã đọc đủ mọi dòng có chữ (ghi chú, chính sách) ở ${read.length} sheet.`];
+  const lines = short.slice(0, 5).map((c) => {
+    if (c.compacted) return `Sheet ${c.sheet}: AI chỉ đọc được bản rút gọn (lần thử lại) — CHƯA ĐỦ, nên đọc lại file.`;
+    if (c.noteRowsTotal === null) return `Sheet ${c.sheet}: sheet mã vùng lớn, AI đọc ${c.rowsSent}/${c.rowsTotal} dòng mẫu (code đọc đủ các mã).`;
+    return `Sheet ${c.sheet}: AI đọc ${c.noteRowsSent}/${c.noteRowsTotal} dòng có chữ${c.cutCells > 0 ? `, ${c.cutCells} ô chữ quá dài bị rút gọn` : ''}.`;
+  });
+  if (short.length > 5) lines.push(`…và ${short.length - 5} sheet khác chưa đọc đủ (xem biên bản).`);
+  return lines;
 }
 
 /** Một dòng nói file được đọc thế nào: hệ thống tự đọc giá; AI (nếu có) chỉ rà ghi chú và gợi ý, không tự vào giá */
@@ -262,6 +296,7 @@ export function readingText(r: AssistantReading | undefined): string[] {
         '.',
     );
     if (r.ai_failed_sheets.length > 0) lines.push(`AI chưa đọc được ${r.ai_failed_sheets.length} sheet: ${r.ai_failed_sheets.join(', ')}.`);
+    lines.push(...coverageLines(r.ai_coverage));
   } else if (r.ai_status === 'MISSING_KEY') {
     lines.push('Đọc bởi: hệ thống (lúc đọc AI đang tắt hoặc chưa có Key nên AI chưa rà ghi chú).');
   } else if (r.ai_status === 'LEGACY' || r.ai_status === 'UNKNOWN') {

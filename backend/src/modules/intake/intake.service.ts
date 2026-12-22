@@ -1,4 +1,6 @@
 import { refreshWeightGapFindings } from '@domain/weight-gaps';
+import { captureManualEdits, carryMessage, mergeSnapshots, replayManualEdits, type CarryResult, type ManualEditsSnapshot } from './manual-edits-carry';
+import type { PreviousAnswer } from '@modules/skill/lib/clarification-answer';
 import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
@@ -11,7 +13,7 @@ import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
 import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
 import { readSourceSheets, searchSheets, type SourceSheet } from './source-workbook';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
-import { CrossSheetAuditQuestion, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
+import { CrossSheetAuditQuestion, ExcelAiAnalysisOutcome, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
 import { isLetterhead } from '@modules/parser/strategies/excel/cells';
 import { ExtractedSurchargeRule, WorkbookParseResult } from '@modules/parser/strategies/excel-parser.strategy';
@@ -67,6 +69,8 @@ export interface BatchParserMetadata {
   /** Model người nạp đã chọn; "Đọc lại file" dùng đúng model này */
   modelChoice?: string;
   aiFailedSheets?: string[];
+  /** Mỗi sheet AI được đọc bao nhiêu dòng (bản đọc trước khi có trường này: không có) */
+  aiCoverage?: ExcelAiAnalysisOutcome['coverage'];
   validatorFindings?: ValidatorFinding[];
   fixedFxHints?: WorkbookParseResult['fixedFxHints'];
   unreadCells?: WorkbookParseResult['unreadCells'];
@@ -116,6 +120,7 @@ export function decodeParserMeta(raw: string | null | undefined): BatchParserMet
         aiInsights: Array.isArray(parsed.aiInsights) ? parsed.aiInsights : [],
         aiAuditQuestions: Array.isArray(parsed.aiAuditQuestions) ? parsed.aiAuditQuestions : [],
         aiFailedSheets: Array.isArray(parsed.aiFailedSheets) ? parsed.aiFailedSheets : [],
+        aiCoverage: Array.isArray(parsed.aiCoverage) ? parsed.aiCoverage : undefined,
         modelChoice: typeof parsed.modelChoice === 'string' ? parsed.modelChoice : undefined,
         validatorFindings: Array.isArray(parsed.validatorFindings) ? parsed.validatorFindings : [],
         fixedFxHints: Array.isArray(parsed.fixedFxHints) ? parsed.fixedFxHints : [],
@@ -395,6 +400,7 @@ export class IntakeService {
         aiInsights: parseOutput.aiInsights ?? [],
         aiAuditQuestions: parseOutput.aiAuditQuestions ?? [],
         aiFailedSheets: parseOutput.aiFailedSheets ?? [],
+      aiCoverage: parseOutput.aiCoverage ?? [],
         validatorFindings: parseOutput.validatorFindings ?? [],
         fixedFxHints: parseOutput.fixedFxHints ?? [],
         unreadCells: parseOutput.unreadCells ?? [],
@@ -742,7 +748,22 @@ export class IntakeService {
     return batch;
   }
 
+  /** Bảng đang đọc lại: lần thứ hai cùng lúc sẽ ghi nhớ trên dữ liệu đã bị xoá và làm mất câu trả lời / chỗ sửa tay */
+  private readonly reparsing = new Set<string>();
+
   public async reparseBatch(batchId: string, isDuplicate = false, model?: string) {
+    if (this.reparsing.has(batchId)) {
+      throw new ConflictException('Bảng này đang được đọc lại. Đợi lần đọc đang chạy xong rồi tải lại trang.');
+    }
+    this.reparsing.add(batchId);
+    try {
+      return await this.runReparse(batchId, isDuplicate, model);
+    } finally {
+      this.reparsing.delete(batchId);
+    }
+  }
+
+  private async runReparse(batchId: string, isDuplicate: boolean, model?: string) {
     const batch = await this.prisma.candidateBatch.findUnique({
       where: { id: batchId },
       include: {
@@ -797,6 +818,7 @@ export class IntakeService {
       aiInsights: parseOutput.aiInsights ?? [],
       aiAuditQuestions: parseOutput.aiAuditQuestions ?? [],
       aiFailedSheets: parseOutput.aiFailedSheets ?? [],
+      aiCoverage: parseOutput.aiCoverage ?? [],
       validatorFindings: parseOutput.validatorFindings ?? [],
       fixedFxHints: parseOutput.fixedFxHints ?? [],
       unreadCells: parseOutput.unreadCells ?? [],
@@ -821,33 +843,66 @@ export class IntakeService {
 
     const receiptIdForTx = batch.receipt.id;
     const partnerIdForTx = batch.receipt.partnerId;
+    // Câu đã trả lời: giữ lại để trả lời lại sau khi đọc (câu hỏi bị tạo lại từ đầu)
+    // Chỗ sửa tay giá và phụ phí đã duyệt: áp lại khi dòng mới khớp đúng số cũ
+    // Ghi ra đĩa trước khi xoá: lỡ đứt giữa chừng thì lần đọc lại sau vẫn áp lại được
+    const carryPath = `${artifact.storageUri}.carry.json`;
+    const pending = readPendingCarry(carryPath);
+    let previous = await this.skillService.previousAnswers(batch.id);
+    let manualEdits = await captureManualEdits(this.prisma, batch.id, receiptIdForTx);
+    if (pending) {
+      const fresh = new Set(previous.map((a) => a.questionKey));
+      previous = [...previous, ...pending.previous.filter((a) => !fresh.has(a.questionKey))];
+      manualEdits = mergeSnapshots(pending.manualEdits, manualEdits);
+    }
+    fs.writeFileSync(carryPath, JSON.stringify({ previous, manualEdits }));
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.clarificationQuestion.deleteMany({ where: { batchId: batch.id } });
-      await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
-      await tx.findingReview.deleteMany({ where: { batchId: batch.id } });
-      await tx.candidateItem.deleteMany({ where: { batchId: batch.id } });
-      await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
-      await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.clarificationQuestion.deleteMany({ where: { batchId: batch.id } });
+        await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
+        await tx.findingReview.deleteMany({ where: { batchId: batch.id } });
+        await tx.candidateItem.deleteMany({ where: { batchId: batch.id } });
+        await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
+        await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
 
-      await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx, batch.receipt.sourceFilename);
+        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx, batch.receipt.sourceFilename);
 
-      await tx.candidateBatch.update({
-        where: { id: batch.id },
-        data: {
-          parserVersion: encodeParserMeta(parserMeta),
-          batchStatus: 'INGESTING',
-          effectiveFrom: batch.effectiveFrom || parseOutput.effectiveFromHint || null,
-          totalRowsExtracted: built.candidateRows.length,
-          validRowsCount: built.validRows,
-          warningRowsCount: built.warningRows,
-          errorRowsCount: 0,
-        },
-      });
-    }, WRITE_TX);
+        await tx.candidateBatch.update({
+          where: { id: batch.id },
+          data: {
+            parserVersion: encodeParserMeta(parserMeta),
+            batchStatus: 'INGESTING',
+            effectiveFrom: batch.effectiveFrom || parseOutput.effectiveFromHint || null,
+            totalRowsExtracted: built.candidateRows.length,
+            validRowsCount: built.validRows,
+            warningRowsCount: built.warningRows,
+            errorRowsCount: 0,
+          },
+        });
+      }, WRITE_TX);
+    } catch (err) {
+      // Giao dịch hủy: dữ liệu cũ còn nguyên, bản ghi nhớ không cần nữa (giữ lại sẽ cũ đi khi người dùng sửa tiếp)
+      if (!pending) fs.rmSync(carryPath, { force: true });
+      throw err;
+    }
 
     await this.writeSheetRows(fileBuffer, batch.receipt.sourceFilename, receiptIdForTx);
     const updated = await this.finishIngest(batch.id, nextStatus, skillApply);
+    let carry: CarryResult = { kept: 0, skipped: [] };
+    if (updated.batchStatus === 'PENDING_REVIEW') {
+      try {
+        await this.skillService.replayPreviousAnswers(batch.id, previous);
+        carry = await replayManualEdits(this.prisma, batch.id, receiptIdForTx, manualEdits);
+        fs.rmSync(carryPath, { force: true });
+      } catch (err) {
+        // Giữ file ghi nhớ: bấm "Đọc lại file" lần nữa sẽ áp lại phần còn thiếu
+        carry = {
+          kept: carry.kept,
+          skipped: [`chưa áp lại xong câu trả lời / chỗ sửa tay (${err instanceof Error ? err.message : 'lỗi'}); bấm "Đọc lại file" lần nữa để áp lại`],
+        };
+      }
+    }
 
     const totalRows = built.candidateRows.length;
     const message = this.buildUploadMessage({
@@ -856,6 +911,7 @@ export class IntakeService {
       totalRows,
       parserMeta,
     });
+    const carryNote = carryMessage(carry);
 
     return {
       status: parserMeta.ingestionMode === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE' : 'SUCCESS',
@@ -877,7 +933,9 @@ export class IntakeService {
       partnerId: batch.receipt.partnerId,
       partnerName: batch.receipt.partnerName,
       filename: batch.receipt.sourceFilename,
-      message,
+      message: carryNote ? `${message} ${carryNote}` : message,
+      carriedEdits: carry.kept,
+      skippedEdits: carry.skipped,
       aiRun,
       aiRuns: listAiRuns(batch.receipt.fileSha256),
     };
@@ -1673,5 +1731,17 @@ export class IntakeService {
       if (texts.length > 0) columns[letter] = texts;
     });
     return { sheet_name: sheetName, columns };
+  }
+}
+
+/** Bản ghi nhớ của lần đọc lại trước bị đứt sau khi đã xoá dữ liệu cũ */
+function readPendingCarry(file: string): { previous: PreviousAnswer[]; manualEdits: ManualEditsSnapshot } | null {
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { previous?: PreviousAnswer[]; manualEdits?: ManualEditsSnapshot };
+    if (!Array.isArray(data.previous) || !data.manualEdits || !Array.isArray(data.manualEdits.items)) return null;
+    return { previous: data.previous, manualEdits: data.manualEdits };
+  } catch {
+    return null;
   }
 }

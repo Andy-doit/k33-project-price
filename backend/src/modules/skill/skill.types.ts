@@ -18,7 +18,8 @@ export interface SuggestedOption {
     | 'SET_WEIGHT_STEP'
     | 'SET_MIN_BILLABLE'
     | 'SET_BILL_LIMIT'
-    | 'SET_REMOTE_DUPLICATE';
+    | 'SET_REMOTE_DUPLICATE'
+    | 'HOLD_QUOTE';
   payload: Record<string, unknown>;
   /** Câu trả lời có sẵn của đại lý (data/rule-presets.json): người duyệt vẫn phải xác nhận */
   suggested?: boolean;

@@ -29,6 +29,8 @@ export interface Interview {
   /** Nhóm mã ZIP vùng xa: đối chiếu theo bảng */
   remote: Q[];
   sheets: SheetStep[];
+  /** Nên xem, không chặn duyệt, nhưng không thuộc sheet nào đang hỏi (câu cả file, sheet chỉ có phụ phí): không được rơi mất */
+  optional: Q[];
   doneSheets: number;
   /** Tổng câu còn phải trả lời; mọi màn dùng chung con số này */
   openCount: number;
@@ -54,6 +56,7 @@ const inInterview = (q: Q) => q.severity === 'BLOCKER' || RULE.test(q.question_k
 export function buildInterview(questions: Q[], rules?: SheetRulesView | null): Interview {
   const general: Q[] = [];
   const remote: Q[] = [];
+  const optional: Q[] = [];
   const bySheet = new Map<string, SheetStep>();
   const step = (sheet: string) => {
     let s = bySheet.get(sheet);
@@ -72,18 +75,21 @@ export function buildInterview(questions: Q[], rules?: SheetRulesView | null): I
       continue;
     }
     if (!q.target_sheet) {
-      if (isOpen(q) && q.severity === 'BLOCKER') general.push(q);
+      if (isOpen(q)) (q.severity === 'BLOCKER' ? general : optional).push(q);
       continue;
     }
     if (inInterview(q)) {
       const s = step(q.target_sheet);
       (isOpen(q) ? s.open : s.answered).push(q);
     } else if (isOpen(q) && q.category !== 'PRICING_RULE') {
-      bySheet.get(q.target_sheet)?.optional.push(q);
+      step(q.target_sheet).optional.push(q);
     }
   }
 
   const sheets = Array.from(bySheet.values()).filter((s) => s.open.length + s.answered.length > 0);
+  for (const s of Array.from(bySheet.values())) if (!sheets.includes(s)) optional.push(...s.optional);
+  // Câu AI hỏi lên trước: có lựa chọn giữ khóa báo giá
+  optional.sort((a, b) => Number(b.question_key.startsWith('AI_AUDIT:')) - Number(a.question_key.startsWith('AI_AUDIT:')));
   for (const s of sheets) {
     const info = rules?.sheets.find((r) => r.sheet === s.sheet);
     s.isNew = info?.is_new ?? false;
@@ -98,6 +104,7 @@ export function buildInterview(questions: Q[], rules?: SheetRulesView | null): I
     general,
     remote,
     sheets,
+    optional,
     doneSheets: sheets.filter((s) => s.status !== 'OPEN').length,
     openCount: general.length + remote.length + sheets.reduce((n, s) => n + s.open.length, 0),
   };

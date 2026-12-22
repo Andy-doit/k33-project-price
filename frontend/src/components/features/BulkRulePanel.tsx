@@ -6,6 +6,7 @@ import { useBulkReviewRulesMutation } from '@/hooks/usePricingQueries';
 import { groupIdenticalRules, hasTiers, placesOf, sourceText } from '@/lib/group-rules';
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
+import { checkNumberReason } from './PolicyRuleActions';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
@@ -57,8 +58,11 @@ export function BulkRulePanel({
     });
 
   const run = async (status: 'APPROVED' | 'HOLD') => {
+    const flagged = all.filter((r) => picked.has(r.id) && checkNumberReason(r.notes)).length;
     const question = status === 'APPROVED'
-      ? `Duyệt ${chosen.length} khoản đã chọn? Số tiền đang hiện sẽ được dùng khi báo giá.`
+      ? `Duyệt ${chosen.length} khoản đã chọn? Số tiền đang hiện sẽ được dùng khi báo giá.${
+          flagged ? ` Trong đó ${flagged} khoản có số dễ nhầm (⚠ Cần kiểm số): hãy chắc đã đối chiếu với file gốc.` : ''
+        }`
       : `Giữ lại ${chosen.length} khoản đã chọn? Chúng chưa được dùng để báo giá.`;
     if (!(await confirm(question, { confirmLabel: status === 'APPROVED' ? 'Duyệt' : 'Giữ lại' }))) return;
     setError('');

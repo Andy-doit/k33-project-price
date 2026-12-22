@@ -996,7 +996,8 @@ export function extractHeavyLotColumns(
           destZone: name.slice(0, 65),
           minBillableWeight: minKg,
           rateUnit: 'PER_KG',
-          baseRate: Math.round(rate),
+          // Cột tiền ngoại tệ giữ 2 số lẻ như các bảng giá khác
+          baseRate: (template.currency || 'VND') === 'VND' ? Math.round(rate) : Math.round(rate * 100) / 100,
           cellAddress: rateCell.ref,
           colIndex: col,
           rawValue: rateCell.val,

@@ -14,13 +14,13 @@ import {
   useReparseBatchMutation,
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
-import { answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, pendingFindings, readingText } from '@/lib/assistant';
+import { aiQuoteHolds, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, isAuditQuestion, pendingFindings, readingText } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
-import { SheetInterview } from './SheetInterview';
+import { Optional, SheetInterview } from './SheetInterview';
 import { SupplierQuestionsCard } from './SupplierQuestionsCard';
 import { BasicAllinCard } from './BasicAllinCard';
 import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
@@ -357,9 +357,16 @@ function AssistantChat({
   const interview = buildInterview(questions, rules.data);
   const askSupplier = supplierQuestions(questions);
   // Câu theo sheet xem lại ở từng sheet; ở đây chỉ còn câu chung của file
-  const answered = answeredQuestions(questions).filter((q) => !q.target_sheet || q.question_key.startsWith('REMOTE_ZIP_GROUP:'));
+  // Câu AI hỏi theo sheet không hiện lại ở phần sheet sau khi trả lời, nên xem lại ở đây
+  const answered = answeredQuestions(questions).filter(
+    (q) => !q.target_sheet || q.question_key.startsWith('REMOTE_ZIP_GROUP:') || isAuditQuestion(q),
+  );
   const findings = pendingFindings(batchSummary.data);
   const editable = s.batch_status === 'PENDING_REVIEW';
+  // Bảng đã duyệt: câu AI hỏi vẫn trả lời / sửa được (máy chủ áp lại vào bảng, có ghi lịch sử)
+  const lateAi = ['APPROVED', 'SCHEDULED', 'ACTIVE'].includes(s.batch_status);
+  const lateAiOpen = lateAi ? questions.filter((q) => q.status === 'OPEN' && isAuditQuestion(q)) : [];
+  const quoteHolds = aiQuoteHolds(questions);
   const taxOpen = interview.sheets.some((sh) => sh.open.some((q) => q.category === 'VAT' || q.category === 'FUEL'));
   const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen) && !(b.code === 'REMOTE_ZIPS' && interview.remote.length > 0));
   const state = summaryState(s, workLeft(interview.openCount, findings.length, s.blockers));
@@ -431,6 +438,13 @@ function AssistantChat({
                 {line}
               </p>
             ))}
+            {quoteHolds.length > 0 && (
+              <ul aria-label="Báo giá đang khóa" className="mt-3 space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {quoteHolds.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            )}
             {s.autofilled_answers > 0 && (
               <p className="mt-3 text-xs text-slate-600">
                 Em đã điền sẵn {s.autofilled_answers} câu theo cách anh/chị trả lời lần trước cho đại lý này. Xem lại ở màn chi tiết nếu cần.
@@ -452,6 +466,16 @@ function AssistantChat({
             </section>
           )}
 
+          {lateAiOpen.length > 0 && (
+            <section className={`space-y-3 ${CARD}`} aria-label="Câu AI hỏi còn mở">
+              <p className="font-semibold text-slate-900">Câu AI hỏi chưa trả lời ({lateAiOpen.length})</p>
+              <p className="text-xs text-slate-600">Bảng đã duyệt nhưng vẫn trả lời được. Câu trả lời được áp ngay vào bảng giá này.</p>
+              {lateAiOpen.map((q) => (
+                <QuestionCard key={q.id} batchId={batchId} question={q} index={0} onNotify={onNotify} />
+              ))}
+            </section>
+          )}
+
           {editable && interview.remote.length > 0 && (
             <section className={`space-y-3 ${CARD}`} aria-label="Phí vùng xa theo mã ZIP">
               <p className="font-semibold text-slate-900">Phí vùng xa theo mã ZIP ({interview.remote.length} nhóm)</p>
@@ -460,6 +484,16 @@ function AssistantChat({
           )}
 
           <SheetInterview batchId={batchId} interview={interview} rules={rules.data} editable={editable} onNotify={onNotify} />
+
+          {editable && interview.optional.length > 0 && (
+            <section className={`space-y-2 ${CARD}`} aria-label="Điểm nên xem khác">
+              <p className="font-semibold text-slate-900">Điểm nên xem khác ({interview.optional.length})</p>
+              <p className="text-sm text-slate-600">
+                Câu chung của cả file và của các sheet chỉ có phụ phí. Không bắt buộc để duyệt, nhưng nên xem trước khi báo giá.
+              </p>
+              <Optional batchId={batchId} questions={interview.optional} onNotify={onNotify} />
+            </section>
+          )}
 
           {editable && detailBlockers.length > 0 && (
             <div className={`space-y-3 ${CARD}`}>
@@ -519,7 +553,7 @@ function AssistantChat({
                             </span>
                           </p>
                         </div>
-                        {editable && !q.question_key.startsWith('REMOTE_ZIP_GROUP:') && (
+                        {(editable || (lateAi && isAuditQuestion(q))) && !q.question_key.startsWith('REMOTE_ZIP_GROUP:') && (
                           <Button variant="link" type="button" onClick={() => setEditing(q.id)}>
                             Sửa
                           </Button>
@@ -608,7 +642,9 @@ function NotReadChat({
       onNotify(
         res.ingestionMode === 'AI_UNAVAILABLE'
           ? { type: 'error', message: res.aiWarning || 'Vẫn chưa đọc được file. Kiểm tra lại cài đặt AI.' }
-          : { type: 'success', message: 'Đã đọc lại file.' },
+          : res.skippedEdits?.length
+            ? { type: 'info', message: res.message }
+            : { type: 'success', message: res.carriedEdits ? `Đã đọc lại file, giữ ${res.carriedEdits} chỗ đã sửa / đã duyệt.` : 'Đã đọc lại file.' },
       );
     } catch (err) {
       onNotify({ type: 'error', message: err instanceof Error ? err.message : 'Không đọc lại được.' });

@@ -111,7 +111,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
         {currentBatch && batchSummary?.reader_outdated && (
           <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
             <strong>Bản này được đọc bằng bộ đọc cũ.</strong> Giá và phụ phí có thể khác kết quả đúng.{' '}
-            {isBatchLocked ? 'Bấm "Tạo bản chỉnh sửa" rồi "Đọc lại file".' : 'Ở bước 1 bấm "Đọc lại file" (các câu đã trả lời sẽ bị xóa).'}
+            {isBatchLocked ? 'Bấm "Tạo bản chỉnh sửa" rồi "Đọc lại file".' : 'Ở bước 1 bấm "Đọc lại file" (câu đã trả lời và chỗ đã sửa được giữ nếu file vẫn đọc ra đúng số cũ).'}
           </p>
         )}
         {currentBatch && !isBatchLocked && (requiredCount > 0 || assistantQuestionCount > 0) && activeStep === 'review' && (

@@ -5,7 +5,7 @@ import { syncAndListClarifications } from './lib/clarification-sync';
 import { answerMany, listSheetRules, type RuleAnswer } from './lib/sheet-rules';
 import { splitTaxSentence, TaxCategory } from './lib/tax-sentence';
 import { AnswerPreview, SkillContext } from './lib/context';
-import { answerClarification, replayAnswers, recordAutoResolvedQuestions } from './lib/clarification-answer';
+import { answerClarification, previousAnswers, replayPreviousAnswers, replayAnswers, recordAutoResolvedQuestions, type PreviousAnswer } from './lib/clarification-answer';
 import { generatePartnerSkillFromBatch } from './lib/skill-generate';
 import { findActiveSkillForPartner, applySkillToParsedData } from './lib/skill-apply';
 import { FileParseOutput } from '@modules/parser/parser.dispatcher';
@@ -105,6 +105,14 @@ export class SkillService {
 
   public replayAnswers(batchId: string, skillId: string): Promise<number> {
     return replayAnswers(this.context(), batchId, skillId);
+  }
+
+  public previousAnswers(batchId: string): Promise<PreviousAnswer[]> {
+    return previousAnswers(this.context(), batchId);
+  }
+
+  public replayPreviousAnswers(batchId: string, previous: PreviousAnswer[]): Promise<number> {
+    return replayPreviousAnswers(this.context(), batchId, previous);
   }
 
   public recordAutoResolvedQuestions(

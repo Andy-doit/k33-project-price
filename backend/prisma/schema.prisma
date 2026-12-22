@@ -234,6 +234,8 @@ model QuoteSnapshot {
   createdBy         String? @map("created_by")
 
   @@map("quote_snapshots")
+  /// Lịch sử báo giá của Quản trị: 50 phiếu mới nhất, không lọc
+  @@index([createdAt])
   @@index([serviceCode, createdAt])
   @@index([customerId, createdAt])
   @@index([createdBy, createdAt])

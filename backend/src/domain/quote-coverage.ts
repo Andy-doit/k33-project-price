@@ -45,6 +45,11 @@ export interface CoverageContext {
   limitRules?: Array<LimitRule & { commodityNameVi?: string | null; tiersJson?: string | null; serviceCode?: string | null }>;
   /** Sheet mới chưa chốt quy tắc tính giá: khóa báo giá riêng sheet đó */
   ruleLockedSheets?: string[];
+  /**
+   * Câu AI hỏi mà người duyệt chọn "khóa báo giá tới khi chốt": sheet (null = cả bảng) và câu hỏi.
+   * Trả lời lại câu đó bằng lựa chọn khác thì mở.
+   */
+  answerHolds?: Array<{ sheet: string | null; question: string }>;
 }
 
 /** Hệ số nhỏ nhất được phép chọn: cho ra cân quy đổi lớn nhất */
@@ -143,6 +148,10 @@ export function quoteCoverage(
   let blockReason = limits.blockReason;
   if (!blockReason && (context.ruleLockedSheets ?? []).some((sheet) => same(sheet, sheetName))) {
     blockReason = `Sheet mới "${sheetName}" chưa chốt quy tắc tính giá (làm tròn, cân tối thiểu, giới hạn bill, vùng xa). Trả lời các câu "Quy tắc tính giá" của sheet này rồi báo giá.`;
+  }
+  const hold = !blockReason ? (context.answerHolds ?? []).find((h) => !h.sheet || same(h.sheet, sheetName)) : undefined;
+  if (hold) {
+    blockReason = `${hold.sheet ? `Sheet "${sheetName}"` : 'Bảng giá này'} đang khóa báo giá theo câu trả lời cho câu AI hỏi: "${hold.question}". Khi đã chốt, trả lời lại câu đó để mở.`;
   }
   const divisorRead = rateDivisor !== undefined && rateDivisor !== DEFAULT_DIM_DIVISOR;
   if (!divisorRead && context.dimUnknownSheets.some((sheet) => same(sheet, sheetName))) {

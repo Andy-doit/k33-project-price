@@ -220,14 +220,17 @@ export function useIntakeGate({
     if (!selectedBatchId) return;
     if (
       currentBatch?.batch_status === 'PENDING_REVIEW' &&
-      !(await confirm('Đọc lại file sẽ xóa các câu đã trả lời và phụ phí đã duyệt của bản này. Tiếp tục?', { confirmLabel: 'Đọc lại', danger: true }))
+      !(await confirm(
+        'Đọc lại file sẽ dựng lại toàn bộ giá và phụ phí. Câu đã trả lời, giá sửa tay và phụ phí đã duyệt được giữ nếu file vẫn đọc ra đúng số cũ; chỗ nào đọc ra số khác sẽ được báo để sửa lại. Tiếp tục?',
+        { confirmLabel: 'Đọc lại', danger: true },
+      ))
     ) {
       return;
     }
     try {
       const res = await reparseMutation.mutateAsync(selectedBatchId);
       onNotify({
-        type: res.ingestionMode === 'AI_UNAVAILABLE' ? 'error' : 'success',
+        type: res.ingestionMode === 'AI_UNAVAILABLE' ? 'error' : res.skippedEdits?.length ? 'info' : 'success',
         message: res.message,
       });
     } catch (err) {

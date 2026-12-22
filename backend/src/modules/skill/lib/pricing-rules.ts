@@ -4,6 +4,7 @@
  * Câu trả lời được ghi thẳng vào dòng giá / quy tắc mà máy tính giá đã đọc sẵn.
  */
 import * as fs from 'fs';
+import { ANSWER_REASON } from '@domain/edit-reason';
 import * as path from 'path';
 import { Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
@@ -290,7 +291,7 @@ export async function applyPricingRuleAnswer(
           fieldName: field === 'weightStep' ? 'weight_step' : 'min_billable_weight',
           oldValue: String(t[field] ?? 'null'),
           newValue: String(value ?? 'null'),
-          reason: `Quy tắc: ${answer}`,
+          reason: `${ANSWER_REASON.rule} ${answer}`,
           editedAt: nowIso,
         })),
       });

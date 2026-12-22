@@ -8,6 +8,8 @@ import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 const feeOf = (q: ClarificationQuestionItem) => q.question_vi.match(/file ghi mức thu (.+)\. Duyệt/)?.[1] ?? 'xem câu gốc';
 const zoneOf = (q: ClarificationQuestionItem) => q.question_key.split(':').slice(2).join(':');
+/** Nhóm còn mã chưa đọc được số tiền thì máy chủ chỉ cho giữ lại, không cho duyệt */
+const canApprove = (q: ClarificationQuestionItem) => q.suggested_options.some((o) => o.value === 'APPROVE_AS_READ');
 
 /** Các nhóm vùng xa đã đọc được số tiền: đối chiếu và chốt một lần. Không tích sẵn dòng nào. */
 export function RemoteBatchPanel({
@@ -25,6 +27,8 @@ export function RemoteBatchPanel({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const chosen = questions.filter((q) => picked.has(q.id));
+  const approvable = chosen.filter(canApprove);
+  const holdOnly = chosen.length - approvable.length;
 
   const setMany = (ids: string[], on: boolean) =>
     setPicked((current) => {
@@ -38,19 +42,23 @@ export function RemoteBatchPanel({
 
   const save = async (value: 'APPROVE_AS_READ' | 'HOLD_RULE') => {
     const approve = value === 'APPROVE_AS_READ';
-    if (!(await confirm(`${approve ? 'Duyệt' : 'Giữ lại'} ${chosen.length} nhóm vùng xa đã chọn?`, { confirmLabel: approve ? 'Duyệt' : 'Giữ lại' }))) return;
+    const targets = approve ? approvable : chosen;
+    const skippedNote = approve && holdOnly > 0 ? `\n${holdOnly} nhóm chưa đọc đủ số tiền nên không duyệt được, giữ nguyên để xử lý riêng.` : '';
+    if (!(await confirm(`${approve ? 'Duyệt' : 'Giữ lại'} ${targets.length} nhóm vùng xa đã chọn?${skippedNote}`, { confirmLabel: approve ? 'Duyệt' : 'Giữ lại' }))) return;
     setError('');
     setSaving(true);
     let done = 0;
     try {
-      for (const q of chosen) {
+      for (const q of targets) {
         await answer.mutateAsync({ batchId, questionId: q.id, selected_option_value: value });
         done += 1;
       }
-      setPicked(new Set());
-      onNotify({ type: 'success', message: `Đã ${approve ? 'duyệt' : 'giữ lại'} ${done} nhóm vùng xa.` });
+      // Nhóm không duyệt được vẫn để tích, người dùng thấy ngay còn nhóm nào
+      setPicked(new Set(approve ? chosen.filter((q) => !canApprove(q)).map((q) => q.id) : []));
+      const rest = approve && holdOnly > 0 ? ` Còn ${holdOnly} nhóm chưa đủ số tiền: chỉ giữ lại được.` : '';
+      onNotify({ type: 'success', message: `Đã ${approve ? 'duyệt' : 'giữ lại'} ${done} nhóm vùng xa.${rest}` });
     } catch (err) {
-      setError(`Dừng sau ${done}/${chosen.length} nhóm: ${err instanceof Error ? err.message : 'không ghi được.'}`);
+      setError(`Dừng sau ${done}/${targets.length} nhóm: ${err instanceof Error ? err.message : 'không ghi được.'}`);
     } finally {
       setSaving(false);
     }
@@ -74,15 +82,18 @@ export function RemoteBatchPanel({
               <span className="block font-semibold text-slate-900">
                 {q.target_sheet} · {zoneOf(q)}
               </span>
-              <span className="block text-[11px] text-slate-500">{q.target_cell_or_ref}</span>
+              <span className="block text-[11px] text-slate-500">
+                {q.target_cell_or_ref}
+                {!canApprove(q) && <span className="ml-1 font-semibold text-amber-800">· chưa đủ số tiền, chỉ giữ lại được</span>}
+              </span>
             </span>
             <strong className="tabular-nums text-slate-900">{feeOf(q)}</strong>
           </label>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="success" type="button" disabled={chosen.length === 0 || saving} onClick={() => void save('APPROVE_AS_READ')}>
-          Duyệt {chosen.length} nhóm
+        <Button variant="success" type="button" disabled={approvable.length === 0 || saving} onClick={() => void save('APPROVE_AS_READ')}>
+          Duyệt {approvable.length} nhóm
         </Button>
         <Button variant="secondary" type="button" disabled={chosen.length === 0 || saving} onClick={() => void save('HOLD_RULE')}>
           Giữ lại {chosen.length} nhóm

@@ -1527,3 +1527,34 @@ test('file Excel giải nén quá lớn hoặc quá nhiều mục ("bom nén") b
     assert.equal(workbookTooLarge(fs.readFileSync(path.join(root, '../tn', f))), false, `file thật không bị chặn: ${f}`);
   }
 });
+
+test('"Đọc lại file": hai lần cùng lúc thì lần sau bị từ chối; đứt sau khi xoá thì lần đọc lại sau vẫn giữ giá sửa tay', async () => {
+  const fs = require('node:fs');
+  const intake = intakeService();
+  const { CandidateService } = require(path.join(__dirname, '../../dist/modules/candidate/candidate.service'));
+  const uploaded = await intake.processUpload(Buffer.from('weight;rate;service\n1;125000;Tuyến giữ sửa\n'), 'giu-sua.csv', 'text/csv', 'Hàng Giữ Sửa');
+  const [item] = await prisma.candidateItem.findMany({ where: { batchId: uploaded.batchId } });
+  await new CandidateService(prisma).updateItem(item.id, { base_rate: 130000, editor_name: 'QA' });
+
+  const first = intake.reparseBatch(uploaded.batchId);
+  await assert.rejects(() => intake.reparseBatch(uploaded.batchId), /đang được đọc lại/);
+  const res = await first;
+  assert.equal(res.carriedEdits, 1);
+
+  // Đứt sau khi đã xoá dữ liệu cũ, trước khi áp lại: lần đọc lại sau dùng bản ghi nhớ trên đĩa
+  const broken = intakeService();
+  broken.skillService = Object.create(broken.skillService);
+  broken.skillService.replayPreviousAnswers = async () => { throw new Error('đứt khi áp lại'); };
+  const cut = await broken.reparseBatch(uploaded.batchId);
+  assert.match(cut.message, /chưa áp lại xong/);
+  const [afterCut] = await prisma.candidateItem.findMany({ where: { batchId: uploaded.batchId } });
+  assert.equal(afterCut.baseRate, 125000);
+  const artifact = await prisma.rawArtifact.findFirst({ where: { receiptId: uploaded.receiptId } });
+  assert.ok(fs.existsSync(`${artifact.storageUri}.carry.json`));
+
+  const again = await intake.reparseBatch(uploaded.batchId);
+  assert.equal(again.carriedEdits, 1);
+  const [kept] = await prisma.candidateItem.findMany({ where: { batchId: uploaded.batchId } });
+  assert.equal(kept.baseRate, 130000);
+  assert.ok(!fs.existsSync(`${artifact.storageUri}.carry.json`));
+});

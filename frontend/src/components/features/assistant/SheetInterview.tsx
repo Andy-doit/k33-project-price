@@ -314,7 +314,7 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
 }
 
 /** Câu nên xem của sheet: gom lại, mở ra mới hiện, mỗi lần 20 câu */
-function Optional({ batchId, questions, onNotify }: { batchId: string; questions: Q[]; onNotify: (n: ToastNotice) => void }) {
+export function Optional({ batchId, questions, onNotify }: { batchId: string; questions: Q[]; onNotify: (n: ToastNotice) => void }) {
   const [limit, setLimit] = useState(0);
   return (
     <div className="space-y-2">

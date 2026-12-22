@@ -7,7 +7,7 @@ import { Eye, History, Image as ImageIcon, Download, Edit2 } from 'lucide-react'
 import { useSheetPreview } from '@/hooks/usePricingQueries';
 import type { CandidateItem, CandidateEditLog } from '@/types/pricing';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
-import { perStepLabel } from '@/lib/labels';
+import { formatEditField, perStepLabel } from '@/lib/labels';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -467,7 +467,7 @@ export function AuditLogModal({
             {logs.map((log) => (
               <div key={log.id} className="p-3 space-y-1">
                 <div className="flex justify-between font-bold text-slate-800">
-                  <span>Trường: {log.fieldName}</span>
+                  <span>{formatEditField(log.fieldName)}</span>
                   <span className="text-slate-500 text-[11px] tabular-nums">{log.editedAt}</span>
                 </div>
                 <div className="text-slate-600">

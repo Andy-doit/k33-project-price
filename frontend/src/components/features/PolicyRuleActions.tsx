@@ -49,6 +49,13 @@ function readTiers(json?: string | null): StoredTiers {
 
 const toNumber = (text: string) => Number(text.replace(/[\s,]/g, ''));
 
+/** Máy đọc thấy số dễ nhầm trong câu của file (nhiều số tiền, khoảng giá...): lý do sau dấu "⚠ Cần kiểm số:" */
+export const CHECK_NUMBER_MARK = '⚠ Cần kiểm số:';
+export const checkNumberReason = (notes?: string | null) => {
+  const at = notes?.indexOf(CHECK_NUMBER_MARK) ?? -1;
+  return at < 0 ? null : notes!.slice(at + CHECK_NUMBER_MARK.length).trim() || 'câu trong file có số dễ nhầm';
+};
+
 export function PolicyRuleActions({
   rule,
   pending,
@@ -61,6 +68,8 @@ export function PolicyRuleActions({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const checkReason = checkNumberReason(rule.notes);
   const tiers = readTiers(rule.tiers_json);
   const tiered = Boolean(tiers.weightTiers?.length || tiers.itemTiers?.length || tiers.rangeMax);
   const name = rule.commodity_name_vi || rule.commodity_code || 'quy tắc';
@@ -112,7 +121,13 @@ export function PolicyRuleActions({
     return edits;
   };
 
-  const submit = async (status: 'APPROVED' | 'HOLD') => {
+  const submit = async (status: 'APPROVED' | 'HOLD', confirmed = false) => {
+    // Số dễ nhầm mà chưa sửa gì: hỏi lại trước khi duyệt, để không duyệt luôn số máy đọc sai
+    if (status === 'APPROVED' && checkReason && !hasDraft && !confirmed) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     const edits = collect();
     if (!edits) {
       setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000.');
@@ -209,6 +224,21 @@ export function PolicyRuleActions({
             />
           </label>
           <span className="w-full text-right text-[11px] text-slate-500">Sửa xong bấm Duyệt hoặc Giữ lại để lưu.</span>
+        </div>
+      )}
+      {confirming && (
+        <div role="alert" className="flex max-w-md flex-col items-end gap-1.5 rounded border border-amber-300 bg-amber-50 p-2 text-right text-[11px] text-amber-900">
+          <span>
+            Số của dòng này dễ nhầm ({checkReason}). Đã đối chiếu với file gốc chưa?
+          </span>
+          <div className="flex gap-1">
+            <Button variant="success" size="1" type="button" disabled={pending} onClick={() => void submit('APPROVED', true)}>
+              Đã đối chiếu, duyệt
+            </Button>
+            <Button variant="secondary" size="1" type="button" onClick={() => { setConfirming(false); setOpen(true); }}>
+              Sửa số
+            </Button>
+          </div>
         </div>
       )}
       {error && (

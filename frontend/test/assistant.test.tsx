@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Theme } from '@radix-ui/themes';
-import { actorName, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, readingText, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
+import { actorName, aiQuoteHolds, coverageLines, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, groupFindings, loadReviewers, readingText, rememberReviewer, supplierQuestion, surchargeCounts } from '@/lib/assistant';
 import { FindingsCard } from '@/components/features/assistant/FindingsCard';
 import { QuestionCard } from '@/components/features/assistant/QuestionCard';
 import { ApproveCard } from '@/components/features/assistant/ApproveCard';
@@ -344,5 +344,37 @@ describe('việc chặn duyệt nói theo màn trợ lý', () => {
 
   it('chưa có bản cùng dịch vụ thì không gọi là đại lý lần đầu', () => {
     expect(diffChips(null)[0].text).toBe('Chưa có bản cũ cùng dịch vụ để so');
+  });
+});
+
+describe('aiQuoteHolds', () => {
+  it('nói rõ sheet nào khóa báo giá vì câu AI nào; câu chưa trả lời hoặc không khóa thì không nêu', () => {
+    const q = (over: Partial<ClarificationQuestionItem>) =>
+      ({ question_key: 'AI_AUDIT:X', status: 'ANSWERED', answer_payload: { hold_quote: true }, target_sheet: 'AIR X', question_vi: 'Phí pin lấy mức nào?', ...over }) as ClarificationQuestionItem;
+    expect(
+      aiQuoteHolds([
+        q({}),
+        q({ target_sheet: null }),
+        q({ status: 'OPEN' }),
+        q({ answer_payload: { option_value: 'AI_KEEP' } }),
+        q({ question_key: 'VAL:X' }),
+      ]),
+    ).toEqual([
+      'Sheet "AIR X" đang khóa báo giá vì câu: "Phí pin lấy mức nào?". Khi đã chốt, trả lời lại câu đó để mở.',
+      'Cả bảng đang khóa báo giá vì câu: "Phí pin lấy mức nào?". Khi đã chốt, trả lời lại câu đó để mở.',
+    ]);
+  });
+});
+
+describe('coverageLines', () => {
+  const cov = (sheet: string, over: Record<string, unknown> = {}) => ({
+    sheet, rowsTotal: 10, rowsSent: 10, noteRowsTotal: 3, noteRowsSent: 3, cutCells: 0, compacted: false, failed: false, ...over,
+  });
+  it('sheet AI không đọc được không tính là "đọc đủ"; quá 5 sheet thiếu thì nói còn bao nhiêu', () => {
+    expect(coverageLines([cov('A'), cov('B', { failed: true })])).toEqual(['AI đã đọc đủ mọi dòng có chữ (ghi chú, chính sách) ở 1 sheet.']);
+    expect(coverageLines([cov('B', { failed: true })])).toEqual([]);
+    const many = coverageLines(['1', '2', '3', '4', '5', '6', '7'].map((n) => cov(n, { compacted: true })));
+    expect(many).toHaveLength(6);
+    expect(many.at(-1)).toMatch(/và 2 sheet khác/);
   });
 });

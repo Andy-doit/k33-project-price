@@ -46,8 +46,9 @@ export interface AiConfigStatus {
 export interface ReadinessResponse {
   status: string;
   service: string;
-  rates_in_db: number;
-  batches_in_db: number;
+  /** Chỉ có khi nhân viên đã đăng nhập */
+  rates_in_db?: number;
+  batches_in_db?: number;
 }
 
 export interface BatchItem {
@@ -162,6 +163,9 @@ export interface UploadResponse {
   partnerName: string;
   filename: string;
   message: string;
+  /** Đọc lại file: số chỗ sửa tay / phụ phí đã duyệt giữ được, và những chỗ không áp lại được */
+  carriedEdits?: number;
+  skippedEdits?: string[];
   /** null = lần này không gọi AI */
   aiRun?: AiRunRecord | null;
   aiRuns?: AiRunRecord[];
@@ -849,6 +853,8 @@ export interface AssistantReading {
   ai_status: string;
   ai_sheets: number;
   ai_failed_sheets: string[];
+  /** AI được đọc bao nhiêu mỗi sheet; null = bản đọc cũ chưa ghi */
+  ai_coverage?: AiSheetCoverage[] | null;
   ai_suggested_fees: number;
   ai_questions: number;
   /** Trong ai_questions, số câu bắt buộc phải trả lời (máy chủ cũ không gửi: coi như 0) */
@@ -904,4 +910,17 @@ export interface BasicAllinView {
   }>;
   fees_used: string[];
   fees_pending: number;
+}
+
+/** Phần một sheet đã gửi cho AI (code luôn đọc đủ các ô giá) */
+export interface AiSheetCoverage {
+  sheet: string;
+  rowsTotal: number;
+  rowsSent: number;
+  /** null: sheet mã vùng/ZIP lớn, chỉ gửi dòng mẫu */
+  noteRowsTotal: number | null;
+  noteRowsSent: number | null;
+  cutCells: number;
+  compacted: boolean;
+  failed: boolean;
 }

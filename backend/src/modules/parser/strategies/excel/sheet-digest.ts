@@ -1,9 +1,20 @@
 import { ExcelSheetDigest } from '@infrastructure/ai-gateway/ai-gateway.service';
 
+/** Ô chữ dài hơn mức này mới bị rút gọn (ghi chú dài cả đoạn vẫn gửi đủ) */
+export const TEXT_CELL_CAP = 2000;
+/** Dòng chỉ có số / mã ngắn mà code đã đọc: gửi vài dòng đầu và cuối cho AI thấy khung bảng */
+const DATA_ROWS_HEAD = 12;
+const DATA_ROWS_TAIL = 8;
+/** Sheet vùng/ZIP nhỏ hơn mức này thì gửi đủ mọi dòng */
+const ZONE_FULL_ROWS = 200;
+
+const SYSTEM_CUT = 'hệ thống rút gọn';
+
 export function formatDigestRows(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   rowNums: number[],
   maxCellChars: number,
+  counter: { cutCells: number } = { cutCells: 0 },
 ): string[] {
   const out: string[] = [];
   for (const rNum of rowNums) {
@@ -15,13 +26,34 @@ export function formatDigestRows(
       const cell = grid[rNum][cIdx];
       const cleanVal = (cell?.val || '').replace(/\s+/g, ' ').trim();
       if (!cleanVal || cleanVal.startsWith('=DISPIMG')) continue;
-      cells.push(`${cell.ref}:${cleanVal.slice(0, maxCellChars)}`);
+      if (cleanVal.length > maxCellChars) {
+        // Đánh dấu rõ chỗ hệ thống cắt để AI không tưởng file bị cắt
+        counter.cutCells += 1;
+        cells.push(`${cell.ref}:${cleanVal.slice(0, maxCellChars)}…[${SYSTEM_CUT} ô này, còn ${cleanVal.length - maxCellChars} ký tự — không phải file bị cắt]`);
+      } else {
+        cells.push(`${cell.ref}:${cleanVal}`);
+      }
     }
     if (cells.length > 0) {
       out.push(`R${rNum} | ${cells.join(' | ')}`);
     }
   }
   return out;
+}
+
+/** Dòng có chữ ghi chú thật (câu, điều kiện), không chỉ số giá hay mã vùng ngắn */
+const LETTERS = /\p{L}/gu;
+function isNoteRow(row: Record<number, { val: string }> | undefined, keyword: RegExp): boolean {
+  const vals = Object.values(row || {}).map((c) => (c.val || '').trim()).filter(Boolean);
+  if (vals.length === 0) return false;
+  if (keyword.test(vals.join(' '))) return true;
+  return vals.some((v) => (v.match(LETTERS) ?? []).length >= 20);
+}
+
+function skippedLine(skipped: number): string | null {
+  return skipped > 0
+    ? `[${SYSTEM_CUT}: không gửi ${skipped} dòng chỉ có số giá / mã ngắn (code đã đọc đủ các dòng này). Đây KHÔNG phải file bị cắt.]`
+    : null;
 }
 
 /**
@@ -38,6 +70,21 @@ export function buildCompactZoneMetaDigest(
   const sortedRows = Object.keys(grid)
     .map(Number)
     .sort((a, b) => a - b);
+
+  // Sheet vùng nhỏ (vd danh mục 53 nước): gửi đủ, không chọn mẫu
+  if (sortedRows.length <= ZONE_FULL_ROWS) {
+    const counter = { cutCells: 0 };
+    const rows = formatDigestRows(grid, sortedRows, TEXT_CELL_CAP, counter);
+    return {
+      sheetIndex,
+      sheetName,
+      extractedItemsCount: 0,
+      extractedRulesCount,
+      needsAiReview: rows.length > 0,
+      sampleRowsText: rows,
+      coverage: { rowsTotal: sortedRows.length, rowsSent: sortedRows.length, noteRowsTotal: sortedRows.length, noteRowsSent: sortedRows.length, cutCells: counter.cutCells },
+    };
+  }
 
   const selectedRows = new Set<number>();
   for (const r of sortedRows.slice(0, 16)) selectedRows.add(r);
@@ -64,9 +111,12 @@ export function buildCompactZoneMetaDigest(
   }
 
   const ordered = Array.from(selectedRows).sort((a, b) => a - b);
-  const sampleRowsText = formatDigestRows(grid, ordered, 220);
+  const counter = { cutCells: 0 };
+  const sampleRowsText = formatDigestRows(grid, ordered, TEXT_CELL_CAP, counter);
   if (sampleRowsText.length > 0) {
-    sampleRowsText.push(`[Tổng số dòng thực tế trong sheet: ${sortedRows.length}]`);
+    sampleRowsText.push(
+      `[${SYSTEM_CUT}: sheet mã vùng/ZIP có ${sortedRows.length} dòng; chỉ gửi ${ordered.length} dòng gồm tiêu đề, mỗi kiểu phí/vùng một dòng và ghi chú cuối. Code đã đọc đủ mã. Đây KHÔNG phải file bị cắt.]`,
+    );
   }
 
   return {
@@ -76,6 +126,7 @@ export function buildCompactZoneMetaDigest(
     extractedRulesCount,
     needsAiReview: sampleRowsText.length > 0,
     sampleRowsText,
+    coverage: { rowsTotal: sortedRows.length, rowsSent: ordered.length, noteRowsTotal: null, noteRowsSent: null, cutCells: counter.cutCells },
   };
 }
 
@@ -104,31 +155,22 @@ export function buildSheetDigest(
 
   const isParsedSurchargeTable = extractedItemsCount === 0 && extractedRulesCount >= 10;
   const isPolicyOrMetaSheet = extractedItemsCount === 0 && !isParsedSurchargeTable;
-  const maxRowsForDigest = isParsedSurchargeTable ? 34 : isPolicyOrMetaSheet ? 90 : 28;
-  const maxCellChars = isPolicyOrMetaSheet ? 750 : 190;
 
-  const selectedRows = new Set<number>();
-  const topTake = isParsedSurchargeTable ? 14 : isPolicyOrMetaSheet ? 40 : 12;
-  const botTake = isParsedSurchargeTable ? 10 : isPolicyOrMetaSheet ? 18 : 8;
-  for (const r of sortedRows.slice(0, topTake)) selectedRows.add(r);
-  for (const r of sortedRows.slice(-botTake)) selectedRows.add(r);
+  // Từ khóa nghiệp vụ trong ô ngắn (vd "DIM 6000", "MIN 21KG", "chưa gồm VAT")
+  const noteRegex = /note|lưu ý|phụ thu|phụ phí|chưa bao gồm|đã bao gồm|bao gồm|vat|ppxd|fuel|dim|min|max|chia|miễn|giảm|cấm|msds|tpcn|go green|cao điểm|nhập từ|import|trả về|quá khổ|lưu kho|đền bù|bồi thường|chính sách|khiếu|phạt|tạm|bổ sung|hiệu lực|áp dụng|bảo hiểm|check|gbp|cad|aud|eur|usd|kiện|bill/i;
 
-  // Include rows containing text notes/rules/keywords (e.g. UPS - Phu Phi, Chinh sach den bu, Phu Phi Xuat HQ disclaimers)
-  const noteRegex = isParsedSurchargeTable
-    ? /note|lưu ý|chưa bao gồm|đã bao gồm|vat|ppxd|dim|miễn phí|miễn|giảm|tạm|bổ sung|hiệu lực|áp dụng|tất cả/i
-    : /note|lưu ý|phụ thu|phụ phí|chưa bao gồm|đã bao gồm|vat|ppxd|dim|chia|miễn phí|miễn|giảm|cấm|msds|tpcn|go green|cao điểm|nhập từ|import|trả về|quá khổ|lưu kho|đền bù|bồi thường|chính sách|miễn khiếu|phạt|sơn gel|thuốc tây|nước hoa|khí nén|chất lỏng|loa|pin|bảng|gbp|cad|aud|eur|usd|tạm|bổ sung|hiệu lực|bảo hiểm|check/i;
-  for (const r of sortedRows) {
-    if (selectedRows.size >= maxRowsForDigest) break;
-    const rowText = Object.values(grid[r] || {})
-      .map((c) => c.val)
-      .join(' ');
-    if (noteRegex.test(rowText)) {
-      selectedRows.add(r);
-    }
-  }
+  // Sheet chính sách / ghi chú (code không đọc ra giá): gửi đủ mọi dòng.
+  // Sheet giá / bảng phụ thu: gửi đủ mọi dòng có chữ ghi chú, dòng chỉ có số thì gửi vài dòng đầu cuối để thấy khung.
+  const noteRows = isPolicyOrMetaSheet ? sortedRows : sortedRows.filter((r) => isNoteRow(grid[r], noteRegex));
+  const noteSet = new Set(noteRows);
+  const dataRows = sortedRows.filter((r) => !noteSet.has(r));
+  const dataSent = dataRows.length <= DATA_ROWS_HEAD + DATA_ROWS_TAIL ? dataRows : [...dataRows.slice(0, DATA_ROWS_HEAD), ...dataRows.slice(-DATA_ROWS_TAIL)];
+  const ordered = [...new Set([...noteRows, ...dataSent])].sort((a, b) => a - b);
 
-  const orderedSelected = Array.from(selectedRows).sort((a, b) => a - b);
-  const sampleRowsText = formatDigestRows(grid, orderedSelected, maxCellChars);
+  const counter = { cutCells: 0 };
+  const sampleRowsText = formatDigestRows(grid, ordered, TEXT_CELL_CAP, counter);
+  const skipped = skippedLine(dataRows.length - dataSent.length);
+  if (skipped && sampleRowsText.length > 0) sampleRowsText.push(skipped);
   if (isParsedSurchargeTable && sampleRowsText.length > 0) {
     sampleRowsText.unshift(
       `[Hệ thống Code đã bóc sẵn ${extractedRulesCount} dòng phụ thu từ sheet này. AI không cần liệt kê lại từng mặt hàng chuẩn, chỉ kiểm tra tiêu đề/hiệu lực/VAT/PPXD/điều kiện miễn giảm hoặc quy tắc chưa bóc]`,
@@ -142,6 +184,13 @@ export function buildSheetDigest(
     extractedRulesCount,
     needsAiReview: sampleRowsText.length > 0,
     sampleRowsText,
+    coverage: {
+      rowsTotal: sortedRows.length,
+      rowsSent: ordered.length,
+      noteRowsTotal: noteRows.length,
+      noteRowsSent: noteRows.length,
+      cutCells: counter.cutCells,
+    },
   };
 }
 

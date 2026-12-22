@@ -1,4 +1,6 @@
 import type { Prisma } from '@prisma/client';
+import { ANSWER_REASON } from '@domain/edit-reason';
+import { withCarrySuffix } from '@domain/carry-label';
 import { assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -11,6 +13,9 @@ import { computeViolationReasons, syncAndListClarifications } from './clarificat
 import { hasPricedTiers } from '@domain/rule-tiers';
 import { answerMemoryKey } from '../answer-memory';
 import { applyPricingRuleAnswer, RULE_ACTIONS, RULE_CATEGORY } from './pricing-rules';
+import { AI_AUDIT_PREFIX, optionFromText } from './ai-audit-options';
+import { parseFxText } from './fx-text';
+import { AI_NUMERIC_ACTIONS, revertAiAnswer } from './ai-audit-revert';
 
 export function putPreview(ctx: SkillContext, batchId: string, questionId: string, text: string, interpreted: AnswerInterpretation): string {
   const now = Date.now();
@@ -73,7 +78,10 @@ export async function answerClarification(ctx: SkillContext,
   }
   // Quy tắc tính giá chờ đại lý trả lời vẫn chốt được sau khi duyệt, để mở khóa sheet đang bị khóa
   const lateRuleAnswer = question.category === RULE_CATEGORY && ['APPROVED', 'ACTIVE'].includes(batch.batchStatus || '');
-  if (batch.batchStatus !== 'PENDING_REVIEW' && !lateRuleAnswer) {
+  // Câu AI hỏi cũng sửa được sau khi duyệt: chọn lại thì áp lại vào bảng (hoặc mở/khóa báo giá), có ghi lịch sử
+  const aiAudit = question.questionKey.startsWith(AI_AUDIT_PREFIX);
+  const lateAiAnswer = aiAudit && ['APPROVED', 'SCHEDULED', 'ACTIVE'].includes(batch.batchStatus || '');
+  if (batch.batchStatus !== 'PENDING_REVIEW' && !lateRuleAnswer && !lateAiAnswer) {
     throw new BadRequestException(
       `Chỉ có thể trả lời bổ sung khi bảng giá ở trạng thái PENDING_REVIEW (hiện tại: ${batch.batchStatus}).`,
     );
@@ -94,6 +102,8 @@ export async function answerClarification(ctx: SkillContext,
   let actionType: string | null = null;
   let payload: Record<string, unknown> = {};
   let answerDisplay = dto.free_text_answer?.trim() || '';
+  /** Đáp án lấy từ một lựa chọn có sẵn (bấm, hoặc câu gõ tay đã được hiểu thành lựa chọn đó) */
+  let fromOption = false;
 
   // Quy tắc tính giá chỉ nhận đúng lựa chọn có sẵn: câu chữ tự do không được đổi cách làm tròn hay mở khóa
   if (question.category === RULE_CATEGORY && !dto.selected_option_value) {
@@ -108,50 +118,110 @@ export async function answerClarification(ctx: SkillContext,
     actionType = matched.action;
     payload = matched.payload;
     answerDisplay = matched.label;
+    fromOption = true;
   } else if (dto.payload && typeof dto.payload === 'object') {
+    // Câu AI hỏi chỉ áp theo lựa chọn có sẵn (số đã kiểm), không nhận dữ liệu tự gửi
+    if (aiAudit) throw new BadRequestException('Hãy chọn một trong các đáp án có sẵn, hoặc trả lời bằng lời.');
     payload = dto.payload;
     actionType =
       question.questionKey === 'BATCH_FOREIGN_CURRENCY' ? 'SET_FX_RATES' : inferActionFromCategory(ctx, question.category);
     if (!answerDisplay) answerDisplay = JSON.stringify(payload);
   } else if (dto.free_text_answer && dto.free_text_answer.trim()) {
     const text = dto.free_text_answer.trim();
-    const confirmed = dto.preview_token ? takePreview(ctx, dto.preview_token, batchId, questionId, text) : null;
-    if (dto.preview_token && !confirmed) {
-      throw new BadRequestException('Bản xem trước đã hết hạn hoặc không khớp. Hãy bấm Gửi để xem lại.');
-    }
-    const interpreted =
-      confirmed ??
-      (await ctx.aiGateway.interpretClarificationAnswer({
-        category: question.category,
-        questionVi: question.questionVi,
-        contextVi: question.contextVi || '',
-        freeTextAnswer: text,
-      }));
-    if (interpreted.action === 'UNRESOLVED') {
-      throw new BadRequestException(interpreted.summary_vi);
-    }
-    if (dto.preview) {
-      return {
-        preview: true as const,
-        preview_token: putPreview(ctx, batchId, questionId, text, interpreted),
-        summary_vi: interpreted.summary_vi,
-        action: interpreted.action,
-        scope_sheet: question.targetSheet,
+    const fxRates = question.questionKey === 'BATCH_FOREIGN_CURRENCY' ? parseFxText(text, question.targetCellOrRef || '') : null;
+    if (fxRates) {
+      // Tỷ giá gõ tay ("USD 25.400"): đọc bằng code, kiểm mức hợp lý như nhập ở ô tỷ giá
+      for (const [cur, rate] of Object.entries(fxRates)) assertPlausibleRate(cur, rate, false);
+      const summary = `Đặt tỷ giá ${Object.entries(fxRates).map(([c, r]) => `1 ${c} = ${r.toLocaleString('vi-VN')} VND`).join(', ')}`;
+      if (dto.preview) {
+        return {
+          preview: true as const,
+          preview_token: putPreview(ctx, batchId, questionId, text, { action: 'ACK_ALERT', interpreted_by: 'RULE_FALLBACK', summary_vi: summary }),
+          summary_vi: summary,
+          action: 'SET_FX_RATES',
+          scope_sheet: null,
+        };
+      }
+      if (dto.preview_token) takePreview(ctx, dto.preview_token, batchId, questionId, text);
+      actionType = 'SET_FX_RATES';
+      payload = { rates: fxRates };
+      answerDisplay = `${text} → ${summary}`;
+    } else if (aiAudit) {
+      // Câu AI hỏi: câu gõ tay chỉ được hiểu thành một trong các lựa chọn có sẵn, rồi áp như khi bấm lựa chọn đó
+      const confirmed = dto.preview_token ? takePreview(ctx, dto.preview_token, batchId, questionId, text) : null;
+      if (dto.preview_token && !confirmed) {
+        throw new BadRequestException('Bản xem trước đã hết hạn hoặc không khớp. Hãy bấm Gửi để xem lại.');
+      }
+      const byText = optionFromText(text, options);
+      const interpreted =
+        confirmed ??
+        (byText
+          ? { action: 'ACK_ALERT' as const, option_value: byText.value, interpreted_by: 'RULE_FALLBACK' as const, summary_vi: byText.label }
+          : await ctx.aiGateway.interpretClarificationAnswer({
+              category: question.category,
+              questionVi: question.questionVi,
+              contextVi: question.contextVi || '',
+              freeTextAnswer: text,
+              options: options.map((o) => ({ value: o.value, label: o.label })),
+            }));
+      const picked = options.find((o) => o.value === interpreted.option_value);
+      if (!picked) {
+        throw new BadRequestException(
+          'Chưa hiểu câu trả lời này ứng với lựa chọn nào, nên chưa áp gì vào bảng giá. Hãy bấm một lựa chọn có sẵn, hoặc viết rõ hơn (ví dụ "DIM 6000", "chưa gồm VAT 8%").',
+        );
+      }
+      if (dto.preview) {
+        return {
+          preview: true as const,
+          preview_token: putPreview(ctx, batchId, questionId, text, interpreted),
+          summary_vi: picked.label,
+          action: picked.action,
+          scope_sheet: question.targetSheet,
+        };
+      }
+      actionType = picked.action;
+      payload = { ...picked.payload, option_value: picked.value };
+      fromOption = true;
+      answerDisplay = `${text} → ${picked.label}`;
+    } else {
+      const confirmed = dto.preview_token ? takePreview(ctx, dto.preview_token, batchId, questionId, text) : null;
+      if (dto.preview_token && !confirmed) {
+        throw new BadRequestException('Bản xem trước đã hết hạn hoặc không khớp. Hãy bấm Gửi để xem lại.');
+      }
+      const interpreted =
+        confirmed ??
+        (await ctx.aiGateway.interpretClarificationAnswer({
+          category: question.category,
+          questionVi: question.questionVi,
+          contextVi: question.contextVi || '',
+          freeTextAnswer: text,
+        }));
+      if (interpreted.action === 'UNRESOLVED') {
+        throw new BadRequestException(interpreted.summary_vi);
+      }
+      if (dto.preview) {
+        return {
+          preview: true as const,
+          preview_token: putPreview(ctx, batchId, questionId, text, interpreted),
+          summary_vi: interpreted.summary_vi,
+          action: interpreted.action,
+          scope_sheet: question.targetSheet,
+        };
+      }
+      actionType = interpreted.action;
+      payload = {
+        effective_from: interpreted.effective_from,
+        fuel_status: interpreted.fuel_status,
+        fuel_rate_percent: interpreted.fuel_rate_percent,
+        vat_status: interpreted.vat_status,
+        vat_rate_percent: interpreted.vat_rate_percent,
+        surcharge_amount: interpreted.surcharge_amount,
+        surcharge_unit: interpreted.surcharge_unit,
+        rule_status: interpreted.rule_status,
+        note: interpreted.note,
       };
+      answerDisplay = `${dto.free_text_answer.trim()} → ${interpreted.summary_vi}`;
     }
-    actionType = interpreted.action;
-    payload = {
-      effective_from: interpreted.effective_from,
-      fuel_status: interpreted.fuel_status,
-      fuel_rate_percent: interpreted.fuel_rate_percent,
-      vat_status: interpreted.vat_status,
-      vat_rate_percent: interpreted.vat_rate_percent,
-      surcharge_amount: interpreted.surcharge_amount,
-      surcharge_unit: interpreted.surcharge_unit,
-      rule_status: interpreted.rule_status,
-      note: interpreted.note,
-    };
-    answerDisplay = `${dto.free_text_answer.trim()} → ${interpreted.summary_vi}`;
   } else {
     throw new BadRequestException('Vui lòng chọn đáp án hoặc nhập câu trả lời!');
   }
@@ -167,6 +237,19 @@ export async function answerClarification(ctx: SkillContext,
   const filledSheets = new Set<string>();
 
   await ctx.prisma.$transaction(async (tx) => {
+    // Đổi ý ở câu AI hỏi: trả các số câu trả lời trước đã đổi về như cũ, rồi mới áp câu trả lời mới
+    if (aiAudit && question.status === 'ANSWERED' && question.answeredAt) {
+      const previous = safeJsonParse<{ action?: string }>(question.answerPayloadJson, {});
+      if (AI_NUMERIC_ACTIONS.includes(String(previous.action))) {
+        await revertAiAnswer(tx, {
+          batchId,
+          previousAnsweredAt: question.answeredAt,
+          editor,
+          nowIso,
+          question: question.questionVi,
+        });
+      }
+    }
     // Ô chưa đọc mà người duyệt nói là cần dùng: giữ thành một khoản chưa tính để báo giá nhắc. Trả lời lại thì thay thế.
     if (/^UNREAD_(CELLS|TEXT):/.test(question.questionKey)) {
       const ruleId = `unread:${batchId}:${question.questionKey}`;
@@ -273,13 +356,14 @@ export async function answerClarification(ctx: SkillContext,
           fieldName: 'currency',
           oldValue: 'UNKNOWN',
           newValue: currency,
-          reason: `Ops xác nhận giá ghi bằng ${currency} (sheet ${sheet})`,
+          reason: `${ANSWER_REASON.currency} ${currency} (sheet ${sheet})`,
           editedAt: stamp,
         })),
       });
     } else if (actionType === 'SET_SHEET_DIM') {
-      // Chỉ nhận từ lựa chọn có sẵn; đổi các dòng đang dùng hệ số mặc định 5000 của sheet đó
-      if (!dto.selected_option_value) {
+      // Chỉ nhận từ lựa chọn có sẵn; đổi các dòng đang dùng hệ số mặc định 5000 của sheet đó.
+      // Câu AI hỏi (override): người duyệt chốt hệ số của cả sheet, đổi mọi dòng đang khác hệ số đó.
+      if (!fromOption) {
         throw new BadRequestException('Hãy chọn một trong các đáp án có sẵn.');
       }
       const divisor = Number(payload.dim_divisor);
@@ -287,16 +371,16 @@ export async function answerClarification(ctx: SkillContext,
         throw new BadRequestException('Hệ số DIM không hợp lệ!');
       }
       const sheet = String(payload.sheet_name || '');
+      const override = payload.override === true;
       const targets = await tx.candidateItem.findMany({
-        where: { batchId, sourceSheetName: sheet, dimDivisor: 5000 },
-        select: { id: true },
+        where: { batchId, sourceSheetName: sheet, ...(override ? { NOT: { dimDivisor: divisor } } : { dimDivisor: 5000 }) },
+        select: { id: true, dimDivisor: true },
       });
-      if (targets.length > 0 && divisor !== 5000) {
+      if (targets.length > 0 && (override || divisor !== 5000)) {
         await tx.candidateItem.updateMany({
           where: { id: { in: targets.map((i) => i.id) } },
           data: { dimDivisor: divisor },
         });
-        const stamp = new Date().toISOString();
         await tx.candidateEditLog.createMany({
           data: targets.map((item) => ({
             id: uuidv4(),
@@ -304,10 +388,10 @@ export async function answerClarification(ctx: SkillContext,
             batchId,
             editedBy: editor,
             fieldName: 'dim_divisor',
-            oldValue: '5000',
+            oldValue: String(item.dimDivisor ?? 'null'),
             newValue: String(divisor),
-            reason: `Ops xác nhận hệ số DIM ${divisor} (sheet ${sheet})`,
-            editedAt: stamp,
+            reason: `${ANSWER_REASON.dim} ${divisor} (sheet ${sheet})`,
+            editedAt: nowIso,
           })),
         });
       }
@@ -413,7 +497,7 @@ export async function answerClarification(ctx: SkillContext,
               fieldName: 'fuel_status',
               oldValue: `${item.fuelStatus} (${item.fuelRatePercent ?? 'null'}%)`,
               newValue: `${nextFuel} (${nextFuelPct ?? 'null'}%)`,
-              reason: `AI Checklist: ${answerDisplay}`,
+              reason: `${ANSWER_REASON.checklist} ${answerDisplay}`,
               editedAt: nowIso,
             });
             return tx.candidateItem.update({
@@ -497,7 +581,7 @@ export async function answerClarification(ctx: SkillContext,
           fieldName: 'vat_status',
           oldValue: `${item.vatStatus} (${item.vatRatePercent ?? 'null'}%)`,
           newValue: `${nextVat} (${nextVatPct ?? 'null'}%)`,
-          reason: `AI Checklist: ${answerDisplay}`,
+          reason: `${ANSWER_REASON.checklist} ${answerDisplay}`,
           editedAt: nowIso,
         });
       }
@@ -703,7 +787,99 @@ export async function replayAnswers(ctx: SkillContext, batchId: string, skillId:
   return replayed;
 }
 
-export async function recordAutoResolvedQuestions(ctx: SkillContext, 
+/** Câu đã trả lời, giữ lại trước khi đọc lại file (đọc lại thì câu hỏi bị tạo lại từ đầu) */
+export interface PreviousAnswer {
+  questionKey: string;
+  questionVi: string;
+  answeredBy: string;
+  /** Trả lời bằng một lựa chọn có sẵn */
+  option?: { value: string; label: string };
+  /** Số gõ tay của câu chỉ mang giá trị (VAT %, PPXD %, ngày hiệu lực, tỷ giá) */
+  payload?: Record<string, unknown>;
+  answerRaw?: string;
+}
+
+/** Loại câu mà số gõ tay chỉ là giá trị, không trỏ vào dòng/khoản cũ: áp lại lên dữ liệu đọc lại vẫn đúng */
+const VALUE_ONLY_ACTIONS = new Set(['SET_VAT', 'SET_FUEL', 'SET_EFFECTIVE_DATE', 'SET_FX_RATES']);
+
+export async function previousAnswers(ctx: SkillContext, batchId: string): Promise<PreviousAnswer[]> {
+  const rows = await ctx.prisma.clarificationQuestion.findMany({
+    where: { batchId, status: { notIn: ['OPEN', 'AUTO_RESOLVED_BY_SKILL'] }, answerPayloadJson: { not: null } },
+    orderBy: { answeredAt: 'asc' },
+  });
+  return rows.flatMap((q): PreviousAnswer[] => {
+    const stored = safeJsonParse<Record<string, unknown>>(q.answerPayloadJson, {});
+    const base = { questionKey: q.questionKey, questionVi: q.questionVi, answeredBy: q.answeredBy || 'Không rõ' };
+    const option = safeJsonParse<SuggestedOption[]>(q.suggestedOptionsJson, []).find((o) => o.value === stored.option_value);
+    if (option) return [{ ...base, option: { value: option.value, label: option.label } }];
+    const { action, option_value: _ignored, ...payload } = stored;
+    // Câu AI chỉ nhận lựa chọn có sẵn; trả lời bằng lời đã diễn giải thì để người dùng xem lại
+    if (q.questionKey.startsWith(AI_AUDIT_PREFIX) || typeof action !== 'string' || !VALUE_ONLY_ACTIONS.has(action)) return [];
+    if (Object.keys(payload).length === 0) return [];
+    return [{ ...base, payload, answerRaw: q.answerRaw ?? undefined }];
+  });
+}
+
+/**
+ * Sau khi đọc lại file: câu nào trùng khít câu cũ (cùng mã, cùng nội dung; lựa chọn cũ còn nguyên nhãn) thì trả lời lại
+ * đúng đường người dùng đã bấm, để các thay đổi (DIM, VAT, khóa báo giá...) áp lại lên dữ liệu mới. Câu khác đi thì để mở.
+ */
+export async function replayPreviousAnswers(ctx: SkillContext, batchId: string, previous: PreviousAnswer[]): Promise<number> {
+  if (previous.length === 0) return 0;
+  const open = await ctx.prisma.clarificationQuestion.findMany({
+    where: { batchId, status: 'OPEN', questionKey: { in: previous.map((p) => p.questionKey) } },
+  });
+  let replayed = 0;
+  // Theo thứ tự đã trả lời lần trước
+  for (const prev of previous) {
+    const question = open.find((q) => q.questionKey === prev.questionKey && q.questionVi === prev.questionVi);
+    if (!question) continue;
+    let dto: { selected_option_value?: string; payload?: Record<string, unknown>; free_text_answer?: string } | null = null;
+    if (prev.option) {
+      const option = safeJsonParse<SuggestedOption[]>(question.suggestedOptionsJson, []).find((o) => o.value === prev.option!.value);
+      if (option && option.label === prev.option.label) dto = { selected_option_value: option.value };
+    } else if (prev.payload) {
+      dto = { payload: prev.payload, ...(prev.answerRaw ? { free_text_answer: prev.answerRaw.slice(0, 1000) } : {}) };
+    }
+    if (!dto) continue;
+    try {
+      await answerClarification(ctx, batchId, question.id, { ...dto, editor_name: withCarrySuffix(prev.answeredBy).slice(0, 100) }, { sync: false });
+      replayed += 1;
+    } catch (err) {
+      ctx.logger.warn(`Không trả lời lại được ${question.questionKey}: ${err instanceof Error ? err.message : 'lỗi'}`);
+    }
+  }
+  if (replayed > 0) await syncAndListClarifications(ctx, batchId);
+  replayed += await relabelKeptEffectiveDate(ctx, batchId, previous);
+  return replayed;
+}
+
+/**
+ * Đọc lại giữ ngày hiệu lực người dùng đã chọn, nên câu ngày hiệu lực tự đóng như thể ngày lấy từ file.
+ * Ghi lại đúng người đã chọn ngày đó — chỉ khi ngày đang dùng trùng ngày họ chọn.
+ */
+async function relabelKeptEffectiveDate(ctx: SkillContext, batchId: string, previous: PreviousAnswer[]): Promise<number> {
+  const prev = [...previous].reverse().find((p) => p.questionKey === 'BATCH_EFFECTIVE_FROM');
+  if (!prev) return 0;
+  const chosen = prev.option?.value.startsWith('DATE_') ? prev.option.value.slice(5) : prev.payload?.effective_from;
+  if (typeof chosen !== 'string') return 0;
+  const [question, batch] = await Promise.all([
+    ctx.prisma.clarificationQuestion.findFirst({ where: { batchId, questionKey: 'BATCH_EFFECTIVE_FROM' } }),
+    ctx.prisma.candidateBatch.findUnique({ where: { id: batchId }, select: { effectiveFrom: true } }),
+  ]);
+  if (!question || question.answeredBy !== 'SYSTEM_EXTRACTOR' || batch?.effectiveFrom !== chosen) return 0;
+  await ctx.prisma.clarificationQuestion.update({
+    where: { id: question.id },
+    data: {
+      answerRaw: `Ngày hiệu lực ${chosen} (đã chọn ở lần đọc trước)`,
+      answeredBy: withCarrySuffix(prev.answeredBy).slice(0, 100),
+      answerPayloadJson: JSON.stringify({ action: 'SET_EFFECTIVE_DATE', effective_from: chosen }),
+    },
+  });
+  return 1;
+}
+
+export async function recordAutoResolvedQuestions(ctx: SkillContext,
   batchId: string,
   entries: SkillAutoApplyResult['autoResolvedEntries'],
 ) {

@@ -179,6 +179,18 @@ test('nhập sai 5 lần thì khóa tên đăng nhập đó 15 phút, kể cả 
   }
 });
 
+test('trang trạng thái máy chủ: người ngoài chỉ thấy READY, không thấy số đợt hay số giá', async () => {
+  const anon = await call('GET', '/api/v1/health/readiness');
+  assert.equal(anon.status, 200);
+  assert.equal(anon.body.status, 'READY');
+  assert.equal(anon.body.batches_in_db, undefined);
+  assert.equal(anon.body.rates_in_db, undefined);
+  const khach = await call('GET', '/api/v1/health/readiness', { cookie: await loginAs('khach1') });
+  assert.equal(khach.body.batches_in_db, undefined);
+  const staff = await call('GET', '/api/v1/health/readiness', { cookie: await loginAs('sale1') });
+  assert.equal(typeof staff.body.batches_in_db, 'number');
+});
+
 test('vai trò: Sales chỉ vào màn báo giá, Ops không đổi API Key, Quản trị vào hết, khách chưa vào gì', async () => {
   const sale = await loginAs('sale1');
   const ops = await loginAs('ops1');

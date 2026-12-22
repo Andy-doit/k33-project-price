@@ -66,6 +66,18 @@ export interface ExcelSheetDigest {
   extractedRulesCount: number;
   needsAiReview?: boolean;
   sampleRowsText: string[];
+  /** Phần sheet đã gửi cho AI: để nói rõ AI đọc bao nhiêu, không để người dùng tưởng AI đọc hết */
+  coverage?: DigestCoverage;
+}
+
+export interface DigestCoverage {
+  rowsTotal: number;
+  rowsSent: number;
+  /** Dòng có chữ ghi chú; null với sheet mã vùng/ZIP lớn (chỉ gửi mẫu) */
+  noteRowsTotal: number | null;
+  noteRowsSent: number | null;
+  /** Ô chữ quá dài bị hệ thống rút gọn */
+  cutCells: number;
 }
 
 export interface ExcelAiRuleExtraction {
@@ -102,6 +114,73 @@ export interface ExcelAiAnalysisOutcome {
   insights: ExcelSheetAiInsight[];
   failedSheets?: string[];
   errorMessage?: string;
+  /** Mỗi sheet AI được đọc bao nhiêu dòng; compacted = lần thử lại chỉ gửi được bản rút gọn */
+  coverage?: Array<DigestCoverage & { sheet: string; compacted: boolean; failed: boolean }>;
+}
+
+/** Sheet dài: chia thành nhiều phần gửi riêng, không bỏ dòng nào */
+export function splitDigest(d: ExcelSheetDigest, maxChars: number): ExcelSheetDigest[] {
+  const total = d.sampleRowsText.reduce((n, r) => n + r.length + 1, 0);
+  if (total <= maxChars) return [d];
+  const parts: string[][] = [];
+  let cur: string[] = [];
+  let len = 0;
+  for (const row of d.sampleRowsText) {
+    if (cur.length > 0 && len + row.length + 1 > maxChars) {
+      parts.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(row);
+    len += row.length + 1;
+  }
+  if (cur.length > 0) parts.push(cur);
+  return parts.map((rows, i) => ({
+    ...d,
+    sampleRowsText: [
+      `[Phần ${i + 1}/${parts.length} của sheet "${d.sheetName}": sheet dài nên hệ thống gửi thành ${parts.length} phần, các phần khác gửi riêng. Không phải file bị cắt.]`,
+      ...rows,
+    ],
+  }));
+}
+
+const firstKnown = <T extends string>(values: T[], unknown: T): T => values.find((v) => v !== unknown) ?? unknown;
+
+/** Gộp kết quả các phần của cùng một sheet: lấy giá trị đã biết, nối quy tắc và ghi chú */
+export function mergeSheetInsights(list: ExcelSheetAiInsight[]): ExcelSheetAiInsight[] {
+  const bySheet = new Map<string, ExcelSheetAiInsight[]>();
+  for (const ins of list) {
+    const key = ins.sheet_name.trim().toLowerCase();
+    bySheet.set(key, [...(bySheet.get(key) ?? []), ins]);
+  }
+  return [...bySheet.values()].map((group) => {
+    if (group.length === 1) return group[0];
+    const [first] = group;
+    const fuelFrom = group.find((g) => g.fuel_status !== 'UNKNOWN');
+    const vatFrom = group.find((g) => g.vat_status !== 'UNKNOWN');
+    const seen = new Set<string>();
+    const rules = group.flatMap((g) => g.extracted_rules).filter((r) => {
+      const k = `${r.name_vi}|${r.amount}|${r.unit}|${r.source_cell_or_row}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    return {
+      ...first,
+      sheet_role: firstKnown(group.map((g) => g.sheet_role), 'RATE_TABLE'),
+      direction: firstKnown(group.map((g) => g.direction), 'UNKNOWN'),
+      fuel_status: fuelFrom?.fuel_status ?? 'UNKNOWN',
+      fuel_quote: fuelFrom?.fuel_quote ?? null,
+      vat_status: vatFrom?.vat_status ?? 'UNKNOWN',
+      vat_percent: vatFrom?.vat_percent ?? null,
+      vat_quote: vatFrom?.vat_quote ?? null,
+      dim_divisor_hint: group.find((g) => g.dim_divisor_hint)?.dim_divisor_hint ?? null,
+      effective_date_hint: group.find((g) => g.effective_date_hint)?.effective_date_hint ?? null,
+      missed_table_alert: group.find((g) => g.missed_table_alert)?.missed_table_alert ?? null,
+      extracted_rules: rules,
+      ai_notes: [...new Set(group.map((g) => g.ai_notes).filter(Boolean))].join(' · '),
+    };
+  });
 }
 
 export interface RateTableCoordinateMapping {
@@ -127,7 +206,31 @@ export interface CrossSheetAuditQuestion {
   source_quote: string;
   question_vi: string;
   context_vi: string;
-  quick_options: Array<{ label: string; value: string; note: string }>;
+  quick_options: Array<{ label: string; value: string; note: string; effect?: AuditOptionEffect }>;
+}
+
+/**
+ * Việc một lựa chọn của câu AI hỏi làm với bảng giá, trong danh sách cố định.
+ * AI chỉ đề xuất; code kiểm lại số và sheet trước khi biến thành hành động thật.
+ */
+export type AuditOptionEffect =
+  | { kind: 'SET_DIM'; dim_divisor: number }
+  | { kind: 'SET_VAT' | 'SET_FUEL'; status: 'INCLUDED' | 'EXCL'; percent: number | null }
+  | { kind: 'SET_WEIGHT_STEP'; step: number }
+  | { kind: 'HOLD_QUOTE' }
+  | { kind: 'KEEP' };
+
+/** Đọc "effect" AI trả về; sai kiểu hay thiếu số thì bỏ, lựa chọn đó chỉ còn được ghi nhận */
+export function parseAuditEffect(raw: Record<string, unknown>): AuditOptionEffect | undefined {
+  const kind = raw.effect;
+  const value = typeof raw.effect_value === 'number' && Number.isFinite(raw.effect_value) ? raw.effect_value : null;
+  if (kind === 'HOLD_QUOTE' || kind === 'KEEP') return { kind };
+  if (kind === 'SET_DIM' && value !== null) return { kind, dim_divisor: value };
+  if (kind === 'SET_WEIGHT_STEP' && value !== null) return { kind, step: value };
+  if ((kind === 'SET_VAT' || kind === 'SET_FUEL') && (raw.effect_status === 'INCLUDED' || raw.effect_status === 'EXCL')) {
+    return { kind, status: raw.effect_status, percent: raw.effect_status === 'INCLUDED' ? 0 : value };
+  }
+  return undefined;
 }
 
 export interface ParsedNaturalQuoteIntent {
@@ -161,6 +264,8 @@ export interface InterpretedClarificationAction {
   surcharge_unit?: 'PER_KG' | 'PER_SHIPMENT' | 'PERCENT' | null;
   rule_status?: 'APPROVED' | 'HOLD';
   note?: string;
+  /** Câu có lựa chọn sẵn: lựa chọn mà câu gõ tay ứng với (chỉ một trong các giá trị đã cho) */
+  option_value?: string | null;
   interpreted_by: 'AI' | 'RULE_FALLBACK';
   summary_vi: string;
 }
@@ -717,6 +822,7 @@ Mỗi ô giá:
 Nhiệm vụ: Đọc KỸ khung cấu trúc, tiêu đề cột, bảng phụ phí hàng hóa và TOÀN BỘ ghi chú/chính sách bên trong từng Sheet Excel dưới đây.
 
 NGUYÊN TẮC BẮT BUỘC (BE-32 · Zero Hallucination):
+0. Các dòng/chỗ có "[hệ thống rút gọn …]" hoặc "[Phần i/n …]" là do HỆ THỐNG bỏ bớt dòng chỉ có số (code đã đọc) hoặc chia sheet dài thành nhiều lần gửi. File gốc KHÔNG bị cắt ở đó: không được ghi chú hay cảnh báo "bị cắt / thiếu nội dung" vì các chỗ này. Chỉ báo thiếu khi chính câu chữ trong file nói còn thiếu (vd "tạm", "bổ sung sau").
 1. KHÔNG tự bịa hay đoán số cước, % PPXD hay % VAT nếu trong text sheet KHÔNG ghi rõ. Không thấy ghi -> đặt 'UNKNOWN' và amount: null.
 2. Phân biệt rõ:
    - sheet_role: 'SURCHARGE_TABLE' nếu là bảng phụ phí/phụ thu hàng hóa (VD: "Phụ Phí Xuất HQ", "UPS - Phu Phi"); 'GUIDE_OR_META' nếu là sheet chính sách/đền bù/quy định chung (VD: "Chính sách đền bù"); 'COUNTRY_ZONE' nếu là danh mục tra mã vùng/quốc gia/Postcode/ZIP (VD: "DHL - ZONE", "Remote USA", "REMOTE TOLL", "US_DAS"); else 'RATE_TABLE'.
@@ -789,11 +895,13 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
       return result;
     };
 
+    const split = (list: ExcelSheetDigest[], maxChars: number) => list.flatMap((d) => splitDigest(d, maxChars));
     const chunks: ExcelSheetDigest[][] = [
-      ...buildChunks(policyDigests, 2, 10000),
-      ...buildChunks(rateDigests, 3, 9000),
-      ...buildChunks(zoneDigests, 4, 9000),
+      ...buildChunks(split(policyDigests, 10000), 2, 10000),
+      ...buildChunks(split(rateDigests, 9000), 3, 9000),
+      ...buildChunks(split(zoneDigests, 9000), 4, 9000),
     ];
+    const compactedSheets = new Set<string>();
 
     // Gemini còn có mô hình nhỏ hơn để thử lại; nhà cung cấp khác thử lại đúng mô hình đang chọn.
     const fallbackModels =
@@ -806,16 +914,19 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
     let lastErrMsg: string | undefined;
 
     const retrySingleSheetFallback = async (sheetDigest: ExcelSheetDigest): Promise<boolean> => {
-      const compactDigest: ExcelSheetDigest =
-        sheetDigest.sampleRowsText.length > 32
-          ? {
-              ...sheetDigest,
-              sampleRowsText: [
-                ...sheetDigest.sampleRowsText.slice(0, 18),
-                ...sheetDigest.sampleRowsText.slice(-10),
-              ],
-            }
-          : sheetDigest;
+      // Thử lại khi lỗi mạng/quá tải: chỉ gửi được bản rút gọn, ghi lại để báo "AI đọc chưa đủ"
+      const compacted = sheetDigest.sampleRowsText.length > 32;
+      if (compacted) compactedSheets.add(sheetDigest.sheetName);
+      const compactDigest: ExcelSheetDigest = compacted
+        ? {
+            ...sheetDigest,
+            sampleRowsText: [
+              ...sheetDigest.sampleRowsText.slice(0, 18),
+              `[hệ thống rút gọn: lần thử lại chỉ gửi ${28} trên ${sheetDigest.sampleRowsText.length} dòng. Không phải file bị cắt.]`,
+              ...sheetDigest.sampleRowsText.slice(-10),
+            ],
+          }
+        : sheetDigest;
       for (const fbModel of fallbackModels) {
         if (Date.now() < this.quotaCooldownUntil && (!this.groqKey || Date.now() < this.groqCooldownUntil)) {
           lastErrStatus = 'QUOTA_EXCEEDED';
@@ -906,6 +1017,18 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
       }
     }
 
+    // Sheet dài gửi nhiều phần: gộp lại thành một kết quả mỗi sheet
+    const merged = mergeSheetInsights(allInsights);
+    allInsights.length = 0;
+    allInsights.push(...merged);
+    const failedSet = new Set(failedSheets);
+    const coverage = prioritizedDigests.map((d) => ({
+      sheet: d.sheetName,
+      ...(d.coverage ?? { rowsTotal: d.sampleRowsText.length, rowsSent: d.sampleRowsText.length, noteRowsTotal: null, noteRowsSent: null, cutCells: 0 }),
+      compacted: compactedSheets.has(d.sheetName),
+      failed: failedSet.has(d.sheetName),
+    }));
+
     // Các lô chạy song song về theo thứ tự bất kỳ: xếp lại theo thứ tự sheet để kết quả ổn định
     const sheetOrder = chunks.flat().map((d) => d.sheetName.trim().toLowerCase());
     allInsights.sort((a, b) => sheetOrder.indexOf(a.sheet_name.trim().toLowerCase()) - sheetOrder.indexOf(b.sheet_name.trim().toLowerCase()));
@@ -917,7 +1040,8 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
       return {
         status: 'SUCCESS',
         insights: allInsights,
-        ...(failedSheets.length > 0 ? { failedSheets } : {}),
+        coverage,
+        ...(failedSheets.length > 0 ? { failedSheets: [...failedSet] } : {}),
       };
     }
 
@@ -950,8 +1074,8 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
         const rowsJoined = d.sampleRowsText.join('\n');
         return `=== SHEET "${d.sheetName}" (codeExtractedItems=${d.extractedItemsCount}, codeExtractedRules=${d.extractedRulesCount}) ===\n${rowsJoined}`;
       })
-      .join('\n\n')
-      .slice(0, 28000);
+      .join('\n\n');
+    // Không cắt ở đây: sheet dài đã được chia phần (splitDigest), mỗi ô chữ dài đã đánh dấu chỗ rút gọn
 
     const chosen = Boolean(this.runs?.getStore()?.chosen);
     if (!chosen && Date.now() < this.quotaCooldownUntil) {
@@ -1163,7 +1287,8 @@ ${digest.sampleRowsText.slice(0, 35).join('\n').slice(0, 8000)}`;
 
     const prompt = `Bạn là Kiểm toán viên Bảng giá Logistics (K33 Pricing Core).
 Hãng: ${params.partnerName}${guidanceBlock(params.guidance || '')}
-Hệ thống ĐÃ TỰ ĐỘNG hỏi từng sheet bị thiếu PPXD/VAT/ZIP/Ngày hiệu lực. Nhiệm vụ của bạn KHÔNG hỏi lặp lại các câu đó, mà hãy đọc chéo toàn bộ bảng dưới đây để phát hiện tối đa **4 lỗ hổng nghiệp vụ sâu** cần hỏi ngược lại Ops chốt trước khi bán:
+Hệ thống ĐÃ TỰ ĐỘNG hỏi từng sheet bị thiếu PPXD/VAT/ZIP/Ngày hiệu lực.
+Tóm tắt dưới đây là bản ngắn do hệ thống viết, không phải nguyên văn file: KHÔNG hỏi "nội dung bị cắt / thiếu chữ" chỉ vì tóm tắt ngắn hay có chữ "rút gọn". Nhiệm vụ của bạn KHÔNG hỏi lặp lại các câu đó, mà hãy đọc chéo toàn bộ bảng dưới đây để phát hiện tối đa **4 lỗ hổng nghiệp vụ sâu** cần hỏi ngược lại Ops chốt trước khi bán:
 1. Ngoại lệ / Mâu thuẫn chéo giữa Chính sách chung và từng sheet riêng (VD: chính sách ghi chưa gồm VAT 8%, nhưng sheet UPS lại ghi đã gồm VAT 8%).
 2. Sheet có phụ thu vượt DIM hoặc không ghi rõ hệ số DIM (5000 vs 6000 vs 333kg/CBM).
 3. Phụ thu hàng hóa có khoảng giá ("500.000 - 1.000.000") hoặc theo món ("+50.000/chai") hoặc bậc giá mà Sale chưa rõ lấy mức mặc định nào khi báo giá tự động.
@@ -1184,8 +1309,22 @@ Trả về ĐÚNG JSON Array (tối đa 4 phần tử, tiếng Việt súc tích
   "source_quote": "Trích dẫn ngắn bằng chứng từ summary trên",
   "question_vi": "Câu hỏi ngược rõ ràng, sắc bén cho Ops?",
   "context_vi": "Lý do cần chốt (1 câu ngắn)",
-  "quick_options": [{ "label": "string", "value": "string", "note": "Ghi chú sẽ lưu" }]
-}]`;
+  "quick_options": [{
+    "label": "string",
+    "value": "string",
+    "note": "Ghi chú sẽ lưu",
+    "effect": "SET_DIM" | "SET_VAT" | "SET_FUEL" | "SET_WEIGHT_STEP" | "HOLD_QUOTE" | "KEEP",
+    "effect_value": number | null,
+    "effect_status": "INCLUDED" | "EXCL" | null
+  }]
+}]
+Mỗi lựa chọn phải ghi "effect" = việc hệ thống sẽ làm với bảng giá khi Ops chọn nó:
+- SET_DIM: đổi hệ số DIM của target_sheet; effect_value = 4000 | 5000 | 5500 | 6000.
+- SET_VAT / SET_FUEL: effect_status = INCLUDED (đã gồm) hoặc EXCL (chưa gồm, effect_value = mức %).
+- SET_WEIGHT_STEP: bước làm tròn cân của giá theo kg; effect_value = 0.5 hoặc 1.
+- HOLD_QUOTE: chưa chắc, khóa báo giá target_sheet (hoặc cả bảng nếu target_sheet null) tới khi chốt.
+- KEEP: đúng như file đã đọc, không đổi gì.
+Tỷ giá, khoảng phụ phí và mọi trường hợp không có con số chắc chắn: chỉ dùng HOLD_QUOTE hoặc KEEP, không bịa số.`;
 
     try {
       const response = await this.ask(prompt, { json: true, timeoutMs: 20000 });
@@ -1219,6 +1358,7 @@ Trả về ĐÚNG JSON Array (tối đa 4 phần tử, tiếng Việt súc tích
             label: typeof x.label === 'string' ? x.label.slice(0, 80) : `Phương án ${idx + 1}`,
             value: typeof x.value === 'string' ? x.value.slice(0, 32) : `OPT_${idx + 1}`,
             note: typeof x.note === 'string' ? x.note.slice(0, 140) : qVi.slice(0, 100),
+            effect: parseAuditEffect(x),
           }))
           .filter((x) => x.label.length > 0);
         if (quickOptions.length === 0) {
@@ -1226,6 +1366,7 @@ Trả về ĐÚNG JSON Array (tối đa 4 phần tử, tiếng Việt súc tích
             label: 'Đã kiểm tra & xác nhận quy tắc này',
             value: 'ACK_AUDIT_OK',
             note: `Ops đã kiểm tra: ${qVi.slice(0, 90)}`,
+            effect: { kind: 'KEEP' },
           });
         }
         out.push({
@@ -1492,11 +1633,14 @@ status INCLUDED nghĩa là đã gồm trong giá; EXCL là cộng thêm rate_per
     questionVi: string;
     contextVi: string;
     freeTextAnswer: string;
+    /** Lựa chọn có sẵn của câu: AI chỉ được chọn một trong số này, không tự đặt hành động khác */
+    options?: Array<{ value: string; label: string }>;
   }): Promise<InterpretedClarificationAction> {
     const fallback = this.fallbackInterpretClarificationAnswer(params);
     if (!this.isConfigured()) {
       return fallback;
     }
+    if (params.options && params.options.length > 0) return this.pickOptionFromAnswer({ ...params, options: params.options }, fallback);
 
     const todayStr = vnToday();
     const prompt = `Bạn là trợ lý chuẩn hóa câu trả lời nghiệp vụ bảng giá Logistics K33 (BE-32: không tự bịa số, chỉ trích xuất từ câu trả lời của người dùng).
@@ -1584,6 +1728,41 @@ Hãy trả về JSON đúng 1 object với schema sau:
       };
     } catch {
       return fallback;
+    }
+  }
+
+  /** Câu gõ tay cho câu có lựa chọn sẵn: chỉ ánh xạ về một lựa chọn, không hiểu thì UNRESOLVED */
+  private async pickOptionFromAnswer(
+    params: { questionVi: string; contextVi: string; freeTextAnswer: string; options: Array<{ value: string; label: string }> },
+    fallback: InterpretedClarificationAction,
+  ): Promise<InterpretedClarificationAction> {
+    const list = params.options.map((o) => `- value="${o.value}": ${o.label}`).join('\n');
+    const prompt = `Bạn chuẩn hóa câu trả lời của Ops cho một câu hỏi bảng giá Logistics. Không bịa, không suy diễn thêm.
+Câu hỏi: ${params.questionVi}
+Ngữ cảnh: ${params.contextVi}
+Các lựa chọn có sẵn:
+${list}
+Câu trả lời của Ops: "${params.freeTextAnswer.trim().slice(0, 400)}"
+
+Câu trả lời ứng với đúng MỘT lựa chọn nào? Nếu không rõ, mâu thuẫn, hoặc ý khác hẳn các lựa chọn thì option_value = null.
+Trả về JSON: { "option_value": string | null, "summary_vi": "tóm tắt ngắn bằng tiếng Việt" }`;
+    const unresolved = { ...fallback, action: 'UNRESOLVED' as const, option_value: null };
+    try {
+      const response = await this.ask(prompt, { json: true, timeoutMs: 10000 });
+      if (!response.ok || !response.text) return unresolved;
+      const parsed = JSON.parse(response.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim()) as Record<string, unknown>;
+      const picked = params.options.find((o) => o.value === parsed.option_value);
+      if (!picked) return unresolved;
+      return {
+        action: 'ACK_ALERT',
+        option_value: picked.value,
+        note: params.freeTextAnswer.trim().slice(0, 200),
+        interpreted_by: 'AI',
+        summary_vi:
+          typeof parsed.summary_vi === 'string' && parsed.summary_vi.trim() ? parsed.summary_vi.trim().slice(0, 180) : picked.label,
+      };
+    } catch {
+      return unresolved;
     }
   }
 

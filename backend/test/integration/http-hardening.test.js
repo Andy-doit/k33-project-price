@@ -12,6 +12,7 @@ const { HttpException, BadRequestException, NotFoundException } = require('@nest
 const { AllExceptionsFilter, isDbBusy } = require('../../src/common/filters/all-exceptions.filter');
 const { writeRateLimit, publicRateLimit, sameOriginWrites } = require('../../src/common/http/security.middleware');
 const { assertUploadAllowed } = require('../../src/modules/intake/intake.controller');
+const { readSessionToken, setSessionCookie, sessionCookieName } = require('../../src/modules/auth/session-cookie');
 
 function fakeRes() {
   const res = { headers: {}, headersSent: false };
@@ -145,4 +146,26 @@ test('DB đang bận thì báo 503 thử lại, không báo lỗi hệ thống',
   assert.equal(res.code, 503);
   assert.equal(res.headers['Retry-After'], '5');
   assert.doesNotMatch(JSON.stringify(res.body), /locked/);
+});
+
+test('cookie đăng nhập: có HTTPS thì tên __Host- (không bị trang con ghi đè), chạy http trên máy giữ tên thường', () => {
+  const prev = process.env.COOKIE_SECURE;
+  const token = 'a'.repeat(43);
+  try {
+    process.env.COOKIE_SECURE = 'on';
+    const set = [];
+    setSessionCookie({ cookie: (name, value, opts) => set.push({ name, value, opts }) }, token, new Date(Date.now() + 60_000));
+    assert.equal(set[0].name, '__Host-k33_session');
+    assert.equal(set[0].opts.secure, true);
+    assert.equal(set[0].opts.path, '/');
+    assert.equal(set[0].opts.domain, undefined);
+    assert.equal(readSessionToken({ headers: { cookie: `__Host-k33_session=${token}` } }), token);
+    assert.equal(readSessionToken({ headers: { cookie: `k33_session=${token}` } }), null, 'tên thường không còn được nhận khi có HTTPS');
+    process.env.COOKIE_SECURE = 'off';
+    assert.equal(sessionCookieName(), 'k33_session');
+    assert.equal(readSessionToken({ headers: { cookie: `k33_session=${token}` } }), token);
+  } finally {
+    if (prev === undefined) delete process.env.COOKIE_SECURE;
+    else process.env.COOKIE_SECURE = prev;
+  }
 });

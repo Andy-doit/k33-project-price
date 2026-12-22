@@ -284,3 +284,13 @@ test('hỏi nhanh khi không có AI: "mỹ phẩm" là loại hàng, không ph�
   assert.equal(parse('Campuchia 2kg').country, 'Cambodia');
   assert.equal(parse('gửi 5kg đi New Zealand').country, 'New Zealand');
 });
+
+test('khoảng phí viết tắt "100 - 300.000" là 100.000–300.000, không phải 100 đ', () => {
+  const { parseSurchargeTiers } = dist('modules/parser/strategies/excel/money-detect');
+  const tiers = (s) => JSON.parse(parseSurchargeTiers(s, 'VND') ?? '{}');
+  assert.deepEqual([tiers('30.000/Kg + 100 - 300.000/Kiện').rangeMin, tiers('30.000/Kg + 100 - 300.000/Kiện').rangeMax], [100000, 300000]);
+  assert.equal(tiers('100.000 - 300.000/Kiện').rangeMin, 100000);
+  assert.equal(tiers('500 - 1.000.000/Máy').rangeMin, 500000);
+  // Nhân lên vượt số sau: không đoán, bỏ khoảng để người duyệt xem
+  assert.equal(tiers('900 - 300.000/Kiện').rangeMin, undefined);
+});

@@ -21,6 +21,8 @@ import { buildCustomerMessage, MISSING_COST_CODES, quoteValidUntil, vnToday } fr
 import { originFromTitleLines, originOf, ORIGIN_LABEL, type Origin } from '@domain/origin';
 import { exportBlockReason } from '@domain/export-gate';
 import { ruleLockedSheets } from '@modules/candidate/sheet-novelty';
+import { AI_AUDIT_PREFIX, holdsQuote } from '@modules/skill/lib/ai-audit-options';
+import { safeJsonParse } from '@modules/skill/lib/shared';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { compareOptions, topPerCurrency } from './option-order';
 import {
@@ -200,8 +202,16 @@ export class QuoteService {
         }),
         this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
         this.prisma.clarificationQuestion.findMany({
-          where: { batchId, status: 'ANSWERED', questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:' } },
-          select: { targetSheet: true, answerPayloadJson: true },
+          where: {
+            batchId,
+            status: 'ANSWERED',
+            OR: [
+              { questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:' } },
+              { questionKey: { startsWith: AI_AUDIT_PREFIX } },
+              { questionKey: { startsWith: 'UNREAD_' } },
+            ],
+          },
+          select: { questionKey: true, questionVi: true, targetSheet: true, answerPayloadJson: true },
         }),
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleCategory: { in: ['LIMIT', 'CONDITION_NOTE', 'UNSUPPORTED_RULE'] }, supersededById: null },
@@ -211,15 +221,27 @@ export class QuoteService {
       const meta = decodeParserMeta(batch.parserVersion);
       const confirmed = new Set(
         questions
-          .filter((q) => typeof (JSON.parse(q.answerPayloadJson || '{}') as { dim_divisor?: number }).dim_divisor === 'number')
+          .filter((q) => typeof safeJsonParse<{ dim_divisor?: number }>(q.answerPayloadJson, {}).dim_divisor === 'number')
           .map((q) => q.targetSheet),
       );
+      // Ô chưa đọc người duyệt đã đối chiếu là không cần, hoặc đã thành giá trọn gói: không nhắc lại ở mỗi báo giá
+      const settledUnread = new Set(
+        questions
+          .filter((q) => q.questionKey.startsWith('UNREAD_'))
+          .filter((q) => ['ACK_UNREAD_OK', 'UNREAD_FLAT_BANDS'].includes(String(safeJsonParse<{ option_value?: string }>(q.answerPayloadJson, {}).option_value)))
+          .map((q) => q.questionKey),
+      );
+      const unreadKey = (u: { kind?: string; sheetName: string }) => `${u.kind === 'TEXT' ? 'UNREAD_TEXT' : 'UNREAD_CELLS'}:${u.sheetName}`;
+      const answerHolds = questions
+        .filter((q) => q.questionKey.startsWith(AI_AUDIT_PREFIX) && holdsQuote(q.answerPayloadJson))
+        .map((q) => ({ sheet: q.targetSheet, question: q.questionVi }));
       contexts.set(batchId, {
+        answerHolds,
         heldRules,
         limitRules,
         ruleLockedSheets: await ruleLockedSheets(this.prisma, batchId),
         priceSheets: sheets.map((s) => s.sourceSheetName),
-        unread: meta.unreadCells ?? [],
+        unread: (meta.unreadCells ?? []).filter((u) => u.kind === 'READBACK' || !settledUnread.has(unreadKey(u))),
         dimUnknownSheets: (meta.validatorFindings ?? [])
           .filter((f) => f.code === 'DIM_DIVISOR_UNKNOWN' && !confirmed.has(f.sheetName))
           .map((f) => f.sheetName),
@@ -257,7 +279,8 @@ export class QuoteService {
       },
       include: {
         batch: {
-          select: { p0HandoffId: true, versionNumber: true, parserVersion: true, receiptId: true, batchStatus: true },
+          // parserVersion (ghi chú AI, có thể ~100 KB) không lấy theo từng dòng: đọc một lần ở dưới
+          select: { p0HandoffId: true, versionNumber: true, receiptId: true, batchStatus: true },
         },
       },
       orderBy: {
@@ -441,7 +464,9 @@ export class QuoteService {
         is_ai_extracted: (r.notes || '').startsWith('[AI'),
       }));
 
-    const batchParserRaw = batchRowsOnly[0].batch?.parserVersion;
+    const batchParserRaw = (
+      await this.prisma.candidateBatch.findUnique({ where: { id: firstBatchId }, select: { parserVersion: true } })
+    )?.parserVersion;
     if (batchParserRaw?.startsWith('{')) {
       try {
         const meta = JSON.parse(batchParserRaw) as {
@@ -1856,11 +1881,24 @@ export class QuoteService {
    * Thiếu thông tin nào thì dòng đó ghi lý do, không ra số.
    */
   async basicAllin(batchId: string, serviceCode?: string) {
+    const data = await this.loadAllinData(batchId);
+    return this.allinFor(data, serviceCode && data.services.some((s) => s.service_code === serviceCode) ? serviceCode : data.services[0]?.service_code);
+  }
+
+  /** Basic All-in cho mọi dịch vụ của bảng, chỉ đọc dữ liệu một lần (biên bản: bảng nhiều dịch vụ đọc lại mỗi lần rất chậm) */
+  async basicAllinAll(batchId: string) {
+    const data = await this.loadAllinData(batchId);
+    const out: Array<Awaited<ReturnType<QuoteService['allinFor']>>> = [];
+    for (const svc of data.services) out.push(await this.allinFor(data, svc.service_code));
+    return out;
+  }
+
+  private async loadAllinData(batchId: string) {
     const batch = await this.prisma.candidateBatch.findUnique({ where: { id: batchId }, select: { id: true, receiptId: true } });
     if (!batch) throw new NotFoundException('Không tìm thấy bảng giá.');
     const raw = await this.prisma.candidateItem.findMany({
       where: { batchId, ruleCheckStatus: { not: 'ERROR' } },
-      include: { batch: { select: { p0HandoffId: true, versionNumber: true, parserVersion: true, receiptId: true, batchStatus: true } } },
+      include: { batch: { select: { p0HandoffId: true, versionNumber: true, receiptId: true, batchStatus: true } } },
       orderBy: [{ sourceSheetName: 'asc' }, { serviceCode: 'asc' }, { weightFrom: 'asc' }],
     });
     const services = new Map<string, { service_code: string; sheet: string; service_name: string; dest_zone: string; region: string; rows: number }>();
@@ -1874,7 +1912,6 @@ export class QuoteService {
       });
     }
     const list = Array.from(services.values());
-    const selected = serviceCode && services.has(serviceCode) ? serviceCode : list[0]?.service_code;
     const fees = await this.prisma.surchargeRule.findMany({
       where: { receiptId: batch.receiptId, ruleCategory: 'MANDATORY_FEE' },
       orderBy: [{ sourceRowIndex: 'asc' }, { commodityCode: 'asc' }],
@@ -1897,6 +1934,11 @@ export class QuoteService {
       sourceRowIndex: f.sourceRowIndex || undefined,
       notes: f.notes || undefined,
     }));
+    return { batchId, raw, services: list, fees, approved, mandatory };
+  }
+
+  private async allinFor(data: Awaited<ReturnType<QuoteService['loadAllinData']>>, selected: string | undefined) {
+    const { batchId, raw, services: list, fees, approved, mandatory } = data;
     if (!selected) return { services: list, selected: null, currency: null, rows: [], fees_used: [], fees_pending: 0 };
 
     const today = vnToday();

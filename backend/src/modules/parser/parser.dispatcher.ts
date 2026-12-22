@@ -8,6 +8,7 @@ import {
   AiGatewayService,
   CrossSheetAuditQuestion,
   ExcelSheetAiInsight,
+  ExcelAiAnalysisOutcome,
 } from '@infrastructure/ai-gateway/ai-gateway.service';
 import {
   ExcelParserStrategy,
@@ -35,6 +36,8 @@ export interface FileParseOutput {
   aiInsights?: ExcelSheetAiInsight[];
   aiAuditQuestions?: CrossSheetAuditQuestion[];
   aiFailedSheets?: string[];
+  /** Mỗi sheet AI được đọc bao nhiêu dòng */
+  aiCoverage?: ExcelAiAnalysisOutcome['coverage'];
   validatorFindings?: ValidatorFinding[];
   fixedFxHints?: WorkbookParseResult['fixedFxHints'];
   unreadCells?: WorkbookParseResult['unreadCells'];
@@ -105,6 +108,10 @@ function unreadObjectFindings(found: ReturnType<typeof findUnreadObjects>): Vali
     ].filter(Boolean).join(' '),
   }];
 }
+
+/** VND làm tròn tới đồng; ngoại tệ giữ 2 số lẻ */
+export const roundMoney = (amount: number, currency?: string | null) =>
+  (currency || 'VND').toUpperCase() === 'VND' ? Math.round(amount) : Math.round(amount * 100) / 100;
 
 @Injectable()
 export class ParserDispatcher {
@@ -411,9 +418,10 @@ export class ParserDispatcher {
         const existingSheetNames = new Map<string, Set<string>>();
         for (const s of codeSurcharges) {
           const sKey = s.sourceSheetName.toLowerCase();
-          existingSig.add(`${sKey}::${s.sourceRowIndex}::${Math.round(s.surchargeAmount)}`);
-          existingSheetAmt.add(`${sKey}::${Math.round(s.surchargeAmount)}::${s.targetRegion}`);
-          existingSheetCurrencyAmt.add(`${sKey}::${Math.round(s.surchargeAmount)}::${(s.currency || 'VND').toUpperCase()}`);
+          const codeAmt = roundMoney(s.surchargeAmount, s.currency);
+          existingSig.add(`${sKey}::${s.sourceRowIndex}::${codeAmt}`);
+          existingSheetAmt.add(`${sKey}::${codeAmt}::${s.targetRegion}`);
+          existingSheetCurrencyAmt.add(`${sKey}::${codeAmt}::${(s.currency || 'VND').toUpperCase()}`);
           if (s.commodityNameVi) {
             if (!existingSheetNames.has(sKey)) existingSheetNames.set(sKey, new Set<string>());
             existingSheetNames.get(sKey)!.add(s.commodityNameVi.trim().toLowerCase().slice(0, 18));
@@ -428,8 +436,9 @@ export class ParserDispatcher {
             const rule = ins.extracted_rules[idx];
             const rowMatch = rule.source_cell_or_row.match(/\d+/);
             const rowNum = rowMatch ? parseInt(rowMatch[0], 10) : 1;
-            const amt = rule.amount !== null && rule.amount !== undefined ? Math.round(rule.amount) : 0;
             const ruleCur = (rule.currency || 'VND').toUpperCase();
+            // Tiền VND làm tròn đồng; ngoại tệ giữ 2 số lẻ (0,3 USD không được thành 0, 5,5 AUD không thành 6)
+            const amt = rule.amount !== null && rule.amount !== undefined ? roundMoney(rule.amount, ruleCur) : 0;
 
             if (amt > 0) {
               const sig = `${sKey}::${rowNum}::${amt}`;
@@ -551,6 +560,7 @@ export class ParserDispatcher {
         aiInsights,
         aiAuditQuestions,
         aiFailedSheets,
+        aiCoverage: aiUsed ? aiOutcome?.coverage ?? [] : [],
       };
     }
 

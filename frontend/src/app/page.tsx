@@ -370,7 +370,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
     },
     // Chỉ báo mất kết nối khi đã thử lại mà vẫn lỗi; đang tải lần đầu thì nói là đang kết nối
     serverStatus: readiness
-      ? { ok: true, text: `Máy chủ hoạt động (${readiness.batches_in_db} đợt)` }
+      ? { ok: true, text: readiness.batches_in_db === undefined ? 'Máy chủ hoạt động' : `Máy chủ hoạt động (${readiness.batches_in_db} đợt)` }
       : readinessFailed
         ? { ok: false, text: 'Mất kết nối máy chủ' }
         : { ok: true, pending: true, text: 'Đang kết nối máy chủ…' },

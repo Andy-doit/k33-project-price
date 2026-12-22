@@ -4,6 +4,30 @@ import type { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { safeJsonParse } from './shared';
 import { ruleLockedSheets } from '@modules/candidate/sheet-novelty';
 import type { SuggestedOption } from '../skill.types';
+import { decodeParserMeta } from '@modules/intake/intake.service';
+import type { ExcelAiAnalysisOutcome } from '@infrastructure/ai-gateway/ai-gateway.service';
+
+type SheetCoverage = NonNullable<ExcelAiAnalysisOutcome['coverage']>[number];
+
+/** AI đọc đủ mọi dòng có chữ của sheet, không ô nào bị rút gọn */
+export const aiReadFully = (c: SheetCoverage) =>
+  !c.failed && !c.compacted && c.cutCells === 0 && c.noteRowsTotal !== null && c.noteRowsSent === c.noteRowsTotal;
+
+/** Một câu nói AI được đọc bao nhiêu của sheet; nói thẳng khi chưa đủ */
+export function coverageText(c: SheetCoverage): string {
+  if (c.failed) return 'AI không đọc được sheet này';
+  const parts: string[] = [];
+  if (c.noteRowsTotal === null) {
+    parts.push(`sheet mã vùng lớn: AI đọc ${c.rowsSent}/${c.rowsTotal} dòng mẫu (code đọc đủ các mã)`);
+  } else {
+    parts.push(`AI đọc ${c.noteRowsSent}/${c.noteRowsTotal} dòng có chữ`);
+    const dataTotal = c.rowsTotal - c.noteRowsTotal;
+    if (dataTotal > 0) parts.push(`dòng chỉ có số: ${c.rowsSent - (c.noteRowsSent ?? 0)}/${dataTotal} (code đã đọc đủ)`);
+  }
+  if (c.cutCells > 0) parts.push(`${c.cutCells} ô chữ quá dài bị rút gọn`);
+  if (c.compacted) parts.push('lần thử lại chỉ gửi được bản rút gọn: AI đọc CHƯA ĐỦ');
+  return parts.join('; ');
+}
 
 /** Câu do AI đọc file đặt ra; các câu khác do máy đọc theo quy tắc cố định. */
 const AI_KEY = /^(AI_CONFLICT|AI_ALERT|AI_POLICY|AI_PARTIAL_SCAN|AI_AUDIT)(:|$)/;
@@ -26,10 +50,11 @@ const ACTION_VI: Record<string, string> = {
   SET_MIN_BILLABLE: 'Đặt cân tối thiểu',
   SET_BILL_LIMIT: 'Đặt giới hạn cân',
   SET_REMOTE_DUPLICATE: 'Chọn mức vùng xa khi trùng',
+  HOLD_QUOTE: 'Khóa báo giá tới khi chốt (sheet đã hỏi, hoặc cả bảng nếu câu không gắn sheet)',
 };
 
 /** Trường nội bộ trong payload không cần đưa vào biên bản */
-const HIDDEN_KEYS = new Set(['action', 'option_value', 'note', 'summary_vi', 'interpreted_by', 'status']);
+const HIDDEN_KEYS = new Set(['action', 'option_value', 'note', 'summary_vi', 'interpreted_by', 'status', 'override', 'hold_quote']);
 
 export interface QaLogQuestion {
   sheet: string | null;
@@ -72,6 +97,8 @@ export interface QaLog {
     by: string | null;
   }[];
   confirmed_cells: number;
+  /** AI được đọc bao nhiêu mỗi sheet; null = không dùng AI hoặc bản đọc cũ chưa ghi */
+  ai_reading: Array<{ sheet: string; full: boolean; text: string }> | null;
   /** Sheet báo giá thật đang chặn (câu quy tắc còn mở hoặc chờ đại lý): Sales chưa báo được */
   locked_sheets: string[];
   /** Cách tính đang áp trên các dòng giá, gom theo sheet: đúng các giá trị bộ tính giá sẽ dùng */
@@ -241,6 +268,11 @@ export async function buildQaLog(prisma: PrismaService, batchId: string): Promis
       by: r.verifiedBy,
     })),
     confirmed_cells: reviews,
+    ai_reading: (() => {
+      const meta = decodeParserMeta(batch.parserVersion);
+      if (!meta.aiUsed || !meta.aiCoverage) return null;
+      return meta.aiCoverage.map((c) => ({ sheet: c.sheet, full: aiReadFully(c), text: coverageText(c) }));
+    })(),
     locked_sheets: locked,
     sheet_settings: settings
       .sort((a, b) => (a._min.sourceSheetIndex ?? 0) - (b._min.sourceSheetIndex ?? 0) || b._count._all - a._count._all)
@@ -258,7 +290,9 @@ export async function buildQaLog(prisma: PrismaService, batchId: string): Promis
 
 const FIELD_VI: Record<string, string> = {
   fuel_status: 'Phụ phí xăng dầu (PPXD)',
+  fuel_rate_percent: '% PPXD',
   vat_status: 'VAT',
+  vat_rate_percent: '% VAT',
   currency: 'Loại tiền',
   dim_divisor: 'Hệ số DIM',
   weight_step: 'Bước làm tròn cân',
@@ -290,6 +324,12 @@ export function qaLogMarkdown(log: QaLog): string {
     `Tổng ${log.totals.questions} câu: đã trả lời ${log.totals.answered}, còn ${log.totals.open} (trong đó ${log.totals.open_required} câu bắt buộc).`,
     '',
   );
+  if (log.ai_reading) {
+    out.push('## AI đã đọc những gì', '');
+    out.push('Giá do code đọc đủ mọi ô. AI chỉ đọc thêm phần chữ (ghi chú, chính sách) để đặt câu hỏi:', '');
+    for (const r of log.ai_reading) out.push(`- ${r.sheet}: ${r.text}${r.full ? '' : ' · CHƯA ĐỦ'}`);
+    out.push('');
+  }
   out.push(
     '> Cách đọc: "Ai hỏi" = MÁY (máy đọc theo quy tắc cố định) hoặc AI (AI đọc file). "Áp dụng" là việc hệ thống đã làm với bảng giá sau câu trả lời. "Chỉ ghi nhận" nghĩa là câu trả lời được lưu lại nhưng không đổi con số nào.',
     '',
