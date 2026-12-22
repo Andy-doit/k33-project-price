@@ -228,6 +228,18 @@ test('người ngoài nhập sai liên tục chỉ khóa máy của họ, chủ 
   assert.equal(ok.user.username, 'bidoso');
 });
 
+test('Quản trị đặt lại mật khẩu thì người đang bị khóa vì nhập sai vào lại được ngay', async () => {
+  const u = await auth.createUser({ username: 'quenmk', role: 'SALES', password: PASSWORD });
+  for (let i = 0; i < 5; i += 1) {
+    await assert.rejects(auth.login('quenmk', 'sai-' + i, '203.0.113.20'), (e) => e.getStatus() === 401);
+  }
+  await assert.rejects(auth.login('quenmk', PASSWORD, '203.0.113.20'), (e) => e.getStatus() === 429);
+  const NEW = PASSWORD + '-moi';
+  await auth.resetPassword(u.id, NEW);
+  const ok = await auth.login('quenmk', NEW, '203.0.113.20');
+  assert.equal(ok.user.username, 'quenmk');
+});
+
 test('đăng xuất hoặc bị khóa tài khoản thì phiên cũ hết dùng được', async () => {
   const sale = await loginAs('sale1');
   const out = await call('POST', '/api/v1/auth/logout', { cookie: sale });

@@ -203,7 +203,8 @@ export class AuthService {
     if (!user) throw new NotFoundException('Không thấy tài khoản này.');
     await this.prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(password as string) } });
     await this.prisma.session.deleteMany({ where: { userId: id } });
-    this.failures.delete(user.username);
+    // Khóa nhập sai lưu theo "tên|địa chỉ máy": gỡ hết khóa của người này để họ vào lại được ngay
+    for (const key of [...this.failures.keys()]) if (key.startsWith(`${user.username}|`)) this.failures.delete(key);
   }
 
   /** Tự đổi mật khẩu: phải đúng mật khẩu cũ; các phiên khác bị đăng xuất, phiên đang dùng giữ lại */
