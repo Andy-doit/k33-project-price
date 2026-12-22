@@ -189,12 +189,13 @@ export class QuoteService {
 
   private async loadCoverage(batchIds: string[]): Promise<Map<string, CoverageContext>> {
     const contexts = new Map<string, CoverageContext>();
-    for (const batchId of new Set(batchIds)) {
+    // Mỗi bảng đọc độc lập: chạy song song (nhiều nhà cung cấp thì đọc lần lượt mất vài giây mỗi lần báo giá)
+    await Promise.all([...new Set(batchIds)].map(async (batchId) => {
       const batch = await this.prisma.candidateBatch.findUnique({
         where: { id: batchId },
         select: { receiptId: true, parserVersion: true },
       });
-      if (!batch?.receiptId) continue;
+      if (!batch?.receiptId) return;
       const [heldRules, sheets, questions, limitRules] = await Promise.all([
         this.prisma.surchargeRule.findMany({
           where: { receiptId: batch.receiptId, ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] } },
@@ -246,7 +247,7 @@ export class QuoteService {
           .filter((f) => f.code === 'DIM_DIVISOR_UNKNOWN' && !confirmed.has(f.sheetName))
           .map((f) => f.sheetName),
       });
-    }
+    }));
     return contexts;
   }
 
