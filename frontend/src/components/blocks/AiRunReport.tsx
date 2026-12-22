@@ -8,8 +8,11 @@ const usd = (value: number | null) =>
 const seconds = (ms: number) => `${Math.round(ms / 1000).toLocaleString('vi-VN')} giây`;
 const count = (n: number) => n.toLocaleString('vi-VN');
 
-function quality(run: AiRunRecord): string {
-  const sheets = `AI đọc được ${run.sheetsRead} sheet${run.sheetsFailed ? `, hỏng ${run.sheetsFailed}` : ''}`;
+/** Ảnh/PDF không có sheet: AI đọc thẳng cả file, nên không nói "0 sheet". */
+export function quality(run: AiRunRecord, wholeFile = false): string {
+  const sheets = wholeFile
+    ? 'AI đọc trực tiếp cả file ảnh/PDF'
+    : `AI đọc được ${run.sheetsRead} sheet${run.sheetsFailed ? `, hỏng ${run.sheetsFailed}` : ''}`;
   return `${sheets} · ${count(run.aiRules)} ghi chú/phụ phí AI trích ra · ${count(run.totalRows)} dòng giá · ${run.blockerFindings} lỗi phải xử lý, ${run.otherFindings} cảnh báo`;
 }
 
@@ -48,7 +51,7 @@ export function AiRunReport({ result }: { result: UploadResponse }) {
         </div>
       </dl>
       <p className="text-slate-700">
-        {quality(run)}
+        {quality(run, result.ingestionMode === 'AI_VISION')}
         {run.failedCalls > 0 && !failed ? ` · ${run.failedCalls}/${run.calls} lượt gọi lỗi` : ''}
       </p>
 
