@@ -37,6 +37,16 @@ export const MAX_UNZIPPED_BYTES = 400 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 10_000;
 
 /**
+ * Lỗi do chính file nén hỏng (adm-zip báo "ADM-ZIP: …", hoặc zlib dừng vì giải nén ra nhiều hơn
+ * kích thước file tự khai): đây là lỗi của file, không phải của máy chủ, nên báo người dùng sửa file.
+ */
+export function isBrokenZipError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code ?? '';
+  return error.message.startsWith('ADM-ZIP:') || code === 'ERR_BUFFER_TOO_LARGE' || /^Z_(DATA|BUF)_ERROR$/.test(code);
+}
+
+/**
  * Excel là file nén: file nhỏ có thể giải nén ra hàng GB ("bom nén") làm bộ đọc hết bộ nhớ.
  * Cộng kích thước khai trong mục lục file nén, quá ngưỡng thì từ chối trước khi đọc.
  */
@@ -507,16 +517,25 @@ export class IntakeService {
       applied: boolean;
     },
   ) {
-    const { result: parseOutput, usage } = await this.parserDispatcher.trackRun(model, () =>
-      this.parserDispatcher.parseFileWithMetadata(
-        input.fileBuffer,
-        input.filename,
-        input.mimeType,
-        input.partnerName,
-        input.partnerId,
-        input.guidance,
-      ),
-    );
+    const { result: parseOutput, usage } = await this.parserDispatcher
+      .trackRun(model, () =>
+        this.parserDispatcher.parseFileWithMetadata(
+          input.fileBuffer,
+          input.filename,
+          input.mimeType,
+          input.partnerName,
+          input.partnerId,
+          input.guidance,
+        ),
+      )
+      .catch((error: unknown) => {
+        if (isBrokenZipError(error)) {
+          throw new BadRequestException(
+            'File Excel bị hỏng (nén lỗi, không giải nén được). Hãy mở bằng Excel, lưu lại thành .xlsx rồi nạp lại.',
+          );
+        }
+        throw error;
+      });
     if (usage.calls === 0) return { parseOutput, aiRun: null };
     const findings = parseOutput.validatorFindings ?? [];
     const aiRun: AiRunRecord = {

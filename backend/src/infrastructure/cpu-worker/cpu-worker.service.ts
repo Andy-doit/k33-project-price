@@ -52,14 +52,15 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = new Worker(this.entry, { resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB } });
-    worker.on('message', (msg: { id: number; result?: unknown; error?: { message: string; stack?: string } }) => {
+    worker.on('message', (msg: { id: number; result?: unknown; error?: { message: string; stack?: string; code?: string } }) => {
       const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
       clearTimeout(p.timer);
       if (msg.error) {
-        const err = new Error(msg.error.message);
+        const err: NodeJS.ErrnoException = new Error(msg.error.message);
         if (msg.error.stack) err.stack = msg.error.stack;
+        if (msg.error.code) err.code = msg.error.code;
         p.reject(err);
       } else p.resolve(msg.result);
     });

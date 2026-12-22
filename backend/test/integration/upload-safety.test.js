@@ -265,6 +265,28 @@ test('upload .xls cũ báo rõ và không lưu gì', async () => {
   await assert.rejects(() => intakeService().processUpload(xls, 'MKLOG.xls', 'application/vnd.ms-excel'), /\.xlsx/);
   assert.equal(await prisma.sourceReceipt.count(), before);
 });
+test('Excel nén hỏng (khai sai kích thước giải nén) báo file hỏng, 400, không tạo bảng giá', async () => {
+  const z = new AdmZip();
+  z.addFile('[Content_Types].xml', Buffer.from('<Types/>'));
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook><sheets><sheet name="S" sheetId="1"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.alloc(2 * 1024 * 1024, 0x20));
+  const b = z.toBuffer();
+  // Sửa kích thước khai báo của sheet1 thành 100 byte (local header + central directory): giải nén thật ra 2 MB
+  const name = Buffer.from('xl/worksheets/sheet1.xml');
+  for (let o = 0; (o = b.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), o)) >= 0; o += 4) {
+    if (b.subarray(o + 30, o + 30 + b.readUInt16LE(o + 26)).equals(name)) b.writeUInt32LE(100, o + 22);
+  }
+  for (let o = 0; (o = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), o)) >= 0; o += 4) {
+    if (b.subarray(o + 46, o + 46 + b.readUInt16LE(o + 28)).equals(name)) b.writeUInt32LE(100, o + 24);
+  }
+  // Phiếu nhận file gốc vẫn được lưu như mọi lần nạp (lưu trữ bất biến); chỉ không được có bảng giá
+  const before = await prisma.candidateBatch.count();
+  await assert.rejects(
+    () => intakeService().processUpload(b, 'hong.xlsx', XLSX, 'MKLOG'),
+    (e) => e.getStatus?.() === 400 && /bị hỏng/.test(e.message),
+  );
+  assert.equal(await prisma.candidateBatch.count(), before);
+});
 test('đại lý không nhận ra thì bị hỏi lại; "VIETNAM" không bị nhận là Nam Đế', async () => {
   const csv = Buffer.from('weight,rate\n1,100000\n');
   await assert.rejects(() => intakeService().processUpload(csv, 'VIETNAM DELIVERY.csv', 'text/csv'), /Không nhận ra nhà cung cấp/);

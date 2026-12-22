@@ -44,6 +44,23 @@ test('file hỏng: báo lỗi cho đúng lần đọc đó, lần sau worker v�
   assert.ok(ok.items.length > 0);
 });
 
+test('lỗi từ worker giữ nguyên mã lỗi (để biết là file hỏng, không thử lại vô ích)', async () => {
+  const b = workbook(20);
+  // Khai sai kích thước giải nén của sheet1 (nhỏ hơn thật): zlib dừng với ERR_BUFFER_TOO_LARGE
+  const name = Buffer.from('xl/worksheets/sheet1.xml');
+  for (let o = 0; (o = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), o)) >= 0; o += 4) {
+    if (b.subarray(o + 46, o + 46 + b.readUInt16LE(o + 28)).equals(name)) b.writeUInt32LE(10, o + 24);
+  }
+  for (let o = 0; (o = b.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), o)) >= 0; o += 4) {
+    if (b.subarray(o + 30, o + 30 + b.readUInt16LE(o + 26)).equals(name)) b.writeUInt32LE(10, o + 22);
+  }
+  const inline = await INLINE_CPU.run('parseWorkbook', b, 'TEST', 'TEST').catch((e) => e);
+  const viaWorker = await cpu.run('parseWorkbook', b, 'TEST', 'TEST').catch((e) => e);
+  assert.equal(inline.code, 'ERR_BUFFER_TOO_LARGE');
+  assert.equal(viaWorker.code, inline.code);
+  assert.equal(viaWorker.message, inline.message);
+});
+
 test('trong lúc worker đọc file, luồng chính vẫn chạy (không bị chặn)', async () => {
   const file = workbook(6000);
   // Đo khoảng hở lớn nhất giữa hai nhịp hẹn giờ: luồng chính bị chặn thì khoảng hở bằng cả thời gian đọc
