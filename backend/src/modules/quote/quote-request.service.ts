@@ -171,10 +171,13 @@ export class QuoteRequestService {
     const why = clean(reason);
     if (!why) throw new BadRequestException('Ghi lý do đóng yêu cầu để khách biết.');
     if (row.status === 'CLOSED') throw new BadRequestException(`Yêu cầu ${row.code} đã đóng rồi.`);
-    const updated = await this.prisma.quoteRequest.update({
-      where: { id },
+    // Đổi có điều kiện: hai người đóng cùng lúc thì chỉ một lần được ghi, lần sau báo đã đóng
+    const won = await this.prisma.quoteRequest.updateMany({
+      where: { id, status: { not: 'CLOSED' } },
       data: { status: 'CLOSED', closeReason: why, handledBy: user.username, handledAt: new Date() },
     });
+    if (won.count === 0) throw new BadRequestException(`Yêu cầu ${row.code} đã đóng rồi.`);
+    const updated = await this.prisma.quoteRequest.findUniqueOrThrow({ where: { id } });
     return this.view(updated, await this.customerNames([updated.customerId]));
   }
 }

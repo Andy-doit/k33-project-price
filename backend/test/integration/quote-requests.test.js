@@ -176,6 +176,17 @@ test('đóng yêu cầu phải ghi lý do; đóng rồi không báo giá vào n�
   const summary = await call('khach1', 'GET', '/api/v1/portal/summary');
   assert.equal(summary.body.requests.find((r) => r.id === sent.body.id).close_reason, 'Chưa có tuyến đi Úc');
 
+  // Hai người bấm đóng cùng lúc: chỉ một lần được ghi, lý do lưu là của người thắng
+  const race = await call('khach1', 'POST', '/api/v1/portal/requests', { country: 'Úc', weight_kg: 3 });
+  const both = await Promise.all([
+    call('sale1', 'POST', `/api/v1/quote-requests/${race.body.id}/close`, { reason: 'Lý do A' }),
+    call('quantri', 'POST', `/api/v1/quote-requests/${race.body.id}/close`, { reason: 'Lý do B' }),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 400]);
+  const winner = both.find((r) => r.status === 200).body.close_reason;
+  const after = await call('khach1', 'GET', '/api/v1/portal/summary');
+  assert.equal(after.body.requests.find((r) => r.id === race.body.id).close_reason, winner);
+
   await call('quantri', 'PATCH', `/api/v1/customers/${customerId}`, { active: false });
   const locked = await call('khach1', 'POST', '/api/v1/portal/requests', { country: 'Mỹ', weight_kg: 1 });
   assert.equal(locked.status, 400);
