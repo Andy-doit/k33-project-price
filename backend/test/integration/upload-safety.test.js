@@ -1081,6 +1081,17 @@ test('hàng đợi nạp: nạp trùng chỉ đọc một lần, lỗi máy th�
   restarted.onModuleInit();
   await restarted.idle();
   assert.equal(await count('tat-may.csv'), 1);
+
+  // Phiếu hàng đợi ghi dở (tắt máy đúng lúc ghi): máy chủ vẫn khởi động, phiếu hỏng được giữ lại dạng .bad
+  const { storageDir } = require('../../src/modules/intake/intake.service');
+  const queueDir = path.join(storageDir(), '_queue');
+  const broken = path.join(queueDir, `${'f'.repeat(64)}.json`);
+  fs.writeFileSync(broken, '{"id":"ab');
+  const afterCrash = new UploadQueueService(intakeService());
+  assert.doesNotThrow(() => afterCrash.onModuleInit());
+  assert.equal(fs.existsSync(broken), false);
+  assert.equal(fs.existsSync(`${broken}.bad`), true);
+  fs.rmSync(`${broken}.bad`, { force: true });
 });
 
 test('nhà cung cấp mới được thêm vào danh sách; chọn lại bằng mã vẫn giữ tên đã đặt', async () => {

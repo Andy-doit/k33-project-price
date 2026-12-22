@@ -41,7 +41,16 @@ export class UploadQueueService implements OnModuleInit {
   onModuleInit() {
     const dir = this.dir();
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
-      const job = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as UploadJob;
+      let job: UploadJob;
+      try {
+        job = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as UploadJob;
+      } catch (error) {
+        // File ghi dở (tắt máy đúng lúc ghi): không để cả máy chủ không khởi động được, giữ lại file để xem
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Bỏ qua phiếu hàng đợi hỏng ${name}: ${message}. Đã đổi tên thành .bad, file gốc (nếu có) vẫn giữ.`);
+        fs.renameSync(path.join(dir, name), path.join(dir, `${name}.bad`));
+        continue;
+      }
       // File làm sập máy chủ nhiều lần thì dừng, không để khởi động lại mãi
       if (job.attempts >= MAX_ATTEMPTS) {
         this.jobs.push({ ...job, status: 'FAILED', error: 'Đọc file này bị dừng giữa chừng nhiều lần.' });
@@ -137,8 +146,11 @@ export class UploadQueueService implements OnModuleInit {
     return path.join(this.dir(), `${job.fileSha256}.${extension}`);
   }
 
+  /** Ghi ra file tạm rồi đổi tên, để tắt máy giữa chừng không để lại phiếu ghi dở */
   private save(job: UploadJob) {
-    fs.writeFileSync(this.fileOf(job, 'json'), JSON.stringify({ ...job, result: null }));
+    const target = this.fileOf(job, 'json');
+    fs.writeFileSync(`${target}.tmp`, JSON.stringify({ ...job, result: null }));
+    fs.renameSync(`${target}.tmp`, target);
   }
 
   private discard(job: UploadJob) {
