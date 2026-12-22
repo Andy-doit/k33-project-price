@@ -363,6 +363,8 @@ export class CandidateService {
       autofilled_answers: autofilled,
       /** File này được đọc thế nào: chỉ quy tắc của hệ thống, hay có thêm AI rà ghi chú; có dùng skill của đại lý không */
       reading: {
+        /** AI_VISION: ảnh/PDF, chính AI đọc ra giá (không có ô để hệ thống đọc) */
+        ingestion_mode: meta.ingestionMode ?? null,
         ai_used: meta.aiUsed,
         ai_status: meta.aiStatus,
         ai_sheets: meta.aiInsights?.length ?? 0,

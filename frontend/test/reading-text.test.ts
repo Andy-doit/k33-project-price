@@ -13,6 +13,11 @@ describe('dòng "Đọc bởi"', () => {
     expect(lines[1]).toBe('AI chưa đọc được 1 sheet: UPS.');
     expect(lines[2]).toBe('Đã dùng ghi nhớ của đại lý (SK-1).');
   });
+  it('file ảnh/PDF: nói rõ giá do AI đọc, không nói "giá do hệ thống đọc"', () => {
+    const lines = readingText({ ...base, ingestion_mode: 'AI_VISION', ai_used: true, ai_status: 'SUCCESS' });
+    expect(lines[0]).toMatch(/^Đọc bởi: AI \(file ảnh\/PDF\)\. Giá do AI đọc/);
+    expect(lines.join(' ')).not.toMatch(/Giá do hệ thống đọc/);
+  });
 });
 
 describe('nhãn "AI gợi ý"', () => {

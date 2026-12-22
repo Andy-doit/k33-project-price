@@ -849,6 +849,8 @@ export interface AssistantDiffCounts {
 
 /** Tóm tắt cho trợ lý bảng giá */
 export interface AssistantReading {
+  /** AI_VISION: ảnh/PDF, giá do AI đọc (máy chủ cũ không gửi) */
+  ingestion_mode?: IngestionMode | null;
   ai_used: boolean;
   ai_status: string;
   ai_sheets: number;

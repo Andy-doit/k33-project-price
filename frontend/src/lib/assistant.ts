@@ -285,7 +285,10 @@ export function coverageLines(list: AiSheetCoverage[] | null | undefined): strin
 export function readingText(r: AssistantReading | undefined): string[] {
   if (!r) return [];
   const lines: string[] = [];
-  if (r.ai_used) {
+  if (r.ingestion_mode === 'AI_VISION') {
+    // Ảnh/PDF không có ô để hệ thống đọc: chính AI đọc ra giá, người duyệt phải đối chiếu số
+    lines.push('Đọc bởi: AI (file ảnh/PDF). Giá do AI đọc từ ảnh: đối chiếu từng số với file gốc trước khi duyệt.');
+  } else if (r.ai_used) {
     const extra = [
       r.ai_suggested_fees > 0 ? `gợi ý ${r.ai_suggested_fees} phụ phí (đang giữ, chưa tính vào giá)` : '',
       aiQuestionText(r.ai_questions, r.ai_required_questions ?? 0),
