@@ -555,8 +555,11 @@ export class QuoteService {
     // Phiếu gửi khách cần nơi nhận hàng và hạn hiệu lực chốt ngay lúc lập phiếu
     const sourceBatch = await this.prisma.candidateBatch.findUnique({
       where: { id: firstBatchId },
-      select: { effectiveTo: true, receipt: { select: { sourceFilename: true } } },
+      select: { effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } },
     });
+    // Tên đại lý cho người đọc, giống màn So sánh giá
+    const partnerDisplayName =
+      PARTNER_CATALOG[result.partnerId] || sourceBatch?.receipt?.partnerName?.trim() || result.partnerName;
     const originCode =
       originOf(`${sourceBatch?.receipt?.sourceFilename ?? ''} ${rates[0].serviceName ?? ''} ${targetSheetName ?? ''}`) ??
       (await this.titleOrigins([{ receiptId: rates[0].receiptId, sheetName: targetSheetName }])).get(`${rates[0].receiptId}|${targetSheetName}`) ??
@@ -600,7 +603,7 @@ export class QuoteService {
       p0_handoff_id: p0HandoffId,
       is_preview_unconfirmed: isPreviewMode,
       partner_id: result.partnerId,
-      partner_name: result.partnerName,
+      partner_name: partnerDisplayName,
       service_code: result.serviceCode,
       service_name: result.serviceName,
       region: result.region,

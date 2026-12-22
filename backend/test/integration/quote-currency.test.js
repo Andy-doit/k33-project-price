@@ -92,6 +92,7 @@ test('So sánh giá: hiện tên đại lý như lúc nạp file, không hiện 
     const result = await service.compareQuotes({ region: 'USA', weightKg: 30 });
     assert.ok(result.options.length > 0);
     for (const o of result.options) assert.equal(o.partner_name, 'Đại lý Thử P');
+    assert.equal((await quote('SEA_FREIGHT')).partner_name, 'Đại lý Thử P');
   } finally {
     await prisma.sourceReceipt.update({ where: { id: 'r1' }, data: { partnerName: 'P' } });
   }
