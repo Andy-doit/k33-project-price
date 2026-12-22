@@ -41,16 +41,20 @@ export function reasonTexts(raw: string[] | string | null | undefined): string[]
   });
 }
 
-function colLetters(address: string): string {
-  const m = /^[A-Z]+/.exec(address);
-  return m ? m[0] : '';
+const toLetters = (n: number): string => (n > 0 ? toLetters(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26)) : '');
+
+/** Cột/hàng của một ô: Excel ghi "B5", CSV ghi "R5C2" (hàng 5, cột 2) — cả hai đều ra cột B. */
+export function cellColumn(address: string): { letters: string; number: number; row: number } {
+  const rc = /^R(\d+)C(\d+)$/.exec(address);
+  if (rc) return { letters: toLetters(Number(rc[2])), number: Number(rc[2]), row: Number(rc[1]) };
+  const a1 = /^([A-Z]+)(\d*)/.exec(address);
+  if (!a1) return { letters: '', number: 0, row: 0 };
+  const number = a1[1].split('').reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  return { letters: a1[1], number, row: Number(a1[2]) || 0 };
 }
 
-function colNumber(address: string): number {
-  return colLetters(address)
-    .split('')
-    .reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
-}
+const colLetters = (address: string): string => cellColumn(address).letters;
+const colNumber = (address: string): number => cellColumn(address).number;
 
 function money(value: number, currency?: string): string {
   const foreign = currency && currency !== 'VND';
@@ -255,13 +259,13 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
   /** Ô thật trong bảng gần nhất với địa chỉ Validator nêu (cùng cột, hàng gần nhất). */
   const resolveAddr = (addr: string): string | null => {
     if (present.has(addr)) return addr;
-    const col = colLetters(addr);
-    const row = Number(addr.slice(col.length)) || 0;
+    const { letters: col, row } = cellColumn(addr);
     let best: string | null = null;
     let bestD = Infinity;
     present.forEach((_v, a) => {
-      if (colLetters(a) !== col) return;
-      const d = Math.abs((Number(a.slice(col.length)) || 0) - row);
+      const cell = cellColumn(a);
+      if (cell.letters !== col) return;
+      const d = Math.abs(cell.row - row);
       if (d < bestD) {
         bestD = d;
         best = a;
