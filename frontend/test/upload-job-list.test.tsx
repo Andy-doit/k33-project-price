@@ -69,6 +69,19 @@ describe('file trùng nội dung lần nạp trước', () => {
     expect(duplicateNote('Đại lý B', 'PENDING_REVIEW')).toMatch(/đang chờ duyệt/);
   });
 
+  it('ảnh/PDF chưa đọc được vì AI không chạy: không báo "Đã đọc xong", nói rõ cần AI đọc lại', () => {
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T00:00:05Z')}
+        onOpen={() => undefined}
+        jobs={[job({ filename: 'anh.png', status: 'DONE', result: { batchId: 'B9', totalRows: 0, batchStatus: 'AI_UNAVAILABLE' } as UploadResponse })]}
+      />,
+    );
+    expect(screen.queryByText(/Đã đọc xong/)).toBeNull();
+    expect(screen.getByText('Chưa đọc được giá vì AI không chạy được. Mở để cho AI đọc lại.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở để duyệt anh.png' })).toBeTruthy();
+  });
+
   it('chỉ chọn file CSV thì không nói là gửi nội dung tới AI (CSV luôn do hệ thống đọc)', async () => {
     const { aiShareNote } = await import('@/components/features/UploadDrawer');
     const f = (name: string) => ({ name }) as File;

@@ -3,12 +3,16 @@
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import type { UploadJob } from '@/types/pricing';
 
+/** Ảnh/PDF lưu được file nhưng AI chưa chạy: chưa có giá nào, không phải "đọc xong" */
+const waitingAi = (job: UploadJob) => job.status === 'DONE' && job.result?.batchStatus === 'AI_UNAVAILABLE';
+
 const seconds = (from: string, to: number) => Math.max(0, Math.round((to - Date.parse(from)) / 1000));
 
 function describe(job: UploadJob, now: number): string {
   if (job.status === 'QUEUED') return 'Đang chờ đến lượt';
   if (job.status === 'RUNNING') return `Đang đọc… ${seconds(job.started_at ?? job.created_at, now)} giây`;
   if (job.status === 'FAILED') return job.error ?? 'Không đọc được file';
+  if (waitingAi(job)) return 'Chưa đọc được giá vì AI không chạy được. Mở để cho AI đọc lại.';
   if (job.result?.isDuplicate) return `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ`;
   return `Đã đọc xong: ${(job.result?.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước`;
 }
@@ -44,13 +48,15 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
           // File cũ không làm mờ: mờ 70% thì chữ xám chỉ còn tương phản ~2,7:1. File mới đã có nền xanh + nhãn "Mới nạp"
           return (
           <li key={job.id} className={newest ? 'flex items-start gap-2 px-3 py-2 bg-blue-50/60' : 'flex items-start gap-2 px-3 py-2'}>
-            <span className="mt-0.5">{ICONS[job.status]}</span>
+            <span className="mt-0.5">
+              {waitingAi(job) ? <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden="true" /> : ICONS[job.status]}
+            </span>
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold text-slate-800" title={job.filename}>
                 {newest && <span className="mr-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold text-white">Mới nạp</span>}
                 {job.filename}
               </div>
-              <div className={job.status === 'FAILED' ? 'text-rose-800' : 'text-slate-500'}>{describe(job, now)}</div>
+              <div className={job.status === 'FAILED' ? 'text-rose-800' : waitingAi(job) ? 'text-amber-800' : 'text-slate-500'}>{describe(job, now)}</div>
             </div>
             {job.status === 'DONE' && job.result && (
               <button
