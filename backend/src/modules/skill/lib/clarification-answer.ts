@@ -7,6 +7,7 @@ import { randomUUID as uuidv4 } from 'crypto';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { vnShortTime } from '../../candidate/expected-values';
 import { safeJsonParse } from './shared';
+import { batchStatusLabel } from '@domain/batch-status-label';
 import { SuggestedOption, SkillQaEntry, SkillAutoApplyResult } from '../skill.types';
 import { inferActionFromCategory, buildAnswerScope } from './skill-generate';
 import { computeViolationReasons, syncAndListClarifications } from './clarification-sync';
@@ -83,7 +84,7 @@ export async function answerClarification(ctx: SkillContext,
   const lateAiAnswer = aiAudit && ['APPROVED', 'SCHEDULED', 'ACTIVE'].includes(batch.batchStatus || '');
   if (batch.batchStatus !== 'PENDING_REVIEW' && !lateRuleAnswer && !lateAiAnswer) {
     throw new BadRequestException(
-      `Chỉ có thể trả lời bổ sung khi bảng giá ở trạng thái PENDING_REVIEW (hiện tại: ${batch.batchStatus}).`,
+      `Chỉ trả lời bổ sung được khi bảng giá đang ${batchStatusLabel('PENDING_REVIEW')} (hiện tại: ${batchStatusLabel(batch.batchStatus)}).`,
     );
   }
   if (dto.expected_answered_at !== undefined && (dto.expected_answered_at ?? null) !== (question.answeredAt ?? null)) {

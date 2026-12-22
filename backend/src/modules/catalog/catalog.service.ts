@@ -3,6 +3,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException }
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { randomUUID as uuidv4 } from 'crypto';
 import { vnToday } from '@domain/vn-date';
+import { batchStatusLabel } from '@domain/batch-status-label';
 
 @Injectable()
 export class CatalogService {
@@ -453,7 +454,7 @@ export class CatalogService {
       }
       if (rule.ruleStatus !== 'APPROVED') {
         throw new ConflictException(
-          `Chỉ quy tắc đã phê duyệt (APPROVED) mới được kích hoạt. Trạng thái hiện tại: ${rule.ruleStatus}.`,
+          `Chỉ quy tắc đã duyệt mới được kích hoạt. Trạng thái hiện tại: ${batchStatusLabel(rule.ruleStatus)}.`,
         );
       }
 

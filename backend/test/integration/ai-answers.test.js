@@ -203,9 +203,10 @@ test('bảng đã áp dụng: vẫn sửa được câu AI hỏi, số mới và
   await skill.answerClarification(b.id, b.byKey('VAT_AIR').id, { selected_option_value: 'VIN', editor_name: 'Bình' });
   assert.ok((await items(b.id)).every((i) => i.vatStatus === 'INCLUDED'));
   const machine = (await prisma.clarificationQuestion.findMany({ where: { batchId: b.id, NOT: { questionKey: { startsWith: 'AI_' } }, category: { not: 'PRICING_RULE' } } }))[0];
-  if (machine) {
-    await assert.rejects(skill.answerClarification(b.id, machine.id, { free_text_answer: 'x' }), /PENDING_REVIEW/);
-  }
+  assert.ok(machine, 'phải có câu máy hỏi để thử');
+  // Thông báo nói bằng lời người dùng, không lộ mã trạng thái
+  await assert.rejects(skill.answerClarification(b.id, machine.id, { free_text_answer: 'x' }),
+    (e) => /"Chờ duyệt"/.test(e.message) && /"Đang áp dụng"/.test(e.message) && !/PENDING_REVIEW|ACTIVE/.test(e.message));
 });
 
 test('biên bản ghi đúng việc đã làm: khóa báo giá, đổi DIM; không ghi chung "chỉ ghi nhận"', async () => {

@@ -952,7 +952,7 @@ export class CandidateService {
         batch_id: id,
         reviewed_by: reviewer,
         reviewed_at: reviewedAt,
-        message: 'Đợt bóc tách đã bị từ chối và cách ly khỏi Kho P0.',
+        message: 'Đã từ chối bảng giá này; bảng không được dùng để báo giá.',
       };
     });
   }
