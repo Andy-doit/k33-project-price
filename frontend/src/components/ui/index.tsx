@@ -214,6 +214,17 @@ interface ModalProps {
 
 /** Hộp thoại: giữ tiêu điểm bên trong, đóng bằng Esc hoặc bấm ra ngoài. Tiêu đề phải bọc trong ModalTitle. */
 export function Modal({ onClose, dismissable = true, closeOnOutside = true, className = '', side = 'center', children }: ModalProps) {
+  // Hộp bị gỡ khỏi trang khi đóng nên Radix không trả tiêu điểm được: tự trả về nút đã mở hộp
+  const [opener] = React.useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  React.useEffect(
+    () => () => {
+      setTimeout(() => {
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      }, 0);
+    },
+    [opener],
+  );
   const block = (event: Event) => {
     if (!dismissable) event.preventDefault();
   };
