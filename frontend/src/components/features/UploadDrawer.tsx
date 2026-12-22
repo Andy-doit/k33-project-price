@@ -28,6 +28,14 @@ export function duplicateNote(partnerName: string, batchStatus: string): string 
   return `Nội dung giống hệt một file đã nạp trước nên hệ thống dùng lại bảng cũ của ${partnerName} (${state}), không tạo bảng mới.`;
 }
 
+/** Câu báo file có gửi AI không. CSV luôn do hệ thống đọc (không qua AI) nên không được hứa gửi AI. */
+export function aiShareNote(files: Pick<File, 'name'>[]): string {
+  if (files.length > 0 && files.every((file) => /\.csv$/i.test(file.name))) {
+    return 'File CSV do hệ thống tự đọc, nội dung không gửi tới AI.';
+  }
+  return 'Nội dung file được gửi tới nhà cung cấp AI của model đã chọn. AI đọc ghi chú và cấu trúc; giá trong bảng Excel do hệ thống đọc trực tiếp, đổi model không đổi giá.';
+}
+
 interface UploadDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -346,10 +354,7 @@ export function UploadDrawer({
                   </RadioGroup.Item>
                 ))}
               </RadioGroup.Root>
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Nội dung file được gửi tới nhà cung cấp AI của model đã chọn. AI đọc ghi chú và cấu trúc; giá trong
-                bảng Excel do hệ thống đọc trực tiếp, đổi model không đổi giá.
-              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{aiShareNote(pickedFiles)}</p>
             </fieldset>
           )}
 

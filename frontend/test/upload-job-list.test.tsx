@@ -69,6 +69,14 @@ describe('file trùng nội dung lần nạp trước', () => {
     expect(duplicateNote('Đại lý B', 'PENDING_REVIEW')).toMatch(/đang chờ duyệt/);
   });
 
+  it('chỉ chọn file CSV thì không nói là gửi nội dung tới AI (CSV luôn do hệ thống đọc)', async () => {
+    const { aiShareNote } = await import('@/components/features/UploadDrawer');
+    const f = (name: string) => ({ name }) as File;
+    expect(aiShareNote([f('a.csv'), f('B.CSV')])).toMatch(/không gửi tới AI/);
+    expect(aiShareNote([f('a.csv'), f('b.xlsx')])).toMatch(/được gửi tới nhà cung cấp AI/);
+    expect(aiShareNote([])).toMatch(/được gửi tới nhà cung cấp AI/);
+  });
+
   it('file nạp trước không bị làm mờ (giữ đủ tương phản chữ)', () => {
     render(
       <UploadJobList
