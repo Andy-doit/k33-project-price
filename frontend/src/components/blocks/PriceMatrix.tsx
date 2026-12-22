@@ -337,12 +337,12 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="text-sm font-bold text-slate-900">
+          <h2 className="text-sm font-bold text-slate-900">
             {sheetName}
             <span className="ml-2 font-medium text-slate-600">
               {model.cols.length} cột giá · {model.rowCount} mốc cân · {items.length.toLocaleString('vi-VN')} giá
             </span>
-          </h3>
+          </h2>
           <p className="text-xs text-slate-700">{facts.join(' · ')}</p>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {todos.length > 0 && (
@@ -415,7 +415,7 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
                         {n}
                       </div>
                     ))}
-                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                    <div className="mt-0.5 text-[11px] font-medium text-slate-600">
                       cột {c.letter}
                       {c.currency && c.currency !== 'VND' ? ` · ${c.currency}` : ''}
                     </div>

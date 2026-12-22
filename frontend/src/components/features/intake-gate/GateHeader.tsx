@@ -82,11 +82,12 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               }}
             >
               <Tabs.List aria-label="Các bước xử lý bảng giá">
-              <Tabs.Trigger value="tasks" disabled={isBatchLocked}>
+              {/* Các tab chỉ là thanh chọn bước; nội dung hiện ở dưới, không có Tabs.Content nên bỏ aria-controls trỏ vào chỗ không có */}
+              <Tabs.Trigger value="tasks" disabled={isBatchLocked} aria-controls={undefined}>
                 1. Duyệt phụ phí{!isBatchLocked && rulesToCheckCount > 0 ? ` (${rulesToCheckCount})` : ''}
               </Tabs.Trigger>
-              <Tabs.Trigger value="review">2. Xem giá</Tabs.Trigger>
-              <Tabs.Trigger value="apply" disabled={!isBatchLocked && requiredCount > 0}>
+              <Tabs.Trigger value="review" aria-controls={undefined}>2. Xem giá</Tabs.Trigger>
+              <Tabs.Trigger value="apply" disabled={!isBatchLocked && requiredCount > 0} aria-controls={undefined}>
                 3. Đưa vào dùng
               </Tabs.Trigger>
             </Tabs.List>
