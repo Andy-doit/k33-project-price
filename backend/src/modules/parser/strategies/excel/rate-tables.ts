@@ -1048,7 +1048,9 @@ export function readSheetNotes(
         const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
         const vatPctMatch =
           cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i) ?? cl.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:VAT|THUẾ\s*GTGT)/i);
-        const parsedVatPct = vatPctMatch ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
+        // "chưa gồm VAT nếu lấy, hoặc các Fwd lấy VAT 0%": mức VAT tùy bên mua, số trong câu chỉ là một nhánh, phải hỏi
+        const vatHasBranches = /NẾU\s*LẤ[YT]/i.test(cl) && /\bHOẶC\b/i.test(cl);
+        const parsedVatPct = vatPctMatch && !vatHasBranches ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
         const isTruncatedNeuLay = /NẾU\s*LẤ[YT]?\s*(?:…|\.\.\.)?\s*$/i.test(cl);
 
         // Trap guard: "BAO THUẾ" (import duty included) must NEVER trigger VAT INCLUDED

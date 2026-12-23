@@ -314,3 +314,12 @@ test('F54/F55: bảng mức cân ngang cũng đọc ghi chú PPXD/VAT của shee
   assert.deepEqual(tax(read('SPOT', [...base, [6, { A: 'Giá trên đã bao gồm FSC, phí dân cư, phí mùa cao điểm và VSVX.' }]])), ['UNKNOWN/INCLUDED']);
   assert.deepEqual(tax(read('HANG KHO', [...base, [6, { A: 'Mức 21kg (đã bao gồm FSC)' }]])), ['UNKNOWN/UNKNOWN']);
 });
+
+test('F59: câu VAT có hai nhánh ("nếu lấy, hoặc các Fwd lấy VAT 0%") không tự chốt mức 0%', () => {
+  const tax = (items) => [...new Set(items.map((i) => `${i.vatStatus}${i.vatRatePercent != null ? ' ' + i.vatRatePercent : ''}/${i.fuelStatus}`))];
+  const base = [[1, { A: 'Weight', B: 'USA' }], [2, { A: 1, B: 210000 }], [3, { A: 2, B: 320000 }]];
+  assert.deepEqual(tax(read('AIR CT-USA', [...base,
+    [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT  nếu lấy, hoặc các Fwd lấy VAT 0%, vui lòng liên hệ bộ phận kế toán.' }]])), ['EXCL/INCLUDED']);
+  // Một mức VAT duy nhất thì vẫn đọc như cũ
+  assert.deepEqual(tax(read('AIR UK', [...base, [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT 8%' }]])), ['EXCL 8/INCLUDED']);
+});
