@@ -414,6 +414,16 @@ test('đọc lại file: ngày hiệu lực người dùng đã chọn vẫn ghi
   assert.match(again.answerRaw, /2026-12-20/);
 });
 
+test('F56: đọc lại không giữ ngày máy tự nhận ở lần trước; giữ ngày người chọn và ngày của bản chỉnh sửa', () => {
+  const { keptEffectiveFrom } = dist('modules/intake/intake.service');
+  const sys = [{ questionKey: 'BATCH_EFFECTIVE_FROM', answeredBy: 'SYSTEM_EXTRACTOR' }];
+  const person = [{ questionKey: 'BATCH_EFFECTIVE_FROM', answeredBy: 'Dung · giữ từ lần đọc trước' }];
+  assert.equal(keptEffectiveFrom({ effectiveFrom: '2025-07-14', versionNumber: 1 }, sys), null);
+  assert.equal(keptEffectiveFrom({ effectiveFrom: '2025-07-14', versionNumber: 1 }, []), null);
+  assert.equal(keptEffectiveFrom({ effectiveFrom: '2026-12-20', versionNumber: 1 }, person), '2026-12-20');
+  assert.equal(keptEffectiveFrom({ effectiveFrom: '2026-12-20', versionNumber: 2 }, sys), '2026-12-20');
+});
+
 test('đọc lại file: chỉ đổi % PPXD hàng loạt (không đổi trạng thái) cũng có lịch sử và được giữ', async () => {
   const { CandidateService } = dist('modules/candidate/candidate.service');
   const { captureManualEdits, replayManualEdits } = dist('modules/intake/manual-edits-carry');

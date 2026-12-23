@@ -181,4 +181,4 @@
 
 ## Vòng 12 (23/12 chiều, file thật, AI tắt)
 - F54/F55 (9369c3d): bảng ngang và bảng bậc thang đọc ghi chú VAT/PPXD của sheet; 11 nhóm sheet đổi, soát từng nhóm với ghi chú gốc. Mã dịch vụ không đổi.
-- F56: quét ngày hiệu lực + tiền tệ 19 file thật; 5 file từng tự nhận ngày của một sheet cho cả file dù sheet cước khác không ghi ngày → nay hỏi, gợi ý ngày trên tên file. BE 200/12/106/109 + golden, reader-check 19 file 40.549 giá qua, mã dịch vụ 0 đổi.
+- F56: quét ngày hiệu lực + tiền tệ 19 file thật; 5 file từng tự nhận ngày của một sheet cho cả file dù sheet cước khác không ghi ngày → nay hỏi, gợi ý ngày trên tên file. BE 200/12/106/109 + golden, reader-check 19 file 40.549 giá qua, mã dịch vụ 0 đổi. Đọc lại bảng cũ không còn giữ ngày máy nhận sai (BE 201/12/106/109 + golden); UI đã kiểm, console/network sạch.

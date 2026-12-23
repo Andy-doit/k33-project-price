@@ -905,7 +905,7 @@ export class IntakeService {
           data: {
             parserVersion: encodeParserMeta(parserMeta),
             batchStatus: 'INGESTING',
-            effectiveFrom: batch.effectiveFrom || parseOutput.effectiveFromHint || null,
+            effectiveFrom: keptEffectiveFrom(batch, previous) || parseOutput.effectiveFromHint || null,
             totalRowsExtracted: built.candidateRows.length,
             validRowsCount: built.validRows,
             warningRowsCount: built.warningRows,
@@ -1777,4 +1777,18 @@ function readPendingCarry(file: string): { previous: PreviousAnswer[]; manualEdi
   } catch {
     return null;
   }
+}
+
+/**
+ * Đọc lại giữ ngày hiệu lực người dùng đã chọn, và ngày của bản chỉnh sửa (chép từ bảng đã duyệt).
+ * Ngày máy tự nhận ở lần đọc trước thì đọc lại theo file, để lần đọc mới sửa được ngày nhận sai.
+ */
+export function keptEffectiveFrom(
+  batch: { effectiveFrom: string | null; versionNumber: number },
+  previous: Array<{ questionKey: string; answeredBy: string }>,
+): string | null {
+  if (!batch.effectiveFrom) return null;
+  if (batch.versionNumber > 1) return batch.effectiveFrom;
+  const chosenByPerson = previous.some((a) => a.questionKey === 'BATCH_EFFECTIVE_FROM' && a.answeredBy !== 'SYSTEM_EXTRACTOR');
+  return chosenByPerson ? batch.effectiveFrom : null;
 }
