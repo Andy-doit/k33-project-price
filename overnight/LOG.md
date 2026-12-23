@@ -197,3 +197,8 @@
 - 21:50 F66: ô % VAT không giành focus lúc mở trang. FE tsc sạch, vitest 39/151, build .next-f66; UI: mở không focus, bấm chọn thì focus; console/network sạch.
 - F67: AI không còn tự điền mức % VAT mà câu trích không ghi. Test chạy file thật với AI giả (không gọi mạng). BE 206/12/108/111 + golden.
 - 21:55 F68 ghi mở (chưa tái hiện trên file thật).
+
+## Vòng 14 (23/12 tối, "test hết lỗi tồn đọng")
+- F6: 60 lần gọi qua proxy canh mốc nghỉ 5 s → 0 lỗi, vẫn không tái hiện.
+- F68 sửa (đã tái hiện bằng sheet thử, cả không AI). F69 thu hồi link 2 lần. F70 giới hạn cân/kích thước/tên vùng ở API so giá. F71 mã tiền AI từ ảnh.
+- Còn cần chủ dự án quyết (không đổi): gộp file trùng khác đại lý; quyền xem key AI của Sales; sửa thẳng VAT/PPXD trên bảng đang dùng; CSV lớn; lịch sử chạy AI ngoài thư mục dữ liệu.
