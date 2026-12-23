@@ -1,14 +1,15 @@
 # STATE
 
 ## MỚI NHẤT — 23/12/2026 22:30 (đọc mục này trước rồi làm tiếp)
-- Nhánh `fix/evening-1223` (tạo từ main e819f29), đã push lên origin; CHƯA gộp vào main.
-- Nhánh `ci/setup` (CI/CD, 2 commit) vẫn chỉ ở máy, chưa push: chờ chủ dự án đồng ý.
+- 23/12 tối: đã gộp `fix/evening-1223` và `ci/setup` (CI + deploy) vào `main`, push `main`. Làm tiếp từ `main`.
+- CI chạy trên GitHub không có `tn/`: test cần file thật tự bỏ qua (test/support/real-files.js, `needsRealFiles`). Test mới dùng file thật phải gắn `needsRealFiles`.
+- Deploy chỉ chạy khi môi trường production trên GitHub có `DEPLOY_ENABLED=true` + secrets (docs/CICD.md); chưa cấu hình thì tự bỏ qua.
 - Đã sửa tối 23/12: F57, F59–F71 (xem FINDINGS.md). Nặng nhất:
   - F59/F61/F67: không tự chốt mức VAT khi file không ghi rõ (câu hai nhánh, câu không có %, AI tự điền 8%).
   - F68: câu PPXD/VAT chỉ cho một khoảng cân không áp cho cả sheet (cả có và không có AI).
   - F63: ô phí "C$"/"$" đứng riêng được báo là ô chưa đọc.
   - F70: API so giá chặn cân/kích thước/tên vùng quá lớn. F71: chuẩn hoá mã tiền AI đọc từ ảnh.
-- Kiểm cuối: BE 208/12/109/112 + golden pass; reader-check 19 file 40.549 giá khớp; FE tsc sạch, vitest 39/151, build OK; UI (localhost) console/network sạch.
+- Kiểm cuối (trên main sau khi gộp): BE 208/12/109/112 + golden pass; giả lập CI không có tn/: 0 fail (bỏ qua test cần file thật); reader-check 19 file 40.549 giá khớp; FE tsc sạch, vitest 39/151, build OK; UI (localhost) console/network sạch.
 - F6 (proxy ECONNRESET) vẫn không tái hiện (thêm 60 lần canh mốc 5 s + 3 lần ngay sau khởi động lại).
 
 ### Chủ dự án đã chốt (23/12 tối)
