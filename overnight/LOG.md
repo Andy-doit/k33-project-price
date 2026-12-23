@@ -184,7 +184,7 @@
 - F56: quét ngày hiệu lực + tiền tệ 19 file thật; 5 file từng tự nhận ngày của một sheet cho cả file dù sheet cước khác không ghi ngày → nay hỏi, gợi ý ngày trên tên file. BE 200/12/106/109 + golden, reader-check 19 file 40.549 giá qua, mã dịch vụ 0 đổi. Đọc lại bảng cũ không còn giữ ngày máy nhận sai (BE 201/12/106/109 + golden); UI đã kiểm, console/network sạch.
 
 ## Vòng 13 (23/12 tối, file thật; AI chỉ cho 1 ảnh + 1 Excel theo lệnh chủ dự án)
-- 20:00 F57: ghi chú "AIR-CAD … 700,000" lưu thành CAD → sửa (8c392b5). Chụp phụ phí + giá 19 file trước/sau: 8 ghi chú đổi, 0 giá cước đổi.
+- 20:00 F57: ghi chú "AIR-CAD … X" (X là số tiền VND) lưu thành CAD → sửa (8c392b5). Chụp phụ phí + giá 19 file trước/sau: 8 ghi chú đổi, 0 giá cước đổi.
 - 20:12 Dữ liệu thử mới data/eve-ai. AI bật: 1 Excel (38 lần gọi, ~12 phút, ~0,6 USD, 4.084 giá = đúng mốc không AI) và 1 ảnh (1 lần gọi, 23 s, 20 giá, cả 20 khớp ảnh). Ảnh không nhận ra nhà cung cấp → phải chọn "Nhà cung cấp mới" (đúng, không đoán).
 - Ảnh: trả lời PPXD/làm tròn bằng giá trị TEST → duyệt → kích hoạt → so giá 1/7/30/31,2/150 kg đúng tính tay (VAT 8%, có cảnh báo "đúng mốc" và "tính nấc trên rẻ hơn").
 - AI thêm 7 câu cho file Excel, đều có dẫn chứng, không tự điền số. Một câu thừa: sheet danh bạ nhân viên bị hỏi như quy tắc (ghi lại, chưa sửa).

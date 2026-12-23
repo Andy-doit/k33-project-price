@@ -333,7 +333,7 @@ test('F56: ngày chỉ ghi trên một sheet cước, sheet cước khác không
 
 test('F57: tên dịch vụ dính gạch nối ("AIR-CAD") không phải đơn vị tiền của số tiền trong câu', () => {
   const { detectSurchargeCurrency } = dist('modules/parser/strategies/excel/money-detect');
-  assert.equal(detectSurchargeCurrency('Giao hàng lại đối với dịch vụ AIR-CAD sẽ phát sinh chi phí là 700,000/1 kiện hàng'), 'VND');
+  assert.equal(detectSurchargeCurrency('Giao hàng lại đối với dịch vụ AIR-CAD sẽ phát sinh chi phí là 123,000/1 kiện hàng'), 'VND');
   assert.equal(detectSurchargeCurrency('Hàng CAD-YEN SAO BH phụ thu 500.000'), 'VND');
   // Mã tiền đứng riêng vẫn nhận như cũ
   assert.equal(detectSurchargeCurrency('Phí kiểm hóa CAD $100 /1 kiện'), 'CAD');
@@ -373,17 +373,17 @@ test('F62: thẻ "thiếu đơn vị tiền tệ" ghi số của chính sheet, k
   assert.match(f.detailVi, /71\.500–77\.000/);
 });
 
-test('F63: ô chỉ ghi số tiền ngoại tệ ("250 C$", "310 $") mà không đọc vào bảng giá thì phải được báo, "C$" là đô Canada', () => {
+test('F63: ô chỉ ghi số tiền ngoại tệ ("123 C$", "456 $") mà không đọc vào bảng giá thì phải được báo, "C$" là đô Canada', () => {
   const { analyzeMoneyText } = dist('modules/parser/money-text');
   const { findUncapturedMoneyText } = dist('modules/parser/unread-cells');
   const { detectSurchargeCurrency } = dist('modules/parser/strategies/excel/money-detect');
-  assert.equal(analyzeMoneyText('250 C$').amounts[0].currency, 'CAD');
+  assert.equal(analyzeMoneyText('123 C$').amounts[0].currency, 'CAD');
   assert.equal(analyzeMoneyText('A$ 40').amounts[0].currency, 'AUD');
-  assert.equal(detectSurchargeCurrency('Phí trucking 250 C$ / lô'), 'CAD');
+  assert.equal(detectSurchargeCurrency('Phí trucking 123 C$ / lô'), 'CAD');
   const cell = (ref, val) => ({ ref, val });
   const grid = {
     10: { 11: cell('K10', 'Tối đa 1 Pallet') },
-    12: { 9: cell('I12', '75000'), 11: cell('K12', '250 C$'), 12: cell('L12', '310 $') },
+    12: { 9: cell('I12', '75000'), 11: cell('K12', '123 C$'), 12: cell('L12', '456 $') },
     13: { 11: cell('K13', 'Zone 3') },
   };
   const found = findUncapturedMoneyText({ sheetName: 'SEA CANADA', grid, usedCells: new Set(['I12']), rules: [] });
