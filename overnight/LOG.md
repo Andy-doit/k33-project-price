@@ -251,3 +251,4 @@
 - 04:09–04:20 Rà settings (chỉ Quản trị sửa, giới hạn độ dài đủ), notification, rates: F103 (500 khi max_weight sai) sửa, commit 6154a4c; D12 hoãn (danh sách giá không trần). Các tham số số khác đã chặn đúng.
 - 04:20–04:26 Kiểm sâu: đi hết luồng nạp → trả lời → duyệt → áp dụng → so giá trên file thật F01 (giá trị TEST) qua màn Trợ lý; giá báo khớp ô gốc × PPXD TEST, làm tròn cân đúng ở 4 biên. Không ra lỗi mới. Số câu ở danh sách (3) khác số câu mở trong API (6): có chủ đích, đếm như màn hội thoại gom câu.
 - 04:26–04:32 Vai Sales trên bảng thật F01: không lộ đại lý/sheet/ô/giá vốn; giá đúng tay tính. F104 nhãn "Chưa gồm PPXD" cạnh giá đã cộng PPXD: test đỏ trước, sửa, FE 180 test + build, kiểm trên trình duyệt. Commit e9451f4.
+- 04:33–04:49 Vai Sales tạo phiếu trên bảng thật F01 (đúng số, không lộ nội bộ). Ops xem Bảng giá đang dùng: F105 thiếu % PPXD, sửa BE+FE, test đỏ trước, kiểm trên trình duyệt. Commit 3a13e0b.
