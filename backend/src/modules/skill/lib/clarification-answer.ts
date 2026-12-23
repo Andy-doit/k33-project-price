@@ -440,8 +440,22 @@ export async function answerClarification(ctx: SkillContext,
             : null;
       assertPercent(nextFuel, nextFuelPct);
 
-      // "Chưa biết" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được
-      const targetItems = nextFuel === 'UNKNOWN' ? [] : await tx.candidateItem.findMany({
+      // "Chưa biết" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được.
+      // Riêng khi đổi từ câu trả lời trước (đã gồm / cộng %) sang giữ khóa: các dòng câu đó đã ghi đè phải về lại chưa rõ, không thì vẫn ra giá
+      const revertFuel = nextFuel === 'UNKNOWN' ? previousTaxAnswer(question, 'fuel') : null;
+      const targetItems = nextFuel === 'UNKNOWN' ? (revertFuel ? await tx.candidateItem.findMany({
+        where: { batchId, sourceSheetName: revertFuel.sheet, fuelStatus: revertFuel.status, fuelRatePercent: revertFuel.percent },
+        select: {
+          id: true,
+          sourceSheetName: true,
+          baseRate: true,
+          currency: true,
+          fuelStatus: true,
+          fuelRatePercent: true,
+          vatStatus: true,
+          vatRatePercent: true,
+        },
+      }) : []) : await tx.candidateItem.findMany({
         // Trả lời cho đúng một sheet được ghi đè sheet đó; áp rộng hơn chỉ điền dòng còn thiếu
         where: buildAnswerScope(ctx, batchId, question.targetSheet, Boolean(dto.apply_to_all_same_category), [
           { fuelStatus: 'UNKNOWN' },
@@ -531,8 +545,19 @@ export async function answerClarification(ctx: SkillContext,
             : null;
       assertPercent(nextVat, nextVatPct);
 
-      // "Chưa rõ" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được
-      const targetItems = nextVat === 'UNKNOWN' ? [] : await tx.candidateItem.findMany({
+      // "Chưa rõ" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được (đổi từ câu trả lời trước thì trả các dòng đó về chưa rõ, như PPXD)
+      const revertVat = nextVat === 'UNKNOWN' ? previousTaxAnswer(question, 'vat') : null;
+      const targetItems = nextVat === 'UNKNOWN' ? (revertVat ? await tx.candidateItem.findMany({
+        where: { batchId, sourceSheetName: revertVat.sheet, vatStatus: revertVat.status, vatRatePercent: revertVat.percent },
+        select: {
+          id: true,
+          sourceSheetName: true,
+          fuelStatus: true,
+          fuelRatePercent: true,
+          vatStatus: true,
+          vatRatePercent: true,
+        },
+      }) : []) : await tx.candidateItem.findMany({
         // Trả lời cho đúng một sheet được ghi đè sheet đó; áp rộng hơn chỉ điền dòng còn thiếu
         where: buildAnswerScope(ctx, batchId, question.targetSheet, Boolean(dto.apply_to_all_same_category), [
           { vatStatus: 'UNKNOWN' },
@@ -969,4 +994,23 @@ async function addFlatBandItems(tx: Prisma.TransactionClient, batchId: string, s
       },
     });
   }
+}
+
+/**
+ * Câu PPXD/VAT của một sheet đã được trả lời "đã gồm" hoặc "cộng %" trước đó: trả về đúng giá trị câu đó đã ghi vào các dòng của sheet,
+ * để khi đổi sang "chưa rõ – giữ khóa" thì trả các dòng ấy về chưa rõ (câu trả lời một sheet ghi đè cả sheet).
+ */
+function previousTaxAnswer(
+  question: { targetSheet: string | null; answerPayloadJson: string | null },
+  tax: 'fuel' | 'vat',
+): { sheet: string; status: 'INCLUDED' | 'EXCL'; percent: number | null } | null {
+  if (!question.targetSheet) return null;
+  const prev = safeJsonParse<Record<string, unknown>>(question.answerPayloadJson, {});
+  const status = prev[`${tax}_status`];
+  if (status === 'INCLUDED') return { sheet: question.targetSheet, status, percent: 0 };
+  if (status === 'EXCL') {
+    const pct = prev[`${tax}_rate_percent`];
+    return typeof pct === 'number' ? { sheet: question.targetSheet, status, percent: pct } : null;
+  }
+  return null;
 }
