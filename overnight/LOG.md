@@ -222,3 +222,4 @@
 - Ca biên tự tạo: hỏng/rỗng/sai loại/không sheet/tên lạ/đường dẫn/tên NCC gần giống/trùng cùng lúc/3.000 dòng đều đúng. Tìm ra F78 (file 10–25 MB hỏng qua proxy Next), F79 (tên NCC dài bị gộp mã — BLOCKER), F80 (tên NCC không giới hạn). R5 bác bỏ.
 - Sửa lô 3 (e6c393b). BE 210/12/112/112 + golden; FE tsc + 153 test; FE build OK; reader-check 19 file 40.549 giá không vấn đề. Thử thật F78 qua :3015.
 - 00:05–00:16 Đi luồng giao diện: F79 hiện đúng câu trong ngăn nạp; khay ghi sai lý do → F81; câu "gần giống" ghi mã → F82. Sửa lô 4 (6874793): BE 210/12/113/112 + golden; FE tsc + 154 test; FE build OK; kiểm trên trình duyệt. Duyệt → kích hoạt → so giá bảng thử đúng tay tính. R6 bác bỏ; D4, D5 hoãn.
+- 00:17–00:33 BE-6 kích hoạt song song (R7, test 3bf9369). BE-9 phiếu báo giá (D6). 360 px không tràn ngang (D7). PPXD/VAT cộng % tính đúng. Bảng chỉ có "ZONE n" không có nước → D8.

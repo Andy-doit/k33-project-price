@@ -85,3 +85,6 @@ Nạp lại cùng file (F20, cùng sha256):
 ### Vòng 2 — luồng duyệt → kích hoạt → so giá (bảng thử NCC TEST DEM, giá TEST)
 - Trả lời 5 câu (ngày hiệu lực hôm nay, PPXD đã gồm, VAT đã gồm, tối thiểu 21 kg, làm tròn lên 1 kg) → "Đủ điều kiện duyệt" → tích xác nhận → "Đã kích hoạt bản v4".
 - So giá Úc 30 kg (thông tin nội bộ bật): ZONE 1 = 1.650.180 đ (= 30 × 55.006, ô B2), ZONE 2 = 1.830.000 đ (= 30 × 61.000, ô C2); "Đã gồm PPXD", "VAT đã gồm trong giá file" → đúng tay tính. Console sạch, không có request 4xx/5xx.
+
+### Vòng 2 — PPXD/VAT "cộng thêm %" (bảng thử, giá TEST)
+- Trả lời PPXD cộng 10%, VAT cộng 8% trên giao diện → duyệt → kích hoạt. Tính giá 1,5 kg: cước 400.000 → All-in 440.000 (+10% PPXD) → giá bán 475.200 (+8% VAT trên cước + PPXD) = đúng tay tính.
