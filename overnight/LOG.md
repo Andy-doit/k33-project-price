@@ -224,5 +224,5 @@
 - 00:05–00:16 Đi luồng giao diện: F79 hiện đúng câu trong ngăn nạp; khay ghi sai lý do → F81; câu "gần giống" ghi mã → F82. Sửa lô 4 (6874793): BE 210/12/113/112 + golden; FE tsc + 154 test; FE build OK; kiểm trên trình duyệt. Duyệt → kích hoạt → so giá bảng thử đúng tay tính. R6 bác bỏ; D4, D5 hoãn.
 - 00:17–00:33 BE-6 kích hoạt song song (R7, test 3bf9369). BE-9 phiếu báo giá (D6). 360 px không tràn ngang (D7). PPXD/VAT cộng % tính đúng. Bảng chỉ có "ZONE n" không có nước → D8.
 
-## Đêm 24/12 — Vòng 3 (00:35 – 00:50)
+## Đêm 24/12 — Vòng 3 (00:20 – 00:31)
 - Khôi phục snapshot. Nạp lần lượt 18 Excel + 5 ảnh: 0 khác biệt so với vòng 2. Idempotency F20 đúng. Gửi lại F03 qua AI đúng 1 lần (lý do F76): 34/34 giá đúng ảnh, có cảnh báo khoảng hở cân. Bật AI chỉ trong lúc nạp F03 rồi tắt.

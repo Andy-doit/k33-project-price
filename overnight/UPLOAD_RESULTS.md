@@ -89,7 +89,7 @@ Nạp lại cùng file (F20, cùng sha256):
 ### Vòng 2 — PPXD/VAT "cộng thêm %" (bảng thử, giá TEST)
 - Trả lời PPXD cộng 10%, VAT cộng 8% trên giao diện → duyệt → kích hoạt. Tính giá 1,5 kg: cước 400.000 → All-in 440.000 (+10% PPXD) → giá bán 475.200 (+8% VAT trên cước + PPXD) = đúng tay tính.
 
-## Vòng 3 (24/12 00:35 – 00:50) — khôi phục snapshot, nạp lại trên code mới nhất (e6c393b + 6874793)
+## Vòng 3 (24/12 00:20 – 00:31) — khôi phục snapshot, nạp lại trên code mới nhất (e6c393b + 6874793)
 
 ### 18 Excel + 5 ảnh (AI tắt), nạp lần lượt
 - 18/18 Excel pass: số giá = mốc, 0 lệch ô gốc, 0 ô thiếu, 1 phiếu 1 bảng mỗi file; 5 ảnh AI_UNAVAILABLE, 0 giá. 0 mồ côi.
