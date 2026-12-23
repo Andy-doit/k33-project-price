@@ -972,6 +972,8 @@ export function readSheetNotes(
   const sNameUpper = sName.toUpperCase();
   let sheetHasFuelIncluded = false;
   let sheetHasFuelExcl = false;
+  // PPXD ghi riêng cho hàng nhẹ (đến 20 kg) và hàng nặng (từ 21 kg): chỉ áp cho cả sheet khi hai khoảng giống nhau
+  const fuelByBand: { below?: 'INCLUDED' | 'EXCL'; above?: 'INCLUDED' | 'EXCL'; source?: string } = {};
   let sheetFuelSource: string | null = null;
   let sheetVatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN' = 'UNKNOWN';
   let sheetVatRatePercent: number | null = null;
@@ -1021,8 +1023,24 @@ export function readSheetNotes(
         ) {
           continue;
         }
+        const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
+        // "từ 21kg", "21kg trở lên" cũng chỉ áp cho hàng nặng, không phải cả sheet
+        const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+|TỪ\s*21\s*KG|21\s*KG\s*TRỞ\s*LÊN/i.test(cl);
         // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
         const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
+        // PPXD chỉ nói cho một khoảng cân thì ghi theo khoảng đó, không áp ngay cho cả sheet
+        const fuelScoped = isBelow21Clause || isAbove21Clause;
+        const setFuel = (status: 'INCLUDED' | 'EXCL') => {
+          if (fuelScoped) {
+            if (isBelow21Clause) fuelByBand.below = status;
+            if (isAbove21Clause) fuelByBand.above = status;
+            fuelByBand.source ??= `Ô ${cellRef} · Sheet ${sName}`;
+            return;
+          }
+          if (status === 'INCLUDED') sheetHasFuelIncluded = true;
+          else sheetHasFuelExcl = true;
+          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+        };
         if (
           !/CHƯA\s*(?:BAO\s*)?GỒM/.test(cl) &&
           !isCommodityBundleClause &&
@@ -1033,19 +1051,16 @@ export function readSheetNotes(
             // "đã bao gồm FSC" của cả bảng; "Mức 21kg (đã bao gồm FSC)" là tiêu đề một bảng mức cân, không phải cả sheet
             (/ĐÃ\s*(?:BAO\s*)?GỒM.*?\bFSC\b/i.test(cl) && !/\d+(?:[.,]\d+)?\s*KG\b/i.test(cl)))
         ) {
-          sheetHasFuelIncluded = true;
-          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+          setFuel('INCLUDED');
         }
         if (
+          (
           /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b)|EXCL\.?\s*FUEL/i.test(cl) ||
           // Liệt kê: "Giá trên chưa bao gồm phí môi trường…, FSC & VAT" (FSC = phụ phí xăng dầu)
-          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b|\bFUEL\b)/i.test(cl)
+          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b|\bFUEL\b)/i.test(cl))
         ) {
-          sheetHasFuelExcl = true;
-          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+          setFuel('EXCL');
         }
-        const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
-        const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
         const vatPctMatch =
           cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i) ?? cl.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:VAT|THUẾ\s*GTGT)/i);
         // "chưa gồm VAT nếu lấy, hoặc các Fwd lấy VAT 0%": mức VAT tùy bên mua, số trong câu chỉ là một nhánh, phải hỏi
@@ -1089,5 +1104,10 @@ export function readSheetNotes(
     }
   }
 
+  if (!sheetHasFuelIncluded && !sheetHasFuelExcl && fuelByBand.below && fuelByBand.below === fuelByBand.above) {
+    if (fuelByBand.below === 'INCLUDED') sheetHasFuelIncluded = true;
+    else sheetHasFuelExcl = true;
+    sheetFuelSource ??= fuelByBand.source ?? null;
+  }
   return { sheetHasFuelIncluded, sheetHasFuelExcl, sheetFuelSource, sheetVatStatus, sheetVatRatePercent, sheetVatCondition, sheetVatSource, sheetVatBelow21, sheetVatAbove21, sheetMinBillableWeight, sheetCurrency, topBannerText };
 }

@@ -315,3 +315,22 @@ test('F32: mã tiền tệ tỷ giá phải là 3 chữ cái và không phải V
     assert.throws(() => assertCurrencyCode(bad), (e) => e.getStatus() === 400 && !/\b[A-Z_]{4,}\b/.test(e.message), bad);
   }
 });
+test('F68: AI trích câu chỉ áp cho một khoảng cân thì không áp PPXD/VAT cho mọi mức cân của sheet', async () => {
+  const note = 'Đối với mức từ 21kg: giá đã bao gồm phụ phí xăng dầu và VAT';
+  const code = new ExcelParserStrategy().parseWorkbook(workbook('AIR TEST', note), 'T', 'T').items;
+  const gateway = {
+    isConfigured: () => true,
+    analyzeExcelSheets: async () => ({ status: 'SUCCESS', insights: [{ sheet_name: 'AIR TEST', sheet_role: 'RATE_TABLE', carrier_detected: 'UNKNOWN',
+      fuel_status: 'INCLUDED', fuel_quote: note, vat_status: 'INCLUDED', vat_percent: null, vat_quote: note, extracted_rules: [] }] }),
+    generateCrossSheetAuditQuestions: async () => [],
+  };
+  const out = await new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway)
+    .parseFileWithMetadata(workbook('AIR TEST', note), 't.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'T', 'T');
+  // Bảng chỉ có mức 1–2 kg: câu "từ 21kg" không nói gì về các mức này
+  assert(out.items.length > 0);
+  assert(out.items.every((i) => i.fuelStatus === 'UNKNOWN' && i.vatStatus === 'UNKNOWN'));
+
+  // Hai khoảng cân cùng ghi "đã gồm PPXD" thì áp cho cả sheet như trước
+  const both = new ExcelParserStrategy().parseWorkbook(workbook('AIR TEST', 'Giá đã bao gồm PPXD đối với mức từ 0.5 kg - 20kg; Đối với mức từ 21+, Giá đã bao gồm PPXD'), 'T', 'T').items;
+  assert(both.length > 0 && both.every((i) => i.fuelStatus === 'INCLUDED'));
+});

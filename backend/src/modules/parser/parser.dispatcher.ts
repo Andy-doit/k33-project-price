@@ -279,7 +279,9 @@ export class ParserDispatcher {
           if (
             fuelStatus === 'UNKNOWN' &&
             (matchedIns.fuel_status === 'INCLUDED' || matchedIns.fuel_status === 'EXCL') &&
-            fuelProof
+            fuelProof &&
+            // Câu chỉ nói cho một khoảng cân thì không áp cho mọi dòng của sheet
+            !isScopedQuote(matchedIns.fuel_quote)
           ) {
             fuelStatus = matchedIns.fuel_status;
             confidence = 'INFERRED_AI';
@@ -297,7 +299,8 @@ export class ParserDispatcher {
           if (
             (vatStatus === 'UNKNOWN' || vatStatus === undefined || (vatStatus === 'EXCL' && vatRatePercent == null)) &&
             (matchedIns.vat_status === 'INCLUDED' || matchedIns.vat_status === 'EXCL') &&
-            vatProof
+            vatProof &&
+            !isScopedQuote(matchedIns.vat_quote)
           ) {
             if (vatStatus === 'UNKNOWN' || vatStatus === undefined) {
               vatStatus = matchedIns.vat_status;
