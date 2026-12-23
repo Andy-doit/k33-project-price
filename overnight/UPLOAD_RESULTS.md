@@ -141,3 +141,37 @@ Nạp lại cùng file (F20, cùng sha256):
 - 6 ảnh: AI_UNAVAILABLE ("chưa đọc được giá"), không sinh giá; không gửi AI.
 - Idempotency F21 (file chưa thử ở vòng trước): nạp lại cùng file → trùng, chọn NCC khác → bỏ qua và báo; vẫn 1 phiếu, 1 bảng, 434 giá, 0 mồ côi.
 - Kiểm sâu mới: F01 áp dụng (câu trả lời TEST) → "Đọc lại file" trên bảng đang dùng bị chặn 409 kèm câu hướng dẫn → "Tạo bản chỉnh sửa" v2 → đọc lại v2 (9 giây): 88 giá, giữ câu đã trả lời (0 câu chặn), màn ghi "So với bản đang dùng: 88 giá không đổi"; trong lúc đó v1 vẫn dùng, so giá không đổi, danh sách giá 88 dòng (không lẫn v2) → áp dụng v2: v1 "Đã thay thế", vẫn 88 giá, so giá 2 lựa chọn cùng số tiền. Console sạch.
+
+## Vòng 9 (24/12 05:36 – 06:02) — khôi phục snapshot, nạp lại trên code cuối (đến F107)
+- 18/18 Excel đạt, 38.932 giá; so vòng 8: 0 khác ở mọi file Excel; lệch ô gốc 0, ô thiếu 0; 0 mồ côi. 6 ảnh AI_UNAVAILABLE, 0 giá (vòng 8 kiểm trước khi nạp ảnh nên bảng so ghi 6 dòng "khác" là ảnh, không phải khác thật).
+- F107 trên dữ liệu thật: 24/24 bảng và 24/24 phiếu nhận có giờ tạo thật (không còn "CURRENT_TIMESTAMP"), sắp mới trước đúng.
+- Idempotency F25: hai lần nạp cùng lúc (lần này gộp vào một việc trong hàng đợi; vòng 8 là hai việc — cả hai cách đều ra "trùng") → 1 phiếu, 1 bảng, 1.886 giá; chọn NCC khác → bỏ qua và báo; 0 mồ côi.
+- reader-check trên code cuối: 19 file, 40.549 giá khớp ô gốc, không vấn đề.
+
+| File | Loại | Đường đọc | Vòng 9 | Giá | Lệch ô gốc |
+|---|---|---|---|---|---|
+| F01 | xlsx | Excel, không AI | đạt | 88 | 0 |
+| F02 | xlsx | Excel, không AI | đạt | 1.501 | 0 |
+| F03 | ảnh | AI#2 (AI tắt ở vòng 9) | đúng: chưa đọc được, 0 giá | 0 | – |
+| F04 | ảnh | ảnh, AI tắt | đúng: chưa đọc được, 0 giá | 0 | – |
+| F05 | xlsx | Excel, không AI | đạt | 132 | 0 |
+| F06 | xlsx | Excel, không AI | đạt | 6.739 | 0 |
+| F07 | xlsx | Excel, không AI | đạt | 4.084 | 0 |
+| F08 | xlsx | Excel, không AI | đạt | 4.399 | 0 |
+| F09 | xlsx | Excel, không AI | đạt | 2.164 | 0 |
+| F10 | xlsx | Excel, không AI | đạt | 1.637 | 0 |
+| F11 | xlsx | Excel, không AI | đạt | 1.019 | 0 |
+| F12 | xlsx | Excel, không AI | đạt | 125 | 0 |
+| F13 | xlsx | Excel, không AI | đạt | 580 | 0 |
+| F14 | xlsx | Excel, không AI | đạt | 7.122 | 0 |
+| F15 | ảnh | ảnh, AI tắt | đúng: chưa đọc được, 0 giá | 0 | – |
+| F16 | ảnh | ảnh, AI tắt | đúng: chưa đọc được, 0 giá | 0 | – |
+| F17 | ảnh | ảnh, AI tắt | đúng: chưa đọc được, 0 giá | 0 | – |
+| F18 | ảnh | ảnh, AI tắt | đúng: chưa đọc được, 0 giá | 0 | – |
+| F19 | xlsx | Excel, không AI | đạt | 4.158 | 0 |
+| F20 | xlsx | Excel, không AI | đạt | 120 | 0 |
+| F21 | xlsx | Excel, không AI | đạt | 434 | 0 |
+| F22 | xlsx | AI#1 | không nạp vòng 9 (chỉ qua AI, vòng 1 đạt) | – | – |
+| F23 | xlsx | Excel, không AI | đạt | 2.164 | 0 |
+| F24 | xlsx | Excel, không AI | đạt | 580 | 0 |
+| F25 | xlsx | Excel, không AI | đạt | 1.886 | 0 |
