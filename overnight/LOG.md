@@ -196,3 +196,4 @@
 - F65: thẻ VAT chỉ ra ô có câu VAT gốc. BE flow 206 / guidance 12 / upload 107 / priority 111 + golden; FE tsc sạch, vitest 39/150, build .next-f65; UI kiểm, console/network sạch.
 - 21:50 F66: ô % VAT không giành focus lúc mở trang. FE tsc sạch, vitest 39/151, build .next-f66; UI: mở không focus, bấm chọn thì focus; console/network sạch.
 - F67: AI không còn tự điền mức % VAT mà câu trích không ghi. Test chạy file thật với AI giả (không gọi mạng). BE 206/12/108/111 + golden.
+- 21:55 F68 ghi mở (chưa tái hiện trên file thật).
