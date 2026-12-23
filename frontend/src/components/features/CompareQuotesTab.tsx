@@ -541,7 +541,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                     </div>
                   </div>
                   {isBest && (
-                    <span className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">Tốt nhất</span>
+                    <span className="shrink-0 rounded bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">Tốt nhất</span>
                   )}
                 </div>
                 <div className="mt-2 text-right font-bold tabular-nums">{renderPrice(opt)}</div>
@@ -592,7 +592,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                       <Table.Cell className="text-center font-bold tabular-nums">
                         {opt.is_quotable ? (
                           isBest ? (
-                            <span className="px-2 py-0.5 whitespace-nowrap rounded bg-emerald-600 text-white text-[11px]">
+                            <span className="px-2 py-0.5 whitespace-nowrap rounded bg-emerald-700 text-white text-[11px]">
                               #1 Tốt nhất
                             </span>
                           ) : (

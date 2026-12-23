@@ -66,9 +66,9 @@ export function TopServices({ options, showInternal }: TopServicesProps) {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
       {modes.map((mode) => (
         <section key={mode} aria-label={`Top ${TITLES[mode]}`} className="bg-white rounded-lg border border-slate-200 p-4 text-xs">
-          <h3 className="font-bold text-slate-800">
+          <h2 className="font-bold text-slate-800">
             {TITLES[mode]}: {top[mode].length} dịch vụ rẻ nhất
-          </h3>
+          </h2>
           <ul className="divide-y divide-slate-100">
             {distinctTitles(top[mode]).map(({ group, title }, i) => (
               <Row key={group.key} group={group} rank={i + 1} title={title} showInternal={showInternal} areaOnly={dependsOnArea(group.best, options)} />

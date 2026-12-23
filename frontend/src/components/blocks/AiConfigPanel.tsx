@@ -150,7 +150,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved, keyEditable 
             disabled={switchMutation.isPending}
             onClick={handleSwitch}
             className={`inline-flex h-7 min-w-[4.5rem] shrink-0 items-center justify-center rounded-full px-3 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60 ${
-              aiOn ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+              aiOn ? 'bg-emerald-700 text-white hover:bg-emerald-800' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
             }`}
           >
             {switchMutation.isPending ? '...' : aiOn ? 'BẬT' : 'TẮT'}
