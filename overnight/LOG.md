@@ -173,3 +173,7 @@
 - Sửa nốt 3 việc đã hoãn: F37 (9a25f6f), F42 (cdc093d), F45 (7546802). BE 199/12/106/106 + golden, FE 39/148, tsc sạch, build OK. UI: cửa sổ nạp file khi chưa có Key không còn chọn model/hứa gửi AI. Console 0 lỗi, network 0 lỗi ≥400.
 - Còn lại cần chủ dự án quyết: đổi câu tỷ giá sang "giữ ngoại tệ" có xoá tỷ giá chung hay không. F6 vẫn không tái hiện được.
 - F50 (tỷ giá "giữ ngoại tệ" khi đã có tỷ giá chung): từ chối kèm lý do (a395f48). BE 199/12/106/106 + golden. F6 vẫn không tái hiện được, giữ theo dõi.
+
+## Vòng 11 (23/12 trưa, file thật, AI tắt)
+- F51 (b63fc5b), F52 (f6e1119), F53 (57ec4b0). Quét 1.548 tên dịch vụ và VAT/PPXD theo sheet của 19 file thật, so với ô gốc. F53: một sheet ghi rõ "đã bao gồm VAT" bị đọc thành "chưa gồm" (người dùng sẽ cộng VAT lần nữa). Đọc lại file thật trên DB thử: câu VAT/PPXD tự chốt đúng theo file. BE 199/12/106/108 + golden, reader-check 19 file 40.549 giá qua. Console 0 lỗi, network 0 lỗi ≥400.
+- Bảng "Đại lý thử F42" (file giả) tạo trên DB thử trước khi chủ dự án dặn chỉ dùng file thật; còn ở trạng thái đang dùng trong DB thử.
