@@ -220,3 +220,14 @@ test('dòng đa vùng báo giá được cũng có mã lưu phiếu; dòng khôn
   assert.deepEqual(openOptionRef(ok.option_ref), { serviceCode: base.service_code, region: 'MULTI_ZONE' });
   assert.equal(salesCompareOption({ ...base, is_quotable: false }, scrub).option_ref, null);
 });
+
+test('so sánh/tính giá: cân, kích thước, tên vùng quá lớn bị từ chối thay vì ra "1e+308kg" hay "Infinity"', async () => {
+  for (const [field, value] of [['weight_kg', 1e308], ['length_cm', 1e300], ['country', 'A'.repeat(5000)], ['destination_zip', 'Z'.repeat(200)]]) {
+    const compare = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, [field]: value });
+    assert.equal(compare.status, 400, `compare ${field}`);
+    const simulate = await call('ops1', 'POST', '/api/v1/quotes/simulate', { region: 'USA', [field]: value, weight_kg: field === 'weight_kg' ? value : 2 });
+    assert.equal(simulate.status, 400, `simulate ${field}`);
+  }
+  // Mức thật lớn nhất vẫn nhận
+  assert.notEqual((await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, weight_kg: 100000 })).status, 400);
+});

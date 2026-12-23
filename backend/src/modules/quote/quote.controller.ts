@@ -2,7 +2,7 @@ import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Qu
 import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
 import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength } from 'class-validator';
 import { QuoteService } from './quote.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
@@ -40,6 +40,7 @@ export class SimulateQuoteDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(80)
   region?: string;
 
   @ApiProperty({ required: false })
@@ -50,29 +51,34 @@ export class SimulateQuoteDto {
   @ApiProperty({ example: 2.0 })
   @IsNumber()
   @Min(0.1)
+  @Max(100000)
   weight_kg: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   length_cm?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   width_cm?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   height_cm?: number;
 
   @ApiProperty({ required: false, example: 'BEEF_JERKY' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   commodity_code?: string;
 
   @ApiProperty({ required: false, example: 3 })
@@ -91,6 +97,7 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false, example: '00008' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   destination_zip?: string;
 
   @ApiProperty({ required: false, default: true })
@@ -106,6 +113,7 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false, example: 'USA' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   country?: string;
 
   @ApiProperty({ required: false })
@@ -135,6 +143,7 @@ export class SmartQueryDto {
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(100000)
   weight_kg?: number;
 
   @ApiProperty({ required: false, default: true })
@@ -169,34 +178,40 @@ export class CompareQuotesDto {
   @ApiProperty({ required: false, example: 'Australia' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   country?: string;
 
   @ApiProperty({ example: 5.0 })
   @IsNumber()
   @Min(0.1)
+  @Max(100000)
   weight_kg: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   length_cm?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   width_cm?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsNumber()
   @Min(0.1)
+  @Max(1000)
   height_cm?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   commodity_code?: string;
 
   @ApiProperty({ required: false })
@@ -215,6 +230,7 @@ export class CompareQuotesDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   destination_zip?: string;
 
   @ApiProperty({ required: false, default: true })
