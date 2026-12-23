@@ -182,6 +182,8 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     contextVi: string;
     suggestedOptions: SuggestedOption[];
     isResolvedNow: boolean;
+    /** Câu tự chốt từ file: ghi lại file đã nói gì để màn sửa câu trả lời chọn sẵn đúng đáp án */
+    filePayload?: Record<string, unknown>;
   }> = [];
 
   const todayStr = vnToday();
@@ -241,7 +243,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   const conflictSheets = new Map<string, string>();
   const sheetStats = new Map<
     string,
-    { total: number; unknownFuel: number; unknownVat: number; fuelExcluded: number; vatExcluded: number; carrier: string | null }
+    { total: number; unknownFuel: number; unknownVat: number; fuelExcluded: number; vatExcluded: number; carrier: string | null; fuelSeen: Set<string>; vatSeen: Set<string> }
   >();
   for (const item of items) {
     if (item.currency && item.currency !== 'VND' && item.currency !== 'UNKNOWN') {
@@ -259,7 +261,11 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       fuelExcluded: 0,
       vatExcluded: 0,
       carrier: item.carrierCode || null,
+      fuelSeen: new Set<string>(),
+      vatSeen: new Set<string>(),
     };
+    cur.fuelSeen.add(`${item.fuelStatus}|${item.fuelRatePercent ?? ''}`);
+    cur.vatSeen.add(`${item.vatStatus}|${item.vatRatePercent ?? ''}`);
     cur.total += 1;
     const fuelMissing =
       item.fuelStatus === 'UNKNOWN' ||
@@ -391,6 +397,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         },
       ], previous.get(`SHEET_FUEL:${sheetName}`), onlyFuelRate),
       isResolvedNow: stats.unknownFuel === 0,
+      filePayload: uniformTax(stats.fuelSeen, 'fuel'),
     });
 
     desiredQuestions.push({
@@ -442,6 +449,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         },
       ], previous.get(`SHEET_VAT:${sheetName}`), onlyVatRate),
       isResolvedNow: stats.unknownVat === 0,
+      filePayload: uniformTax(stats.vatSeen, 'vat'),
     });
   }
 
@@ -1046,6 +1054,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     answerRaw: string | null;
     answeredBy: string | null;
     answeredAt: string | null;
+    answerPayloadJson: string | null;
     saveToSkill: number;
     createdAt: string;
   }> = [];
@@ -1080,6 +1089,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         answerRaw: q.isResolvedNow ? 'Đã xác định sẵn từ file gốc' : null,
         answeredBy: q.isResolvedNow ? 'SYSTEM_EXTRACTOR' : null,
         answeredAt: q.isResolvedNow ? nowIso : null,
+        answerPayloadJson: q.isResolvedNow && q.filePayload ? JSON.stringify(q.filePayload) : null,
         saveToSkill: 1,
         createdAt: nowIso,
       });
@@ -1231,4 +1241,13 @@ export function unreadGroupRange(g: { count: number; min: number; max: number; n
   if (numeric > 0) parts.push(g.min === g.max ? `đều là ${g.min.toLocaleString('vi-VN')}` : `từ ${g.min.toLocaleString('vi-VN')} đến ${g.max.toLocaleString('vi-VN')}`);
   if (g.textExample && numeric < g.count) parts.push(`${numeric > 0 ? 'có ô' : ''} ghi bằng chữ, vd. "${g.textExample}"`.trim());
   return parts.join(', ');
+}
+
+/** Cả sheet cùng một trạng thái PPXD/VAT đã rõ (gồm, hoặc chưa gồm có mức %) thì trả về đúng câu trả lời đó; lẫn lộn thì không */
+function uniformTax(seen: Set<string>, key: 'fuel' | 'vat'): Record<string, unknown> | undefined {
+  if (seen.size !== 1) return undefined;
+  const [status, rate] = [...seen][0].split('|');
+  if (status === 'INCLUDED') return { [`${key}_status`]: 'INCLUDED', [`${key}_rate_percent`]: 0 };
+  if (status === 'EXCL' && rate !== '') return { [`${key}_status`]: 'EXCL', [`${key}_rate_percent`]: Number(rate) };
+  return undefined;
 }

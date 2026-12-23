@@ -741,6 +741,8 @@ test('F47: câu VAT hệ thống đã xác định từ file, sửa sang "chưa 
   const questions = await skill.syncAndListClarifications(id);
   const vat = questions.questions.find((x) => x.question_key === 'SHEET_VAT:TEST');
   assert.equal(vat.status, 'ANSWERED');
+  // F42: câu tự chốt từ file mang luôn câu trả lời của file, để màn sửa chọn sẵn đúng đáp án
+  assert.deepEqual(vat.answer_payload, { vat_status: 'EXCL', vat_rate_percent: 8 });
   for (const q of questions.questions.filter((x) => x.status === 'OPEN')) {
     await prisma.clarificationQuestion.update({ where: { id: q.id }, data: { status: 'SKIPPED' } });
   }
