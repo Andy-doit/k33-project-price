@@ -1212,7 +1212,7 @@ test('câu VAT nói đúng cái còn thiếu và gợi ý đáp án lần trư�
 
   const first = await seed('LOG_AU');
   const asked = await vatOf(first, 'LOG_AU');
-  assert.match(asked.question_vi, /chưa gồm VAT nhưng không ghi mức/);
+  assert.match(asked.question_vi, /chưa gồm VAT nhưng không chốt một mức/);
   await answer(first, asked.id, 'VAT_EXCL_10');
 
   const second = await seed('LOG_AU');
@@ -1687,4 +1687,17 @@ test('F34: ảnh gửi lên không ghi loại file (octet-stream) vẫn được
   // khai sai loại: nội dung là PNG dù đuôi .jpg và loại khai image/jpeg
   await dispatcher.parseFileWithMetadata(png, 'anh.jpg', 'image/jpeg', 'X', 'X');
   assert.deepEqual(seen, ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'image/png']);
+});
+
+test('F65: câu VAT "chưa gồm nhưng không chốt mức" chỉ ra ô có câu VAT trong file để người duyệt đọc câu gốc', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({
+    where: { batchId: id },
+    data: { vatStatus: 'EXCL', vatRatePercent: null, footnoteText: 'Ô B9 · Sheet TEST [VAT_SRC:Ô A3 · Sheet TEST]' },
+  });
+  const questions = await skill.syncAndListClarifications(id);
+  const vat = questions.questions.find((x) => x.question_key === 'SHEET_VAT:TEST');
+  assert.equal(vat.status, 'OPEN');
+  assert.match(vat.question_vi, /không chốt một mức/);
+  assert.match(vat.context_vi, /Câu VAT trong file: Ô A3 · Sheet TEST\./);
 });

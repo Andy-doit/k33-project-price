@@ -192,3 +192,5 @@
 - F59 (0778200), F60, F61, F62. BE 202/12/106/110 + golden (trước F61); FE 39/149, tsc sạch. UI .next-f60: câu tự chốt ghi "Theo file: …", câu VAT hai nhánh mở lại.
 - 21:00 F63 (d398c04): ô phí "C$"/"$" đứng riêng giờ được báo là chưa đọc. BE 205/12/106/111 + golden, reader-check qua.
 - F64: bỏ câu thừa cho sheet danh bạ nhân viên (chỉ lô nạp mới).
+- 21:40 Quét 19 file thật: khe/chồng mức cân, giá theo mốc và theo kg tụt/nhảy bất thường → không thấy đọc nhầm (khe mức cân đã được chặn kèm lời giải thích; giá/kg tăng ở mức trên của 2 bảng là đúng như file).
+- F65: thẻ VAT chỉ ra ô có câu VAT gốc. BE flow 206 / guidance 12 / upload 107 / priority 111 + golden; FE tsc sạch, vitest 39/150, build .next-f65; UI kiểm, console/network sạch.

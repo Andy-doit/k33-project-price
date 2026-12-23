@@ -245,7 +245,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
   const conflictSheets = new Map<string, string>();
   const sheetStats = new Map<
     string,
-    { total: number; unknownFuel: number; unknownVat: number; fuelExcluded: number; vatExcluded: number; carrier: string | null; fuelSeen: Set<string>; vatSeen: Set<string> }
+    { total: number; unknownFuel: number; unknownVat: number; fuelExcluded: number; vatExcluded: number; carrier: string | null; fuelSeen: Set<string>; vatSeen: Set<string>; vatSrc: string | null }
   >();
   for (const item of items) {
     if (item.currency && item.currency !== 'VND' && item.currency !== 'UNKNOWN') {
@@ -265,6 +265,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       carrier: item.carrierCode || null,
       fuelSeen: new Set<string>(),
       vatSeen: new Set<string>(),
+      vatSrc: null,
     };
     cur.fuelSeen.add(`${item.fuelStatus}|${item.fuelRatePercent ?? ''}`);
     cur.vatSeen.add(`${item.vatStatus}|${item.vatRatePercent ?? ''}`);
@@ -281,6 +282,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         (item.vatRatePercent === null || item.vatRatePercent === undefined));
     if (vatMissing) cur.unknownVat += 1;
     if (vatMissing && item.vatStatus === 'EXCL') cur.vatExcluded += 1;
+    if (!cur.vatSrc && vatMissing && item.vatStatus === 'EXCL') cur.vatSrc = item.footnoteText?.match(/\[VAT_SRC:([^\]]+)\]/)?.[1]?.trim() || null;
     sheetStats.set(sheet, cur);
   }
 
@@ -411,11 +413,11 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       targetCellOrRef: `${stats.total} dòng`,
       relatedRuleId: null,
       questionVi: onlyVatRate
-        ? `Sheet "${sheetName}": file ghi giá chưa gồm VAT nhưng không ghi mức. Cộng thêm bao nhiêu %?`
+        ? `Sheet "${sheetName}": file ghi giá chưa gồm VAT nhưng không chốt một mức. Cộng thêm bao nhiêu %?`
         : `Sheet "${sheetName}" chưa rõ thuế VAT. Cước này đã gồm VAT hay cộng thêm bao nhiêu %?`,
       contextVi:
         onlyVatRate
-          ? `Có ${stats.unknownVat}/${stats.total} dòng ghi chưa gồm VAT, còn thiếu mức %.`
+          ? `Có ${stats.unknownVat}/${stats.total} dòng ghi chưa gồm VAT, còn thiếu mức %.` + (stats.vatSrc ? ` Câu VAT trong file: ${stats.vatSrc}.` : '')
           : stats.unknownVat > 0
           ? `Có ${stats.unknownVat}/${stats.total} dòng trong sheet đang ở trạng thái VAT = UNKNOWN.`
           : `Tất cả ${stats.total} dòng trong sheet đã xác định VAT.`,

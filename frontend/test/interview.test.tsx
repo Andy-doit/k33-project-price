@@ -146,3 +146,12 @@ describe('câu cần hỏi đại lý', () => {
     expect(screen.queryByText(/Tạo bản chỉnh sửa/)).toBeNull();
   });
 });
+
+describe('câu VAT chỉ ra ô có câu gốc trong file', () => {
+  it('lấy ô từ ngữ cảnh máy chủ ghi; không có thì không hiện gì', async () => {
+    const { taxSourceRef } = await import('@/lib/interview');
+    expect(taxSourceRef('Có 135/135 dòng ghi chưa gồm VAT, còn thiếu mức %. Câu VAT trong file: Ô B58 · Sheet AIR CT-USA.')).toBe('Ô B58 · Sheet AIR CT-USA');
+    expect(taxSourceRef('Có 3/3 dòng trong sheet đang ở trạng thái VAT = UNKNOWN.')).toBeNull();
+    expect(taxSourceRef(null)).toBeNull();
+  });
+});

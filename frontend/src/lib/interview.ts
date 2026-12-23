@@ -45,6 +45,8 @@ const HOLDS = [FUEL_HOLD, VAT_HOLD];
 /** Giá trị "Chưa rõ – hỏi đại lý, giữ khóa" của câu thuế này */
 export const holdValue = (q: Q) => (q.question_key.startsWith('SHEET_FUEL:') ? FUEL_HOLD : VAT_HOLD);
 const ASK_SUPPLIER = 'ASK_SUPPLIER';
+/** Ô có câu VAT/PPXD gốc mà máy chủ ghi trong ngữ cảnh câu hỏi ("Câu VAT trong file: Ô B58 · Sheet X.") */
+export const taxSourceRef = (context?: string | null) => context?.match(/Câu (?:VAT|PPXD) trong file: ([^.]+)\./)?.[1]?.trim() ?? null;
 
 export const kindOf = (q: Pick<Q, 'question_key'>): StepKind =>
   TAX.test(q.question_key) ? 'tax' : RULE.test(q.question_key) ? 'rule' : 'card';

@@ -16,6 +16,7 @@ import {
   type Interview,
   type SheetStep,
   holdValue,
+  taxSourceRef,
 } from '@/lib/interview';
 import type { ClarificationQuestionItem, RuleAnswer, SheetRulesView, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
@@ -267,12 +268,14 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
   const name = fuel ? 'Phụ phí xăng dầu (PPXD)' : 'VAT';
   // Máy chủ cũ chưa có lựa chọn giữ khóa cho VAT thì không hiện
   const canHold = q.suggested_options.some((o) => o.value === holdValue(q));
+  const source = taxSourceRef(q.context_vi);
   const rate = Number((choice.rate ?? '').replace(',', '.'));
   const badRate = choice.mode === 'EXCL' && (choice.rate ?? '').trim() !== '' && !(rate >= 0 && rate <= 100);
   return (
     <div className="space-y-1.5">
       <p className="font-medium text-slate-900">{name}</p>
       <p className="text-xs text-slate-600">{q.question_vi}</p>
+      {source && <p className="text-xs text-slate-600">Câu gốc trong file: {source}</p>}
       {/* Cùng kiểu radio với các câu khác của sheet: thấy hết lựa chọn, không phải mở dropdown */}
       <div role="radiogroup" aria-label={`${name} sheet ${q.target_sheet}`} className="flex flex-col gap-1.5">
         {([
