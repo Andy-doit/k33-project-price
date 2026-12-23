@@ -106,8 +106,9 @@ export class QuoteShareService {
   }
 
   async revoke(id: string, username: string): Promise<ShareView> {
-    const row = await this.prisma.quoteShare.update({ where: { id }, data: { revokedAt: new Date(), revokedBy: username } });
-    return shareView(row);
+    // Đã thu hồi rồi thì giữ nguyên người và giờ thu hồi lần đầu
+    await this.prisma.quoteShare.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date(), revokedBy: username } });
+    return shareView(await this.find(id));
   }
 
   /** Mở link: trả mã phiếu nếu link còn dùng được, và đếm lượt mở. Không phân biệt sai/hết hạn/thu hồi để không lộ gì. */

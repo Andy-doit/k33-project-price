@@ -148,3 +148,17 @@ test('phiếu nháp hoặc bị chặn gửi khách thì không tạo được l
   assert.equal(blocked.status, 400);
   assert.match(blocked.body.message, /tạm khóa/);
 });
+
+test('thu hồi lại một link đã thu hồi: giữ người và giờ thu hồi lần đầu', async () => {
+  await prisma.quoteSnapshot.update({ where: { snapshotCode: code }, data: { isQuotable: 1 } });
+  const share = await call('quantri', 'POST', `/api/v1/quotes/snapshots/${code}/shares`);
+  assert.equal((await call('quantri', 'POST', `/api/v1/quotes/shares/${share.body.id}/revoke`)).status, 201);
+  const first = await prisma.quoteShare.findUnique({ where: { id: share.body.id } });
+  await new Promise((r) => setTimeout(r, 20));
+  const again = await call('quantri', 'POST', `/api/v1/quotes/shares/${share.body.id}/revoke`);
+  assert.equal(again.status, 201);
+  assert.equal(again.body.revoked, true);
+  const after = await prisma.quoteShare.findUnique({ where: { id: share.body.id } });
+  assert.equal(after.revokedAt.getTime(), first.revokedAt.getTime());
+  assert.equal(after.revokedBy, first.revokedBy);
+});
