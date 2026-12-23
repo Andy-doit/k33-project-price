@@ -359,3 +359,16 @@ test('F60: câu máy tự chốt từ file ghi rõ giá trị đã chốt để 
   );
 });
 
+test('F62: thẻ "thiếu đơn vị tiền tệ" ghi số của chính sheet, không dùng ví dụ cố định của file khác', () => {
+  const { RateTableValidator } = dist('modules/parser/validators/rate-table.validator');
+  const item = (cell, rate, row) => ({
+    sheetName: 'SEA CANADA', serviceCode: 'C_I', destZone: 'Vancouver', weightFrom: 100, weightTo: 299, baseRate: rate,
+    rateUnit: 'PER_KG', rowIndex: row, cellAddress: cell, currency: 'UNKNOWN',
+  });
+  const items = [item('I12', 77000, 12), item('J12', 71500, 12)];
+  const { findings } = new RateTableValidator().validateWorkbook({ items, specialCellMarkers: [], sheetCatalog: [], surcharges: [], countryZones: [], fixedFxHints: [] });
+  const f = findings.find((x) => x.code === 'MISSING_CURRENCY');
+  assert.ok(f);
+  assert.doesNotMatch(f.detailVi, /260\.\.4090/);
+  assert.match(f.detailVi, /71\.500–77\.000/);
+});

@@ -316,13 +316,17 @@ export class RateTableValidator {
     }
 
     // Missing currency on extracted rates (e.g. SEA US PHÍ GIAO NỘI ĐỊA US 260..4090)
-    const unknownCurBySheet = new Map<string, { count: number; sampleCell: string }>();
+    const unknownCurBySheet = new Map<string, { count: number; sampleCell: string; min: number; max: number }>();
     const truncVatSheets = new Set<string>();
     for (const item of wb.items) {
       if (item.currency === 'UNKNOWN') {
         const cur = unknownCurBySheet.get(item.sheetName);
-        if (!cur) unknownCurBySheet.set(item.sheetName, { count: 1, sampleCell: item.cellAddress });
-        else cur.count += 1;
+        if (!cur) unknownCurBySheet.set(item.sheetName, { count: 1, sampleCell: item.cellAddress, min: item.baseRate, max: item.baseRate });
+        else {
+          cur.count += 1;
+          cur.min = Math.min(cur.min, item.baseRate);
+          cur.max = Math.max(cur.max, item.baseRate);
+        }
       }
       if (item.vatCondition === 'TRUNCATED_NEU_LAY' && !truncVatSheets.has(item.sheetName)) {
         truncVatSheets.add(item.sheetName);
@@ -332,7 +336,7 @@ export class RateTableValidator {
           sheetName: item.sheetName,
           cellAddress: item.vatSource || 'Footer',
           titleVi: `Câu VAT bị cụt tại "${item.sheetName}" ("...nếu lấy")`,
-          detailVi: `Ghi chú VAT kết thúc ở "...chưa bao gồm VAT (8%) nếu lấy" chưa rõ điều kiện phía sau (VD: xuất hóa đơn VAT hay hoàn thuế). Tạm giữ EXCL 8% kèm giả định.`,
+          detailVi: `Ghi chú VAT kết thúc ở "...chưa bao gồm VAT (8%) nếu lấy" chưa rõ điều kiện phía sau (VD: xuất hóa đơn VAT hay hoàn thuế). Mức % nào file không ghi thì hỏi lúc duyệt, không tự gán.`,
         });
       }
     }
@@ -343,7 +347,8 @@ export class RateTableValidator {
         sheetName,
         cellAddress: info.sampleCell,
         titleVi: `${info.count} mức giá thiếu đơn vị tiền tệ tại ${sheetName}`,
-        detailVi: `Bảng phụ nội địa/trucking (${info.sampleCell}...) chỉ ghi số (260..4090) không ghi USD hay VND. Hệ thống gán UNKNOWN để chặn báo nhầm thành VND.`,
+        // Ghi đúng số của chính sheet này, không dùng ví dụ của file khác
+        detailVi: `Các ô giá (từ ${info.sampleCell}) chỉ ghi số (${info.min === info.max ? info.min.toLocaleString('vi-VN') : `${info.min.toLocaleString('vi-VN')}–${info.max.toLocaleString('vi-VN')}`}), không ghi tiền gì. Hệ thống chưa gán đơn vị để không báo nhầm; chọn đơn vị tiền khi trả lời câu của sheet.`,
       });
     }
 
