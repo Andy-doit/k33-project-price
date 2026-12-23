@@ -1252,6 +1252,12 @@ test('tỷ giá nhập ở file này thì file khác không hỏi lại', async 
   assert.equal((await fxOf(second)).status, 'OPEN');
   await skill.answerClarification(first, asked.id, { payload: { rates: { NZD: 15000 } }, editor_name: 'QA' });
   assert.equal((await fxOf(second)).status, 'ANSWERED');
+  // Tỷ giá đã có trong cấu hình chung: không cho chọn 'giữ ngoại tệ, khóa' (bảng vẫn quy đổi), và không tự xoá tỷ giá chung
+  await assert.rejects(
+    () => skill.answerClarification(first, asked.id, { selected_option_value: 'FX_KEEP_FOREIGN', editor_name: 'QA' }),
+    /cấu hình chung/,
+  );
+  assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'NZD' } })).isActive, 1);
 });
 
 // ---------- Khoản "duyệt khi cần" ----------

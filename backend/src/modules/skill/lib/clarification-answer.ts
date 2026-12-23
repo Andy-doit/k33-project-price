@@ -120,6 +120,17 @@ export async function answerClarification(ctx: SkillContext,
     payload = matched.payload;
     answerDisplay = matched.label;
     fromOption = true;
+    if (question.questionKey === 'BATCH_FOREIGN_CURRENCY' && matched.value === 'FX_KEEP_FOREIGN') {
+      // Tỷ giá là cấu hình chung cho mọi đại lý: đã có thì bảng này vẫn quy đổi theo nó, không thể "giữ khóa" riêng.
+      // Không tự xoá tỷ giá chung (sẽ đổi giá của đại lý khác); nói rõ để người dùng sửa ở chỗ cấu hình tỷ giá
+      const currencies = (question.targetCellOrRef || '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+      const set = await ctx.prisma.fxRateConfig.findMany({ where: { currency: { in: currencies }, isActive: 1 }, select: { currency: true } });
+      if (set.length > 0) {
+        throw new BadRequestException(
+          `Tỷ giá ${set.map((r) => r.currency).join(', ')} đã có trong cấu hình chung (dùng cho mọi đại lý), nên bảng này vẫn quy đổi theo tỷ giá đó, không khóa riêng được. Muốn đổi tỷ giá thì sửa ở phần cấu hình tỷ giá.`,
+        );
+      }
+    }
   } else if (dto.payload && typeof dto.payload === 'object') {
     // Câu AI hỏi chỉ áp theo lựa chọn có sẵn (số đã kiểm), không nhận dữ liệu tự gửi
     if (aiAudit) throw new BadRequestException('Hãy chọn một trong các đáp án có sẵn, hoặc trả lời bằng lời.');
