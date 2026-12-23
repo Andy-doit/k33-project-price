@@ -10,6 +10,7 @@ import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableS
 import { formatFuelStatus, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
+import { csvCell } from '@/lib/csv';
 
 const PAGE_SIZE = 100;
 
@@ -82,7 +83,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
       'Ghi chú',
       'Vị trí trong file',
     ];
-    const lines = [header.join(',')];
+    const lines = [header.map(csvCell).join(',')];
     for (const r of filteredRates) {
       const allin = r.unit_allin ?? null;
       const sell = allin === null ? '' : String(Math.round(allin * (1 + exportMarkup / 100) * 100) / 100);
@@ -100,7 +101,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
         r.currency || 'VND',
         allin === null ? `Tạm khóa: ${r.allin_lock_reason || 'chưa đủ thông tin'}` : 'Chưa gồm phí cố định theo lô (nếu có)',
         `${r.provenance?.sheet_name || ''} (${r.provenance?.cell_address || ''})`,
-      ].map((c) => `"${String(c).replace(/"/g, '""')}"`);
+      ].map(csvCell);
       lines.push(cells.join(','));
     }
 
