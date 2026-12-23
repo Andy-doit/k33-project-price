@@ -1,6 +1,7 @@
 // Chọn model khi nạp file: đo token/chi phí, chạy thử không ghi đè, model lạ bị từ chối.
 // Chạy trên bản build (dist), SQLite tạm; mọi lời gọi OpenAI đều bị chặn và trả lời giả.
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -47,9 +48,11 @@ before(async () => {
   await prisma.$connect();
   gateway = new AiGatewayService();
   intake = new IntakeService(prisma, new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway), new SkillService(prisma, gateway), new GuidanceService(prisma, gateway));
-  const tn = path.resolve(root, '../tn');
-  file = fs.readdirSync(tn).find((n) => n.startsWith('KANGO') && n.endsWith('.xlsx'));
-  bytes = fs.readFileSync(path.join(tn, file));
+  if (HAS_REAL_FILES) {
+    const tn = path.resolve(root, '../tn');
+    file = fs.readdirSync(tn).find((n) => n.startsWith('KANGO') && n.endsWith('.xlsx'));
+    bytes = fs.readFileSync(path.join(tn, file));
+  }
 });
 after(async () => {
   global.fetch = realFetch;
@@ -65,13 +68,13 @@ test('chi phí tính theo giá model; không có số token hay bảng giá thì
   assert.equal(estimateCostUsd({ ...usage, inputTokens: 0, outputTokens: 0, model: 'gpt-6-luna' }), null);
 });
 
-test('model ngoài danh sách bị từ chối, không gọi AI, không lưu bảng giá', async () => {
+test('model ngoài danh sách bị từ chối, không gọi AI, không lưu bảng giá', needsRealFiles, async () => {
   await assert.rejects(intake.processUpload(bytes, file, mime, undefined, 'gpt-bia'), /không nằm trong danh sách/);
   assert.equal(sent.length, 0);
   assert.equal(await prisma.candidateBatch.count(), 0);
 });
 
-test('nạp bằng model được chọn: đúng model, có token và chi phí; AI mặc định không đổi', async () => {
+test('nạp bằng model được chọn: đúng model, có token và chi phí; AI mặc định không đổi', needsRealFiles, async () => {
   const result = await intake.processUpload(bytes, file, mime, undefined, 'gpt-6.1-terra');
   assert(sent.length > 0 && sent.every((m) => m === 'gpt-6.1-terra'));
   assert.equal(result.aiRun.applied, true);
@@ -81,7 +84,7 @@ test('nạp bằng model được chọn: đúng model, có token và chi phí; 
   assert.equal(gateway.getStatus().provider, 'gemini');
 });
 
-test('nạp lại cùng file bằng model khác chỉ chạy thử: bảng giá và dòng đã sửa giữ nguyên', async () => {
+test('nạp lại cùng file bằng model khác chỉ chạy thử: bảng giá và dòng đã sửa giữ nguyên', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst();
   const item = await prisma.candidateItem.findFirst({ where: { batchId: batch.id } });
   await prisma.candidateItem.update({ where: { id: item.id }, data: { baseRate: 12345 } });
@@ -97,7 +100,7 @@ test('nạp lại cùng file bằng model khác chỉ chạy thử: bảng giá 
   assert.deepEqual(await prisma.candidateBatch.findFirst(), batch);
 });
 
-test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả có sẵn, không gọi AI lần nữa', async () => {
+test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả có sẵn, không gọi AI lần nữa', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst();
   sent.length = 0;
 
@@ -109,7 +112,7 @@ test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả 
   assert.equal(await prisma.candidateBatch.count(), 1);
 });
 
-test('F44: nạp lại file mà bảng cũ đã được thay bằng bản chỉnh sửa: mở bản mới nhất của đúng file đó', async () => {
+test('F44: nạp lại file mà bảng cũ đã được thay bằng bản chỉnh sửa: mở bản mới nhất của đúng file đó', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst();
   const receipt = await prisma.sourceReceipt.findUnique({ where: { id: batch.receiptId } });
   const { id: _r, receiptCode: _c, ...receiptRest } = receipt;

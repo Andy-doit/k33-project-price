@@ -1,0 +1,117 @@
+# Đưa bản mới lên VPS sau khi CI trên main xanh (hoặc bấm tay "Run workflow").
+# Build ở GitHub, VPS chỉ nhận bản đã build rồi chạy deploy/remote-deploy.sh:
+# sao lưu DB → cập nhật DB → chuyển bản → kiểm tra sức khoẻ → lỗi thì tự quay về bản trước.
+#
+# Chưa cấu hình thì workflow tự bỏ qua. Cần (Settings → Environments → production):
+#   vars:    DEPLOY_ENABLED=true, APP_URL=https://<tên-miền>
+#   secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#   tuỳ chọn: secret SITE_PASSWORD, var DEPLOY_PORT (mặc định 22), var APP_DIR (mặc định /srv/k33)
+# Chi tiết: docs/CICD.md
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Production
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      APP_DIR: ${{ vars.APP_DIR || '/srv/k33' }}
+    steps:
+      - name: Kiểm cấu hình
+        id: cfg
+        run: |
+          if [ "${{ vars.DEPLOY_ENABLED }}" != "true" ]; then
+            echo "::notice::Chưa bật deploy (biến DEPLOY_ENABLED của môi trường production). Bỏ qua."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.cfg.outputs.enabled == 'true'
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-node@v5
+        if: steps.cfg.outputs.enabled == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Build backend
+        if: steps.cfg.outputs.enabled == 'true'
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npx prisma generate
+          npm run build
+
+      - name: Build frontend
+        if: steps.cfg.outputs.enabled == 'true'
+        working-directory: frontend
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Đóng gói
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          tar -czf release.tgz \
+            --exclude='frontend/.next/cache' \
+            .nvmrc ecosystem.config.js deploy \
+            backend/dist backend/prisma backend/scripts backend/package.json backend/package-lock.json \
+            frontend/.next frontend/public frontend/next.config.mjs frontend/package.json frontend/package-lock.json
+          ls -lh release.tgz
+
+      - name: Chuẩn bị SSH
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+      - name: Gửi lên VPS và chuyển bản
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ vars.DEPLOY_PORT || '22' }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          # Mỗi lần deploy một thư mục riêng (giờ + commit): chạy lại cùng commit không đụng bản đang chạy
+          NAME="$(date -u +%Y%m%d-%H%M%S)-${SHA:0:7}"
+          REL="$APP_DIR/releases/$NAME"
+          scp -i ~/.ssh/deploy_key -P "$PORT" -o StrictHostKeyChecking=yes -o BatchMode=yes release.tgz "$DEPLOY_USER@$HOST:$REL.tgz"
+          $SSH "$DEPLOY_USER@$HOST" "set -e; mkdir -p '$REL'; tar -xzf '$REL.tgz' -C '$REL'; rm -f '$REL.tgz'; APP_DIR='$APP_DIR' bash '$REL/deploy/remote-deploy.sh' '$NAME'"
+
+      - name: Dọn khoá
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

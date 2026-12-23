@@ -1,5 +1,6 @@
 // Đợt 0: số chưa ai kiểm không được đi vào báo giá. Dùng SQLite tạm, không đụng dữ liệu thật.
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -75,18 +76,18 @@ function parseSample(prefix) {
   return parsed.get(prefix);
 }
 for (const prefix of ['MKLOG', 'KANGO', 'SPT', 'PARCEL']) {
-  test(`0.1 ${prefix}: bộ đọc không tự duyệt quy tắc nào`, () => {
+  test(`0.1 ${prefix}: bộ đọc không tự duyệt quy tắc nào`, needsRealFiles, () => {
     const rules = parseSample(prefix).surcharges;
     assert(rules.length > 0);
     assert(rules.every((r) => [undefined, 'NEED_REVIEW', 'HOLD'].includes(r.ruleStatusOverride)));
   });
 }
-test('0.2 MKLOG: phí quá khổ lấy đúng tiền và bị giữ lại', () => {
+test('0.2 MKLOG: phí quá khổ lấy đúng tiền và bị giữ lại', needsRealFiles, () => {
   const rule = parseSample('MKLOG').surcharges.find((r) => /THCN\s*1\s*:\s*800\.000/.test((r.notes || '').normalize('NFC')));
   assert.equal(rule.surchargeAmount, 800000);
   assert.equal(rule.ruleStatusOverride, 'NEED_REVIEW');
 });
-test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', () => {
+test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', needsRealFiles, () => {
   const rules = parseSample('MKLOG').surcharges;
   for (const [pattern, unit] of [[/^30\.000\/ Kg/, 'PER_KG'], [/^10\.000\/1kg/, 'PER_KG'], [/^50\.000\/ Cái/, 'PER_ITEM']]) {
     const found = rules.filter((r) => pattern.test(r.notes || ''));
@@ -94,7 +95,7 @@ test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', (
     assert(found.every((r) => r.surchargeUnit === unit), String(pattern));
   }
 });
-test('0.2 SPT: "237.717/đơn hàng hoặc 3.862/kg" không gán /kg cho số đầu', () => {
+test('0.2 SPT: "237.717/đơn hàng hoặc 3.862/kg" không gán /kg cho số đầu', needsRealFiles, () => {
   const rule = parseSample('SPT').surcharges.find((r) => /237\.717/.test(r.notes || ''));
   assert.equal(rule.surchargeUnit, 'PER_SHIPMENT');
   assert.equal(rule.ruleStatusOverride, 'NEED_REVIEW');
@@ -304,7 +305,7 @@ test('file không có dòng giá nào thì báo rõ, không tạo bảng giá r�
   );
   assert.equal(await prisma.candidateBatch.count(), batches);
 });
-test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏi, duyệt thẳng bị chặn', async () => {
+test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏi, duyệt thẳng bị chặn', needsRealFiles, async () => {
   const tn = path.resolve(root, '../tn');
   const buffer = fs.readFileSync(path.join(tn, 'MKLOG.xlsx'));
   const result = await intakeService().processUpload(buffer, 'MKLOG.xlsx', XLSX);
@@ -340,7 +341,7 @@ test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏ
   assert(done.questions.every((q) => q.chosen_value === pick(q)), 'nhớ lựa chọn để hiện lại');
   assert.notEqual(after.sheets.find((s) => s.sheet === second.sheet).status, 'DONE');
 });
-test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của KANGO', () => {
+test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của KANGO', needsRealFiles, () => {
   const spt = parseSample('SPT').unreadCells.find((u) => u.sheetName === 'UPS - Duoi 21kg');
   assert(spt.sample.some((c) => c.cellAddress === 'B12'));
   const kango = parseSample('KANGO').unreadCells;
@@ -474,7 +475,7 @@ test('tên đại lý gần giống đại lý đã có bị hỏi lại', async
   }
 });
 
-test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng ô đó; payload tự gửi không xóa được gì', async () => {
+test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng ô đó; payload tự gửi không xóa được gì', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst({
     where: { batchStatus: 'PENDING_REVIEW', items: { some: { sourceSheetName: 'UPS', sourceCellAddress: 'R47' } } },
   });
@@ -491,7 +492,7 @@ test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng �
   assert.equal(await count(), before - 1);
 });
 
-test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa rõ của sheet đó, có ghi vết; payload tự gửi không đổi được gì', async () => {
+test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa rõ của sheet đó, có ghi vết; payload tự gửi không đổi được gì', needsRealFiles, async () => {
   const question = await prisma.clarificationQuestion.findFirst({
     where: { questionKey: { startsWith: 'VAL:MISSING_CURRENCY:SEA US:' }, status: 'OPEN' },
   });
@@ -518,7 +519,7 @@ test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa r
   assert.equal(await prisma.candidateEditLog.count({ where: { batchId: question.batchId, fieldName: 'currency', newValue: 'USD' } }), unknown);
 });
 
-test('hệ số DIM chưa ghi trong file: có câu hỏi riêng cho từng sheet; chọn 5500 chỉ đổi dòng của sheet đó, có ghi vết; không chọn 5000 thì không đổi gì', async () => {
+test('hệ số DIM chưa ghi trong file: có câu hỏi riêng cho từng sheet; chọn 5500 chỉ đổi dòng của sheet đó, có ghi vết; không chọn 5000 thì không đổi gì', needsRealFiles, async () => {
   const question = await prisma.clarificationQuestion.findFirst({
     where: { questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:UPS:' }, status: 'OPEN' },
   });
@@ -578,7 +579,7 @@ test('câu gõ tay: xem trước không ghi gì; ghi dùng đúng cách hiểu �
   assert(!rows.some((r) => r.fuelStatus === 'INCLUDED' && r.fuelRatePercent === 0 && !before.includes(r.id)), 'không dùng câu trả lời thứ hai của AI');
 });
 
-test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu mỗi sheet của MKLOG), kèm nguồn ô', async () => {
+test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu mỗi sheet của MKLOG), kèm nguồn ô', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst({
     where: { items: { some: { sourceSheetName: 'UPS', sourceCellAddress: 'I7' } } },
   });
@@ -940,7 +941,7 @@ test('phụ phí theo kiện: nhân đúng số kiện; không nhập thì tính
   assert(!three.assumptions.some((a) => a.code === 'PACKAGE_COUNT_ASSUMED'));
 });
 
-test('danh sách phải duyệt do code lập: AI trả lời khác nhau vẫn ra cùng danh sách, thứ chỉ AI thấy không chặn', async () => {
+test('danh sách phải duyệt do code lập: AI trả lời khác nhau vẫn ra cùng danh sách, thứ chỉ AI thấy không chặn', needsRealFiles, async () => {
   const dispatch = (aiRules) => {
     const gateway = {
       isConfigured: () => true,
@@ -1635,7 +1636,7 @@ test('file Excel giải nén quá lớn hoặc quá nhiều mục ("bom nén") b
   many.addFile('xl/workbook.xml', Buffer.from('<workbook/>'));
   for (let i = 0; i < 10_001; i += 1) many.addFile(`x/${i}.xml`, Buffer.from('a'));
   assert.equal(workbookTooLarge(many.toBuffer()), true);
-  for (const f of fs.readdirSync(path.join(root, '../tn')).filter((n) => n.endsWith('.xlsx'))) {
+  for (const f of HAS_REAL_FILES ? fs.readdirSync(path.join(root, '../tn')).filter((n) => n.endsWith('.xlsx')) : []) {
     assert.equal(workbookTooLarge(fs.readFileSync(path.join(root, '../tn', f))), false, `file thật không bị chặn: ${f}`);
   }
 });

@@ -1,4 +1,5 @@
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -156,7 +157,7 @@ for (const status of ['MISSING_KEY', 'AUTH_ERROR', 'QUOTA_EXCEEDED', 'TIMEOUT', 
     }
   });
 }
-test('DHL real workbook regression: 640 rates, 8 fees, 234 zones, unknown fuel/VAT', () => {
+test('DHL real workbook regression: 640 rates, 8 fees, 234 zones, unknown fuel/VAT', needsRealFiles, () => {
   const tn = path.resolve(root, '../tn');
   const filename = fs.readdirSync(tn).find((n) => n.startsWith('SPT_BGDL_') && !n.includes('CHUYENTUYEN'));
   const w = new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, filename)), 'SPT EXPRESS', 'SPT');

@@ -1,6 +1,7 @@
 // Ngày hiệu lực chỉ tự nhận từ sheet cước; duyệt hàng loạt không duyệt lặng lẽ khoản thiếu dữ liệu.
 // Chạy trên bản build (dist), SQLite tạm, không gọi mạng ngoài.
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -40,14 +41,14 @@ const parse = (prefix) => {
   return new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, file)), prefix, prefix);
 };
 
-test('ngày ở sheet vùng xa không được tự nhận làm ngày hiệu lực bảng giá', () => {
+test('ngày ở sheet vùng xa không được tự nhận làm ngày hiệu lực bảng giá', needsRealFiles, () => {
   const result = parse('PARCEL');
   assert.notEqual(result.effectiveFromHint, '2025-06-01');
   assert.equal(result.effectiveFromHint, undefined);
   assert.match(result.effectiveNote, /June 1, 2025/);
 });
 
-test('các sheet cước ghi khác ngày nhau thì không tự chọn, nêu đủ để người nhập quyết', () => {
+test('các sheet cước ghi khác ngày nhau thì không tự chọn, nêu đủ để người nhập quyết', needsRealFiles, () => {
   const result = parse('SPT');
   assert.equal(result.effectiveFromHint, undefined);
   for (const date of ['12/10', '19/10', '07/09/2026']) assert(result.effectiveNote.includes(date), date);

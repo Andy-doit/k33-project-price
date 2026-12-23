@@ -1,6 +1,7 @@
 // Đi hết đường: HTTP tải skill -> bật -> upload file giá -> AI (giả) nhận đúng skill -> bảng ghi lại đã tham khảo.
 // Chạy trên bản build (dist), SQLite tạm, không gọi mạng ngoài.
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -82,7 +83,7 @@ test('HTTP: đầu vào sai bị từ chối, danh sách nhà cung cấp không 
   assert(partners.body.some((p) => p.id === 'KANGO'));
 });
 
-test('skill tải qua HTTP được gửi đúng cho file của nhà cung cấp đó và được ghi lại', async () => {
+test('skill tải qua HTTP được gửi đúng cho file của nhà cung cấp đó và được ghi lại', needsRealFiles, async () => {
   const made = await call('POST', '', { title: 'KANGO', scope: 'PARTNER', partner_name: 'KANGO LOGISTICS', content: 'DẤU-HIỆU-KANGO' });
   assert.equal(made.status, 201);
   const other = await call('POST', '', { title: 'MK', scope: 'PARTNER', partner_name: 'MKLOG', content: 'DẤU-HIỆU-MKLOG' });
