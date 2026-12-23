@@ -59,3 +59,12 @@
 - Đêm nay đã làm (mặc định an toàn): bản sửa tự dùng tới 14/01; tới 15/01 bảng hẹn thay nó. Màn kích hoạt ghi rõ "Bảng này dùng tới 14/01/2027 vì đã có bảng cùng dịch vụ hẹn dùng từ 15/01/2027". Khi áp dụng mà chọn "giữ bảng cũ" thì không gắn ngày.
 - Cần anh/chị xác nhận: có trường hợp nào muốn bản sửa dùng tiếp sau ngày hẹn (khi đó phải huỷ hẹn bảng kia — app chưa có nút huỷ hẹn) không? Nếu có, cần thêm nút "huỷ hẹn" (việc mới, chưa làm).
 - Chưa xử lý: hai bảng cùng dịch vụ hẹn **đúng cùng một ngày** — vẫn có thể cùng dùng (rất hiếm).
+
+### N5. Cân nặng viết "1.200" (F97, F98)
+- Tình huống: tiếng Việt "1.200 kg" là một nghìn hai trăm, nhưng nhiều người (và máy) viết "1.2" là một phẩy hai. Trước đây app đọc "1.200" thành 1,2 kg — báo giá thấp nghìn lần.
+- Đêm nay đã làm (mặc định an toàn, không đoán): ô cân ở So sánh giá, Tính giá nhanh và cổng khách không nhận dạng "1.200 / 12.500"; báo ngay "số nghìn viết liền (1200), số lẻ dùng dấu phẩy (30,5)". Câu tìm nhanh có "1.200kg" thì không lấy cân, tóm tắt ghi rõ. "1200", "1,2", "2.5", "30,5" vẫn đọc như cũ.
+- Cần xác nhận: có muốn app hiểu luôn "1.200" là 1200 kg (theo kiểu Việt) thay vì bắt gõ lại không? Em đề xuất giữ như đêm nay: một câu nhắc rẻ hơn một báo giá sai.
+
+### N6. Câu tìm nhanh không có cân thì app tự lấy 2 kg (D11, chưa sửa)
+- Hiện tại: tóm tắt có ghi "(Cân: 2 kg)" nên không im lặng, nhưng vẫn là một số tự đặt.
+- Đề xuất: không tính giá khi chưa có cân, hỏi lại. Đổi hành vi màn Tính giá nhanh nên để anh/chị quyết.
