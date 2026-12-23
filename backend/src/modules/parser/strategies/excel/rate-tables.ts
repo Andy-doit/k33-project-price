@@ -43,121 +43,7 @@ export function extractRateTablesFromSheet(
 
   // Pre-scan sheet-level currency, VAT %, min weight, and fuel flags before row extraction
   const sNameUpper = sName.toUpperCase();
-  let sheetHasFuelIncluded = false;
-  let sheetHasFuelExcl = false;
-  let sheetFuelSource: string | null = null;
-  let sheetVatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN' = 'UNKNOWN';
-  let sheetVatRatePercent: number | null = null;
-  let sheetVatCondition: string | null = null;
-  let sheetVatSource: string | null = null;
-  let sheetVatBelow21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
-  let sheetVatAbove21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
-  let sheetMinBillableWeight: number | null = null;
-  let sheetCurrency = detectCurrencyToken(sNameUpper) || 'VND';
-  let topBannerText = sName;
-
-  for (const rNum of sortedRows) {
-    for (const c in grid[rNum]) {
-      // Chữ có dấu rời ("a" + dấu ngã riêng) nhìn giống hệt chữ liền nhưng không khớp mẫu: chuẩn hoá trước khi đọc ghi chú
-      const rawTxt = (grid[rNum][c]?.val || '').trim().normalize('NFC');
-      const cellRef = grid[rNum][c]?.ref || `R${rNum}C${c}`;
-      const txt = rawTxt.toUpperCase();
-      if (rNum <= 10 && txt) {
-        topBannerText += ` ${txt}`;
-        const detectedCur = detectCurrencyToken(txt);
-        if (detectedCur && detectedCur !== 'VND') {
-          sheetCurrency = detectedCur;
-        }
-      }
-      const minWMatch = rawTxt.match(
-        /\b(?:MIN|TỐI\s*THIỂU)\s*(\d+(?:[.,]\d+)?)\s*KG\b/i,
-      );
-      if (minWMatch && rNum <= 15) {
-        const parsedMin = parseFloat(minWMatch[1].replace(',', '.'));
-        if (parsedMin > 0 && parsedMin <= 10000) {
-          sheetMinBillableWeight = parsedMin;
-        }
-      }
-      // Inspect clause by clause (avoid splitting inside decimal weights like "0.5 kg", split ", CHƯA BAO GỒM..." like MKLOG AIR ÚC N38)
-      const clauses = txt
-        .split(/(?<!\d)\.(?!\d)|[\n;]+|(?=\bGIÁ\s+CHƯA\b)|,\s*(?=CHƯA\b|ĐÃ\b)|\s+[-–]\s+(?=CHƯA\b|ĐÃ\b)/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const cl of clauses) {
-        // Câu nói về một khoản phí riêng ("Phí biến động chưa bao gồm PPXD và VAT", "Áp dụng phí Hải quan… (chưa bao gồm VAT)")
-        // là VAT/PPXD của khoản phí đó, không phải của cả bảng giá; câu về chính phụ phí xăng dầu thì vẫn đọc
-        const lead = cl.replace(/^[-–•*+\s]+/, '');
-        if (
-          /^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ(?![\p{L}])/u.test(lead) &&
-          !/^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ\s*(?:XĂNG|NHIÊN\s*LIỆU|FUEL)/u.test(lead) &&
-          !/BẢNG\s*GIÁ|GIÁ\s*CƯỚC|(?<![\p{L}])CƯỚC(?![\p{L}])/u.test(cl)
-        ) {
-          continue;
-        }
-        // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
-        const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
-        if (
-          !/CHƯA\s*(?:BAO\s*)?GỒM/.test(cl) &&
-          !isCommodityBundleClause &&
-          (cl.includes('ĐÃ BAO GỒM PHỤ PHÍ XĂNG DẦU') ||
-            cl.includes('ĐÃ BAO GỒM PPXD') ||
-            cl.includes('ĐÃ GỒM PPXD') ||
-            /ĐÃ\s*(?:BAO\s*)?GỒM.*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFUEL\b)/i.test(cl))
-        ) {
-          sheetHasFuelIncluded = true;
-          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
-        }
-        if (
-          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b)|EXCL\.?\s*FUEL/i.test(cl) ||
-          // Liệt kê: "Giá trên chưa bao gồm phí môi trường…, FSC & VAT" (FSC = phụ phí xăng dầu)
-          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b|\bFUEL\b)/i.test(cl)
-        ) {
-          sheetHasFuelExcl = true;
-          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
-        }
-        const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
-        const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
-        const vatPctMatch =
-          cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i) ?? cl.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:VAT|THUẾ\s*GTGT)/i);
-        const parsedVatPct = vatPctMatch ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
-        const isTruncatedNeuLay = /NẾU\s*LẤ[YT]?\s*(?:…|\.\.\.)?\s*$/i.test(cl);
-
-        // Trap guard: "BAO THUẾ" (import duty included) must NEVER trigger VAT INCLUDED
-        if (
-          !cl.includes('CHƯA') &&
-          /(?:ĐÃ\s*(?:BAO\s*)?GỒM|ĐÃ\s*CÓ).*?(?:\bVAT\b|\bTHUẾ\s*GTGT\b)/i.test(cl)
-        ) {
-          if (isBelow21Clause) {
-            sheetVatBelow21 = { status: 'INCLUDED', rate: 0 };
-          } else if (isAbove21Clause) {
-            sheetVatAbove21 = { status: 'INCLUDED', rate: 0 };
-          } else {
-            sheetVatStatus = 'INCLUDED';
-            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
-          }
-        } else if (
-          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl) ||
-          // Liệt kê: "Giá trên chưa gồm phụ phí xăng dầu…, phụ phí Gogreen…, 8% thuế GTGT…" (không có "đã" chen giữa)
-          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:THUẾ\s*GTGT|\bVAT\b)/i.test(cl)
-        ) {
-          if (isAbove21Clause) {
-            sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
-          } else if (isBelow21Clause) {
-            sheetVatBelow21 = { status: 'EXCL', rate: parsedVatPct };
-          } else {
-            sheetVatStatus = 'EXCL';
-            if (parsedVatPct !== null) sheetVatRatePercent = parsedVatPct;
-            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
-            if (isTruncatedNeuLay) {
-              sheetVatCondition = 'TRUNCATED_NEU_LAY';
-              if (sheetVatRatePercent === null) sheetVatRatePercent = 8;
-            }
-          }
-        }
-      }
-    }
-  }
-
+  const { sheetHasFuelIncluded, sheetHasFuelExcl, sheetFuelSource, sheetVatStatus, sheetVatRatePercent, sheetVatCondition, sheetVatSource, sheetVatBelow21, sheetVatAbove21, sheetMinBillableWeight, sheetCurrency, topBannerText } = readSheetNotes(grid, sName);
   const allowSmallRates = sheetCurrency !== 'VND';
 
   // Find all columns that act as weight columns, splitting stacked vertical sub-tables into independent segments
@@ -1070,4 +956,136 @@ function perKgMergeSpan(
 /** Dòng chỉ nói giá đã/chưa gồm VAT, PPXD (vd "Giá đã bao gồm VAT và phụ phí xăng dầu") là ghi chú, không phải tên dịch vụ */
 function isTaxNote(line: string): boolean {
   return /^(?:giá\s+)?(?:(?:cước|trên)\s+)?(?:đã|chưa)\s+(?:bao\s+)?gồm(?![\p{L}])/iu.test(line.normalize('NFC').trim());
+}
+
+/**
+ * Đọc ghi chú cấp sheet trước khi đọc bảng: tiền tệ, cân tối thiểu, PPXD và VAT của cả bảng giá.
+ * Dùng chung cho mọi kiểu bảng trong sheet (bảng cột cân, bảng mức cân ngang, bảng bậc thang).
+ */
+export function readSheetNotes(
+  grid: Record<number, Record<number, { val: string; ref: string }>>,
+  sName: string,
+) {
+  const sortedRows = Object.keys(grid)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const sNameUpper = sName.toUpperCase();
+  let sheetHasFuelIncluded = false;
+  let sheetHasFuelExcl = false;
+  let sheetFuelSource: string | null = null;
+  let sheetVatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN' = 'UNKNOWN';
+  let sheetVatRatePercent: number | null = null;
+  let sheetVatCondition: string | null = null;
+  let sheetVatSource: string | null = null;
+  let sheetVatBelow21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
+  let sheetVatAbove21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
+  let sheetMinBillableWeight: number | null = null;
+  let sheetCurrency = detectCurrencyToken(sNameUpper) || 'VND';
+  let topBannerText = sName;
+
+  for (const rNum of sortedRows) {
+    for (const c in grid[rNum]) {
+      // Chữ có dấu rời ("a" + dấu ngã riêng) nhìn giống hệt chữ liền nhưng không khớp mẫu: chuẩn hoá trước khi đọc ghi chú
+      const rawTxt = (grid[rNum][c]?.val || '').trim().normalize('NFC');
+      const cellRef = grid[rNum][c]?.ref || `R${rNum}C${c}`;
+      const txt = rawTxt.toUpperCase();
+      if (rNum <= 10 && txt) {
+        topBannerText += ` ${txt}`;
+        const detectedCur = detectCurrencyToken(txt);
+        if (detectedCur && detectedCur !== 'VND') {
+          sheetCurrency = detectedCur;
+        }
+      }
+      const minWMatch = rawTxt.match(
+        /\b(?:MIN|TỐI\s*THIỂU)\s*(\d+(?:[.,]\d+)?)\s*KG\b/i,
+      );
+      if (minWMatch && rNum <= 15) {
+        const parsedMin = parseFloat(minWMatch[1].replace(',', '.'));
+        if (parsedMin > 0 && parsedMin <= 10000) {
+          sheetMinBillableWeight = parsedMin;
+        }
+      }
+      // Inspect clause by clause (avoid splitting inside decimal weights like "0.5 kg", split ", CHƯA BAO GỒM..." like MKLOG AIR ÚC N38)
+      const clauses = txt
+        .split(/(?<!\d)\.(?!\d)|[\n;]+|(?=\bGIÁ\s+CHƯA\b)|,\s*(?=CHƯA\b|ĐÃ(?=\s))|\s+[-–]\s+(?=CHƯA\b|ĐÃ(?=\s))|(?<=(?:PPXD|XĂNG\s*DẦU|\bFSC|\bVAT|GTGT|CAO\s*ĐIỂM)\s*(?:VÀ\s+)?)(?=CHƯA\s*(?:BAO\s*)?GỒM\b)/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const cl of clauses) {
+        // Câu nói về một khoản phí riêng ("Phí biến động chưa bao gồm PPXD và VAT", "Áp dụng phí Hải quan… (chưa bao gồm VAT)")
+        // là VAT/PPXD của khoản phí đó, không phải của cả bảng giá; câu về chính phụ phí xăng dầu thì vẫn đọc
+        const lead = cl.replace(/^[-–•*+\s]+/, '');
+        if (
+          /^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ(?![\p{L}])/u.test(lead) &&
+          !/^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ\s*(?:XĂNG|NHIÊN\s*LIỆU|FUEL)/u.test(lead) &&
+          !/BẢNG\s*GIÁ|GIÁ\s*CƯỚC|(?<![\p{L}])CƯỚC(?![\p{L}])/u.test(cl)
+        ) {
+          continue;
+        }
+        // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
+        const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
+        if (
+          !/CHƯA\s*(?:BAO\s*)?GỒM/.test(cl) &&
+          !isCommodityBundleClause &&
+          (cl.includes('ĐÃ BAO GỒM PHỤ PHÍ XĂNG DẦU') ||
+            cl.includes('ĐÃ BAO GỒM PPXD') ||
+            cl.includes('ĐÃ GỒM PPXD') ||
+            /ĐÃ\s*(?:BAO\s*)?GỒM.*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFUEL\b)/i.test(cl) ||
+            // "đã bao gồm FSC" của cả bảng; "Mức 21kg (đã bao gồm FSC)" là tiêu đề một bảng mức cân, không phải cả sheet
+            (/ĐÃ\s*(?:BAO\s*)?GỒM.*?\bFSC\b/i.test(cl) && !/\d+(?:[.,]\d+)?\s*KG\b/i.test(cl)))
+        ) {
+          sheetHasFuelIncluded = true;
+          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+        }
+        if (
+          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b)|EXCL\.?\s*FUEL/i.test(cl) ||
+          // Liệt kê: "Giá trên chưa bao gồm phí môi trường…, FSC & VAT" (FSC = phụ phí xăng dầu)
+          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b|\bFUEL\b)/i.test(cl)
+        ) {
+          sheetHasFuelExcl = true;
+          if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
+        }
+        const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
+        const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
+        const vatPctMatch =
+          cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i) ?? cl.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:VAT|THUẾ\s*GTGT)/i);
+        const parsedVatPct = vatPctMatch ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
+        const isTruncatedNeuLay = /NẾU\s*LẤ[YT]?\s*(?:…|\.\.\.)?\s*$/i.test(cl);
+
+        // Trap guard: "BAO THUẾ" (import duty included) must NEVER trigger VAT INCLUDED
+        if (
+          !cl.includes('CHƯA') &&
+          /(?:ĐÃ\s*(?:BAO\s*)?GỒM|ĐÃ\s*CÓ).*?(?:\bVAT\b|\bTHUẾ\s*GTGT\b)/i.test(cl)
+        ) {
+          if (isBelow21Clause) {
+            sheetVatBelow21 = { status: 'INCLUDED', rate: 0 };
+          } else if (isAbove21Clause) {
+            sheetVatAbove21 = { status: 'INCLUDED', rate: 0 };
+          } else {
+            sheetVatStatus = 'INCLUDED';
+            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
+          }
+        } else if (
+          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl) ||
+          // Liệt kê: "Giá trên chưa gồm phụ phí xăng dầu…, phụ phí Gogreen…, 8% thuế GTGT…" (không có "đã" chen giữa)
+          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:THUẾ\s*GTGT|\bVAT\b)/i.test(cl)
+        ) {
+          if (isAbove21Clause) {
+            sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
+          } else if (isBelow21Clause) {
+            sheetVatBelow21 = { status: 'EXCL', rate: parsedVatPct };
+          } else {
+            sheetVatStatus = 'EXCL';
+            if (parsedVatPct !== null) sheetVatRatePercent = parsedVatPct;
+            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
+            if (isTruncatedNeuLay) {
+              sheetVatCondition = 'TRUNCATED_NEU_LAY';
+              if (sheetVatRatePercent === null) sheetVatRatePercent = 8;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return { sheetHasFuelIncluded, sheetHasFuelExcl, sheetFuelSource, sheetVatStatus, sheetVatRatePercent, sheetVatCondition, sheetVatSource, sheetVatBelow21, sheetVatAbove21, sheetMinBillableWeight, sheetCurrency, topBannerText };
 }

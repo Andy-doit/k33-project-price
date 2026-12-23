@@ -297,3 +297,20 @@ test('F53: VAT/PPXD của bảng đọc đúng ghi chú, không lấy VAT của 
   assert.deepEqual(tax(read('DHL FSC', [...base,
     [6, { A: '- Giá trên chưa bao gồm phí môi trường 6.000vnđ/kg và phí nhu cầu (bảng đính kèm), FSC & VAT' }]])), ['EXCL/EXCL']);
 });
+
+test('F54/F55: bảng mức cân ngang cũng đọc ghi chú PPXD/VAT của sheet; câu không có dấu phẩy ngăn vẫn tách đúng; "Mức 21kg (đã gồm FSC)" không áp cả sheet', () => {
+  const tax = (items) => [...new Set(items.map((i) => `${i.vatStatus}${i.vatRatePercent != null ? ' ' + i.vatRatePercent : ''}/${i.fuelStatus}`))];
+  const sea = (note) => read('SEA HCM-US', [
+    [10, { A: 'BẢNG GIÁ CƯỚC SEA HCM - USA' }],
+    [11, { A: 'Các Post code tương ứng', B: 'Bảng giá áp dụng (VND/KG)' }],
+    [12, { B: '500KG-2000KG', C: '+100KG' }],
+    [13, { A: 'Zone 002', B: 60000, C: 62000 }],
+    [15, { A: note }],
+  ]);
+  assert.deepEqual(tax(sea('Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT 8%')), ['EXCL 8/INCLUDED']);
+  const base = [[1, { A: 'Weight', B: 'USA' }], [2, { A: 1, B: 210000 }], [3, { A: 2, B: 320000 }]];
+  assert.deepEqual(tax(read('KG NHO', [...base, [6, { A: 'Bảng giá đã bao gồm VAT, đã bao gồm PPXD CHƯA BAO GỒM PHÍ BIẾN ĐỘNG' }]])), ['INCLUDED/INCLUDED']);
+  assert.deepEqual(tax(read('UPS SIN', [...base, [6, { A: '- Giá all in và đã bao gồm phụ phí xăng dầu chưa bao gồm VAT nếu khách lấy.' }]])), ['EXCL/INCLUDED']);
+  assert.deepEqual(tax(read('SPOT', [...base, [6, { A: 'Giá trên đã bao gồm FSC, phí dân cư, phí mùa cao điểm và VSVX.' }]])), ['UNKNOWN/INCLUDED']);
+  assert.deepEqual(tax(read('HANG KHO', [...base, [6, { A: 'Mức 21kg (đã bao gồm FSC)' }]])), ['UNKNOWN/UNKNOWN']);
+});

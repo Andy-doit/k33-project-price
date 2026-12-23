@@ -14,7 +14,7 @@ import { extractInlineFootnoteSurcharges } from './excel/footnote-surcharges';
 import { extractCommodityBlock } from './excel/commodity-block';
 import { addNextKgSteps, extractStepTable } from './excel/step-table';
 import { extractHorizontalBands } from './excel/horizontal-bands';
-import { extractRateTablesFromSheet } from './excel/rate-tables';
+import { extractRateTablesFromSheet, readSheetNotes } from './excel/rate-tables';
 import { separateAmbiguousServices } from './excel/service-identity';
 import { readUkRemoteBlock } from './uk-remote-block';
 import { findUnreadPriceCells, findUncapturedMoneyText, findReadbackMismatches, findSilentSheet } from '../unread-cells';
@@ -499,9 +499,10 @@ export class ExcelParserStrategy {
       for (const item of horizontal) if (item.currency === 'UNKNOWN') item.currency = known.get(item.colIndex) ?? 'UNKNOWN';
       sheetItems = [...sheetItems.filter((i) => !horizontalCells.has(i.cellAddress)), ...horizontal];
 
-      if (sheetItems.length === 0) {
-        sheetItems.push(...extractStepTable(rateGrid, sName, sIdx, partnerId, partnerName));
-      }
+      const stepped = sheetItems.length === 0 ? extractStepTable(rateGrid, sName, sIdx, partnerId, partnerName) : [];
+      sheetItems.push(...stepped);
+      // Bảng mức cân ngang và bảng bậc thang: PPXD/VAT lấy theo ghi chú của cả sheet, như bảng cột cân
+      if (horizontal.length > 0 || stepped.length > 0) fillSheetTax([...horizontal, ...stepped], readSheetNotes(rateGrid, sName));
 
       surcharges.push(...inlineRules);
       if (/\bUK\b/.test(sUpper)) {
@@ -733,5 +734,21 @@ export class ExcelParserStrategy {
       }
     }
     return out;
+  }
+}
+
+/** Điền PPXD/VAT còn "chưa rõ" theo ghi chú cấp sheet; không đè giá trị đã đọc được ở chính bảng */
+function fillSheetTax(items: ExtractedExcelItem[], notes: ReturnType<typeof readSheetNotes>): void {
+  for (const item of items) {
+    if (item.fuelStatus === 'UNKNOWN' && (notes.sheetHasFuelIncluded || notes.sheetHasFuelExcl)) {
+      item.fuelStatus = notes.sheetHasFuelIncluded ? 'INCLUDED' : 'EXCL';
+      item.fuelSource = notes.sheetFuelSource;
+    }
+    if (item.vatStatus === 'UNKNOWN' && notes.sheetVatStatus !== 'UNKNOWN') {
+      item.vatStatus = notes.sheetVatStatus;
+      item.vatRatePercent = notes.sheetVatStatus === 'INCLUDED' ? 0 : notes.sheetVatRatePercent;
+      item.vatCondition = notes.sheetVatCondition;
+      item.vatSource = notes.sheetVatSource;
+    }
   }
 }
