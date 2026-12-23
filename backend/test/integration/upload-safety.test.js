@@ -475,7 +475,7 @@ test('tên đại lý gần giống đại lý đã có bị hỏi lại', async
   }
 });
 
-test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng ô đó; payload tự gửi không xóa được gì', async () => {
+test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng ô đó; payload tự gửi không xóa được gì', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst({
     where: { batchStatus: 'PENDING_REVIEW', items: { some: { sourceSheetName: 'UPS', sourceCellAddress: 'R47' } } },
   });
@@ -492,7 +492,7 @@ test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng �
   assert.equal(await count(), before - 1);
 });
 
-test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa rõ của sheet đó, có ghi vết; payload tự gửi không đổi được gì', async () => {
+test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa rõ của sheet đó, có ghi vết; payload tự gửi không đổi được gì', needsRealFiles, async () => {
   const question = await prisma.clarificationQuestion.findFirst({
     where: { questionKey: { startsWith: 'VAL:MISSING_CURRENCY:SEA US:' }, status: 'OPEN' },
   });
@@ -519,7 +519,7 @@ test('giá thiếu tiền tệ: chọn USD thì đổi đúng các dòng chưa r
   assert.equal(await prisma.candidateEditLog.count({ where: { batchId: question.batchId, fieldName: 'currency', newValue: 'USD' } }), unknown);
 });
 
-test('hệ số DIM chưa ghi trong file: có câu hỏi riêng cho từng sheet; chọn 5500 chỉ đổi dòng của sheet đó, có ghi vết; không chọn 5000 thì không đổi gì', async () => {
+test('hệ số DIM chưa ghi trong file: có câu hỏi riêng cho từng sheet; chọn 5500 chỉ đổi dòng của sheet đó, có ghi vết; không chọn 5000 thì không đổi gì', needsRealFiles, async () => {
   const question = await prisma.clarificationQuestion.findFirst({
     where: { questionKey: { startsWith: 'VAL:DIM_DIVISOR_UNKNOWN:UPS:' }, status: 'OPEN' },
   });
@@ -579,7 +579,7 @@ test('câu gõ tay: xem trước không ghi gì; ghi dùng đúng cách hiểu �
   assert(!rows.some((r) => r.fuelStatus === 'INCLUDED' && r.fuelRatePercent === 0 && !before.includes(r.id)), 'không dùng câu trả lời thứ hai của AI');
 });
 
-test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu mỗi sheet của MKLOG), kèm nguồn ô', async () => {
+test('báo giá từ bảng đã áp dụng ra đúng giá trong bảng (mẫu mỗi sheet của MKLOG), kèm nguồn ô', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst({
     where: { items: { some: { sourceSheetName: 'UPS', sourceCellAddress: 'I7' } } },
   });
