@@ -1796,3 +1796,24 @@ test('ảnh bảng giá: mã tiền AI ghi lạ được chuẩn hoá, "$" khôn
   assert.equal(cur('XYZ$'), 'UNKNOWN');
   assert.equal(cur(undefined), 'VND');
 });
+
+test('BE-6 hai bảng cùng nhà cung cấp, cùng dịch vụ kích hoạt cùng lúc: chỉ còn một bảng đang dùng', async () => {
+  const partnerId = `RACE_${randomUUID().slice(0, 8)}`;
+  const mk = async () => {
+    const id = randomUUID();
+    await prisma.sourceReceipt.create({ data: { id, receiptCode: id, partnerId, partnerName: 'TEST',
+      channel: 'TEST', receivedAt: '2026-12-05', sourceFilename: 'race.xlsx', fileSha256: id,
+      fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+    await prisma.candidateBatch.create({ data: { id, receiptId: id, batchCode: id, parserVersion: 'test',
+      batchStatus: 'APPROVED', totalRowsExtracted: 1, effectiveFrom: '2026-01-01' } });
+    await addItem(id, { partnerId, serviceCode: 'RACE SVC' });
+    return id;
+  };
+  const [a, b] = [await mk(), await mk()];
+  const results = await Promise.allSettled([candidate.activateBatch(a, 'QA'), candidate.activateBatch(b, 'QA')]);
+  for (const r of results) {
+    if (r.status === 'rejected') assert.equal(r.reason?.getStatus?.(), 409, `lỗi không phải 409: ${r.reason?.message}`);
+  }
+  const live = await prisma.candidateBatch.findMany({ where: { id: { in: [a, b] }, batchStatus: 'ACTIVE' } });
+  assert.equal(live.length, 1, `đang dùng: ${live.length} bảng`);
+});
