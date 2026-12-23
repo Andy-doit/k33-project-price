@@ -232,3 +232,4 @@
 - 01:23–01:31 Rà luồng phiên bản/hẹn ngày: bảng áp dụng sau một bảng đã hẹn không bị thay tới ngày → F87 (e4ce329). BE 214/12/116/112 + golden. Chạy thật trên app bằng 2 bảng TEST cùng NCC: hẹn 15/01/2027 + bản sửa hôm nay → bản sửa dùng tới 14/01/2027. Ghi N4.
 - 01:31–01:35 Lighthouse các màn Sales/Ops chưa đo: So sánh giá A11y 95 → F88 (tương phản xanh, cấp tiêu đề). Sửa, FE tsc + 158 test, build; đo lại: So sánh giá / Bảng giá đang dùng / Kiểm duyệt đều 100.
 - 01:35–01:36 Lighthouse 8 màn còn lại + trang link khách: đều 100. Link khách không lộ dữ liệu nội bộ. Phiếu bảng TEST đúng tay tính.
+- 01:36–01:51 Đi luồng cổng khách bằng tài khoản thử (KH TEST): gửi yêu cầu → ops báo giá → khách thấy phiếu; đúng số, không lộ dữ liệu nội bộ. Cân lẻ ghi "30.5 kg" → F89 (ec837fa). BE 215/12/116/112 + golden; FE tsc + 159 test; build; kiểm trên trình duyệt "30,5 kg", console sạch.
