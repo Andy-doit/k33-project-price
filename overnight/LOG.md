@@ -235,3 +235,9 @@
 - 01:36–01:51 Đi luồng cổng khách bằng tài khoản thử (KH TEST): gửi yêu cầu → ops báo giá → khách thấy phiếu; đúng số, không lộ dữ liệu nội bộ. Cân lẻ ghi "30.5 kg" → F89 (ec837fa). BE 215/12/116/112 + golden; FE tsc + 159 test; build; kiểm trên trình duyệt "30,5 kg", console sạch.
 - 01:52–02:01 Vòng audit mới trên ô nhập số (fe-ux, fe-i18n): F90 ô cân So sánh giá tự thành 0,5 → "0.530"; F91 ô kích thước Tính giá nhanh "30,5" → 305 cm; F92 phiếu lưu theo ô đã sửa sau khi so, khác giá đã thấy. Cả ba tái hiện trên trình duyệt trước khi sửa; mỗi lỗi có test đỏ trước. FE tsc + 164 test; build; kiểm lại trên trình duyệt, console sạch. Phiếu thử nằm trong dữ liệu thử n1224.
 - 02:01–02:13 Rà tiếp các ô số: F93 ô PPXD/VAT % "8,5" → 85 (tái hiện trên trình duyệt), F94 ô biên lãi "12,5" → 125%. Sửa, test đỏ trước; FE tsc + 172 test; build; kiểm trên trình duyệt, console sạch.
+- 02:13–02:20 F95 ô sửa số tiền phụ phí "120.000" → 120; F96 ô tỷ giá ở Trợ lý "165,5" → 1655. Test đỏ trước; FE tsc + 177 test. R9 bác bỏ.
+
+## Đêm 24/12 — Vòng 6 (02:18 – 02:44) — khôi phục snapshot, nạp lại trên code mới nhất (sau F89–F96)
+- 18 Excel: 18/18 pass, 38.932 giá, số câu hỏi từng file giống vòng 4; 6 ảnh AI_UNAVAILABLE; 0 mồ côi. Không gửi AI (đường AI không đổi từ vòng 3).
+- Nạp trùng F09: cùng việc, `isDuplicate`, đổi nhà cung cấp → giữ cũ; 1 phiếu, 1 bảng, 2.164/2.164 giá.
+- Có lại dữ liệu chờ duyệt → kiểm F95, F96 trên trình duyệt (chặn lệnh gửi trong trang để không đổi dữ liệu), console sạch.

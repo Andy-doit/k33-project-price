@@ -122,3 +122,8 @@ Nạp lại cùng file (F20, cùng sha256):
 |---|---|---|---|
 | 1 (trước F86) | giây 20: 1 phiếu, 0 bảng | việc tự chạy tiếp, DONE, `isDuplicate:true` (sai) | 1 phiếu, 1 bảng, 4.084/4.084 giá, 0 lệch ô, số câu hỏi = vòng 4 |
 | 2 (sau F86) | giây 20: 1 phiếu, 0 bảng | DONE, `isDuplicate:false`, câu báo "đã bóc 4084 dòng" | như trên |
+
+## Vòng 6 (24/12 02:18 – 02:44) — khôi phục snapshot, nạp lại trên code mới nhất (đến F96, chủ yếu sửa giao diện nhập số)
+- 18/18 Excel pass: số giá = mốc (tổng 38.932), 0 lệch ô gốc, 0 ô thiếu, 1 phiếu 1 bảng mỗi file; khác vòng 4: 0 trường (trừ 6 ảnh nạp sau, giống vòng 4: AI_UNAVAILABLE, 0 giá). 0 mồ côi.
+- Không gửi AI: không có sửa nào đụng đường AI từ vòng 3.
+- Idempotency F09: 2 lần cùng lúc → cùng việc, `isDuplicate`; lần 3 đổi nhà cung cấp → `isDuplicate`, giữ nhà cung cấp cũ. 1 phiếu, 1 bảng, 2.164/2.164 giá.
