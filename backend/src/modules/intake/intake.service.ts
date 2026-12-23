@@ -393,6 +393,9 @@ export class IntakeService {
       if (newest) batch = newest;
     }
 
+    // Có phiếu mà chưa có bảng: lần nạp trước đứt trước khi tạo bảng, lần này mới là lần đọc xong đầu tiên
+    if (!batch) isDuplicate = false;
+
     let totalRows = 0;
     let validRows = 0;
     let warningRows = 0;

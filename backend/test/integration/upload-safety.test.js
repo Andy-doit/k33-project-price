@@ -1839,3 +1839,20 @@ test('F85: ô công thức ra số mà file không lưu kết quả thì báo ra
   assert.equal(found[0].severity, 'BLOCKER', 'giá có thể bị thiếu: phải xác nhận trước khi duyệt');
   assert.match(found[0].detailVi, /1 ô công thức .*B2.*Mở file bằng Excel, lưu lại rồi nạp lại/);
 });
+
+test('F86: lần nạp trước đứt trước khi có bảng thì lần đọc xong đầu tiên không báo "file đã có sẵn"', async () => {
+  const file = Buffer.from('weight;rate;service\n1;125000;Tuyến đứt F86\n');
+  const upload = (intake) => intake.processUpload(file, 'dut-f86.csv', 'text/csv', 'Hàng Đứt F86');
+  const broken = intakeService();
+  broken.buildSurchargeRows = () => { throw new Error('đứt khi ghi'); };
+  await assert.rejects(() => upload(broken), /đứt khi ghi/);
+  assert.equal(await prisma.sourceReceipt.count({ where: { sourceFilename: 'dut-f86.csv' } }), 1, 'phiếu nhận file đã lưu, bảng chưa có');
+
+  const first = await upload(intakeService());
+  assert.equal(first.isDuplicate, false);
+  assert.doesNotMatch(first.message, /đã có sẵn/);
+  const second = await upload(intakeService());
+  assert.equal(second.isDuplicate, true, 'nạp lại sau khi đã đọc xong mới là trùng');
+  assert.equal(await prisma.sourceReceipt.count({ where: { sourceFilename: 'dut-f86.csv' } }), 1);
+  assert.equal(await prisma.candidateBatch.count({ where: { receipt: { sourceFilename: 'dut-f86.csv' } } }), 1);
+});
