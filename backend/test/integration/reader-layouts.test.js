@@ -323,3 +323,12 @@ test('F59: câu VAT có hai nhánh ("nếu lấy, hoặc các Fwd lấy VAT 0%")
   // Một mức VAT duy nhất thì vẫn đọc như cũ
   assert.deepEqual(tax(read('AIR UK', [...base, [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT 8%' }]])), ['EXCL 8/INCLUDED']);
 });
+
+test('F61: "chưa bao gồm VAT nếu lấy." không ghi mức % thì không tự gán 8%', () => {
+  const tax = (items) => [...new Set(items.map((i) => `${i.vatStatus}${i.vatRatePercent != null ? ' ' + i.vatRatePercent : ''}/${i.fuelStatus}`))];
+  const base = [[1, { A: 'Weight', B: 'USA' }], [2, { A: 1, B: 210000 }], [3, { A: 2, B: 320000 }]];
+  assert.deepEqual(tax(read('EPACKET RATES', [...base,
+    [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, cao điểm và chưa bao gồm VAT nếu lấy.' }]])), ['EXCL/INCLUDED']);
+  // Câu cụt nhưng có ghi mức thì vẫn giữ mức của file
+  assert.deepEqual(tax(read('AIR EU', [...base, [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT 8% nếu lấy' }]])), ['EXCL 8/INCLUDED']);
+});

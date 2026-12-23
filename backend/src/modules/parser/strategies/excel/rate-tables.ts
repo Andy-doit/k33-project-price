@@ -1080,8 +1080,8 @@ export function readSheetNotes(
             if (parsedVatPct !== null) sheetVatRatePercent = parsedVatPct;
             sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
             if (isTruncatedNeuLay) {
+              // File không ghi mức % thì không tự gán 8%: để trống cho câu hỏi VAT lúc duyệt
               sheetVatCondition = 'TRUNCATED_NEU_LAY';
-              if (sheetVatRatePercent === null) sheetVatRatePercent = 8;
             }
           }
         }
