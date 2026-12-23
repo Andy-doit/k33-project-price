@@ -297,6 +297,37 @@ test('đại lý không nhận ra thì bị hỏi lại; "VIETNAM" không bị n
   assert.equal(receipt.partnerName, 'Đại Phát Express');
   assert(created.batchId);
 });
+test('F79 hai tên dài chỉ giống phần đầu không bị gộp làm một nhà cung cấp', async () => {
+  const first = 'Công ty TNHH Giao nhận Quốc tế Thử Nghiệm Một';
+  const other = 'Công ty TNHH Giao nhận Quốc tế Thử Nghiệm Hai';
+  assert.equal(toPartnerCode(first), toPartnerCode(other), 'mã cắt 32 ký tự trùng nhau');
+  const code = toPartnerCode(first);
+  await intakeService().processUpload(Buffer.from('weight,rate\n2,210000\n'), 'mot.csv', 'text/csv', first);
+  await assert.rejects(
+    () => intakeService().processUpload(Buffer.from('weight,rate\n2,220000\n'), 'hai.csv', 'text/csv', other),
+    (e) => e.getStatus?.() === 400 && e.message.includes(first) && /trùng mã/.test(e.message),
+  );
+  assert.equal(await prisma.sourceReceipt.count({ where: { partnerId: code } }), 1);
+  // Chọn lại từ danh sách (gửi mã) hoặc gõ lại đúng tên cũ thì vẫn là nhà cung cấp đó
+  await intakeService().processUpload(Buffer.from('weight,rate\n2,230000\n'), 'ba.csv', 'text/csv', code);
+  await intakeService().processUpload(Buffer.from('weight,rate\n2,240000\n'), 'bon.csv', 'text/csv', first.toUpperCase());
+  const names = await prisma.sourceReceipt.findMany({ where: { partnerId: code }, select: { partnerName: true } });
+  assert.deepEqual([...new Set(names.map((n) => n.partnerName))], [first]);
+
+  // Tài liệu hướng dẫn chọn nhà cung cấp theo tên cũng không gộp; gõ mã thường vẫn khớp
+  const { resolvePartnerCode } = require('../../src/domain/partner-code');
+  const known = [{ id: code, name: first }];
+  assert.equal(resolvePartnerCode(other, known).similar, first);
+  assert.deepEqual(resolvePartnerCode(first, known), { code, name: first });
+  assert.equal(resolvePartnerCode(code.toLowerCase(), known).code, code);
+  assert.equal(resolvePartnerCode('dhl', []).similar, undefined);
+});
+test('F80 tên nhà cung cấp gửi kèm file quá 120 ký tự bị từ chối', () => {
+  const { assertPartnerParam } = require('../../src/modules/intake/intake.controller');
+  assert.throws(() => assertPartnerParam('X'.repeat(121)), (e) => e.getStatus?.() === 400 && /tối đa 120/.test(e.message));
+  assert.doesNotThrow(() => assertPartnerParam('X'.repeat(120)));
+  assert.doesNotThrow(() => assertPartnerParam(undefined));
+});
 test('file không có dòng giá nào thì báo rõ, không tạo bảng giá rỗng', async () => {
   const batches = await prisma.candidateBatch.count();
   await assert.rejects(

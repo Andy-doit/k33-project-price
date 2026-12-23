@@ -35,6 +35,14 @@ export function assertUploadAllowed(filename: string): void {
   }
 }
 
+/** Tên nhà cung cấp gửi kèm file: cùng giới hạn 120 ký tự như các ô tên khác (ô nhập trên trang giới hạn 60). */
+export const MAX_PARTNER_PARAM = 120;
+export function assertPartnerParam(partnerId?: string): void {
+  if (partnerId && partnerId.trim().length > MAX_PARTNER_PARAM) {
+    throw new BadRequestException(`Tên nhà cung cấp tối đa ${MAX_PARTNER_PARAM} ký tự.`);
+  }
+}
+
 /** File chọn được nhưng không có nội dung (0 byte): nói rõ thay vì bảo "chọn file". */
 export function emptyFileMessage(filename: string): string {
   const base = filename.split(/[\\/]/).pop() || 'file';
@@ -74,6 +82,7 @@ export class IntakeController {
     if (!file) throw new BadRequestException('Vui lòng chọn file tải lên!');
     if (!file.buffer.length) throw new BadRequestException(emptyFileMessage(uploadedName(file.originalname)));
     assertUploadAllowed(uploadedName(file.originalname));
+    assertPartnerParam(partnerId);
     return toJobView(
       this.uploadQueue.submit({
         buffer: file.buffer,
@@ -124,6 +133,7 @@ export class IntakeController {
 
     if (!buffer.length) throw new BadRequestException(emptyFileMessage(filename));
     assertUploadAllowed(filename);
+    assertPartnerParam(partnerId);
     return this.intakeService.processUpload(buffer, filename, mimeType, partnerId, model?.trim() || undefined);
   }
 

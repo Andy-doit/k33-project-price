@@ -50,15 +50,19 @@ export function detectPartnerFromCompanyLines(texts: string[]): string | null {
 }
 
 /** Mã nhà cung cấp chuẩn hóa từ tên người dùng nhập (bỏ dấu, viết hoa, gạch dưới). */
-export function toPartnerCode(name: string): string {
+export function partnerKey(name: string): string {
   return name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[đĐ]/g, 'D')
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 32);
+    .replace(/^_+|_+$/g, '');
+}
+
+/** Mã lưu trong DB: khóa tên cắt còn 32 ký tự. Hai tên dài chỉ giống phần đầu cho cùng mã, xem partnerKey. */
+export function toPartnerCode(name: string): string {
+  return partnerKey(name).slice(0, 32);
 }
 
 export function isSimilarPartnerCode(a: string, b: string): boolean {
@@ -77,6 +81,9 @@ export function resolvePartnerCode(
   const code = toPartnerCode(input);
   const all = [...Object.entries(PARTNER_CATALOG).map(([id, name]) => ({ id, name })), ...known];
   const match = all.find((p) => p.id === code) || all.find((p) => toPartnerCode(p.name) === code);
+  const key = partnerKey(input);
+  // Trùng mã chỉ vì cắt 32 ký tự mà tên đầy đủ khác: là đơn vị khác, phải hỏi lại
+  if (match && key !== match.id && key !== partnerKey(match.name)) return { code, name: input.trim(), similar: match.name };
   if (match) return { code: match.id, name: PARTNER_CATALOG[match.id] || match.name };
   const similar = code ? all.find((p) => isSimilarPartnerCode(p.id, code)) : undefined;
   return { code, name: input.trim(), similar: similar?.name };

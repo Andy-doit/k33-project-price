@@ -5,7 +5,7 @@ import type { PreviousAnswer } from '@modules/skill/lib/clarification-answer';
 import { originOf, serviceCodeWithOrigin, destZoneWithOrigin } from '@domain/origin';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
-import { detectPartnerFromCompanyLines, detectPartnerFromFilename, isSimilarPartnerCode, PARTNER_CATALOG, toPartnerCode } from '@domain/partner-code';
+import { detectPartnerFromCompanyLines, detectPartnerFromFilename, isSimilarPartnerCode, PARTNER_CATALOG, partnerKey, toPartnerCode } from '@domain/partner-code';
 import { GuidanceService, UsedGuidance } from '@modules/guidance/guidance.service';
 import { blocksApproval, isUnreviewedRule, UNREVIEWED_RULE_FILTERS, isConditionalNote } from '@domain/rule-review';
 import { Prisma } from '@prisma/client';
@@ -253,6 +253,14 @@ export class IntakeService {
         orderBy: { receivedAt: 'asc' },
         select: { partnerName: true },
       });
+      // Mã cắt còn 32 ký tự: hai tên dài chỉ giống phần đầu ra cùng mã. Gửi đúng mã (chọn từ danh sách) hoặc
+      // cùng tên đầy đủ thì là nhà cung cấp đó; tên khác thì hỏi lại, không gộp bảng giá của hai đơn vị.
+      if (earlier && partnerKey(requested) !== requestedCode && partnerKey(requested) !== partnerKey(earlier.partnerName)) {
+        throw new BadRequestException(
+          `"${requested}" trùng mã với nhà cung cấp đã có (${earlier.partnerName}) vì phần đầu tên giống nhau. ` +
+            'Nếu là cùng đơn vị, hãy chọn nhà cung cấp đó trong danh sách; nếu là đơn vị khác, hãy đặt tên ngắn hơn và khác ngay từ đầu.',
+        );
+      }
       if (earlier) detectedPname = earlier.partnerName;
     }
 
