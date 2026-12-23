@@ -1,0 +1,12 @@
+✔ Quản trị tạo tài khoản khách phải chọn khách; khách đăng nhập thấy cổng của mình, không vào được màn nội bộ (530.9157ms)
+✔ khách gửi yêu cầu; chỉ Sales phụ trách thấy trong hộp và trên chuông (19.4799ms)
+✔ Sales lưu phiếu cho yêu cầu: phải đúng khách; lưu xong yêu cầu thành "đã báo giá" và khách xem được phiếu (81.2557ms)
+✔ đóng yêu cầu phải ghi lý do; đóng rồi không báo giá vào nữa; khách bị khóa thì không gửi yêu cầu mới (50.7828ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2823.0182

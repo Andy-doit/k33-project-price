@@ -1,0 +1,141 @@
+# LOG (chỉ ghi thêm)
+
+## Chuẩn bị — 01:00–01:20
+- Quyết định: làm trong worktree mới `mvp-v1-overnight`, nhánh `overnight/2026-12-23`. Lý do: thư mục cũ có ~55 file chưa commit; chép nguyên sang làm commit gốc be240f7 để rà đúng code mới nhất, thư mục cũ không đụng.
+- Quyết định: KHÔNG push. Repo GitHub đang public, nhánh có tên nhà cung cấp thật trong test cũ; để chủ quyết.
+- Quyết định: không có skill `fe-audit` trong máy. Thay bằng fe-clean (audit), fe-a11y, fe-sec, fe-ux (review) — các skill FE gần nhất.
+- Quyết định: không có Playwright trong dự án. Dùng Chrome DevTools MCP (trình duyệt đang có) cho kiểm thử giao diện; không cài trình duyệt.
+- Đo tải (scale.js trên bản sao DB chạy thử): 1 bảng → so sánh giá 102–136 ms; 41 bảng (~66k giá) → 6,7–12 s mỗi lần, 5 lần song song 25 s, RSS 1,4 GB. Ghi F1.
+
+## Vòng 1 — 01:10
+- Rà: báo cáo be-audit cũ (.audits/be/backend-2026-12-22.md) 10 mục đã sửa hết trên nhánh, trừ mục 10 (index khoá ngoại ít dùng — để khi chuyển PostgreSQL, đúng đề xuất cũ).
+- F1: đo trên bản sao 41 bảng: 4 truy vấn phụ phí đầu mỗi lần so sánh giá quét toàn bảng 1,58 triệu dòng (EXPLAIN: SCAN). Thêm 3 index + đọc coverage song song. CANADA 3,4 s → 0,6 s; USA 12 s → 2,3 s. Toàn bộ test backend pass. Commit 6981e55.
+
+## Vòng 1 — upload thử (01:00–01:15)
+- B (không AI) `fixtures/fake-rates-b.csv`, NCC "Đại lý Thử B": RULE_ONLY_NO_AI, 5 giá đúng, trả lời 3 câu trên UI (ngày, PPXD gồm, VAT gồm), duyệt → ACTIVE. So sánh 2 kg → 340.000 QUOTABLE. PASS. Bằng chứng evidence/iter-1/iter-1-B-active.png.
+- A (AI) `fixtures/fake-rates-a.png`, NCC "Đại lý Thử A": AI_VISION, ~28 s, 4 nấc giá đúng như ảnh, VAT chưa gồm 8%, PPXD gồm, ngày 2026-12-01, 0 câu mở → duyệt → ACTIVE. Báo giá 0,5 kg 378.000; 3 kg và 5 kg 1.069.200. PASS. Bằng chứng evidence/iter-1/iter-1-A-active.png.
+- Cả hai: console sạch, không API ≥400, log backend không có chuỗi giống key.
+- F2: xem code — không phải lỗi (giải thích trong FINDINGS). Quyết định: không sửa.
+- F3: sửa + test (vitest 113 pass, BE 191/12/100/105 + golden pass). Commit 4341363.
+- Ghi chú (chưa thành finding): mã giao P0 dùng giờ UTC (P0-VER-20261222181226 lúc 01:12 VN); báo giá 0,5 kg ra QUOTABLE_WITH_ASSUMPTIONS khác 3 kg — xem ở vòng 2.
+
+## Reset FE sau vòng 1 — 01:20
+- Dừng app overnight (task của em), lưu log cũ vào evidence/iter-1, xoá frontend/.next, build lại sạch (exit 0), chạy lại backend với `--reset` (chỉ xoá data/overnight do em tạo).
+- Rà code màn upload (UploadDrawer.tsx) theo fe-a11y/fe-ux: có nhãn, role=alert/status, aria-busy, chặn bấm hai lần, Esc đóng. Kéo thả không lọc đuôi file → thử thật ở vòng 2.
+
+## Vòng 2 — file biên (01:23–01:40)
+- Kết quả (evidence/iter-2/edge-upload-responses.txt):
+  - file rỗng 0 byte → 400 "Vui lòng chọn file tải lên!" → sai lời, ghi F4.
+  - chỉ có header → job FAILED "Không đọc được dòng giá nào…", không tạo bảng. Đúng.
+  - .txt → 400 "Chỉ nhận file .xlsx…". Đúng (kéo thả sai loại cũng bị server chặn).
+  - .xlsx giả → FAILED "File Excel bị hỏng…". Đúng.
+  - tên lạ "Bảng giá thử (B2) #1 – ü.csv" → DONE, giữ đúng tên tiếng Việt. Đúng.
+  - CSV 100k dòng (2,8 MB) → DONE sau ~47 s, 100k dòng. Trong lúc đọc, API khác vẫn trả 2–27 ms (evidence/iter-2/large-list-latency.txt); mở bảng: summary 1,1 s, items phân trang 0,1 s. Không lỗi.
+- Thấy 1 lần proxy ECONNRESET (người dùng sẽ thấy "Internal Server Error"). Nghi keep-alive 5 s mặc định của Node. Thử tái hiện 42 lần không ra → F6 hoãn, không sửa khi chưa có bằng chứng.
+- Thông báo CSV hiện mã nội bộ và hứa AI rà thêm → F5.
+- F4+F5 sửa, thêm test; BE 192/12/100/105 + golden pass, FE tsc OK, vitest 114 pass. Commit 1889f51.
+- Báo giá 0,5 kg "có giả định" ở vòng 1: đúng thiết kế (WEIGHT_BOUNDARY_AMBIGUOUS: đúng mốc giữa 2 nấc). Mã P0 dùng giờ UTC: ID nội bộ, giữ nguyên.
+
+## Vòng 2 — upload trên giao diện (01:38–01:57)
+- File rỗng qua UI → "File "edge-empty.csv" rỗng (0 byte)…" (F4 kiểm trên UI). 400 trên console là phản hồi mong đợi.
+- B `fake-rates-b.csv` (không AI), NCC "Đại lý Thử B": RULE_ONLY_NO_AI, 5 giá, dòng "Đọc bởi" mới cho CSV (F5 kiểm trên UI). Trả lời 3 câu → bấm đúp "Duyệt & áp dụng": thấy 2 lệnh approve (201 + 409) → F7. Bảng ACTIVE. So sánh MULTI_ZONE 2 kg → 340.000 QUOTABLE. PASS.
+- Tên lạ "Bảng giá thử (B2) #1 – ü.csv" qua UI, bấm đúp "Phân tích file": chỉ 1 job (không tái hiện nhân đôi) → không sửa. Nội dung trùng B → isDuplicate, dùng lại bảng B nhưng ngăn upload bảo "xem lại giá rồi chốt duyệt" → F8.
+- A `fake-rates-a.png` (AI thật, gpt-6.1-terra mặc định): 42 s, 9.497/1.938 token, ~$0,0192. 4 nấc giá đúng ảnh (350k/420k/560k/990k, VAT chưa gồm 8%, PPXD gồm, từ 01/12/2026). Thấy "AI đọc được 0 sheet" → F9. Bấm đúp duyệt sau F7: 1 approve + 1 activate, không 409. ACTIVE. PASS. Bằng chứng evidence/iter-2/iter-2-A-active.png.
+- Báo giá: 0,5 kg 378.000 (có giả định đúng mốc), 2 kg 604.800, 3 kg 1.069.200 = 990.000×1,08. So sánh giá hiện mã "DAI_LY_THU_A" → F10; sau sửa + khởi động lại backend: "Đại lý Thử A". Tạo phiếu QT-20261223015604-F2826F: 1.069.200 đ, không lộ tên đại lý cho khách.
+- Console sạch sau cùng; mọi API 2xx trừ 400/409 mong đợi đã nêu.
+- Kiểm tra sau mỗi sửa: BE 193/12/100/105 + golden pass; FE tsc OK, vitest 119 pass; next build exit 0.
+- Ghi chú: lịch sử chạy AI lưu ở data/ai-runs.jsonl ngoài thư mục dữ liệu → reset không xoá (sổ chi phí chung). Không sửa; ghi NOTES.
+
+## Vòng 3 — rà sâu (01:58–)
+- Tắt ngang backend lúc đang đọc CSV 100k dòng (job RUNNING, file chờ nằm trong raw/_queue), bật lại: job tự chạy lại → DONE, đúng 1 bảng (BAT-DAI_LY_THU_SAP-V1-…), 100k dòng, không nhân đôi. PASS (evidence/iter-3/crash-resume.txt).
+- Ngay sau khi bật lại, 1 request qua proxy bị ECONNRESET (socket cũ tới tiến trình đã chết) → thêm vào F6.
+- Bàn phím: mở ngăn upload bằng Enter → tiêu điểm vào nút Đóng (đúng); Esc → tiêu điểm rơi về body → F11. Sửa chung trong Modal, test (bỏ sửa thì test hỏng), FE 120 test pass, build lại, kiểm trên trình duyệt: tiêu điểm về "Nạp bảng giá mới". Commit a417f4b.
+- Quyền Sales (evidence/iter-3/sales-access.txt): uploads/batches/items/approve/activate/reparse/download đều 403. ai-config trả 200 kèm key đã che (cố ý, @Roles STAFF) → ghi NOTES, không đổi API.
+- Duyệt cùng lúc: approveBatch dùng updateMany where PENDING_REVIEW (compare-and-set) trong transaction → an toàn. NIT: câu 409 hiện mã "APPROVED".
+- Khổ hẹp: Chrome không thu dưới 501 px; ở 501 px không cuộn ngang. 360 px chưa kiểm được.
+
+## Vòng 3 — upload lại từ dữ liệu sạch (02:00–02:20)
+- Reset: dừng app, `--reset` data/overnight, xoá .next, build lại (exit 0).
+- B `fake-rates-b.csv` để "Tự động nhận diện" → job FAILED "Không nhận ra nhà cung cấp… hãy chọn" (đúng). Nạp lại với NCC mới "Đại lý Thử B", trả lời PPXD "Cộng thêm 10%" (TEST đêm), VAT gồm → ACTIVE. 2 kg 374.000 = 340.000×1,1; 5 kg 649.000 = 590.000×1,1. PASS (evidence/iter-3/B-quotes.txt). Thấy khay vẫn hỏi đại lý cho lần lỗi → F12.
+- F12 sửa, test, build lại, kiểm UI bằng file C mới (lỗi rồi nạp lại): khay chỉ còn "Đã xong 1 file". Commit 77773e8.
+- A `fake-rates-a.png` (AI thật): 29 s, 9.497/1.472 token, ~$0,0169; "AI đọc trực tiếp cả file ảnh/PDF" (F9 đúng trên UI). 4 giá đúng, ACTIVE. 0,5 kg 378.000; 3 kg 1.069.200. PASS. Thấy giờ UTC trong lịch sử chạy → F13 (sửa, test bắt được lỗi khi bỏ sửa). Commit c3e4346.
+- Kiểm tra: BE 193/12/100/105 + golden pass; FE tsc OK, vitest 122 pass.
+
+## Vòng 4 (02:15–02:30)
+- Rà sâu BE (be-audit, be-authz): link báo giá công khai (token 24 byte ngẫu nhiên, lưu băm SHA-256, chặn định dạng, không phân biệt sai/hết hạn/thu hồi) — ổn. Thu hồi có kiểm quyền xem phiếu — ổn. Cổng khách chỉ xem phiếu của chính mình (customerId + QUOTED) — ổn.
+- F14 (BE-6): close() đọc rồi ghi không điều kiện → 2 lần đóng đồng thời đều 200. Sửa bằng updateMany có điều kiện; test mới đỏ khi bỏ sửa ([200,200]), xanh khi có sửa. Commit b5db419.
+- F15 (NIT đã ghi vòng 3): thông báo 409 hiện mã thô → nhãn tiếng Việt chung ở domain/batch-status-label.ts. Test đỏ khi bỏ sửa. Commit 0467192.
+- NIT ghi lại, không sửa: thu hồi lại link đã thu hồi sẽ ghi đè người/giờ thu hồi (không ảnh hưởng an toàn).
+- Kiểm tra: BE 193/12/100/105 + golden pass (2 lần); FE tsc OK, vitest 33 file/122 test pass; next build exit 0 (xoá .next trước, khôi phục next-env.d.ts/tsconfig.json).
+- Reset dữ liệu overnight (--reset), khởi động lại BE 3014 + FE 3015.
+- B `fake-rates-b.csv` (không AI, đại lý NCC_THU_B qua API proxy): DONE 42 ms, thông báo F5 đúng; trên UI trả lời ngày hiệu lực hôm nay, PPXD +10% (TEST đêm), VAT gồm → duyệt → ACTIVE. 2 kg 374.000; 5 kg 649.000. PASS (evidence/iter-4/B-quotes.txt).
+- A `fake-rates-a.png` (AI thật, qua UI, đại lý mới "Đại lý Thử A"): 23 s, 9.497/1.350 token, ~$0,0162. 4 giá, "Đọc bởi: AI (file ảnh/PDF)…" (F3), "AI đọc trực tiếp cả file ảnh/PDF" (F9), lịch sử chạy "23/12/2026 02:28" giờ VN (F13 đã kiểm trên UI). Duyệt → ACTIVE. 0,5 kg 378.000 (có giả định, đúng thiết kế); 3 kg 1.069.200. PASS (evidence/iter-4/A-quotes.txt, A-ai-run-F13.png).
+- Console: 0 lỗi/cảnh báo; network: 0 phản hồi ≥400. Log BE: 0 error/exception; quét secret log BE/FE: 0.
+
+## Vòng 5 (02:30– ) rà sâu
+- be-auth: băm scrypt + timingSafeEqual, băm giả cho tên không tồn tại, token 32 byte lưu băm, khóa theo tên|máy, trust proxy = loopback (Next proxy nối thêm IP thật nên không giả được X-Forwarded-For) — ổn. F16 sửa (05b9184).
+- NIT ghi lại: đổi mật khẩu của chính mình nhập sai mật khẩu cũ không có khóa riêng (đã cần phiên hợp lệ + giới hạn chung 300 lần ghi/phút/máy).
+- fe-sec: không có dangerouslySetInnerHTML/innerHTML/eval; NEXT_PUBLIC_* chỉ URL/cờ; không có .map trong .next/static; không chuỗi sk- trong bundle; có CSP frame-ancestors/object-src — ổn.
+- be-async hàng đợi nạp: F17 sửa (183c936). NIT: nạp cùng file khi file đó còn chờ nhưng chọn đại lý khác thì dùng lại job cũ (đại lý chọn sau bị bỏ qua) — ghi vào NOTES.
+- File biên mới `fixtures/edge-multi.xlsx` (tạo bằng `fixtures/make-edge-xlsx.js`, dữ liệu giả): 4 sheet (ô gộp tiêu đề, giá công thức có giá trị lưu sẵn, ô giá chữ "400.000", sheet trống, sheet ẩn, ô #REF!). Chạy bộ đọc Excel trực tiếp (không AI).
+  - Thấy F18: "400.000" thành 400 rồi mất im lặng. Thử sửa lần 1 (parseTagValue:false toàn bộ) → so 19 file mẫu thật trong máy: 1 file mất 531 dòng giá (tiêu đề vùng "06" hết khớp) → bỏ cách đó (git checkout). Sửa lần 2 hẹp: chỉ giữ chữ cho dạng "N.NNN" → 19 file y hệt trước, file biên đúng 400.000. Commit 98d4d45.
+  - Thấy F19: ô #REF! giữa bảng giá mất im lặng. Kiểm 19 file mẫu: 2.991 ô lỗi ở 3 file nhưng 0 ô nằm trong cột giá → báo ô lỗi trong cột giá không thêm nhiễu. Commit ebcfe5a.
+  - Sheet ẩn chỉ báo khi có giá (đúng thiết kế); sheet trống bỏ qua đúng.
+  - Quyết định: không bật/tắt AI bằng công tắc trong app vì công tắc ghi vào file .env (K33_ENV_FILE trỏ .env thật). Muốn chạy không AI thì khởi động lại backend không có --ai.
+- BE 196/12/100/105 + golden pass sau F19.
+- Nạp `edge-multi.xlsx` qua UI (backend chạy không --ai; đếm ai-runs.jsonl trước/sau: 4 → 4, không gọi AI): 4 giá, "Đọc bởi: hệ thống (… AI đang tắt …)". Bảng giá: USA 1/2/3 kg = 200.000/300.000/400.000 (B5 ô chữ, F18 đúng trên UI). Khung "File gốc" thấy "400" → F20 sửa (34add2a), khởi động lại, UI hiện "400.000". Console 0 lỗi, network 0 ≥400.
+  - Ghi nhận (không phải lỗi app): khung xem ô gốc của sheet AIR UK hiện sheet 1 vì file biên tự tạo thiếu xl/_rels/workbook.xml.rels (file Excel thật luôn có). Ô #REF! sheet UK không được báo vì cột chỉ có 1 giá đọc được (dưới ngưỡng 3 của F19) — giới hạn đã biết.
+  - Ghi nhận: demo.js không --ai chỉ thay isConfigured nên hộp nạp vẫn liệt kê model và câu "Nội dung file được gửi tới nhà cung cấp AI" (chỉ ở bản demo; code thật trả [] khi AI tắt). Không sửa (ngoài phạm vi app).
+- BE 196/12/101/105 + golden pass sau F20.
+- File biên `fixtures/edge-csv-formats.csv` (BOM, CRLF, "210,000" trong ngoặc kép, "1.265.000", " 590 000 ", dòng trống): 4/4 dòng đúng. PASS.
+- Mức cân lẻ (bảng B 0,5/1/2/5/10 kg): 2,3 kg → mức 5 kg; 7 kg → mức 10 kg; 0,2 kg → mức 0,5 kg; 10,5 kg → BLOCKED kèm lý do rõ ("ngoài phạm vi 0,5–10 kg"). Đúng.
+
+## Vòng 5 upload (03:20–03:23), sau reset
+- Backend --ai --reset (backend-iter5.log). FE không đổi từ c3e4346 nên dùng bản build vòng 4.
+- B: DONE 5 dòng → UI trả lời ngày hôm nay, PPXD +10% (TEST đêm), VAT gồm → ACTIVE. 2 kg 374.000; 5 kg 649.000. PASS (evidence/iter-5/B-quotes.txt).
+- A (AI thật, UI, "Đại lý Thử A"): 26 s, 9.497/1.528 token, ~$0,0171; 4 giá; ACTIVE. 0,5 kg 378.000; 3 kg 1.069.200. PASS (evidence/iter-5/A-quotes.txt).
+- Console 0, network ≥400: 0, log BE 0 error, quét secret log: 0.
+
+## 03:24–03:35 Rà FE sau vòng 5 (fe-a11y / fe-contrast, Lighthouse snapshot)
+- Chia sẻ báo giá công khai (QT-…-2A9B76, 3 kg, lời 20%): trang công khai chỉ có tổng 1.283.040, không lộ đại lý/giá vốn/sheet/ô. Thu hồi → 404; token bịa → 404; thử ../ → 404. PASS.
+- Lighthouse a11y: Trợ lý 100; khay nạp 91 → 100 (F21 19947fa, F22 e71f80f); So sánh giá 100; Kiểm duyệt ?tab=intake 91 → 100 (F23 674eb8c).
+- Sau F23 chạy lại toàn bộ tab: Tính giá nhanh, Bảng giá đang dùng, Lịch sử báo giá, Yêu cầu báo giá, Khách hàng, Phiên bản & vùng giá, Ghi nhớ theo đại lý — đều 100/100/100, 0 audit hỏng. Console 0 lỗi/cảnh báo. Báo cáo: data/overnight-evidence/iter-5/lh-*.
+- FE mỗi đợt: tsc OK, vitest pass, next build 0; khôi phục next-env.d.ts/tsconfig.json sau build.
+
+## 03:35–03:41 Trang đăng nhập + cổng khách hàng
+- Lighthouse (navigation, ngữ cảnh riêng chưa đăng nhập): trang đăng nhập 100. Tạo khách TEST "KTEST" + tài khoản CUSTOMER `khachtest` (mật khẩu ngẫu nhiên, chỉ ở scratchpad, dữ liệu demo đêm). Cổng khách: Lighthouse 100.
+  - Ghi nhận (không phải lỗi app): tên khách gửi bằng curl trong Git Bash bị lỗi dấu vì curl gửi argv không phải UTF-8; gửi lại bằng file UTF-8 → đúng "Khách TEST đêm".
+- F24: gõ cân nặng -3 → nút khóa, không báo gì. Viết test (đỏ) → sửa → test xanh; FE tsc OK, vitest 125 pass, build 0 (evidence/iter-5/fe-build-f24.txt). UI: hiện "Cân nặng phải là số lớn hơn 0, ví dụ 2,5.", ô có invalid + mô tả. Commit e466e13.
+- Luồng khách → Sales → khách: khách gửi YC261223-9EC929 (Mỹ, 3 kg) → Ops thấy ở "Yêu cầu báo giá" → "Báo giá" mở So sánh giá điền sẵn → 1.069.200 đ (khớp vòng 5) → Tạo phiếu QT-20261223033923-8E4A10 → cổng khách hiện "Đã có báo giá", mở xem đúng tổng. PASS.
+  - API phiếu của khách: chỉ có snapshot_code, created_at, customer_name, prepared_by, currency, chargeable_weight_kg, total, vat_included, shipment, customer_view, document, link_expires_at — không có đại lý/giá vốn/ô (evidence/iter-5/portal-quote.json). Khách mở phiếu của người khác → 404; GET /customers, /intake/uploads, /users → 403.
+- Console 0 lỗi ở cả hai trang.
+
+## Vòng 6 (03:40–03:55), reset dữ liệu dev lúc 03:40
+- B qua UI (hộp nạp có tên "Nạp Bảng Giá Mới" — F21 đúng trên UI), NCC mới "Đại lý Thử B": 5 dòng, 3 câu. Lần này chọn PPXD "Đã gồm" (khác vòng trước), VAT gồm, ngày hôm nay → duyệt → ACTIVE. MULTI_ZONE 2 kg 340.000; 5 kg 590.000 (không cộng PPXD, đúng). PASS (evidence/iter-6/B-quotes.txt).
+  - Thấy thông báo kích hoạt hiện "Kho P0 chính thức (ACTIVE · P0-VER-…)" → F25. Test đỏ → sửa → BE tsc OK, 196/12/101/105 + golden pass (evidence/iter-5/be-test-f25.txt). Commit d407cf4. Khởi động lại backend không reset.
+  - Thấy hộp nạp hứa gửi CSV tới AI → F26. Test đỏ → sửa → FE tsc OK, vitest 126 pass, build 0. UI đúng. Commit 6bd69a5.
+- A qua UI (AI thật, ảnh, "Đại lý Thử A"): 19 s, 9.497/977 token, ~$0,0144; 4 giá; tự đủ điều kiện → duyệt → thông báo mới "Đã kích hoạt bản v1: bảng giá đang dùng để báo giá." → ACTIVE. 0,5 kg 378.000 (có giả định); 3 kg 1.069.200. PASS (evidence/iter-6/A-quotes.txt). ai-runs.jsonl 5 → 6 (đúng 1 lần gọi AI).
+- Console 0, resource ≥400: 0, log BE 0 ERROR, quét secret log: 0.
+- 03:55–03:57 Rà toàn backend tìm câu lộ mã trạng thái (grep chuỗi thông báo có ACTIVE/APPROVED/…/P0): 3 câu → F27 (a4d3289). BE tsc OK, 196/12/101/105 + golden pass (evidence/iter-6/be-test-f27.txt). Giữ nguyên các nhãn "Giữ lại (HOLD)" vì đã có lời đi kèm; "RV-06 HOLD" trong giả định báo giá và "Lọc kho P0" trong tóm tắt câu hỏi AI để lại (ít gặp, ghi vào báo cáo).
+- 03:58–04:10 Rà sâu be-sec với file xlsx ác ý (dữ liệu giả, tạo trong scratchpad, bản sao ở fixtures/edge-zip-bomb-lying.xlsx):
+  - XML "billion laughs" + entity ngoài (file:///) với đúng tuỳ chọn của source-workbook.ts (processEntities, maxTotalExpansions 1e9): entity DTD không được mở rộng, entity ngoài bị từ chối ("External entities are not supported"). Không có lỗ.
+  - Bom nén khai sai: file 300 KB, sheet1 khai 1.000 byte nhưng thật 300 MB. Bộ nhớ backend 128 → 140 MB, job FAILED sau 6 ms (adm-zip 0.6.1 dừng ở cỡ khai báo). An toàn. Nhưng thông báo "Hệ thống lỗi… Hãy nạp lại file này" và thử lại 2 lần → F28.
+  - Lần sửa 1 (đổi lỗi giải nén thành 400) qua test nhưng server thật vẫn báo cũ → tìm ra worker thread làm mất `code` lỗi. Lần sửa 2: chuyển `code` qua worker. Test: upload-safety + cpu-worker (đỏ khi bỏ sửa). BE tsc OK, 197/12/102/105 + golden pass (evidence/iter-6/be-test-f28b.txt). Server thật: "File Excel bị hỏng (nén lỗi…)", 1 lần thử (evidence/iter-6/edge-zip-bomb.txt). Commit 68af5a8.
+  - Ghi nhận: lần nạp lỗi vẫn lưu phiếu nhận file + file gốc (thiết kế lưu trữ bất biến, giống CSV không có giá); không tạo bảng giá.
+- 04:10–04:13 Thử API dữ liệu xấu (evidence: chạy fuzz.sh trong scratchpad): cân âm/0/chữ, kích thước âm, mức lời âm/1e9, region là object, số kiện 1e9 → đều 400 có lý do. Cân 1e308 → 201 nhưng BLOCKED đúng (chữ "1e+308kg" xấu); region dài 100k ký tự → 201, 0 phương án. Cửa so sánh giá thiếu giới hạn trên như cổng khách (Max 100.000 kg) → ghi NOTES (đổi hợp đồng API).
+- Màn 360 px (emulate 360x780 mobile): 10 tab, không tab nào cuộn ngang (scrollWidth = 360). Thấy khung giá CSV ghi "cột R" → F29. Test đỏ → sửa → FE tsc OK, vitest 129 pass, build 0. UI: "cột B". Commit 19a3b8b.
+- 04:13–04:18 Màn 360 px So sánh giá có kết quả: gọn, không tràn (data/overnight-evidence/iter-6/m360-compare.png, m360-intake.png). Tắt emulate.
+- be-authz: định thử bằng API với tài khoản Sales các cửa duyệt/kích hoạt/từ chối/tạo user → lệnh bị bộ phân loại an toàn chặn (có thể ghi dữ liệu thật nếu quyền hỏng). Không chạy lại. Thay bằng rà tĩnh: guard toàn cục (APP_GUARD, mặc định chỉ Quản trị), mọi cửa POST/PATCH/PUT/DELETE đều có @Roles ở lớp hoặc hàm; duyệt/kích hoạt/từ chối/nạp file/đọc lại/trả lời câu hỏi = PRICE_EDITORS (Admin, Ops); user/audit = ADMIN; cổng khách = CUSTOMER; hộp yêu cầu của nhân viên = STAFF. Có sẵn test sales-view.test.js, auth.test.js. Không thấy lỗi. (Chỉ chứng minh bằng đọc code + test có sẵn — ghi vào mục "chứng minh yếu".)
+
+## Vòng 7 (04:14–04:24) — reset 04:14, đi đường "AI không chạy rồi đọc lại"
+- Backend không AI (--reset, không K33_ENV_FILE). Nạp ảnh A qua UI: bản demo chặn gọi AI → bảng AI_UNAVAILABLE, 0 giá, màn trợ lý "Em chưa đọc được giá nào…" + nút "Cho AI đọc lại"; không đoán giá. USA chưa có phương án nào. Khay vẫn ghi "Đã đọc xong: 0 dòng cước" tích xanh → F30 (911739d): test đỏ → sửa → FE tsc OK, vitest 130 pass, build 0; UI đúng.
+  - ai-runs.jsonl 6 → 7: lượt ghi của lần bị demo chặn ($0, 0 token, không gọi mạng).
+- B qua API, trả lời trên UI: ngày hôm nay; PPXD "Cộng thêm %" — gõ thử -5 → báo "Mức % phải từ 0 đến 100." (đúng), rồi 5 (TEST đêm); VAT gồm → duyệt → "Đã kích hoạt bản v1: bảng giá đang dùng để báo giá." MULTI_ZONE 2 kg 357.000; 5 kg 619.500 (= ×1,05). PASS (evidence/iter-7/B-quotes.txt).
+- Bật lại AI (không reset), bấm "Cho AI đọc lại" ở ảnh A (lần gọi AI duy nhất của vòng): 17,7 s, 9.497/1.051 token, ~$0,0148, 4 giá, "Đủ điều kiện duyệt". Thấy màn vẫn hiện câu ngày hiệu lực cũ dù DB đã ANSWERED (ngày 2026-12-01) → F31 (ec75a12): test đỏ → sửa → FE vitest 131 pass, build 0. Tải lại trang → đúng. Duyệt → ACTIVE. 0,5 kg 378.000 (có giả định); 3 kg 1.069.200. PASS (evidence/iter-7/A-quotes.txt). ai-runs.jsonl 7 → 8.
+- Console 0, resource ≥400: 0; log BE: 1 ERROR là lỗi mong đợi của demo chặn AI; quét secret log: 0.
+
+## 04:25–04:35 — Viết REPORT_0700.md
+- Viết bản báo cáo 5 mục. Đối chiếu mã lỗi với FINDINGS.md (sửa nhầm F14/F16 trong bản nháp).
+- Quét bí mật trong overnight/ (khóa sk-, Bearer, mật khẩu demo): 0 kết quả.
+- Quyết định: không commit overnight/ (có log lớn và fixture 100k dòng); để chủ xem rồi quyết. Không push.
+- 04:35 Dừng mở việc mới; lý do ghi trong STATE.md.

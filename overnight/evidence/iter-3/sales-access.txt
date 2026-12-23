@@ -1,0 +1,2 @@
+sale compare fields: 
+cost fields present: level1_raw_rate=undefined level2_baseline_allin=undefined level3_final_allin=undefined partner_name=undefined cell_address=undefined

@@ -1,0 +1,5 @@
+edge-empty.csv => [400] {"message":"Vui lòng chọn file tải lên!","error":"Bad Request","statusCode":400}
+edge-header-only.csv => [201] {"id":"38aac6ef-4e7b-4d8f-8c73-171fcf7700cc","filename":"edge-header-only.csv","status":"RUNNING","created_at":"2026-12-22T18:24:28.354Z","started_at":"2026-12-22T18:24:28.355Z","finished_at":null,"error":null,"result":null}
+edge-notes.txt => [400] {"message":"Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg.","error":"Bad Request","statusCode":400}
+edge-fake.xlsx => [201] {"id":"55326035-8799-47c3-8d64-534459c19687","filename":"edge-fake.xlsx","status":"RUNNING","created_at":"2026-12-22T18:24:28.517Z","started_at":"2026-12-22T18:24:28.518Z","finished_at":null,"error":null,"result":null}
+Bảng giá thử (B2) #1 – ü.csv => [000] {"id":"55326035-8799-47c3-8d64-534459c19687","filename":"edge-fake.xlsx","status":"RUNNING","created_at":"2026-12-22T18:24:28.517Z","started_at":"2026-12-22T18:24:28.518Z","finished_at":null,"error":null,"result":null}
