@@ -431,3 +431,12 @@ test('F102: mức PPXD theo đối tác trên 100% bị chặn', async () => {
   assert.equal(res.status, 400);
   assert.equal((await call('GET', '/api/v1/catalog/surcharges/fuel?partner_id=NCC_F102', { cookie: ops })).body.length, 0);
 });
+
+test('F103: cân tối đa gõ sai ở bảng cước trả 400 có câu báo, không 500', async () => {
+  const ops = await loginAs('ops1');
+  const bad = await call('GET', '/api/v1/rates?region=ALL&max_weight=abc', { cookie: ops });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.message, /max_weight/);
+  assert.equal((await call('GET', '/api/v1/rates?region=ALL&max_weight=30.5', { cookie: ops })).status, 200);
+  assert.equal((await call('GET', '/api/v1/rates?region=ALL', { cookie: ops })).status, 200);
+});

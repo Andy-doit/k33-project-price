@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { RatesService } from './rates.service';
 import { RequiresCost, Roles, STAFF } from '@modules/auth/roles';
@@ -20,7 +20,9 @@ export class RatesController {
     @Query('max_weight') maxWeight = '50',
     @Query('partner_id') partnerId?: string,
   ) {
-    return this.ratesService.getRates(region, parseFloat(maxWeight), partnerId);
+    const max = Number(maxWeight);
+    if (!Number.isFinite(max)) throw new BadRequestException('max_weight phải là số kg, VD 50.');
+    return this.ratesService.getRates(region, max, partnerId);
   }
 
   @Get('regions')
