@@ -27,3 +27,15 @@ export function assertPlausibleRate(currency: string, rateToVnd: number, confirm
     `Tỷ giá bất thường: 1 ${currency.toUpperCase()} = ${show(rateToVnd)} đ (thường trong khoảng ${show(range[0])} – ${show(range[1])}). Kiểm tra lại số vừa gõ.`,
   );
 }
+
+/** Mã tiền tệ ISO 4217 (3 chữ cái). VND là tiền gốc nên không có tỷ giá. */
+export function assertCurrencyCode(raw: string): string {
+  const cur = String(raw ?? '').trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(cur)) {
+    throw new BadRequestException('Mã tiền tệ phải gồm 3 chữ cái, ví dụ USD, EUR.');
+  }
+  if (cur === 'VND') {
+    throw new BadRequestException('VND là tiền gốc để quy đổi nên không cần nhập tỷ giá.');
+  }
+  return cur;
+}

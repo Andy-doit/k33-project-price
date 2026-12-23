@@ -307,3 +307,11 @@ test('dòng giá trọn một mốc cân: cân tính cước là mốc đó (19,
   assert.equal(r.level1RawRate, 2000000);
   assert.equal(calculate({ rates: steps, request: { weightKg: 20 } }).chargeableWeightKg, 20);
 });
+
+test('F32: mã tiền tệ tỷ giá phải là 3 chữ cái và không phải VND', () => {
+  const { assertCurrencyCode } = require('../../src/domain/fx-sanity');
+  assert.equal(assertCurrencyCode(' usd '), 'USD');
+  for (const bad of ['', 'US', 'USDT', 'U$D', '../x', 'VND', 'vnd', 'X'.repeat(500)]) {
+    assert.throws(() => assertCurrencyCode(bad), (e) => e.getStatus() === 400 && !/\b[A-Z_]{4,}\b/.test(e.message), bad);
+  }
+});

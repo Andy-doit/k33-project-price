@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { ANSWER_REASON } from '@domain/edit-reason';
 import { withCarrySuffix } from '@domain/carry-label';
-import { assertPlausibleRate } from '@domain/fx-sanity';
+import { assertCurrencyCode, assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { randomUUID as uuidv4 } from 'crypto';
 import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
@@ -406,6 +406,7 @@ export async function answerClarification(ctx: SkillContext,
         throw new BadRequestException('Tỷ giá phải là số lớn hơn 0.');
       }
       for (const [cur, rate] of Object.entries(ratesRaw)) {
+        assertCurrencyCode(cur);
         assertPlausibleRate(cur, Number(rate), payload.confirm_unusual === true);
       }
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
