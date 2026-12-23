@@ -29,3 +29,24 @@ describe('F39: màn Tính giá nhanh không hiện mã nội bộ', () => {
     expect(screen.getByText('Báo giá được')).toBeTruthy();
   });
 });
+
+describe('F40: địa chỉ ô của file CSV ghi kiểu Excel', () => {
+  it('R4C2 thành B4, R10C28 thành AB10; chữ khác giữ nguyên', async () => {
+    const { readableCellRefs } = await import('@/lib/cell-ref');
+    expect(readableCellRefs('Ô R4C2 (CSV)')).toBe('Ô B4 (CSV)');
+    expect(readableCellRefs('Ô R10C28 · Sheet X')).toBe('Ô AB10 · Sheet X');
+    expect(readableCellRefs('Ô B7 (Sheet A)')).toBe('Ô B7 (Sheet A)');
+  });
+
+  it('khung kết quả hiện ô B4, không hiện R4C2', () => {
+    const quoteResult = {
+      snapshot_code: 'QT-2', quote_status: 'QUOTABLE', currency: 'VND', chargeable_weight_kg: 2,
+      level1_raw_rate: 1, level2_baseline_allin: 1, level3_final_allin: 1, is_quotable: true,
+      breakdown: [{ code: 'BASE', label_vi: 'Cước', amount: 1, status: 'CHARGED', source_ref: 'Ô R4C2 (CSV)', notes: 'Ô R4C2 (CSV)' }],
+      assumptions: [], blocking_reasons: [], warnings: [],
+    };
+    const { container } = render(<Theme><QuoteResultPanel quoteResult={quoteResult as never} /></Theme>);
+    expect(container.textContent).not.toMatch(/R4C2/);
+    expect(container.textContent).toMatch(/Ô B4 \(CSV\)/);
+  });
+});

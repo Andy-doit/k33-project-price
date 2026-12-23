@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
+import { readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
@@ -74,7 +75,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                     <div>
                       <span className="font-semibold">{a.message_vi}</span>
                       {a.source_ref && (
-                        <span className="ml-1.5 text-[11px] text-slate-500">({a.source_ref})</span>
+                        <span className="ml-1.5 text-[11px] text-slate-500">({readableCellRefs(a.source_ref)})</span>
                       )}
                     </div>
                     <span
@@ -235,8 +236,8 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           </div>
                           {(item.source_ref || item.notes) && (
                             <div className="text-[11px] text-slate-500 mt-0.5">
-                              {item.source_ref ? `[${item.source_ref}] ` : ''}
-                              {item.notes}
+                              {item.source_ref ? `[${readableCellRefs(item.source_ref)}] ` : ''}
+                              {item.notes && readableCellRefs(item.notes)}
                             </div>
                           )}
                         </div>
@@ -288,7 +289,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-800">{m.name_vi}</div>
                             <div className="text-[11px] text-slate-500">
-                              Nguồn: {m.source_ref}
+                              Nguồn: {readableCellRefs(m.source_ref)}
                               {m.notes ? ` · ${m.notes}` : ''}
                             </div>
                           </div>
