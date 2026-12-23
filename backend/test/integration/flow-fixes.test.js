@@ -313,3 +313,20 @@ test('mức cân ghi đơn vị "WL" (300WL+) được đọc như kg', () => {
   // Chữ có "WL" mà không đứng sau con số thì không phải mức cân
   assert.equal(parseWeightToken('WL300'), null);
 });
+
+test('F56: ngày chỉ ghi trên một sheet cước, sheet cước khác không ghi ngày, thì không tự nhận cho cả file', () => {
+  const AdmZip = require('adm-zip');
+  const z = new AdmZip();
+  const text = (ref, value) => `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+  const rows = (head) => `${head}
+    <row r="2">${text('A2', 'Weight')}${text('B2', 'USA')}</row>
+    <row r="3"><c r="A3"><v>1</v></c><c r="B3"><v>200000</v></c></row>
+    <row r="4"><c r="A4"><v>2</v></c><c r="B4"><v>300000</v></c></row>`;
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR US" r:id="rId1"/><sheet name="AIR UK" r:id="rId2"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${rows(`<row r="1">${text('A1', 'GIÁ ÁP DỤNG TỪ NGÀY 05/03/2026')}</row>`)}</sheetData></worksheet>`));
+  z.addFile('xl/worksheets/sheet2.xml', Buffer.from(`<worksheet><sheetData>${rows(`<row r="1">${text('A1', 'BẢNG GIÁ AIR UK')}</row>`)}</sheetData></worksheet>`));
+  const result = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'P', 'P');
+  assert.deepEqual([...new Set(result.items.map((i) => i.sheetName))].sort(), ['AIR UK', 'AIR US']);
+  assert.equal(result.effectiveFromHint, undefined);
+  assert.match(result.effectiveNote, /05\/03\/2026/);
+});

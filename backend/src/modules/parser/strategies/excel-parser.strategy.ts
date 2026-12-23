@@ -179,6 +179,8 @@ export class ExcelParserStrategy {
     const zeroItemGrids: Record<string, { sheetIndex: number; grid: Record<number, Record<number, { val: string; ref: string }>> }> = {};
     // Ngày hiệu lực chỉ tự nhận từ sheet có giá cước; ngày ở sheet vùng xa/phụ lục chỉ để tham khảo
     const rateSheetDates = new Map<string, string>();
+    // Sheet giá không ghi ngày: ngày ghi ở sheet khác chỉ là của sheet đó, không phải của cả file
+    let undatedRateSheets = 0;
     let otherEffectiveNote: string | undefined;
 
     // 3. Scan each sheet
@@ -551,6 +553,7 @@ export class ExcelParserStrategy {
       if (sheetItems.length > 0 && effMeta.effectiveFromHint && !rateSheetDates.has(effMeta.effectiveFromHint)) {
         rateSheetDates.set(effMeta.effectiveFromHint, effMeta.effectiveNote || sName);
       }
+      if (sheetItems.length > 0 && !effMeta.effectiveFromHint) undatedRateSheets += 1;
 
       // Read 100% of Rate Table & Meta sheets with AI so footnotes, VAT/fuel cues, commodities, and missed rows are never blind-skipped
       sheetDigests.push(
@@ -649,7 +652,8 @@ export class ExcelParserStrategy {
       fixedFxHints,
       globalVatPolicy,
       // Các sheet cước ghi khác ngày nhau thì không tự chọn, để người nhập giá quyết
-      effectiveFromHint: rateSheetDates.size === 1 ? [...rateSheetDates.keys()][0] : undefined,
+      // Chỉ tự chọn khi mọi sheet giá ghi cùng một ngày; còn lại để người nhập giá chọn (có gợi ý ngày trong tên file)
+      effectiveFromHint: rateSheetDates.size === 1 && undatedRateSheets === 0 ? [...rateSheetDates.keys()][0] : undefined,
       effectiveNote: rateSheetDates.size > 0 ? [...rateSheetDates.values()].join(' | ') : otherEffectiveNote,
       unreadCells,
       hiddenSheets: [...hiddenSheetNames].flatMap((sheetName) => {
