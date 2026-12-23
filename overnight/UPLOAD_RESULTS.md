@@ -88,3 +88,18 @@ Nạp lại cùng file (F20, cùng sha256):
 
 ### Vòng 2 — PPXD/VAT "cộng thêm %" (bảng thử, giá TEST)
 - Trả lời PPXD cộng 10%, VAT cộng 8% trên giao diện → duyệt → kích hoạt. Tính giá 1,5 kg: cước 400.000 → All-in 440.000 (+10% PPXD) → giá bán 475.200 (+8% VAT trên cước + PPXD) = đúng tay tính.
+
+## Vòng 3 (24/12 00:35 – 00:50) — khôi phục snapshot, nạp lại trên code mới nhất (e6c393b + 6874793)
+
+### 18 Excel + 5 ảnh (AI tắt), nạp lần lượt
+- 18/18 Excel pass: số giá = mốc, 0 lệch ô gốc, 0 ô thiếu, 1 phiếu 1 bảng mỗi file; 5 ảnh AI_UNAVAILABLE, 0 giá. 0 mồ côi.
+- So với vòng 2 (nạp song song): 25/25 file, 0 chỉ số khác.
+
+### Idempotency trên file thật (F20)
+- Gửi 2 lần cùng lúc → cùng một việc, `isDuplicate`; gửi lần 3 chọn nhà cung cấp khác → `isDuplicate` + câu báo giữ nhà cung cấp cũ (F75). Vẫn 1 phiếu, 1 bảng, 120/120 giá.
+
+### AI#2 (F03, ảnh) gửi lại 1 lần — lý do: F76 sửa đúng đường đọc ảnh, cần kiểm trên ảnh thật
+| file | kết quả | đối chiếu |
+|---|---|---|
+| F03 | pass | 34/34 giá so lại từng ô với ảnh (5 + 5 dòng dưới 20 kg, 9 + 9 dòng từ 21 kg, 6 dòng pallet; ô 1001+ pallet trống không sinh dòng). Ngày hiệu lực, /6000, VAT "chưa gồm" không ghi % → hỏi, PPXD → hỏi: giống vòng 1. **Mới:** có cảnh báo WEIGHT_GAP "Khoảng hở cân nặng 1–2kg và 9 khoảng khác" (F76 đã kiểm trên ảnh thật). 38 giây, model mặc định trong cấu hình. Vẫn chưa chắc: "Min 1kg" lưu thành mốc 1–1 kg |
+- AI#1 (F22) không gửi lại: chưa có bản sửa nào đụng tới đường đọc của nó sau vòng 1.
