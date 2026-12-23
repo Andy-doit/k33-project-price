@@ -172,3 +172,4 @@
 ## Vòng 10 (23/12 trưa)
 - Sửa nốt 3 việc đã hoãn: F37 (9a25f6f), F42 (cdc093d), F45 (7546802). BE 199/12/106/106 + golden, FE 39/148, tsc sạch, build OK. UI: cửa sổ nạp file khi chưa có Key không còn chọn model/hứa gửi AI. Console 0 lỗi, network 0 lỗi ≥400.
 - Còn lại cần chủ dự án quyết: đổi câu tỷ giá sang "giữ ngoại tệ" có xoá tỷ giá chung hay không. F6 vẫn không tái hiện được.
+- F50 (tỷ giá "giữ ngoại tệ" khi đã có tỷ giá chung): từ chối kèm lý do (a395f48). BE 199/12/106/106 + golden. F6 vẫn không tái hiện được, giữ theo dõi.
