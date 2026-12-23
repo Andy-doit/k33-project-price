@@ -576,7 +576,12 @@ function AssistantChat({
           <BasicAllinCard batchId={batchId} />
 
           {(s.ready_to_approve || s.batch_status === 'APPROVED') && (
-            <ApproveCard summary={s} onNotify={onNotify} onActivated={() => void refetch()} />
+            <ApproveCard
+              summary={s}
+              onNotify={onNotify}
+              onActivated={() => void refetch()}
+              lockedSheets={Array.from(new Set(askSupplier.map((q) => q.sheet || 'chung của file')))}
+            />
           )}
 
           {editable && !s.ready_to_approve && (

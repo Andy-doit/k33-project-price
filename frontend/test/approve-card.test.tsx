@@ -52,3 +52,30 @@ describe('nút "Duyệt & áp dụng"', () => {
     expect(calls.filter((c) => c === 'activate')).toHaveLength(1);
   });
 });
+
+describe('F36: sheet chờ đại lý trả lời', () => {
+  const mount = (lockedSheets?: string[]) => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const summary = { batch_id: 'b1', batch_status: 'PENDING_REVIEW', total_items: 3, effective_from: null, effective_to: null } as unknown as AssistantSummary;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <ApproveCard summary={summary} onNotify={() => undefined} onActivated={() => undefined} lockedSheets={lockedSheets} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+  };
+
+  it('không hứa "sẽ dùng để báo giá" khi còn sheet đang khóa, và nói rõ sheet nào', () => {
+    mount(['CSV']);
+    expect(screen.queryByText('Dòng giá sẽ dùng để báo giá')).toBeNull();
+    expect(screen.getByText('Dòng giá trong bảng')).toBeTruthy();
+    expect(screen.getByText(/Sheet CSV còn chờ đại lý trả lời: duyệt xong vẫn khóa báo giá/)).toBeTruthy();
+  });
+
+  it('không có sheet khóa thì giữ nguyên câu cũ', () => {
+    mount([]);
+    expect(screen.getByText('Dòng giá sẽ dùng để báo giá')).toBeTruthy();
+    expect(screen.queryByText(/còn chờ đại lý/)).toBeNull();
+  });
+});

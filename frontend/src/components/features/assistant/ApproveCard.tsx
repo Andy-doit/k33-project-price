@@ -18,13 +18,15 @@ interface Props {
   summary: AssistantSummary;
   onNotify: (notice: ToastNotice) => void;
   onActivated: () => void;
+  /** Sheet có câu "Chưa rõ – hỏi đại lý": duyệt xong vẫn khóa báo giá tới khi sửa câu trả lời */
+  lockedSheets?: string[];
 }
 
 /**
  * Duyệt và áp dụng trong một bước: ghi tên người duyệt, cam kết, rồi máy chủ kiểm lại toàn bộ điều kiện.
  * Duyệt xong mà áp dụng lỗi thì bảng ở trạng thái "đã duyệt": sửa ngày hoặc cách thay rồi bấm lại để áp dụng.
  */
-export function ApproveCard({ summary, onNotify, onActivated }: Props) {
+export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [] }: Props) {
   const approve = useApproveBatchMutation();
   const activate = useActivateBatchMutation();
   const saveSkill = useGeneratePartnerSkillMutation();
@@ -68,7 +70,7 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
   };
 
   const rows: Array<[string, number, boolean]> = [
-    ['Dòng giá sẽ dùng để báo giá', summary.total_items, false],
+    [lockedSheets.length > 0 ? 'Dòng giá trong bảng' : 'Dòng giá sẽ dùng để báo giá', summary.total_items, false],
     ['Phụ phí đã duyệt', counts.approved, false],
     ['Khoản giữ lại, không dùng để báo giá', counts.held, counts.held > 0],
     ['Phụ phí "duyệt khi cần", chưa duyệt', counts.needReview, counts.needReview > 0],
@@ -85,6 +87,11 @@ export function ApproveCard({ summary, onNotify, onActivated }: Props) {
           </div>
         ))}
       </dl>
+      {lockedSheets.length > 0 && (
+        <p className="text-xs font-semibold text-amber-800">
+          Sheet {lockedSheets.join(', ')} còn chờ đại lý trả lời: duyệt xong vẫn khóa báo giá, tới khi sửa câu trả lời ở sheet đó.
+        </p>
+      )}
       {(counts.held > 0 || counts.needReview > 0) && (
         <p className="text-xs text-slate-600">Khoản giữ lại và phụ phí chưa duyệt sẽ không được cộng vào giá. Muốn duyệt thì mở màn chi tiết.</p>
       )}
