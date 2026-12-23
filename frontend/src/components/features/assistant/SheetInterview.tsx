@@ -269,6 +269,8 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
   // Máy chủ cũ chưa có lựa chọn giữ khóa cho VAT thì không hiện
   const canHold = q.suggested_options.some((o) => o.value === holdValue(q));
   const source = taxSourceRef(q.context_vi);
+  // Chỉ đưa con trỏ vào ô % khi người dùng vừa chọn "Cộng thêm %", không giành focus lúc mở trang
+  const [picked, setPicked] = useState(false);
   const rate = Number((choice.rate ?? '').replace(',', '.'));
   const badRate = choice.mode === 'EXCL' && (choice.rate ?? '').trim() !== '' && !(rate >= 0 && rate <= 100);
   return (
@@ -289,7 +291,10 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
               name={`${q.id}-mode`}
               value={mode}
               checked={choice.mode === mode}
-              onChange={() => onChange({ mode })}
+              onChange={() => {
+                setPicked(true);
+                onChange({ mode });
+              }}
               className="size-4 shrink-0 accent-blue-600"
             />
             <span className={mode === 'HOLD' ? 'text-slate-600' : undefined}>{label}</span>
@@ -301,7 +306,7 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
                 value={choice.rate ?? ''}
                 onChange={(e) => onChange({ rate: e.target.value })}
                 placeholder="%"
-                autoFocus
+                autoFocus={picked}
               />
             )}
           </label>

@@ -155,3 +155,23 @@ describe('câu VAT chỉ ra ô có câu gốc trong file', () => {
     expect(taxSourceRef(null)).toBeNull();
   });
 });
+
+describe('ô % VAT không giành focus lúc mở trang', () => {
+  it('mở sẵn "Cộng thêm %" thì chưa đưa con trỏ vào; người dùng bấm chọn thì mới đưa', () => {
+    const vat = q({ question_key: 'SHEET_VAT:AIR C', category: 'VAT', target_sheet: 'AIR C',
+      question_vi: 'Sheet "AIR C": file ghi giá chưa gồm VAT nhưng không chốt một mức. Cộng thêm bao nhiêu %?',
+      suggested_options: [{ label: 'Chưa rõ', value: 'VAT_HOLD', action: 'SET_VAT', payload: { vat_status: 'UNKNOWN' } }] });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <SheetInterview batchId="b1" interview={buildInterview([vat])} rules={undefined} editable onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    const rate = screen.getByLabelText('Mức % VAT sheet AIR C');
+    expect(document.activeElement).not.toBe(rate);
+    fireEvent.click(screen.getByRole('radio', { name: 'Đã gồm trong giá' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Cộng thêm %/ }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Mức % VAT sheet AIR C'));
+  });
+});
