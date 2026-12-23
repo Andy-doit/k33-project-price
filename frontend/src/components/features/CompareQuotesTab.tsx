@@ -23,6 +23,7 @@ import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
+import { parseWeightKg } from '@/lib/weight';
 
 /** Kích thước một kiện (cm): số dương, không thì bỏ qua */
 const cm = (v: string) => {
@@ -42,6 +43,8 @@ interface CompareQuotesTabProps {
 }
 
 const sizeText = (v: number | null) => (v ? String(v) : '');
+
+const WEIGHT_ERROR = 'Trọng lượng phải là số từ 0,1 kg trở lên (VD: 0,5 hoặc 30,5).';
 
 /**
  * Tên lựa chọn. Cột giá mà file không ghi tiêu đề mang tên tạm "Cột Q": nói rõ là chưa rõ tên tuyến,
@@ -67,7 +70,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const [customerId, setCustomerId] = useState<string>(fromRequest?.customer_id ?? '');
   const { data: customers = [] } = useCustomers();
   const [country, setCountry] = useState<string>(fromRequest?.country ?? '');
-  const [weightKg, setWeightKg] = useState<number>(fromRequest?.weight_kg ?? 5.0);
+  // Giữ chữ người gõ: xoá trắng ô để gõ số mới không tự nhảy thành 0,5 kg; nhận cả 30,5 và 30.5
+  const [weightInput, setWeightInput] = useState<string>(String(fromRequest?.weight_kg ?? 5));
+  const weightKg = parseWeightKg(weightInput);
+  const weightInvalid = weightKg === null || weightKg < 0.1;
   const [destinationZip, setDestinationZip] = useState<string>(fromRequest?.destination_zip ?? '');
   const [commodityCode, setCommodityCode] = useState<string>('GENERAL');
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của từng tuyến */
@@ -110,6 +116,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const simulateMutation = useSimulateQuoteMutation();
 
   const handleCreateSnapshot = async (opt: CompareQuoteOption) => {
+    if (weightInvalid) {
+      onNotify({ type: 'error', message: WEIGHT_ERROR });
+      return;
+    }
     setCreatingCode(optionKey(opt));
     try {
       const res = await simulateMutation.mutateAsync({
@@ -159,6 +169,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   };
 
   const handleCompare = async () => {
+    if (weightInvalid) {
+      onNotify({ type: 'error', message: WEIGHT_ERROR });
+      return;
+    }
     if (dimsPartial) {
       onNotify({ type: 'error', message: 'Nhập đủ Dài, Rộng, Cao (cm) của một kiện, hoặc để trống cả ba.' });
       return;
@@ -369,11 +383,12 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
             </label>
             <Input
               id="cmp-weight"
-              type="number"
-              step="any"
-              min="0.1"
-              value={weightKg}
-              onChange={(e) => setWeightKg(parseFloat(e.target.value) || 0.5)}
+              type="text"
+              inputMode="decimal"
+              value={weightInput}
+              onChange={(e) => setWeightInput(e.target.value)}
+              aria-invalid={weightInvalid || undefined}
+              placeholder="VD: 0,5 hoặc 30,5"
               className="w-full"
             />
           </div>

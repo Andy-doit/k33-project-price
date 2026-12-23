@@ -164,3 +164,37 @@ describe('khách hàng', () => {
     expect(screen.queryByRole('button', { name: /Khóa/ })).toBeNull();
   });
 });
+
+describe('ô cân ở So sánh giá', () => {
+  const compareStub = () =>
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.endsWith('/quotes/regions')) return ['USA'];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 0, total_options: 0, options: [] };
+      return [];
+    });
+
+  it('F90: xoá trắng ô rồi gõ "30,5" thì so giá đúng 30,5 kg, không nhảy về 0,5', async () => {
+    const sent = compareStub();
+    wrap(<CompareQuotesTab onNotify={() => undefined} />);
+    const input = (await screen.findByLabelText('Trọng lượng (kg):')) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    fireEvent.change(input, { target: { value: '30,5' } });
+    expect(input.value).toBe('30,5');
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));
+    expect((sent.find((r) => r.url.endsWith('/quotes/compare'))!.body as Record<string, unknown>).weight_kg).toBe(30.5);
+  });
+
+  it('F90: ô cân trống thì báo lỗi, không gửi so giá', async () => {
+    const sent = compareStub();
+    const notes: string[] = [];
+    wrap(<CompareQuotesTab onNotify={(n) => notes.push(n.message)} />);
+    const input = (await screen.findByLabelText('Trọng lượng (kg):')) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    await waitFor(() => expect(notes.some((m) => /Trọng lượng/.test(m))).toBe(true));
+    expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(false);
+  });
+});
