@@ -3,8 +3,9 @@ import { ExtractedSurchargeRule } from './types';
 
 export function detectSurchargeCurrency(text: string): string {
   const t = (text || '').normalize('NFC').toLowerCase();
-  // Ranh giới theo chữ cái (không dùng \b) để nhận "35aud", "60usd"
-  const has = (words: string) => new RegExp(`(?<![\\p{L}])(?:${words})(?![\\p{L}])`, 'u').test(t);
+  // Ranh giới theo chữ cái (không dùng \b) để nhận "35aud", "60usd".
+  // Mã dính gạch nối với chữ là tên dịch vụ/tuyến ("AIR-CAD", "CAD-YEN SAO"), không phải đơn vị tiền
+  const has = (words: string) => new RegExp(`(?<![\\p{L}])(?<!\\p{L}-)(?:${words})(?![\\p{L}])(?!-\\p{L})`, 'u').test(t);
   if (has(`gbp|${GBP_WORD}|bang`) || t.includes('£')) return 'GBP';
   if (has('cad')) return 'CAD';
   if (has('aud')) return 'AUD';

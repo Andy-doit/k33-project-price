@@ -330,3 +330,13 @@ test('F56: ngày chỉ ghi trên một sheet cước, sheet cước khác không
   assert.equal(result.effectiveFromHint, undefined);
   assert.match(result.effectiveNote, /05\/03\/2026/);
 });
+
+test('F57: tên dịch vụ dính gạch nối ("AIR-CAD") không phải đơn vị tiền của số tiền trong câu', () => {
+  const { detectSurchargeCurrency } = dist('modules/parser/strategies/excel/money-detect');
+  assert.equal(detectSurchargeCurrency('Giao hàng lại đối với dịch vụ AIR-CAD sẽ phát sinh chi phí là 700,000/1 kiện hàng'), 'VND');
+  assert.equal(detectSurchargeCurrency('Hàng CAD-YEN SAO BH phụ thu 500.000'), 'VND');
+  // Mã tiền đứng riêng vẫn nhận như cũ
+  assert.equal(detectSurchargeCurrency('Phí kiểm hóa CAD $100 /1 kiện'), 'CAD');
+  assert.equal(detectSurchargeCurrency('Phí 35cad/kiện'), 'CAD');
+  assert.equal(detectSurchargeCurrency('Phí 5 USD - kiện'), 'USD');
+});
