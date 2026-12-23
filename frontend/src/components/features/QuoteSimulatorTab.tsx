@@ -1,7 +1,7 @@
 'use client';
 
 import { parseMoney } from '@/lib/money';
-import { parseWeightKg } from '@/lib/weight';
+import { parseSizeCm, parseWeightKg } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -212,6 +212,16 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       return;
     }
 
+    // Ô kích thước: trống cả ba thì bỏ qua; gõ thì phải đủ ba chiều, số hợp lệ (không lặng lẽ bỏ cân quy đổi)
+    const dimTexts = [lengthCm, widthCm, heightCm].map((v) => v.trim());
+    const dimValues = dimTexts.map((v) => (v ? parseSizeCm(v) : null));
+    const anyDim = dimTexts.some(Boolean);
+    if (anyDim && dimValues.some((v) => v === null)) {
+      onNotify({ type: 'error', message: 'Nhập đủ Dài, Rộng, Cao (cm) của một kiện bằng số (VD: 30,5), hoặc để trống cả ba.' });
+      return;
+    }
+    const [lengthVal, widthVal, heightVal] = anyDim ? dimValues : [null, null, null];
+
     const parsedItemCount = itemCountInput.trim() ? parseInt(itemCountInput.trim(), 10) : undefined;
 
     const parsedPackageCount = Number(packageCountInput.trim() || 0);
@@ -225,9 +235,9 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
         service_code: svc,
         region: override?.region || selectedRegion || 'USA',
         weight_kg: wVal,
-        length_cm: lengthCm ? parseFloat(lengthCm) : undefined,
-        width_cm: widthCm ? parseFloat(widthCm) : undefined,
-        height_cm: heightCm ? parseFloat(heightCm) : undefined,
+        length_cm: lengthVal ?? undefined,
+        width_cm: widthVal ?? undefined,
+        height_cm: heightVal ?? undefined,
         commodity_code: commodityCode,
         item_count: parsedItemCount && Number.isFinite(parsedItemCount) && parsedItemCount > 0 ? parsedItemCount : undefined,
         destination_zip: destinationZip.trim() || undefined,
@@ -585,21 +595,21 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
               <div className="grid grid-cols-3 gap-2">
                 <Input
                   aria-label="Chiều dài (cm)"
-                  type="number"
+                  inputMode="decimal"
                   placeholder="Dài (cm)"
                   value={lengthCm}
                   onChange={(e) => setLengthCm(e.target.value)}
                 />
                 <Input
                   aria-label="Chiều rộng (cm)"
-                  type="number"
+                  inputMode="decimal"
                   placeholder="Rộng (cm)"
                   value={widthCm}
                   onChange={(e) => setWidthCm(e.target.value)}
                 />
                 <Input
                   aria-label="Chiều cao (cm)"
-                  type="number"
+                  inputMode="decimal"
                   placeholder="Cao (cm)"
                   value={heightCm}
                   onChange={(e) => setHeightCm(e.target.value)}
