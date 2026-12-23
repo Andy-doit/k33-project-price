@@ -15,7 +15,7 @@ describe('lịch sử sửa một dòng giá', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <Theme>
-          <AuditLogModal itemId="i1" isLoading={false} onClose={() => {}} logs={[log('base_rate', '620293', '621293'), log('fuel_rate_percent', '0', '12')]} />
+          <AuditLogModal itemId="i1" isLoading={false} onClose={() => {}} logs={[log('base_rate', '100000', '110000'), log('fuel_rate_percent', '0', '12')]} />
         </Theme>
       </QueryClientProvider>,
     );
