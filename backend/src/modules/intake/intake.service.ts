@@ -289,13 +289,15 @@ export class IntakeService {
     if (!existingReceipt && requestedCode && !partnerCatalog[requestedCode]) {
       const known = await this.prisma.sourceReceipt.findMany({
         distinct: ['partnerId'],
-        select: { partnerId: true },
+        select: { partnerId: true, partnerName: true },
       });
       const codes = [...Object.keys(partnerCatalog), ...known.map((k) => k.partnerId)];
       const similar = codes.includes(requestedCode) ? undefined : codes.find((c) => isSimilarPartnerCode(c, requestedCode));
       if (similar) {
+        // Tên như trong danh sách chọn nhà cung cấp, không phải mã
+        const shown = partnerCatalog[similar] || known.find((k) => k.partnerId === similar)?.partnerName || similar;
         throw new BadRequestException(
-          `"${requested}" gần giống nhà cung cấp đã có (${partnerCatalog[similar] || similar}). Hãy chọn nhà cung cấp đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.`,
+          `"${requested}" gần giống nhà cung cấp đã có (${shown}). Hãy chọn nhà cung cấp đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.`,
         );
       }
     }

@@ -74,6 +74,16 @@ describe('khung tiến độ đọc file', () => {
   });
 });
 
+describe('F81 khay: lý do hỏi lại đại lý lấy đúng câu máy chủ', () => {
+  it('tên gần giống / trùng mã không bị báo thành "không nhận ra"', async () => {
+    const error = '"NCC Thử B" gần giống nhà cung cấp đã có (NCC Thử). Hãy chọn nhà cung cấp đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.';
+    trackUpload('f81', new File(['x'], 'b.xlsx'));
+    mount([job({ id: 'f81', status: 'FAILED', filename: 'b.xlsx', error })]);
+    await screen.findByText(error);
+    expect(screen.queryByText(/Không nhận ra đại lý/)).toBeNull();
+  });
+});
+
 describe('khay: lần hỏi đại lý đã được thay', () => {
   it('ẩn câu hỏi đại lý khi cùng file đã nạp lại sau đó', async () => {
     const { supersededAsk } = await import('@/components/features/UploadTray');

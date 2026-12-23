@@ -505,6 +505,13 @@ test('tên đại lý gần giống đại lý đã có bị hỏi lại', async
     );
   }
 });
+test('F82 câu "gần giống" ghi tên nhà cung cấp như trong danh sách, không ghi mã', async () => {
+  await intakeService().processUpload(Buffer.from('weight,rate\n2,250000\n'), 'f82.csv', 'text/csv', 'Hàng Thử Gần Giống');
+  await assert.rejects(
+    () => intakeService().processUpload(Buffer.from('weight,rate\n2,260000\n'), 'f82b.csv', 'text/csv', 'Hàng Thử Gần Giống 2'),
+    (e) => /gần giống nhà cung cấp đã có \(Hàng Thử Gần Giống\)/.test(e.message),
+  );
+});
 
 test('ô giá đơn lẻ: chọn "không phải giá cước" thì bỏ đúng ô đó; payload tự gửi không xóa được gì', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst({

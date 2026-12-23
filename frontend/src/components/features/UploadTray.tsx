@@ -187,7 +187,8 @@ export function UploadTray({ onOpen, onNotify }: Props) {
               <PartnerPickCard
                 key={j.id}
                 file={uploadedFile(j.id)!}
-                reason="Không nhận ra đại lý từ tên file hay nội dung."
+                // Máy chủ nói rõ lý do (không nhận ra, gần giống hoặc trùng mã với nhà cung cấp đã có)
+                reason={j.error || 'Không nhận ra đại lý từ tên file hay nội dung.'}
                 busy={upload.isPending}
                 onSend={(partnerId) => void sendWithPartner(j, partnerId)}
                 onDrop={() => dismissUploads([j.id])}
