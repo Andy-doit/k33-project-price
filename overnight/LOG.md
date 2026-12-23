@@ -163,3 +163,5 @@
 - 09:30 So sánh giá trên giao diện sau khi duyệt v3 (PPXD "Chưa rõ"): vẫn ra giá "Đã gồm PPXD" → F43 BLOCKER. Nguyên nhân: trả lời giữ khóa không đụng dòng nào, dòng vẫn mang câu trả lời cũ (chép từ v2).
 - 09:36 Sửa F43 (bf63ab9), test đỏ trước, BE toàn bộ qua. Build lại backend, khởi động không reset. Kiểm lại v4: đã gồm → chưa rõ → duyệt → BLOCKED, lý do PPXD. Console 0 lỗi, network 0 lỗi ≥400.
 - File thật thứ hai (ePacket, 2 sheet, 120 dòng): ngày theo tên file, tỷ giá USD "Ops nhập sau", PPXD/VAT giá trị TEST → duyệt → so giá USA ra giá (cước là VND, USD chỉ ở phụ phí đang giữ) — đúng.
+- 09:40–09:53 Nạp lại file NZ (trùng): mở bản v1 đã thay, câu báo "đang chờ duyệt" → F44 (af4df50). Tóm tắt bảng đang dùng mà sheet khóa ghi "đang được dùng để báo giá" → F46. Cửa sổ nạp file nói gửi AI khi chưa có Key → F45 (ghi lại). FE 38 file / 145 test; BE 198/12/105/106 + golden. Console 0 lỗi, network 0 lỗi ≥400.
+- Nút Copy / Tạo phiếu của dòng bị khóa ở So sánh giá: bị vô hiệu (đúng).
