@@ -117,6 +117,9 @@ export function UploadDrawer({
       setShowInlineAiForm(false);
       setUploadError('');
       setPickedFiles([]);
+      // Lần mở sau là file khác: không giữ nhà cung cấp đã chọn (dễ lưu nhầm bảng sang nhà cung cấp cũ)
+      setUploadPartnerId('AUTO');
+      setNewPartnerName('');
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -155,7 +158,13 @@ export function UploadDrawer({
       }
     }
     setPickedFiles([]);
-    if (failed.length > 0) setUploadError(failed.join(' · '));
+    if (failed.length > 0) {
+      setUploadError(failed.join(' · '));
+      return;
+    }
+    // Nạp xong một lượt: file tiếp theo phải chọn lại nhà cung cấp (hoặc để tự nhận diện)
+    setUploadPartnerId('AUTO');
+    setNewPartnerName('');
   };
 
   const pickedLabel = pickedFiles.length > 1 ? `${pickedFiles.length} file đã chọn` : pickedFiles[0]?.name;

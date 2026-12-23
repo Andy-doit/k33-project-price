@@ -120,6 +120,21 @@ export class ParserDispatcher {
   private csvStrategy = new CsvParserStrategy();
   private validator = new RateTableValidator();
 
+  /** Khoảng hở cân cho dòng không đọc từ Excel (ảnh/PDF/CSV) */
+  private gapFindings(items: StandardParsedItem[]): ValidatorFinding[] {
+    return this.validator.weightGapFindings(
+      items.map((i) => ({
+        sheetName: i.sourceSheetOrPage || 'Sheet 1',
+        serviceCode: i.serviceCode,
+        destZone: i.destZone ?? null,
+        rateUnit: i.rateUnit ?? '',
+        weightFrom: i.weightFrom,
+        weightTo: i.weightTo,
+        weightStep: i.weightStep ?? null,
+      })),
+    );
+  }
+
   constructor(
     private readonly aiVisionStrategy: AiVisionParserStrategy,
     private readonly aiGateway: AiGatewayService,
@@ -573,27 +588,29 @@ export class ParserDispatcher {
     // 2. CSV files
     if (ext === 'csv' || mimeType === 'text/csv' || mimeType === 'application/csv') {
       const csvItems = this.csvStrategy.parseBuffer(buffer, partnerName, partnerId);
+      const items: StandardParsedItem[] = csvItems.map((item) => ({
+        partnerId: item.partnerId,
+        partnerName: item.partnerName,
+        serviceCode: item.serviceCode,
+        serviceName: item.serviceName,
+        regionCode: item.regionCode,
+        destZone: item.destZone,
+        weightFrom: item.weightFrom,
+        weightTo: item.weightTo,
+        rateUnit: item.weightFrom !== item.weightTo ? 'PER_KG' : 'PER_SHIPMENT',
+        baseRate: item.baseRate,
+        fuelStatus: item.fuelStatus,
+        provenanceType: 'CSV_ROW',
+        sourceSheetOrPage: 'CSV',
+        sourceCellAddress: item.cellAddress,
+        sourceRowIndex: item.rowIndex,
+        sourceColIndex: item.colIndex,
+        rawTextValue: item.rawValue,
+        footnoteText: item.footnote,
+      }));
       return {
-        items: csvItems.map((item) => ({
-          partnerId: item.partnerId,
-          partnerName: item.partnerName,
-          serviceCode: item.serviceCode,
-          serviceName: item.serviceName,
-          regionCode: item.regionCode,
-          destZone: item.destZone,
-          weightFrom: item.weightFrom,
-          weightTo: item.weightTo,
-          rateUnit: item.weightFrom !== item.weightTo ? 'PER_KG' : 'PER_SHIPMENT',
-          baseRate: item.baseRate,
-          fuelStatus: item.fuelStatus,
-          provenanceType: 'CSV_ROW',
-          sourceSheetOrPage: 'CSV',
-          sourceCellAddress: item.cellAddress,
-          sourceRowIndex: item.rowIndex,
-          sourceColIndex: item.colIndex,
-          rawTextValue: item.rawValue,
-          footnoteText: item.footnote,
-        })),
+        items,
+        validatorFindings: this.gapFindings(items),
         surcharges: [],
         countryZones: [],
         sheetCatalog: [],
@@ -620,6 +637,7 @@ export class ParserDispatcher {
         aiStatus: outcome.aiStatus,
         aiWarning: outcome.aiWarning,
         effectiveFromHint: outcome.effectiveFromHint,
+        validatorFindings: this.gapFindings(outcome.items),
       };
     }
 

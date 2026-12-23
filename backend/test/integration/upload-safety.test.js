@@ -1690,6 +1690,29 @@ test('F34: ảnh gửi lên không ghi loại file (octet-stream) vẫn được
   assert.deepEqual(seen, ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'image/png']);
 });
 
+test('F76: ảnh AI đọc có mức cân 1 / 2–5 / 6–10 kg (giá theo kg): báo khoảng hở cân như Excel để Ops xác nhận trước khi duyệt', async () => {
+  const row = (from, to, rate) => ({
+    partnerId: 'X', partnerName: 'X', serviceCode: 'X_IMG_CN', serviceName: 'TEST', regionCode: 'CN', destZone: 'CN',
+    weightFrom: from, weightTo: to, rateUnit: 'PER_KG', baseRate: rate, fuelStatus: 'UNKNOWN',
+    provenanceType: 'AI_VISION', sourceSheetOrPage: 'Ảnh · TEST', sourceCellAddress: '', sourceRowIndex: 0, sourceColIndex: 0,
+  });
+  const items = [row(1, 1, 1000), row(2, 5, 900), row(6, 10, 800), row(11, 15, 700)];
+  const vision = { parseImageBuffer: async () => ({ items, surcharges: [], aiUsed: true, aiStatus: 'SUCCESS' }) };
+  const gateway = { isConfigured: () => true, trackRun: async (_m, work) => ({ result: await work(), usage: { calls: 0 } }) };
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+  const meta = await new ParserDispatcher(vision, gateway).parseFileWithMetadata(jpg, 'bang-gia.jpg', 'image/jpeg', 'X', 'X');
+  const gaps = (meta.validatorFindings ?? []).filter((f) => f.code === 'WEIGHT_GAP');
+  assert.equal(gaps.length, 1, 'một cảnh báo cho cả sheet');
+  assert.equal(gaps[0].sheetName, 'Ảnh · TEST');
+  assert.match(gaps[0].titleVi, /Khoảng hở cân nặng 1–2kg và 2 khoảng khác/);
+
+  // CSV cũng không qua bộ kiểm Excel: cùng cảnh báo
+  const csv = Buffer.from('service,zone,weight_from,weight_to,rate\nTEST,CN,1,1,1000\nTEST,CN,2,5,900\n');
+  const csvMeta = await new ParserDispatcher(vision, gateway).parseFileWithMetadata(csv, 'bang-gia.csv', 'text/csv', 'X', 'X');
+  assert.equal(csvMeta.items.length, 2);
+  assert.ok((csvMeta.validatorFindings ?? []).some((f) => f.code === 'WEIGHT_GAP'));
+});
+
 test('F65: câu VAT "chưa gồm nhưng không chốt mức" chỉ ra ô có câu VAT trong file để người duyệt đọc câu gốc', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateItem.updateMany({

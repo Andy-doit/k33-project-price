@@ -1,4 +1,4 @@
-import { isWeightGap, weightGapText } from '@domain/weight-gaps';
+import { isWeightGap, openWeightGaps, weightGapText, type GapRow } from '@domain/weight-gaps';
 import {
   ExtractedExcelItem,
   WorkbookParseResult,
@@ -67,6 +67,21 @@ export class RateTableValidator {
    * Deterministic validation layer executed right after Excel parsing.
    * Detects rate drops, tier cliffs, gaps, unserviced countries, merged empties, stale effective dates, and ambiguous FX/surcharges.
    */
+  /**
+   * Ảnh/PDF/CSV không qua validateWorkbook: vẫn báo khoảng hở cân (mỗi sheet một cảnh báo) để Ops xác nhận
+   * trước khi duyệt như với Excel, thay vì chỉ lộ ra lúc Sales báo giá.
+   */
+  public weightGapFindings(rows: GapRow[]): ValidatorFinding[] {
+    return [...openWeightGaps(rows)].map(([sheetName, gaps]) => ({
+      code: 'WEIGHT_GAP' as const,
+      severity: 'WARNING' as const,
+      sheetName,
+      cellAddress: '',
+      ...weightGapText(sheetName, gaps),
+      meta: { gapFrom: gaps[0][0], gapTo: gaps[0][1] },
+    }));
+  }
+
   public validateWorkbook(
     wb: WorkbookParseResult,
     referenceDateIso?: string,
