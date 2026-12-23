@@ -248,3 +248,4 @@
 - 18/18 Excel pass, 0 khác vòng 6 (số giá, câu hỏi, lệch ô); 6 ảnh AI_UNAVAILABLE; 0 mồ côi; 0 phụ phí "$". Nạp trùng F13 đúng (1 phiếu, 1 bảng, 580/580). Không gửi AI (đường AI không đổi).
 - 03:50–04:00 Thử "Đọc lại file" trên F13 thật sau khi duyệt 1 phụ phí và sửa tay 1 giá (TEST): giữ đúng cả hai, 0 mồ côi, số câu hỏi không đổi. Không có lỗi mới.
 - 03:52–04:09 Rà module khách hàng (không lỗi: Sales chỉ thấy khách mình, đổi người phụ trách chỉ Quản trị) và danh mục/PPXD: F100 tên người duyệt bịa, F101 thay quy tắc không kiểm phạm vi, F102 PPXD > 100%. Test đỏ trước, sửa, BE 220/12/116/112 + golden, kiểm trên trình duyệt (PPXD TEST trên dữ liệu thử). Commit a671b6e.
+- 04:09–04:20 Rà settings (chỉ Quản trị sửa, giới hạn độ dài đủ), notification, rates: F103 (500 khi max_weight sai) sửa, commit 6154a4c; D12 hoãn (danh sách giá không trần). Các tham số số khác đã chặn đúng.
