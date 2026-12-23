@@ -242,3 +242,7 @@
 - Nạp trùng F09: cùng việc, `isDuplicate`, đổi nhà cung cấp → giữ cũ; 1 phiếu, 1 bảng, 2.164/2.164 giá.
 - Có lại dữ liệu chờ duyệt → kiểm F95, F96 trên trình duyệt (chặn lệnh gửi trong trang để không đổi dữ liệu), console sạch.
 - 02:45–03:03 Rà cách đọc số nghìn: F97 ô cân "1.200" → 1,2 kg (So sánh giá, Tính giá nhanh, cổng khách), F98 câu tìm nhanh "1.200kg". Sửa theo hướng không đoán (bắt viết lại), ghi N5/N6, D11 hoãn. FE tsc + 179 test; BE 216/12/116/112 + golden; build; kiểm trên trình duyệt + gọi API, console sạch. Tạo lại khách TEST + tài khoản khách sau khôi phục để kiểm cổng khách.
+- 03:04–03:16 Rà câu trả lời tỷ giá ở máy chủ: câu hỏi đòi tỷ giá "$" không trả lời được → F99 (phụ phí từ câu ghi chú lưu tiền tệ "$" thô). Sửa, BE 217/12/116/112 + golden, reader-check 19 file không vấn đề. R10 bác bỏ.
+
+## Đêm 24/12 — Vòng 7 (03:20 – 03:50) — khôi phục snapshot, nạp lại sau F99 (bộ đọc phụ phí đổi)
+- 18/18 Excel pass, 0 khác vòng 6 (số giá, câu hỏi, lệch ô); 6 ảnh AI_UNAVAILABLE; 0 mồ côi; 0 phụ phí "$". Nạp trùng F13 đúng (1 phiếu, 1 bảng, 580/580). Không gửi AI (đường AI không đổi).

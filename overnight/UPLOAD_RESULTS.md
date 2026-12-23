@@ -127,3 +127,8 @@ Nạp lại cùng file (F20, cùng sha256):
 - 18/18 Excel pass: số giá = mốc (tổng 38.932), 0 lệch ô gốc, 0 ô thiếu, 1 phiếu 1 bảng mỗi file; khác vòng 4: 0 trường (trừ 6 ảnh nạp sau, giống vòng 4: AI_UNAVAILABLE, 0 giá). 0 mồ côi.
 - Không gửi AI: không có sửa nào đụng đường AI từ vòng 3.
 - Idempotency F09: 2 lần cùng lúc → cùng việc, `isDuplicate`; lần 3 đổi nhà cung cấp → `isDuplicate`, giữ nhà cung cấp cũ. 1 phiếu, 1 bảng, 2.164/2.164 giá.
+
+## Vòng 7 (24/12 03:20 – 03:50) — khôi phục snapshot, nạp lại sau F99 (tiền tệ phụ phí từ câu ghi chú)
+- 18/18 Excel pass, 0 trường khác vòng 6 (số giá 38.932, số câu hỏi, lệch ô, ô thiếu); 6 ảnh AI_UNAVAILABLE, 0 giá; 0 mồ côi.
+- Phụ phí từ câu ghi chú: trước 292 mục tiền tệ "$" thô; sau 0 mục "$" (USD 252, CAD 88 có ghi C$/CAD, VND 1). Câu hỏi tỷ giá chỉ còn mã 3 chữ cái.
+- Idempotency F13: cùng việc, `isDuplicate`; đổi nhà cung cấp → giữ cũ. 1 phiếu, 1 bảng, 580/580 giá.
