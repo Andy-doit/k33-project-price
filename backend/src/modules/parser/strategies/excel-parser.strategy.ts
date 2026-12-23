@@ -183,6 +183,8 @@ export class ExcelParserStrategy {
     // Sheet giá không ghi ngày: ngày ghi ở sheet khác chỉ là của sheet đó, không phải của cả file
     let undatedRateSheets = 0;
     let otherEffectiveNote: string | undefined;
+    /** Ô công thức ra số mà file không lưu kết quả: đọc thành trống, nên phải báo ra. */
+    const uncalculatedFormulas: NonNullable<WorkbookParseResult['uncalculatedFormulas']> = [];
 
     // 3. Scan each sheet
     for (let sIdx = 0; sIdx < orderedSheets.length; sIdx++) {
@@ -197,6 +199,7 @@ export class ExcelParserStrategy {
       // Build grid map: row -> colIdx -> { val, ref }
       const grid: Record<number, Record<number, { val: string; ref: string }>> = {};
       let maxColIdx = 0;
+      const uncalculated: string[] = [];
 
       for (const r of rows) {
         const rNum = parseInt(r['@_r'] || '0', 10);
@@ -209,6 +212,8 @@ export class ExcelParserStrategy {
           const ref = String(c['@_r'] || '');
           const t = String(c['@_t'] || '');
           const rawV = c.v !== undefined ? String(c.v) : '';
+          // Công thức ra chữ rỗng thì Excel không lưu <v> (bình thường); công thức ra số mà không có <v> là file chưa tính lại
+          if (c.f !== undefined && c.v === undefined && !['str', 's', 'inlineStr', 'b', 'e'].includes(t) && ref) uncalculated.push(ref);
           let val = rawV;
 
           if (t === 's' && rawV !== '') {
@@ -227,6 +232,8 @@ export class ExcelParserStrategy {
           }
         }
       }
+
+      if (uncalculated.length) uncalculatedFormulas.push({ sheetName: sName, cells: uncalculated.slice(0, 5), count: uncalculated.length });
 
       // Propagate Merged Cells + track horizontal span width & vertical blank merge blocks (MERGED_EMPTY)
       const mergeGrid: Record<number, Record<number, string>> = {};
@@ -657,6 +664,7 @@ export class ExcelParserStrategy {
       effectiveFromHint: rateSheetDates.size === 1 && undatedRateSheets === 0 ? [...rateSheetDates.keys()][0] : undefined,
       effectiveNote: rateSheetDates.size > 0 ? [...rateSheetDates.values()].join(' | ') : otherEffectiveNote,
       unreadCells,
+      uncalculatedFormulas,
       hiddenSheets: [...hiddenSheetNames].flatMap((sheetName) => {
         const priceCount = items.filter((i) => i.sheetName === sheetName).length;
         return priceCount > 0 ? [{ sheetName, priceCount }] : [];

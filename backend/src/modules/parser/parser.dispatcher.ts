@@ -110,6 +110,20 @@ function unreadObjectFindings(found: ReturnType<typeof findUnreadObjects>): Vali
   }];
 }
 
+/** Ô công thức chưa có kết quả trong file thì bộ đọc thấy trống: giá ở đó có thể bị thiếu, phải xác nhận trước khi duyệt. Một cảnh báo cho mỗi sheet. */
+function uncalculatedFormulaFindings(found: WorkbookParseResult['uncalculatedFormulas']): ValidatorFinding[] {
+  return (found ?? []).map(({ sheetName, cells, count }) => ({
+    code: 'UNCALCULATED_FORMULA' as const,
+    severity: 'BLOCKER' as const,
+    sheetName,
+    cellAddress: cells[0] ?? '',
+    titleVi: `${count} ô công thức chưa có kết quả`,
+    detailVi:
+      `Sheet "${sheetName.trim()}" có ${count} ô công thức mà file không lưu kết quả (ví dụ ${cells.join(', ')}), nên hệ thống đọc thành ô trống. ` +
+      'Nếu đó là ô giá thì giá đang bị thiếu. Mở file bằng Excel, lưu lại rồi nạp lại.',
+  }));
+}
+
 /** VND làm tròn tới đồng; ngoại tệ giữ 2 số lẻ */
 export const roundMoney = (amount: number, currency?: string | null) =>
   (currency || 'VND').toUpperCase() === 'VND' ? Math.round(amount) : Math.round(amount * 100) / 100;
@@ -567,7 +581,7 @@ export class ParserDispatcher {
         surcharges: mergedSurcharges,
         countryZones: wb.countryZones,
         sheetCatalog: wb.sheetCatalog,
-        validatorFindings: [...validation.findings, ...unreadObjectFindings(unreadObjects)],
+        validatorFindings: [...validation.findings, ...unreadObjectFindings(unreadObjects), ...uncalculatedFormulaFindings(wb.uncalculatedFormulas)],
         fixedFxHints: wb.fixedFxHints,
         unreadCells: lines.remaining,
         hiddenSheets: wb.hiddenSheets,

@@ -124,6 +124,8 @@ export interface WorkbookParseResult {
   effectiveNote?: string;
   /** Ô trông như giá mà bộ đọc không lấy: phải được người xác nhận. */
   unreadCells?: UnreadSheet[];
+  /** Ô công thức ra số mà file không lưu kết quả (file chưa được Excel tính lại): bộ đọc thấy ô trống. */
+  uncalculatedFormulas?: Array<{ sheetName: string; cells: string[]; count: number }>;
   /** Sheet bị ẩn trong file mà vẫn có giá được đọc: người duyệt phải chọn dùng hay bỏ. */
   hiddenSheets?: Array<{ sheetName: string; priceCount: number }>;
 }

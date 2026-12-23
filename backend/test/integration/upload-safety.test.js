@@ -1817,3 +1817,25 @@ test('BE-6 hai bảng cùng nhà cung cấp, cùng dịch vụ kích hoạt cùn
   const live = await prisma.candidateBatch.findMany({ where: { id: { in: [a, b] }, batchStatus: 'ACTIVE' } });
   assert.equal(live.length, 1, `đang dùng: ${live.length} bảng`);
 });
+
+test('F85: ô công thức ra số mà file không lưu kết quả thì báo ra, không lặng lẽ đọc thành trống', async () => {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="SEA AU" r:id="rId1"/></sheets></workbook>'));
+  const text = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from('<worksheet><sheetData>' +
+    `<row r="1">${text('A1', 'Weight')}${text('B1', 'ZONE 1')}${text('C1', 'ZONE 2')}</row>` +
+    // B2: công thức ra số chưa tính (thiếu <v>); C2: công thức đã tính; D2: công thức ra chữ rỗng (Excel không lưu <v>, bình thường)
+    `<row r="2">${text('A2', '21-44')}<c r="B2"><f>50000+5000</f></c><c r="C2"><f>60000+1000</f><v>61000</v></c><c r="D2" t="str"><f>IF(A2="","","")</f></c></row>` +
+    `<row r="3">${text('A3', '45-99')}<c r="B3"><v>50000</v></c><c r="C3"><v>57000</v></c></row>` +
+    '</sheetData></worksheet>'));
+  const gateway = { isConfigured: () => false, trackRun: async (_m, work) => ({ result: await work(), usage: { calls: 0 } }) };
+  const meta = await new ParserDispatcher({ parseImageBuffer: async () => ({ items: [] }) }, gateway)
+    .parseFileWithMetadata(zip.toBuffer(), 'bang-gia.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'X', 'X');
+  assert.deepEqual(meta.items.map((i) => i.sourceCellAddress ?? i.cellAddress).sort(), ['B3', 'C2', 'C3']);
+  const found = (meta.validatorFindings ?? []).filter((f) => f.code === 'UNCALCULATED_FORMULA');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].sheetName, 'SEA AU');
+  assert.equal(found[0].cellAddress, 'B2');
+  assert.equal(found[0].severity, 'BLOCKER', 'giá có thể bị thiếu: phải xác nhận trước khi duyệt');
+  assert.match(found[0].detailVi, /1 ô công thức .*B2.*Mở file bằng Excel, lưu lại rồi nạp lại/);
+});

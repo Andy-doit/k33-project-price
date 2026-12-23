@@ -45,6 +45,7 @@ const GUIDE: Record<string, { title: string; todo: string }> = {
   TIER_CLIFF: { title: 'Giá nhảy bậc khi qua mốc cân', todo: 'Chỉ để biết. Hệ thống báo đúng như bảng.' },
   TEXT_RATE_NUMBER: { title: 'Giá viết bằng chữ "/kg"', todo: 'Chỉ để biết. Hệ thống đã đọc thành giá theo kg.' },
   UNREAD_OBJECTS: { title: 'Ảnh hoặc khung chữ hệ thống không đọc', todo: 'Tải file gốc, mở sheet này xem có phụ phí hay mã vùng cần nhớ không.' },
+  UNCALCULATED_FORMULA: { title: 'Ô công thức chưa có kết quả', todo: 'Mở file bằng Excel, lưu lại rồi nạp lại để hệ thống đọc được số trong các ô này.' },
   MERGED_EMPTY: { title: 'Ô gộp để trống', todo: 'Chỉ để biết. Hệ thống không tự điền giá.' },
 };
 
