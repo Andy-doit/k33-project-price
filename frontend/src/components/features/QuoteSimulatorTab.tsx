@@ -1,6 +1,7 @@
 'use client';
 
 import { parseMoney } from '@/lib/money';
+import { parseWeightKg } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -86,10 +87,6 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const [requireVat, setRequireVat] = useState<boolean>(true);
   const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
 
-  const parsedWeightKg = useMemo(() => {
-    const v = parseFloat(weightInput.replace(',', '.'));
-    return Number.isFinite(v) && v >= 0.1 ? v : 0.5;
-  }, [weightInput]);
 
   useEffect(() => {
     if (!prefill) return;
@@ -209,8 +206,8 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       return;
     }
 
-    const wVal = override?.weightKg ?? parseFloat(weightInput.replace(',', '.'));
-    if (!Number.isFinite(wVal) || wVal < 0.1) {
+    const wVal = override?.weightKg ?? parseWeightKg(weightInput);
+    if (wVal === null || wVal < 0.1) {
       onNotify({ type: 'error', message: 'Trọng lượng phải là số hợp lệ từ 0.1 kg trở lên (VD: 0.5, 1, 2.5).' });
       return;
     }
@@ -261,10 +258,16 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       onNotify({ type: 'info', message: 'Nhập câu tìm kiếm, VD: "3 đại lý giá tốt nhất đi Mỹ 5kg".' });
       return;
     }
+    // Ô cân nặng gõ sai thì báo, không lặng lẽ thay bằng số khác; để trống thì lấy cân trong câu hỏi
+    const weightHint = parseWeightKg(weightInput);
+    if (weightInput.trim() && (weightHint === null || weightHint < 0.1)) {
+      onNotify({ type: 'error', message: 'Trọng lượng phải là số hợp lệ từ 0.1 kg trở lên (VD: 0.5, 1, 2.5), hoặc để trống để lấy cân trong câu hỏi.' });
+      return;
+    }
     try {
       const res = await smartQueryMutation.mutateAsync({
         query: q,
-        weight_kg: parsedWeightKg,
+        weight_kg: weightHint ?? undefined,
         require_vat: requireVat,
         markup_percent: markupPercent,
         ship_date: shipDate || undefined,
