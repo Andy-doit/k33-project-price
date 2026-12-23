@@ -136,7 +136,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
               disabled={busy}
               className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               onClick={() =>
-                void send({ batchId, questionId: question.id, selected_option_value: option.value }, `Đã ghi: ${option.label}`)
+                void send({ batchId, questionId: question.id, selected_option_value: option.value }, `Đã ghi: ${readableDates(option.label)}`)
               }
             >
               {readableDates(option.label)}
@@ -225,7 +225,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
               onClick={() =>
                 void send(
                   { batchId, questionId: question.id, free_text_answer: preview.text, preview_token: preview.token },
-                  `Đã ghi: ${preview.summary}`,
+                  `Đã ghi: ${readableDates(preview.summary)}`,
                 )
               }
             >

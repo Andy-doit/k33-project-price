@@ -80,10 +80,10 @@ describe('tóm tắt trong hội thoại', () => {
   });
 
   it('nhớ tên người duyệt, mới nhất lên đầu, không trùng', () => {
-    rememberReviewer('Khoa');
+    rememberReviewer('Minh');
     rememberReviewer('Lan');
-    rememberReviewer(' Khoa ');
-    expect(loadReviewers()).toEqual(['Khoa', 'Lan']);
+    rememberReviewer(' Minh ');
+    expect(loadReviewers()).toEqual(['Minh', 'Lan']);
   });
 });
 
@@ -163,7 +163,7 @@ describe('duyệt trong hội thoại', () => {
 
     const button = screen.getByRole('button', { name: 'Duyệt & áp dụng' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByPlaceholderText('Gõ tên của bạn'), { target: { value: 'Khoa' } });
+    fireEvent.change(screen.getByPlaceholderText('Gõ tên của bạn'), { target: { value: 'Minh' } });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox'));
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
@@ -174,10 +174,10 @@ describe('duyệt trong hội thoại', () => {
     await waitFor(() => expect(activated).toBe(true));
     const approve = calls.find((c) => c.url.endsWith('/approve'));
     const activate = calls.find((c) => c.url.endsWith('/activate'));
-    expect(approve?.body.reviewer_name).toBe('Khoa');
-    expect(activate?.body.reviewer_name).toBe('Khoa');
+    expect(approve?.body.reviewer_name).toBe('Minh');
+    expect(activate?.body.reviewer_name).toBe('Minh');
     expect(calls.findIndex((c) => c.url.endsWith('/approve'))).toBeLessThan(calls.findIndex((c) => c.url.endsWith('/activate')));
-    expect(loadReviewers()).toEqual(['Khoa']);
+    expect(loadReviewers()).toEqual(['Minh']);
   });
 });
 
@@ -213,8 +213,8 @@ describe('tên ghi vào nhật ký', () => {
   it('chưa ai gõ tên thì ghi "Chưa ghi tên"; có rồi thì ghi tên gần nhất', () => {
     expect(actorName()).toBe('Chưa ghi tên');
     rememberReviewer('Lan');
-    rememberReviewer('Khoa');
-    expect(actorName()).toBe('Khoa');
+    rememberReviewer('Minh');
+    expect(actorName()).toBe('Minh');
   });
 });
 
@@ -376,5 +376,17 @@ describe('coverageLines', () => {
     const many = coverageLines(['1', '2', '3', '4', '5', '6', '7'].map((n) => cov(n, { compacted: true })));
     expect(many).toHaveLength(6);
     expect(many.at(-1)).toMatch(/và 2 sheet khác/);
+  });
+});
+
+describe('F35: thông báo sau khi chọn ghi ngày kiểu Việt Nam', () => {
+  it('bấm lựa chọn có ngày thì thông báo ghi 23/12/2026, không ghi 2026-12-23', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    const notices: string[] = [];
+    const question = q({ id: 'd', suggested_options: [{ value: 'TODAY', label: 'Áp dụng từ hôm nay (2026-12-23)' }] as never });
+    wrap(<QuestionCard batchId="b1" question={question} index={1} onNotify={(n) => notices.push(n.message)} />);
+    fireEvent.click(screen.getByText('Áp dụng từ hôm nay (23/12/2026)'));
+    await waitFor(() => expect(notices).toHaveLength(1));
+    expect(notices[0]).toBe('Đã ghi: Áp dụng từ hôm nay (23/12/2026)');
   });
 });
