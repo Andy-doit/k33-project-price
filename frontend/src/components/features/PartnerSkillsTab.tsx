@@ -19,6 +19,7 @@ import {
   useDeleteSkillMutation,
 } from '@/hooks/usePricingQueries';
 import type { PartnerSkillItem, ToastNotice } from '@/types/pricing';
+import { formatDateTime } from '@/lib/datetime';
 
 interface PartnerSkillsTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -194,7 +195,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                 </h3>
                 <p className="text-xs text-slate-500">
                   Phiên bản v{selectedSkill.version} · Tạo lúc{' '}
-                  {selectedSkill.created_at.slice(0, 19).replace('T', ' ')}
+                  {formatDateTime(selectedSkill.created_at)}
                 </p>
               </div>
 
