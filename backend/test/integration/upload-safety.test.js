@@ -732,6 +732,23 @@ for (const [tax, key, holdValue, setTo, field] of [
   });
 }
 
+test('F47: câu VAT hệ thống đã xác định từ file, sửa sang "chưa rõ – giữ khóa" thì sheet bị khóa, không ra báo giá', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  const questions = await skill.syncAndListClarifications(id);
+  const vat = questions.questions.find((x) => x.question_key === 'SHEET_VAT:TEST');
+  assert.equal(vat.status, 'ANSWERED');
+  for (const q of questions.questions.filter((x) => x.status === 'OPEN')) {
+    await prisma.clarificationQuestion.update({ where: { id: q.id }, data: { status: 'SKIPPED' } });
+  }
+  await answer(id, vat.id, 'VAT_HOLD');
+  assert.equal((await prisma.candidateItem.findFirst({ where: { batchId: id } })).vatStatus, 'UNKNOWN');
+  await candidate.approveBatch(id, 'QA');
+  const result = await simulate(id, { batchId: id });
+  assert.equal(result.is_quotable, false);
+  assert.match(result.unquotable_reason, /VAT/);
+});
+
 test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có điều kiện và phí chưa duyệt không cộng; thiếu VAT thì ghi lý do', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });

@@ -444,7 +444,7 @@ export async function answerClarification(ctx: SkillContext,
       // Riêng khi đổi từ câu trả lời trước (đã gồm / cộng %) sang giữ khóa: các dòng câu đó đã ghi đè phải về lại chưa rõ, không thì vẫn ra giá
       const revertFuel = nextFuel === 'UNKNOWN' ? previousTaxAnswer(question, 'fuel') : null;
       const targetItems = nextFuel === 'UNKNOWN' ? (revertFuel ? await tx.candidateItem.findMany({
-        where: { batchId, sourceSheetName: revertFuel.sheet, fuelStatus: revertFuel.status, fuelRatePercent: revertFuel.percent },
+        where: { batchId, sourceSheetName: revertFuel.sheet, ...(revertFuel.fromFile ? { NOT: { fuelStatus: 'UNKNOWN' } } : { fuelStatus: revertFuel.status, fuelRatePercent: revertFuel.percent }) },
         select: {
           id: true,
           sourceSheetName: true,
@@ -548,7 +548,7 @@ export async function answerClarification(ctx: SkillContext,
       // "Chưa rõ" chỉ ghi nhận quyết định giữ khóa: không đụng vào số nào đã đọc được (đổi từ câu trả lời trước thì trả các dòng đó về chưa rõ, như PPXD)
       const revertVat = nextVat === 'UNKNOWN' ? previousTaxAnswer(question, 'vat') : null;
       const targetItems = nextVat === 'UNKNOWN' ? (revertVat ? await tx.candidateItem.findMany({
-        where: { batchId, sourceSheetName: revertVat.sheet, vatStatus: revertVat.status, vatRatePercent: revertVat.percent },
+        where: { batchId, sourceSheetName: revertVat.sheet, ...(revertVat.fromFile ? { NOT: { vatStatus: 'UNKNOWN' } } : { vatStatus: revertVat.status, vatRatePercent: revertVat.percent }) },
         select: {
           id: true,
           sourceSheetName: true,
@@ -999,11 +999,12 @@ async function addFlatBandItems(tx: Prisma.TransactionClient, batchId: string, s
 /**
  * Câu PPXD/VAT của một sheet đã được trả lời "đã gồm" hoặc "cộng %" trước đó: trả về đúng giá trị câu đó đã ghi vào các dòng của sheet,
  * để khi đổi sang "chưa rõ – giữ khóa" thì trả các dòng ấy về chưa rõ (câu trả lời một sheet ghi đè cả sheet).
+ * Câu hệ thống tự đóng vì file đã ghi rõ (fromFile): người dùng chọn giữ khóa tức là không tin số file, khóa các dòng đã có giá trị của sheet.
  */
 function previousTaxAnswer(
-  question: { targetSheet: string | null; answerPayloadJson: string | null },
+  question: { targetSheet: string | null; answerPayloadJson: string | null; answeredBy: string | null },
   tax: 'fuel' | 'vat',
-): { sheet: string; status: 'INCLUDED' | 'EXCL'; percent: number | null } | null {
+): { sheet: string; status: 'INCLUDED' | 'EXCL'; percent: number | null; fromFile?: false } | { sheet: string; fromFile: true } | null {
   if (!question.targetSheet) return null;
   const prev = safeJsonParse<Record<string, unknown>>(question.answerPayloadJson, {});
   const status = prev[`${tax}_status`];
@@ -1012,5 +1013,6 @@ function previousTaxAnswer(
     const pct = prev[`${tax}_rate_percent`];
     return typeof pct === 'number' ? { sheet: question.targetSheet, status, percent: pct } : null;
   }
+  if (status === undefined && question.answeredBy === 'SYSTEM_EXTRACTOR') return { sheet: question.targetSheet, fromFile: true };
   return null;
 }
