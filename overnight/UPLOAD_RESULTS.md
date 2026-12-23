@@ -132,3 +132,4 @@ Nạp lại cùng file (F20, cùng sha256):
 - 18/18 Excel pass, 0 trường khác vòng 6 (số giá 38.932, số câu hỏi, lệch ô, ô thiếu); 6 ảnh AI_UNAVAILABLE, 0 giá; 0 mồ côi.
 - Phụ phí từ câu ghi chú: trước 292 mục tiền tệ "$" thô; sau 0 mục "$" (USD 252, CAD 88 có ghi C$/CAD, VND 1). Câu hỏi tỷ giá chỉ còn mã 3 chữ cái.
 - Idempotency F13: cùng việc, `isDuplicate`; đổi nhà cung cấp → giữ cũ. 1 phiếu, 1 bảng, 580/580 giá.
+- "Đọc lại file" trên F13 (file thật, sau khi duyệt 1 phụ phí và sửa tay 1 giá TEST +1.000): đọc lại 12 giây, 580/580 giá, phụ phí vẫn "đã duyệt", giá sửa tay giữ đúng (+1.000), câu báo "Đã giữ 2 chỗ sửa tay"; lệch ô gốc 1 = đúng ô đã sửa tay; 1 phiếu, 1 bảng, 0 mồ côi, 44 câu hỏi (= trước khi đọc lại).
