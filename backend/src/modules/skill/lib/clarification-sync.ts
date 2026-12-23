@@ -184,6 +184,8 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     isResolvedNow: boolean;
     /** Câu tự chốt từ file: ghi lại file đã nói gì để màn sửa câu trả lời chọn sẵn đúng đáp án */
     filePayload?: Record<string, unknown>;
+    /** Câu hiển thị khi máy tự chốt từ file. Câu người dùng đã trả lời giữ nguyên chữ gốc, vì đọc lại file áp lại câu trả lời theo đúng chữ */
+    fileVi?: string;
   }> = [];
 
   const todayStr = vnToday();
@@ -398,6 +400,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       ], previous.get(`SHEET_FUEL:${sheetName}`), onlyFuelRate),
       isResolvedNow: stats.unknownFuel === 0,
       filePayload: uniformTax(stats.fuelSeen, 'fuel'),
+      fileVi: `Sheet "${sheetName}": file đã ghi rõ Phụ phí nhiên liệu (PPXD). Chỉ sửa nếu đại lý báo khác.`,
     });
 
     desiredQuestions.push({
@@ -450,6 +453,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       ], previous.get(`SHEET_VAT:${sheetName}`), onlyVatRate),
       isResolvedNow: stats.unknownVat === 0,
       filePayload: uniformTax(stats.vatSeen, 'vat'),
+      fileVi: `Sheet "${sheetName}": file đã ghi rõ VAT. Chỉ sửa nếu đại lý báo khác.`,
     });
   }
 
@@ -1082,7 +1086,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         targetSheet: q.targetSheet,
         targetCellOrRef: q.targetCellOrRef,
         relatedRuleId: q.relatedRuleId,
-        questionVi: q.questionVi,
+        questionVi: q.isResolvedNow && q.fileVi ? q.fileVi : q.questionVi,
         contextVi: q.contextVi,
         suggestedOptionsJson: JSON.stringify(q.suggestedOptions),
         status: q.isResolvedNow ? 'ANSWERED' : 'OPEN',
@@ -1105,16 +1109,17 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       const nextAnsweredAt =
         existing.status === 'OPEN' && q.isResolvedNow ? nowIso : existing.answeredAt;
       const nextOptsJson = JSON.stringify(q.suggestedOptions);
+      const nextVi = q.isResolvedNow && q.fileVi && existing.answeredBy === 'SYSTEM_EXTRACTOR' ? q.fileVi : q.questionVi;
 
       if (
         existing.status !== nextStatus ||
-        existing.questionVi !== q.questionVi ||
+        existing.questionVi !== nextVi ||
         existing.suggestedOptionsJson !== nextOptsJson
       ) {
         toUpdateIds.push({
           id: existing.id,
           severity: q.severity,
-          questionVi: q.questionVi,
+          questionVi: nextVi,
           contextVi: q.contextVi,
           suggestedOptionsJson: nextOptsJson,
           status: nextStatus,
