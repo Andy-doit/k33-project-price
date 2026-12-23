@@ -300,3 +300,16 @@ test('khoảng phí viết tắt "100 - 300.000" là 100.000–300.000, không p
   // Nhân lên vượt số sau: không đoán, bỏ khoảng để người duyệt xem
   assert.equal(tiers('900 - 300.000/Kiện').rangeMin, undefined);
 });
+
+test('F98: câu hỏi nhanh "1.200kg" không đọc thành 1,2 kg (không đoán số nghìn kiểu Việt)', async () => {
+  const { AiGatewayService } = dist('infrastructure/ai-gateway/ai-gateway.service');
+  const gw = new AiGatewayService();
+  const amb = await gw.parseNaturalQuoteQuery('đi Mỹ 1.200kg');
+  assert.equal(amb.weight_kg, null);
+  assert.match(amb.intent_summary, /1200 kg hay 1,200 kg/);
+  assert.doesNotMatch(amb.intent_summary, /\(1\.2 kg\)/);
+  // Số lẻ và số viết liền vẫn đọc như cũ
+  assert.equal((await gw.parseNaturalQuoteQuery('đi Mỹ 1200kg')).weight_kg, 1200);
+  assert.equal((await gw.parseNaturalQuoteQuery('đi Mỹ 2,5kg')).weight_kg, 2.5);
+  assert.equal((await gw.parseNaturalQuoteQuery('Thái 30.2kg')).weight_kg, 30.2);
+});

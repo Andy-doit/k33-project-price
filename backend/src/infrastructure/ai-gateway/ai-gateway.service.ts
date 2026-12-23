@@ -312,6 +312,22 @@ interface AiRun {
   usage: AiUsageTotals;
 }
 
+/**
+ * "1.200kg" trong câu tiếng Việt là một nghìn hai trăm, kiểu máy là một phẩy hai: không đoán (máy hay AI đều
+ * có thể đọc 1,2), bỏ cân đọc được và nói rõ để người dùng gõ cân vào ô Trọng lượng.
+ */
+const AMBIGUOUS_KG = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+)\s*kg/i;
+export function guardAmbiguousWeight(query: string, intent: ParsedNaturalQuoteIntent): ParsedNaturalQuoteIntent {
+  const hit = AMBIGUOUS_KG.exec(query);
+  if (!hit) return intent;
+  const raw = hit[1];
+  return {
+    ...intent,
+    weight_kg: null,
+    intent_summary: `${intent.intent_summary.replace(/ \([\d.,]+ kg\)/, '')} · Cân "${raw} kg" chưa rõ là ${raw.replace(/\./g, '')} kg hay ${raw.replace('.', ',')} kg: gõ cân vào ô Trọng lượng.`.slice(0, 220),
+  };
+}
+
 @Injectable()
 export class AiGatewayService implements OnApplicationBootstrap {
   private readonly logger = new Logger('AiGatewayService');
@@ -1469,6 +1485,10 @@ Tỷ giá, khoảng phụ phí và mọi trường hợp không có con số ch�
    */
   public async parseNaturalQuoteQuery(queryText: string): Promise<ParsedNaturalQuoteIntent> {
     const cleanQ = queryText.replace(/\s+/g, ' ').trim().slice(0, 300);
+    return guardAmbiguousWeight(cleanQ, await this.parseNaturalQuoteQueryRaw(cleanQ));
+  }
+
+  private async parseNaturalQuoteQueryRaw(cleanQ: string): Promise<ParsedNaturalQuoteIntent> {
     const fallback = this.fallbackParseNaturalQuoteQuery(cleanQ);
     if (!this.apiKey || !cleanQ) {
       return fallback;
