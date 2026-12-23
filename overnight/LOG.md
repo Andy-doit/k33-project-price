@@ -177,3 +177,4 @@
 ## Vòng 11 (23/12 trưa, file thật, AI tắt)
 - F51 (b63fc5b), F52 (f6e1119), F53 (57ec4b0). Quét 1.548 tên dịch vụ và VAT/PPXD theo sheet của 19 file thật, so với ô gốc. F53: một sheet ghi rõ "đã bao gồm VAT" bị đọc thành "chưa gồm" (người dùng sẽ cộng VAT lần nữa). Đọc lại file thật trên DB thử: câu VAT/PPXD tự chốt đúng theo file. BE 199/12/106/108 + golden, reader-check 19 file 40.549 giá qua. Console 0 lỗi, network 0 lỗi ≥400.
 - Bảng "Đại lý thử F42" (file giả) tạo trên DB thử trước khi chủ dự án dặn chỉ dùng file thật; còn ở trạng thái đang dùng trong DB thử.
+- 12:45 Quét sheet thật còn "chưa rõ" VAT/PPXD mà ghi chú có nói: ~17 sheet do 2 bộ đọc khác không đọc ghi chú → F54 (mở, làm lần sau). Dừng 13:00.
