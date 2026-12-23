@@ -1,7 +1,7 @@
 'use client';
 
 import { parseMoney } from '@/lib/money';
-import { parseSizeCm, parseWeightKg } from '@/lib/weight';
+import { parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -92,7 +92,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
     if (!prefill) return;
     if (prefill.region) setSelectedRegion(prefill.region);
     if (prefill.serviceCode) setSelectedService(prefill.serviceCode);
-    if (prefill.weightKg > 0) setWeightInput(String(prefill.weightKg));
+    if (prefill.weightKg > 0) setWeightInput(weightText(prefill.weightKg));
     onConsumedPrefill?.();
   }, [prefill, onConsumedPrefill]);
 
@@ -208,7 +208,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
 
     const wVal = override?.weightKg ?? parseWeightKg(weightInput);
     if (wVal === null || wVal < 0.1) {
-      onNotify({ type: 'error', message: 'Trọng lượng phải là số hợp lệ từ 0.1 kg trở lên (VD: 0.5, 1, 2.5).' });
+      onNotify({ type: 'error', message: `Trọng lượng phải là số từ 0,1 kg trở lên. ${WEIGHT_HINT}` });
       return;
     }
 
@@ -271,7 +271,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
     // Ô cân nặng gõ sai thì báo, không lặng lẽ thay bằng số khác; để trống thì lấy cân trong câu hỏi
     const weightHint = parseWeightKg(weightInput);
     if (weightInput.trim() && (weightHint === null || weightHint < 0.1)) {
-      onNotify({ type: 'error', message: 'Trọng lượng phải là số hợp lệ từ 0.1 kg trở lên (VD: 0.5, 1, 2.5), hoặc để trống để lấy cân trong câu hỏi.' });
+      onNotify({ type: 'error', message: `Trọng lượng phải là số từ 0,1 kg trở lên, hoặc để trống để lấy cân trong câu hỏi. ${WEIGHT_HINT}` });
       return;
     }
     try {
@@ -286,7 +286,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
         setCountryHint(res.parsed_intent.country);
       }
       if (res.parsed_intent.weight_kg) {
-        setWeightInput(String(res.parsed_intent.weight_kg));
+        setWeightInput(weightText(res.parsed_intent.weight_kg));
       }
     } catch (err) {
       onNotify({
@@ -464,7 +464,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                               onClick={() => {
                                 setSelectedRegion(opt.region);
                                 setSelectedService(opt.service_code);
-                                setWeightInput(String(smartQueryMutation.data!.parsed_intent.effective_weight_kg));
+                                setWeightInput(weightText(smartQueryMutation.data!.parsed_intent.effective_weight_kg));
                                 const resolvedCountry = smartQueryMutation.data!.parsed_intent.country || '';
                                 setCountryHint(resolvedCountry);
                                 void runSimulation({
@@ -556,7 +556,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                   inputMode="decimal"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
-                  placeholder="VD: 0.5, 1, 2.5"
+                  placeholder="VD: 0,5 hoặc 30,5"
                   className="w-full"
                 />
               </div>

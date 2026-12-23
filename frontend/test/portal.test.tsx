@@ -69,15 +69,16 @@ describe('cổng khách', () => {
     wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
     const weight = await screen.findByLabelText('Cân nặng (kg) *');
     fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: 'Mỹ' } });
-    for (const bad of ['-3', '0', 'abc']) {
+    // F97: 1.200 là một nghìn hai trăm hay một phẩy hai? Không đoán, bắt viết lại
+    for (const bad of ['-3', '0', 'abc', '1.200', '12.500']) {
       fireEvent.change(weight, { target: { value: bad } });
-      expect(screen.getByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeTruthy();
+      expect(screen.getByText(/Cân nặng phải là số lớn hơn 0/)).toBeTruthy();
       expect(weight.getAttribute('aria-invalid')).toBe('true');
     }
     fireEvent.change(weight, { target: { value: '' } });
-    expect(screen.queryByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeNull();
+    expect(screen.queryByText(/Cân nặng phải là số lớn hơn 0/)).toBeNull();
     fireEvent.change(weight, { target: { value: '2,5' } });
-    expect(screen.queryByText('Cân nặng phải là số lớn hơn 0, ví dụ 2,5.')).toBeNull();
+    expect(screen.queryByText(/Cân nặng phải là số lớn hơn 0/)).toBeNull();
     expect(screen.getByRole('button', { name: /Gửi yêu cầu/ })).toHaveProperty('disabled', false);
   });
 

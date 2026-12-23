@@ -23,7 +23,7 @@ import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
-import { parseWeightKg } from '@/lib/weight';
+import { parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 
 /** Kích thước một kiện (cm): số dương, không thì bỏ qua */
 const cm = (v: string) => {
@@ -44,7 +44,7 @@ interface CompareQuotesTabProps {
 
 const sizeText = (v: number | null) => (v ? String(v) : '');
 
-const WEIGHT_ERROR = 'Trọng lượng phải là số từ 0,1 kg trở lên (VD: 0,5 hoặc 30,5).';
+const WEIGHT_ERROR = `Trọng lượng phải là số từ 0,1 kg trở lên. ${WEIGHT_HINT}`;
 
 /**
  * Tên lựa chọn. Cột giá mà file không ghi tiêu đề mang tên tạm "Cột Q": nói rõ là chưa rõ tên tuyến,
@@ -71,7 +71,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const { data: customers = [] } = useCustomers();
   const [country, setCountry] = useState<string>(fromRequest?.country ?? '');
   // Giữ chữ người gõ: xoá trắng ô để gõ số mới không tự nhảy thành 0,5 kg; nhận cả 30,5 và 30.5
-  const [weightInput, setWeightInput] = useState<string>(String(fromRequest?.weight_kg ?? 5));
+  const [weightInput, setWeightInput] = useState<string>(weightText(fromRequest?.weight_kg ?? 5));
   const weightKg = parseWeightKg(weightInput);
   const weightInvalid = weightKg === null || weightKg < 0.1;
   const [destinationZip, setDestinationZip] = useState<string>(fromRequest?.destination_zip ?? '');

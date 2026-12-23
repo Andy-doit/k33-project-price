@@ -8,7 +8,7 @@ import { CustomerQuoteView } from '@/components/features/PublicQuote';
 import { usePortalQuote, usePortalSummary, useSendQuoteRequest, type QuoteRequest } from '@/hooks/useQuoteRequests';
 import type { CurrentUser } from '@/hooks/useAuth';
 import { formatDateTime } from '@/lib/datetime';
-import { formatKg } from '@/lib/weight';
+import { formatKg, parseWeightKg, WEIGHT_HINT } from '@/lib/weight';
 import type { ToastNotice } from '@/types/pricing';
 
 const STATUS: Record<QuoteRequest['status'], { label: string; cls: string }> = {
@@ -35,7 +35,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
   const quote = usePortalQuote(openCode);
 
   const set = (k: keyof typeof EMPTY, v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const weight = num(form.weight);
+  const weight = parseWeightKg(form.weight) ?? undefined;
   /** Đã gõ mà không đọc được thành số > 0 thì nói ngay cạnh ô, không chỉ khóa nút */
   const weightBad = form.weight.trim() !== '' && !weight;
   const dims = [num(form.length), num(form.width), num(form.height)];
@@ -138,7 +138,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               />
               {weightBad && (
                 <p id="req-weight-error" className="text-[11px] text-rose-700">
-                  Cân nặng phải là số lớn hơn 0, ví dụ 2,5.
+                  Cân nặng phải là số lớn hơn 0. {WEIGHT_HINT}
                 </p>
               )}
             </PortalField>
