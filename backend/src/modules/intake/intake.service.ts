@@ -353,6 +353,8 @@ export class IntakeService {
           partnerName: detectedPname,
           channel: 'PORTAL_UPLOAD',
           receivedAt: now.toISOString().replace('T', ' ').slice(0, 19),
+          // Cột chuỗi: mặc định trong schema ghi nguyên chữ "CURRENT_TIMESTAMP", nên ghi giờ thật ở đây
+          createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
           sourceFilename: filename,
           fileSha256,
           fileSizeBytes,
@@ -367,6 +369,7 @@ export class IntakeService {
           receiptId,
           storageUri: storagePath,
           mimeType,
+          createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
           totalSheets: 0,
           sheetCatalogJson: '[]',
           isImmutable: 1,
@@ -484,6 +487,8 @@ export class IntakeService {
             versionNumber,
             parserVersion: encodeParserMeta(parserMeta),
             batchStatus: 'INGESTING',
+            // Danh sách bảng sắp theo giờ tạo (mới trước); giờ đọc xong file
+            createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
             effectiveFrom: parseOutput.effectiveFromHint ?? null,
             totalRowsExtracted: totalRows,
             validRowsCount: validRows,

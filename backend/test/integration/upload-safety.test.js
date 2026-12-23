@@ -1856,3 +1856,19 @@ test('F86: lần nạp trước đứt trước khi có bảng thì lần đọc
   assert.equal(await prisma.sourceReceipt.count({ where: { sourceFilename: 'dut-f86.csv' } }), 1);
   assert.equal(await prisma.candidateBatch.count({ where: { receipt: { sourceFilename: 'dut-f86.csv' } } }), 1);
 });
+
+test('F107: phiếu nhận, bản lưu file và bảng giá ghi giờ tạo thật (không phải chữ "CURRENT_TIMESTAMP"), danh sách sắp đúng mới trước', async () => {
+  const stamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+  const up = (name, rate) => intakeService().processUpload(Buffer.from(`weight;rate;service\n1;${rate};Tuyến giờ F107\n`), name, 'text/csv', 'Hàng Giờ F107');
+  await up('gio-f107-a.csv', 111000);
+  await new Promise((r) => setTimeout(r, 1100));
+  await up('gio-f107-b.csv', 222000);
+  const receipts = await prisma.sourceReceipt.findMany({ where: { sourceFilename: { startsWith: 'gio-f107-' } } });
+  assert.equal(receipts.length, 2);
+  for (const r of receipts) assert.match(r.createdAt, stamp);
+  for (const a of await prisma.rawArtifact.findMany({ where: { receiptId: { in: receipts.map((r) => r.id) } } })) assert.match(a.createdAt, stamp);
+  const batches = await prisma.candidateBatch.findMany({ where: { receiptId: { in: receipts.map((r) => r.id) } }, include: { receipt: true }, orderBy: { createdAt: 'desc' } });
+  assert.equal(batches.length, 2);
+  for (const b of batches) assert.match(b.createdAt, stamp);
+  assert.equal(batches[0].receipt.sourceFilename, 'gio-f107-b.csv', 'file nạp sau đứng trước');
+});
