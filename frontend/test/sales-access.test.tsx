@@ -222,3 +222,32 @@ describe('ô cân ở So sánh giá', () => {
     expect((sent.find((r) => r.url.endsWith('/quotes/simulate'))!.body as Record<string, unknown>).weight_kg).toBe(30.5);
   });
 });
+
+describe('nhãn PPXD ở So sánh giá', () => {
+  it('F104: giá bán đã tính PPXD thì không ghi "Chưa gồm PPXD" cạnh giá; bảng bị khóa vẫn ghi theo cước gốc', async () => {
+    const base = {
+      dest_zone: 'ZONE 1', region: 'USA', currency: 'VND', chargeable_weight_kg: 5, markup_percent: 0, vat_note: null,
+      assumptions: [], export_block_reason: null, customer_message: 'Báo giá', price_list_valid_to: null, origin: null,
+    };
+    const options = [
+      { ...base, option_ref: 'R1', service_name: 'Dịch vụ cộng PPXD', sell_price: 1100000, fuel_status: 'EXCL', is_quotable: true, unquotable_reason: null },
+      { ...base, option_ref: 'R2', service_name: 'Dịch vụ gồm PPXD', sell_price: 1200000, fuel_status: 'INCLUDED', is_quotable: true, unquotable_reason: null },
+      { ...base, option_ref: 'R3', service_name: 'Dịch vụ bị khóa', sell_price: null, fuel_status: 'EXCL', is_quotable: false, unquotable_reason: 'Chưa có % PPXD' },
+    ];
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.endsWith('/quotes/regions')) return ['USA'];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 0, total_options: 3, options };
+      return [];
+    });
+    wrap(<CompareQuotesTab onNotify={() => undefined} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    await screen.findAllByRole('button', { name: /Tạo phiếu/ });
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/PPXD chưa gồm ppxd/i);
+    expect(screen.getAllByText('Đã cộng PPXD vào giá').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Đã gồm PPXD').length).toBeGreaterThan(0);
+    // Lựa chọn bị khóa: chưa có giá nên vẫn nói đúng tình trạng cước gốc
+    expect(screen.getAllByText('Chưa gồm PPXD').length).toBeGreaterThan(0);
+  });
+});

@@ -18,7 +18,7 @@ import {
 import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
 import { useMe } from '@/hooks/useAuth';
 import { useCustomers } from '@/hooks/useCustomers';
-import { formatFuelStatus, formatRegionName } from '@/lib/labels';
+import { formatFuelInPrice, formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
@@ -554,7 +554,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {formatRegionName(opt.region)}
-                      {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''} · PPXD {formatFuelStatus(opt.fuel_status).toLowerCase()}
+                      {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''} · {formatFuelInPrice(opt.fuel_status, opt.is_quotable)}
                       {showInternal ? ` · ${opt.partner_name} · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}
                     </div>
                   </div>
@@ -658,7 +658,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                                   : 'bg-amber-500'
                             }`}
                           />
-                          {formatFuelStatus(opt.fuel_status)}
+                          {formatFuelInPrice(opt.fuel_status, opt.is_quotable)}
                         </span>
                       </Table.Cell>
                       {showInternal && (

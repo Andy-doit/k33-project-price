@@ -78,6 +78,15 @@ export function formatFuelStatus(status: string): string {
   }
 }
 
+/**
+ * PPXD của một giá đã tính (So sánh giá): giá bán là all-in nên PPXD "chưa gồm" trong cước gốc đã được cộng vào.
+ * Lựa chọn bị khóa (chưa có giá) thì nói tình trạng cước gốc như cũ.
+ */
+export function formatFuelInPrice(status: string, priced: boolean): string {
+  if (priced && status === 'EXCL') return 'Đã cộng PPXD vào giá';
+  return formatFuelStatus(status);
+}
+
 export function formatRuleStatus(status: string): string {
   switch (status) {
     case 'VALID':
