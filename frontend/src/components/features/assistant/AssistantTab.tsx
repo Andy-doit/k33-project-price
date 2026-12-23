@@ -236,17 +236,24 @@ function workLeft(questions: number, findings: number, blockers: Array<{ code: s
     .join(' · ');
 }
 
-/** Dòng trạng thái đầu thẻ tóm tắt */
-function summaryState(s: {
+/** Dòng trạng thái đầu thẻ tóm tắt; locked = sheet đang khóa báo giá (chờ đại lý hoặc chưa chốt quy tắc) */
+export function summaryState(s: {
   batch_status: string;
   ready_to_approve: boolean;
   blockers: unknown[];
   effective_from?: string | null;
   effective_to?: string | null;
-}, work = ''): { tone: 'ok' | 'warn' | 'info'; text: string } {
+  sheet_count?: number;
+}, work = '', locked: string[] = []): { tone: 'ok' | 'warn' | 'info'; text: string } {
   if (s.batch_status === 'ACTIVE') {
     const label = formatBatchStatus('ACTIVE', { effective_from: s.effective_from, effective_to: s.effective_to });
-    return label.startsWith('Đang áp dụng') ? { tone: 'ok', text: 'Bảng giá này đang được dùng để báo giá.' } : { tone: 'warn', text: label };
+    if (!label.startsWith('Đang áp dụng')) return { tone: 'warn', text: label };
+    if (locked.length > 0 && s.sheet_count !== undefined && locked.length >= s.sheet_count) {
+      return { tone: 'warn', text: `Bảng đã áp dụng nhưng chưa báo giá được: sheet ${locked.join(', ')} đang khóa báo giá.` };
+    }
+    return locked.length > 0
+      ? { tone: 'warn', text: `Bảng giá này đang dùng để báo giá, trừ sheet ${locked.join(', ')} (đang khóa báo giá).` }
+      : { tone: 'ok', text: 'Bảng giá này đang được dùng để báo giá.' };
   }
   if (s.batch_status === 'APPROVED') return { tone: 'ok', text: 'Đã duyệt, chờ áp dụng' };
   if (s.batch_status === 'PENDING_REVIEW') {
@@ -369,7 +376,8 @@ function AssistantChat({
   const quoteHolds = aiQuoteHolds(questions);
   const taxOpen = interview.sheets.some((sh) => sh.open.some((q) => q.category === 'VAT' || q.category === 'FUEL'));
   const detailBlockers = s.blockers.filter((b) => !blockerInChat(b, taxOpen) && !(b.code === 'REMOTE_ZIPS' && interview.remote.length > 0));
-  const state = summaryState(s, workLeft(interview.openCount, findings.length, s.blockers));
+  const lockedNow = Array.from(new Set([...interview.sheets.filter((x) => x.locked).map((x) => x.sheet), ...askSupplier.map((q) => q.sheet || 'chung của file')]));
+  const state = summaryState(s, workLeft(interview.openCount, findings.length, s.blockers), lockedNow);
   // Biên bản chỉ xuất khi bảng đã chỉnh xong (đủ điều kiện duyệt) hoặc đã duyệt; máy chủ cũng chặn như vậy
   const exportReady = s.ready_to_approve || ['APPROVED', 'ACTIVE', 'SCHEDULED', 'SUPERSEDED'].includes(s.batch_status);
 
