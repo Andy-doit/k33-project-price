@@ -26,9 +26,11 @@ interface AiConfigPanelProps {
   onNotify: (notice: ToastNotice) => void;
   compact?: boolean;
   onSaved?: () => void;
+  /** false: chỉ hiện công tắc và trạng thái (vai không phải Quản trị không lưu được key) */
+  keyEditable?: boolean;
 }
 
-export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPanelProps) {
+export function AiConfigPanel({ onNotify, compact = false, onSaved, keyEditable = true }: AiConfigPanelProps) {
   const confirm = useConfirm();
   const { data: aiConfig, isLoading } = useAiConfig();
   const saveMutation = useSaveAiKeyMutation();
@@ -179,6 +181,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
         {aiConfig?.lastErrorMessage && <p className="mt-1 text-xs">{aiConfig.lastErrorMessage}</p>}
       </div>
 
+      {keyEditable && (
       <Tabs.Root value={selectedId} onValueChange={pick}>
         <Tabs.List aria-label="Nhà cung cấp AI">
           {aiConfig?.providers.map((p) => (
@@ -281,6 +284,7 @@ export function AiConfigPanel({ onNotify, compact = false, onSaved }: AiConfigPa
           </form>
         </Tabs.Content>
       </Tabs.Root>
+      )}
 
       {!compact && (
         <p className="text-xs text-slate-500">

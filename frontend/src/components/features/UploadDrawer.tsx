@@ -18,7 +18,7 @@ import { RadioGroup } from '@radix-ui/themes';
 import { useAiConfig, useImportModels, usePartners, useBatchClarifications, useBatchSummary, useUploadFileMutation, useUploadJobs } from '@/hooks/usePricingQueries';
 import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice, UploadResponse } from '@/types/pricing';
-import { UploadJobList } from '@/components/features/UploadJobList';
+import { UploadJobList, partnerIgnoredNote } from '@/components/features/UploadJobList';
 
 const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
 
@@ -53,6 +53,8 @@ interface UploadDrawerProps {
   onUploaded: (batchId: string) => void;
   onOpenAiConfig: () => void;
   onNotify: (notice: ToastNotice) => void;
+  /** Chỉ Quản trị đổi/gỡ được key; vai khác không thấy nút và key đã che */
+  canManageAi?: boolean;
 }
 
 export function UploadDrawer({
@@ -61,6 +63,7 @@ export function UploadDrawer({
   onUploaded,
   onOpenAiConfig,
   onNotify,
+  canManageAi = false,
 }: UploadDrawerProps) {
   const [uploadPartnerId, setUploadPartnerId] = useState<string>('AUTO');
   const [newPartnerName, setNewPartnerName] = useState<string>('');
@@ -204,6 +207,8 @@ export function UploadDrawer({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {/* Vai không phải Quản trị chỉ bật/tắt được AI, không nhập được key */}
+                {(canManageAi || aiConfig.enabled === false) && (
                 <Button variant="warn" size="1"
                   type="button"
                   onClick={() => setShowInlineAiForm((v) => !v)}
@@ -215,6 +220,7 @@ export function UploadDrawer({
                       ? 'Bật AI ngay tại đây'
                       : 'Nhập AI API Key ngay tại đây'}
                 </Button>
+                )}
                 <Button variant="secondary" size="1"
                   type="button"
                   onClick={onOpenAiConfig}
@@ -226,6 +232,7 @@ export function UploadDrawer({
                 <div className="pt-2 border-t border-amber-200/80">
                   <AiConfigPanel
                     compact
+                    keyEditable={canManageAi}
                     onNotify={onNotify}
                     onSaved={() => setShowInlineAiForm(false)}
                   />
@@ -239,8 +246,9 @@ export function UploadDrawer({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-semibold">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  AI Vision ({aiConfig?.model}) đã sẵn sàng ({aiConfig?.maskedKey})
+                  AI Vision ({aiConfig?.model}) đã sẵn sàng{aiConfig?.maskedKey ? ` (${aiConfig.maskedKey})` : ''}
                 </span>
+                {canManageAi && (
                 <Button variant="link"
                   type="button"
                   onClick={() => setShowInlineAiForm((v) => !v)}
@@ -248,11 +256,13 @@ export function UploadDrawer({
                 >
                   {showInlineAiForm ? 'Đóng' : 'Đổi / Gỡ Key'}
                 </Button>
+                )}
               </div>
-              {showInlineAiForm && (
+              {canManageAi && showInlineAiForm && (
                 <div className="pt-2 border-t border-emerald-200">
                   <AiConfigPanel
                     compact
+                    keyEditable={canManageAi}
                     onNotify={onNotify}
                     onSaved={() => setShowInlineAiForm(false)}
                   />
@@ -447,6 +457,9 @@ export function UploadDrawer({
               </div>
               {uploadResult.isDuplicate && (
                 <p className="text-emerald-900">{duplicateNote(uploadResult.partnerName, uploadResult.batchStatus)}</p>
+              )}
+              {uploadResult.isDuplicate && uploadResult.partnerIgnored && (
+                <p role="status" className="font-semibold text-amber-900">{partnerIgnoredNote(uploadResult.partnerIgnored)}</p>
               )}
               <div className="text-emerald-800">
                 Đối tác: <strong>{uploadResult.partnerName}</strong> ·{' '}

@@ -104,12 +104,14 @@ export class AnswerClarificationDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   preview_token?: string;
 
   /** answered_at người trả lời đang thấy; null = đang thấy câu chưa ai trả lời */
   @ApiProperty({ required: false, nullable: true })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   expected_answered_at?: string | null;
 }
 
@@ -128,6 +130,7 @@ export class GenerateSkillDto {
   @ApiProperty({ required: false, default: 'Ops Manager' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   created_by?: string;
 }
 

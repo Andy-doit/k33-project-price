@@ -112,6 +112,24 @@ test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả 
   assert.equal(await prisma.candidateBatch.count(), 1);
 });
 
+test('F75: nạp lại cùng file mà chọn nhà cung cấp khác: vẫn dùng phiếu cũ và báo rõ đã giữ nhà cung cấp cũ', needsRealFiles, async () => {
+  const batch = await prisma.candidateBatch.findFirst();
+  const receipt = await prisma.sourceReceipt.findUnique({ where: { id: batch.receiptId } });
+  sent.length = 0;
+
+  const other = await intake.processUpload(bytes, file, mime, 'Nhà cung cấp TEST khác', 'gpt-6.1-terra');
+  assert.equal(other.isDuplicate, true);
+  assert.equal(other.batchId, batch.id);
+  assert.deepEqual(other.partnerIgnored, { requested: 'Nhà cung cấp TEST khác', kept: receipt.partnerName });
+  assert.equal(await prisma.sourceReceipt.count(), 1);
+
+  const same = await intake.processUpload(bytes, file, mime, receipt.partnerId, 'gpt-6.1-terra');
+  assert.equal(same.partnerIgnored, null);
+  const auto = await intake.processUpload(bytes, file, mime, 'AUTO', 'gpt-6.1-terra');
+  assert.equal(auto.partnerIgnored, null);
+  assert.equal(sent.length, 0);
+});
+
 test('F44: nạp lại file mà bảng cũ đã được thay bằng bản chỉnh sửa: mở bản mới nhất của đúng file đó', needsRealFiles, async () => {
   const batch = await prisma.candidateBatch.findFirst();
   const receipt = await prisma.sourceReceipt.findUnique({ where: { id: batch.receiptId } });

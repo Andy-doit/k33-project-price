@@ -314,7 +314,12 @@ export class IntakeService {
     let receiptCode = '';
     let isDuplicate = false;
 
+    // File trùng mà người nạp chọn nhà cung cấp khác: vẫn dùng phiếu cũ (cùng file = cùng nhà cung cấp), báo một dòng
+    let partnerIgnored: { requested: string; kept: string } | null = null;
     if (existingReceipt) {
+      if (requestedCode && requestedCode !== existingReceipt.partnerId) {
+        partnerIgnored = { requested: detectedPname, kept: existingReceipt.partnerName };
+      }
       isDuplicate = true;
       receiptId = existingReceipt.id;
       receiptCode = existingReceipt.receiptCode;
@@ -489,6 +494,7 @@ export class IntakeService {
     return {
       status: parserMeta.ingestionMode === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE' : 'SUCCESS',
       isDuplicate,
+      partnerIgnored,
       receiptId,
       receiptCode,
       batchId: batch.id,

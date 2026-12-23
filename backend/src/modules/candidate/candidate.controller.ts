@@ -1,7 +1,7 @@
 import { REPLACE_MODES, ReplaceMode } from './replace-scope';
 import { Controller, Patch, Put, Post, Get, Param, Body, Query, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength } from 'class-validator';
+import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength, Max } from 'class-validator';
 import { TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 import { ExpectedItemValues } from './expected-values';
@@ -12,6 +12,7 @@ export class EditItemDto {
   @IsOptional()
   @IsNumber()
   @IsPositive({ message: 'Giá cước phải lớn hơn 0.' })
+  @Max(1e10, { message: 'Giá cước quá lớn.' })
   base_rate?: number;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
@@ -23,6 +24,7 @@ export class EditItemDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(100, { message: 'Mức PPXD (%) không quá 100.' })
   fuel_rate_percent?: number;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
@@ -34,21 +36,25 @@ export class EditItemDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(100, { message: 'Mức VAT (%) không quá 100.' })
   vat_rate_percent?: number | null;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   editor_name?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   reason?: string;
 
   /** Giá trị người sửa đang thấy trên màn hình; nếu trên máy chủ đã khác thì trả 409 */
@@ -69,6 +75,7 @@ export class ApproveBatchDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
   @ApiProperty({ required: false, enum: REPLACE_MODES, default: 'REPLACE_SAME' })
   @IsOptional()
@@ -78,11 +85,13 @@ export class ApproveBatchDto {
   @ApiProperty({ required: false, example: '2026-12-01' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   effective_from?: string;
 
   @ApiProperty({ required: false, example: '2026-12-31' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   effective_to?: string;
 }
 
@@ -97,6 +106,7 @@ export class BulkEditItemsDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   sheet_name?: string;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
@@ -108,6 +118,7 @@ export class BulkEditItemsDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(100, { message: 'Mức PPXD (%) không quá 100.' })
   fuel_rate_percent?: number;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
@@ -119,16 +130,19 @@ export class BulkEditItemsDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(100, { message: 'Mức VAT (%) không quá 100.' })
   vat_rate_percent?: number | null;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   editor_name?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   /** Theo từng id dòng: giá trị người sửa đang thấy; dòng nào đã bị đổi thì không lưu cả đợt (409) */
@@ -173,11 +187,13 @@ export class ReviewSurchargeRuleDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reviewer_name?: string;
 }
 
@@ -196,6 +212,7 @@ export class BulkReviewSurchargeRulesDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reviewer_name?: string;
 }
 
@@ -214,6 +231,7 @@ export class FindingReviewDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reviewer_name?: string;
 }
 

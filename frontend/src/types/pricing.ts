@@ -148,6 +148,8 @@ export interface CandidateEditLog {
 export interface UploadResponse {
   status: string;
   isDuplicate: boolean;
+  /** File trùng mà người nạp chọn nhà cung cấp khác: hệ thống giữ nhà cung cấp của lần nạp trước */
+  partnerIgnored?: { requested: string; kept: string } | null;
   batchId: string;
   batchCode: string;
   batchStatus: string;

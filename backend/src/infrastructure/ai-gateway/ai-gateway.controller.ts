@@ -1,9 +1,10 @@
 import { BadRequestException, Body, Controller, Delete, Get, Post, Put, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
-import { AiGatewayService } from './ai-gateway.service';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { AiGatewayService, type AiConfigStatus } from './ai-gateway.service';
 import { PROVIDER_IDS, type ProviderId } from './llm-providers';
-import { Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
+import { Roles, STAFF, PRICE_EDITORS, type AuthUser } from '@modules/auth/roles';
+import { CurrentUser } from '@modules/auth/current-user.decorator';
 
 export class SaveAiConfigDto {
   @IsOptional()
@@ -12,10 +13,12 @@ export class SaveAiConfigDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   apiKey?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   model?: string;
 
   @IsOptional()
@@ -28,6 +31,16 @@ export class SetAiEnabledDto {
   enabled: boolean;
 }
 
+/** Chỉ Quản trị (người nạp key) thấy key đã che và gợi ý dạng key; vai khác chỉ cần biết AI bật/tắt, đã có key chưa. */
+export function statusForRole(status: AiConfigStatus, role: AuthUser['role']): AiConfigStatus {
+  if (role === 'ADMIN') return status;
+  return {
+    ...status,
+    maskedKey: null,
+    providers: status.providers.map((p) => ({ ...p, maskedKey: null, keyHint: '' })),
+  };
+}
+
 @ApiTags('Module M01: AI Gateway & Fallback Control (BE-31)')
 @Roles(...STAFF)
 @Controller('api/v1/system/ai-config')
@@ -36,8 +49,8 @@ export class AiGatewayController {
 
   @Get()
   @ApiOperation({ summary: 'Xem nhà cung cấp AI đang dùng và trạng thái key (đã che)' })
-  getConfigStatus() {
-    return this.aiGateway.getStatus();
+  getConfigStatus(@CurrentUser() user: AuthUser) {
+    return statusForRole(this.aiGateway.getStatus(), user.role);
   }
 
   @Roles(...PRICE_EDITORS)

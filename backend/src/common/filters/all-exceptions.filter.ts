@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { toVietnameseValidation } from '../http/validation-messages';
 
 /**
  * Lỗi 4xx: giữ nguyên thông báo tiếng Việt cho người dùng.
@@ -20,7 +21,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     if (exception instanceof HttpException && exception.getStatus() < 500) {
-      res.status(exception.getStatus()).json(exception.getResponse());
+      const body = exception.getResponse();
+      // Lỗi kiểm dữ liệu (ValidationPipe): mảng câu tiếng Anh mặc định → tiếng Việt
+      if (exception.getStatus() === HttpStatus.BAD_REQUEST && typeof body === 'object' && body && Array.isArray((body as { message?: unknown }).message)) {
+        const message = ((body as { message: unknown[] }).message).map((m) => (typeof m === 'string' ? toVietnameseValidation(m) : m));
+        res.status(400).json({ ...body, message });
+        return;
+      }
+      res.status(exception.getStatus()).json(body);
       return;
     }
 

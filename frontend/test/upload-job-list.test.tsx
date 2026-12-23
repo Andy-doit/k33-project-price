@@ -11,6 +11,19 @@ const job = (over: Partial<UploadJob>): UploadJob => ({
 afterEach(cleanup);
 
 describe('danh sách tiến độ nạp', () => {
+  it('F75: file trùng mà chọn nhà cung cấp khác thì nói rõ vẫn giữ nhà cung cấp cũ', () => {
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T00:00:05Z')}
+        onOpen={vi.fn()}
+        jobs={[
+          job({ filename: 'trung.xlsx', status: 'DONE', result: { batchId: 'B9', totalRows: 3, isDuplicate: true, partnerIgnored: { requested: 'NCC TEST B', kept: 'NCC TEST A' } } as UploadResponse }),
+        ]}
+      />,
+    );
+    expect(screen.getByText(/Bạn chọn "NCC TEST B" nhưng file này đã nạp trước đó cho NCC TEST A, nên vẫn giữ NCC TEST A/)).toBeTruthy();
+  });
+
   it('nói rõ file nào đang chờ, đang đọc, lỗi và mở được file đã xong', () => {
     const onOpen = vi.fn();
     render(

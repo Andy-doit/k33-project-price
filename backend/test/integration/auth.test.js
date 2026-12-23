@@ -213,6 +213,21 @@ test('vai trò: Sales chỉ vào màn báo giá, Ops không đổi API Key, Qu�
   assert.equal((await call('GET', '/api/v1/intake/uploads', { cookie: admin })).status, 200);
   assert.equal((await call('GET', '/api/v1/skills', { cookie: admin })).status, 200);
 
+  // F72: chỉ Quản trị thấy dạng key / key đã che; Sales và Ops chỉ biết AI bật/tắt
+  for (const [who, cookie] of [['sale', sale], ['ops', ops]]) {
+    const status = (await call('GET', '/api/v1/system/ai-config', { cookie })).body;
+    assert.equal(status.maskedKey, null, who);
+    assert.ok(status.providers.every((p) => p.maskedKey === null && p.keyHint === ''), who);
+    assert.equal(typeof status.enabled, 'boolean', who);
+  }
+  const adminStatus = (await call('GET', '/api/v1/system/ai-config', { cookie: admin })).body;
+  assert.ok(adminStatus.providers.some((p) => p.keyHint), 'Quản trị vẫn thấy gợi ý dạng key');
+  const { statusForRole } = require('../../dist/infrastructure/ai-gateway/ai-gateway.controller');
+  const withKey = { ...adminStatus, maskedKey: 'sk-…TEST', providers: adminStatus.providers.map((p) => ({ ...p, maskedKey: 'sk-…TEST' })) };
+  assert.equal(statusForRole(withKey, 'SALES').maskedKey, null);
+  assert.ok(statusForRole(withKey, 'OPS').providers.every((p) => p.maskedKey === null));
+  assert.equal(statusForRole(withKey, 'ADMIN').maskedKey, 'sk-…TEST');
+
   assert.equal((await call('GET', '/api/v1/auth/me', { cookie: khach })).body.user.role, 'CUSTOMER');
   assert.equal((await call('GET', '/api/v1/rates/mandatory-fees', { cookie: khach })).status, 403);
   assert.equal((await call('GET', '/api/v1/quotes/snapshots', { cookie: khach })).status, 403);

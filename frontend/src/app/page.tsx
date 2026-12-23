@@ -619,6 +619,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
           else openAiConfig();
         }}
         onNotify={setNotice}
+        canManageAi={managesAi}
       />
 
       <UploadTray

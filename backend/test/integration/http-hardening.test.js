@@ -30,6 +30,26 @@ test('lỗi 4xx giữ nguyên thông báo cho người dùng', () => {
   assert.match(JSON.stringify(res.body), /Không tìm thấy đợt giá/);
 });
 
+test('F74: lỗi kiểm dữ liệu trả tiếng Việt kèm tên trường dễ hiểu; câu đã viết riêng giữ nguyên', async () => {
+  const { ValidationPipe } = require('@nestjs/common');
+  const { CompareQuotesDto } = require('../../src/modules/quote/quote.controller');
+  let error;
+  try {
+    await new ValidationPipe({ transform: true, whitelist: true }).transform({ region: 'X'.repeat(81), weight_kg: 1e308 }, { type: 'body', metatype: CompareQuotesDto });
+  } catch (e) { error = e; }
+  assert.ok(error, 'phải bị chặn');
+  const res = fakeRes();
+  new AllExceptionsFilter().catch(error, hostOf(res));
+  assert.equal(res.code, 400);
+  const text = res.body.message.join(' | ');
+  assert.match(text, /Cân nặng \(kg\) không được lớn hơn 100000/);
+  assert.match(text, /Khu vực dài tối đa 80 ký tự/);
+  assert.doesNotMatch(text, /must|should/);
+  const own = fakeRes();
+  new AllExceptionsFilter().catch(new BadRequestException(['Cần tên người duyệt.']), hostOf(own));
+  assert.deepEqual(own.body.message, ['Cần tên người duyệt.']);
+});
+
 test('lỗi 5xx không lộ đường dẫn file hay câu SQL', () => {
   const res = fakeRes();
   new AllExceptionsFilter().catch(new Error('SQLITE_ERROR at C:\\data\\k33_pricing.db: select * from secret'), hostOf(res));

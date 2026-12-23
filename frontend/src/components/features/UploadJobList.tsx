@@ -1,7 +1,12 @@
 'use client';
 
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
-import type { UploadJob } from '@/types/pricing';
+import type { UploadJob, UploadResponse } from '@/types/pricing';
+
+/** Chọn nhà cung cấp khác cho file đã có: nói rõ hệ thống giữ nhà cung cấp cũ */
+export function partnerIgnoredNote(p: NonNullable<UploadResponse['partnerIgnored']>): string {
+  return `Bạn chọn "${p.requested}" nhưng file này đã nạp trước đó cho ${p.kept}, nên vẫn giữ ${p.kept}.`;
+}
 
 /** Ảnh/PDF lưu được file nhưng AI chưa chạy: chưa có giá nào, không phải "đọc xong" */
 const waitingAi = (job: UploadJob) => job.status === 'DONE' && job.result?.batchStatus === 'AI_UNAVAILABLE';
@@ -13,7 +18,10 @@ function describe(job: UploadJob, now: number): string {
   if (job.status === 'RUNNING') return `Đang đọc… ${seconds(job.started_at ?? job.created_at, now)} giây`;
   if (job.status === 'FAILED') return job.error ?? 'Không đọc được file';
   if (waitingAi(job)) return 'Chưa đọc được giá vì AI không chạy được. Mở để cho AI đọc lại.';
-  if (job.result?.isDuplicate) return `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ`;
+  if (job.result?.isDuplicate) {
+    const base = `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ`;
+    return job.result.partnerIgnored ? `${base}. ${partnerIgnoredNote(job.result.partnerIgnored)}` : base;
+  }
   return `Đã đọc xong: ${(job.result?.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước`;
 }
 

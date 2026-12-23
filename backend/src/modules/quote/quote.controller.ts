@@ -2,11 +2,11 @@ import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Qu
 import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
 import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn } from 'class-validator';
 import { QuoteService } from './quote.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
-import { PricingPolicyService, effectiveMarkup } from '@modules/pricing-policy/pricing-policy.service';
+import { MAX_MARKUP_PERCENT, PricingPolicyService, effectiveMarkup } from '@modules/pricing-policy/pricing-policy.service';
 import { QuoteAccessService } from './quote-access.service';
 import { CustomerService } from '@modules/customer/customer.service';
 import { openOptionRef, salesCompareResponse, salesSimulateResult, salesSnapshot } from './sales-view';
@@ -16,23 +16,27 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   customer_id?: string;
 
   /** Phiếu này trả lời yêu cầu báo giá nào của khách (gắn tự động khi lưu) */
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   request_id?: string;
 
   @ApiProperty({ required: false, example: 'PARTNER_A' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   partner_id?: string;
 
   /** Người xem được giá vốn gửi mã dịch vụ + tuyến; người không xem được gửi option_ref lấy từ kết quả so sánh */
   @ApiProperty({ required: false, example: 'PARTNER_A_AIR_US' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   @IsNotEmpty()
   service_code?: string;
 
@@ -46,6 +50,7 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   option_ref?: string;
 
   @ApiProperty({ example: 2.0 })
@@ -108,6 +113,7 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   ship_date?: string;
 
   @ApiProperty({ required: false, example: 'USA' })
@@ -119,23 +125,26 @@ export class SimulateQuoteDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   batch_id?: string;
 
   @ApiProperty({ required: false, enum: ['LITERAL', 'FLOOR_AT_PREV_BAND'] })
   @IsOptional()
-  @IsString()
+  @IsIn(['LITERAL', 'FLOOR_AT_PREV_BAND'])
   cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
 
   @ApiProperty({ required: false, default: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(MAX_MARKUP_PERCENT)
   markup_percent?: number;
 }
 
 export class SmartQueryDto {
   @ApiProperty({ example: 'cho tôi 3 đại lý giá tốt nhất đi mỹ 5kg' })
   @IsString()
+  @MaxLength(500)
   @IsNotEmpty()
   query: string;
 
@@ -155,11 +164,13 @@ export class SmartQueryDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(MAX_MARKUP_PERCENT)
   markup_percent?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   ship_date?: string;
 }
 
@@ -168,10 +179,12 @@ export class CompareQuotesDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   customer_id?: string;
 
   @ApiProperty({ example: 'USA' })
   @IsString()
+  @MaxLength(80)
   @IsNotEmpty()
   region: string;
 
@@ -241,22 +254,25 @@ export class CompareQuotesDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   ship_date?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   batch_id?: string;
 
   @ApiProperty({ required: false, enum: ['LITERAL', 'FLOOR_AT_PREV_BAND'] })
   @IsOptional()
-  @IsString()
+  @IsIn(['LITERAL', 'FLOOR_AT_PREV_BAND'])
   cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
 
   @ApiProperty({ required: false, default: 0 })
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(MAX_MARKUP_PERCENT)
   markup_percent?: number;
 }
 

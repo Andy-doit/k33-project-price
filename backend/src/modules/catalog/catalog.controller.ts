@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn, MaxLength } from 'class-validator';
 import { CatalogService } from './catalog.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
@@ -9,21 +9,25 @@ import { makeNameScrubber, salesCommodities } from '@modules/quote/sales-view';
 export class CreateFuelSurchargeDto {
   @ApiProperty({ example: 'PARTNER_A' })
   @IsString()
+  @MaxLength(200)
   @IsNotEmpty()
   partner_id: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   account_code?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   service_code?: string;
 
   @ApiProperty({ example: 'ALL' })
   @IsString()
+  @MaxLength(200)
   @IsNotEmpty()
   target_region: string;
 
@@ -40,11 +44,13 @@ export class CreateFuelSurchargeDto {
   @ApiProperty({ required: false, example: '2026-12-01' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   effective_from?: string;
 
   @ApiProperty({ required: false, example: '2026-12-31' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   effective_to?: string;
 
   @ApiProperty({ enum: ['FILE', 'EMAIL', 'ZALO', 'NOTICE'] })
@@ -53,17 +59,20 @@ export class CreateFuelSurchargeDto {
 
   @ApiProperty({ example: 'Zalo Ms. Lan 30/11 - PPXD thang 12 = 18%' })
   @IsString()
+  @MaxLength(200)
   @IsNotEmpty()
   confirmation_ref: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   evidence_notes?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   verified_by?: string;
 }
 
@@ -71,11 +80,13 @@ export class FuelActionDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   actor_name?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   supersede_rule_id?: string;
 }
 
