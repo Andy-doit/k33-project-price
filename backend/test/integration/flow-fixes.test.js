@@ -391,3 +391,10 @@ test('F63: ô chỉ ghi số tiền ngoại tệ ("250 C$", "310 $") mà không 
   // Ô giá đã đọc vào bảng thì không báo lại
   assert.equal(findUncapturedMoneyText({ sheetName: 'X', grid, usedCells: new Set(['I12', 'K12', 'L12']), rules: [] }), null);
 });
+
+test('F64: sheet danh bạ số điện thoại nhân viên không sinh câu "xác nhận áp dụng quy tắc"', () => {
+  const { isContactSheet } = dist('modules/skill/lib/clarification-sync');
+  for (const name of ['DANH SÁCH SDT NV VẬN HÀNH', 'Danh bạ liên hệ', 'SĐT HỖ TRỢ', 'HOTLINE']) assert.equal(isContactSheet(name), true, name);
+  // Sheet giá, phụ thu, chính sách vẫn hỏi như cũ
+  for (const name of ['DS MẶT HÀNG PHỤ THU HQ&AN', 'CHÍNH SÁCH ĐỀN BÙ CHUYÊN TUYẾN', 'SEA US - TRUCKING', 'DASHBOARD', 'BSDT', '']) assert.equal(isContactSheet(name), false, name);
+});

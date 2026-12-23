@@ -826,7 +826,9 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       } else if (
         (ins.sheet_role === 'GUIDE_OR_META' || ins.sheet_role === 'SURCHARGE_TABLE') &&
         ins.ai_notes &&
-        ins.ai_notes.trim()
+        ins.ai_notes.trim() &&
+        // Sheet danh bạ nhân viên không có quy tắc giá nào để xác nhận
+        !(isContactSheet(ins.sheet_name) && !(Array.isArray(ins.extracted_rules) && ins.extracted_rules.length > 0))
       ) {
         const rulesPreview =
           Array.isArray(ins.extracted_rules) && ins.extracted_rules.length > 0
@@ -1277,4 +1279,9 @@ export function resolvedFromFileText(q: {
   const iso = effectiveFrom?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (q.questionKey === 'BATCH_EFFECTIVE_FROM' && iso) return `Theo file: áp dụng từ ${iso[3]}/${iso[2]}/${iso[1]}`;
   return 'Đã xác định sẵn từ file gốc';
+}
+
+/** Sheet danh bạ / liên hệ (số điện thoại nhân viên, hotline): không phải bảng giá hay quy tắc */
+export function isContactSheet(sheetName: string): boolean {
+  return /(?<![\p{L}])(?:SĐT|SDT|LIÊN\s*HỆ|DANH\s*BẠ|HOTLINE)(?![\p{L}])/iu.test((sheetName || '').normalize('NFC'));
 }

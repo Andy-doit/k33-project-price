@@ -190,3 +190,5 @@
 - AI thêm 7 câu cho file Excel, đều có dẫn chứng, không tự điền số. Một câu thừa: sheet danh bạ nhân viên bị hỏi như quy tắc (ghi lại, chưa sửa).
 - 20:30 AI tắt: nạp 18 file thật còn lại → 17 xong, số giá khớp mốc 16/16 (+1 khớp golden); 1 file phải chọn nhà cung cấp (đúng).
 - F59 (0778200), F60, F61, F62. BE 202/12/106/110 + golden (trước F61); FE 39/149, tsc sạch. UI .next-f60: câu tự chốt ghi "Theo file: …", câu VAT hai nhánh mở lại.
+- 21:00 F63 (d398c04): ô phí "C$"/"$" đứng riêng giờ được báo là chưa đọc. BE 205/12/106/111 + golden, reader-check qua.
+- F64: bỏ câu thừa cho sheet danh bạ nhân viên (chỉ lô nạp mới).
