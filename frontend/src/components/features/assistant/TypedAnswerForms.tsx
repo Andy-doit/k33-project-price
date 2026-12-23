@@ -33,11 +33,13 @@ function FxForm({ question, busy, onSend, onError }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const currencies = (question.target_cell_or_ref || '').split(',').map((c) => c.trim()).filter(Boolean);
   const submit = async () => {
-    const rates = Object.fromEntries(
-      Object.entries(draft)
-        .map(([cur, text]) => [cur, Number(text.replace(/[.,\s]/g, ''))] as const)
-        .filter(([, value]) => value > 0),
-    );
+    // Đọc kiểu Việt như ô tỷ giá ở Tính giá nhanh: "25.450" là hai mươi lăm nghìn, "165,5" là một trăm sáu lăm rưỡi
+    const typed = Object.entries(draft)
+      .filter(([, text]) => text.trim() !== '')
+      .map(([cur, text]) => [cur, parseMoney(text)] as const);
+    const bad = typed.find(([, value]) => !(value > 0));
+    if (bad) return onError(`Tỷ giá ${bad[0]} không đọc được. Nhập số lớn hơn 0, VD: 25.450 hoặc 165,5.`);
+    const rates = Object.fromEntries(typed);
     if (Object.keys(rates).length === 0) return onError('Nhập ít nhất một tỷ giá lớn hơn 0.');
     await onSend({ rates }, `Đã lưu tỷ giá ${Object.keys(rates).join(', ')}.`);
   };
@@ -52,7 +54,7 @@ function FxForm({ question, busy, onSend, onError }: Props) {
       {currencies.map((cur) => (
         <label key={cur} className="flex flex-col gap-1 text-xs text-slate-700">
           1 {cur} = ? đ
-          <Input inputMode="numeric" value={draft[cur] || ''} onChange={(e) => setDraft((d) => ({ ...d, [cur]: e.target.value }))} className="w-28" />
+          <Input inputMode="decimal" value={draft[cur] || ''} onChange={(e) => setDraft((d) => ({ ...d, [cur]: e.target.value }))} className="w-28" />
         </label>
       ))}
       <Button variant="dark" type="submit" disabled={busy}>
