@@ -8,6 +8,10 @@ function runGoldenBenchmark() {
   const parser = new ExcelParserStrategy();
   const engine = new DomainPricingEngine();
   const tnDir = path.resolve(__dirname, '../../tn');
+  if (!fs.existsSync(tnDir)) {
+    console.log('[SKIP] Golden benchmark: cần file bảng giá thật trong tn/ (máy này không có)');
+    return;
+  }
 
   const expectedWorkbooks = [
     { file: 'KANGO FWD HAN UPS 24 AUG 2026.xlsx', pid: 'KANGO', minItems: 400, minComms: 2 },

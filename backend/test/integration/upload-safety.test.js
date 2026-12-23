@@ -1,5 +1,6 @@
 // Đợt 0: số chưa ai kiểm không được đi vào báo giá. Dùng SQLite tạm, không đụng dữ liệu thật.
 const { test, before, after } = require('node:test');
+const { needsRealFiles, HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -75,18 +76,18 @@ function parseSample(prefix) {
   return parsed.get(prefix);
 }
 for (const prefix of ['MKLOG', 'KANGO', 'SPT', 'PARCEL']) {
-  test(`0.1 ${prefix}: bộ đọc không tự duyệt quy tắc nào`, () => {
+  test(`0.1 ${prefix}: bộ đọc không tự duyệt quy tắc nào`, needsRealFiles, () => {
     const rules = parseSample(prefix).surcharges;
     assert(rules.length > 0);
     assert(rules.every((r) => [undefined, 'NEED_REVIEW', 'HOLD'].includes(r.ruleStatusOverride)));
   });
 }
-test('0.2 MKLOG: phí quá khổ lấy đúng tiền và bị giữ lại', () => {
+test('0.2 MKLOG: phí quá khổ lấy đúng tiền và bị giữ lại', needsRealFiles, () => {
   const rule = parseSample('MKLOG').surcharges.find((r) => /THCN\s*1\s*:\s*800\.000/.test((r.notes || '').normalize('NFC')));
   assert.equal(rule.surchargeAmount, 800000);
   assert.equal(rule.ruleStatusOverride, 'NEED_REVIEW');
 });
-test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', () => {
+test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', needsRealFiles, () => {
   const rules = parseSample('MKLOG').surcharges;
   for (const [pattern, unit] of [[/^30\.000\/ Kg/, 'PER_KG'], [/^10\.000\/1kg/, 'PER_KG'], [/^50\.000\/ Cái/, 'PER_ITEM']]) {
     const found = rules.filter((r) => pattern.test(r.notes || ''));
@@ -94,7 +95,7 @@ test('0.2 MKLOG: "/ Kg", "/1kg", "/ Cái" không bị hiểu thành theo lô', (
     assert(found.every((r) => r.surchargeUnit === unit), String(pattern));
   }
 });
-test('0.2 SPT: "237.717/đơn hàng hoặc 3.862/kg" không gán /kg cho số đầu', () => {
+test('0.2 SPT: "237.717/đơn hàng hoặc 3.862/kg" không gán /kg cho số đầu', needsRealFiles, () => {
   const rule = parseSample('SPT').surcharges.find((r) => /237\.717/.test(r.notes || ''));
   assert.equal(rule.surchargeUnit, 'PER_SHIPMENT');
   assert.equal(rule.ruleStatusOverride, 'NEED_REVIEW');
@@ -304,7 +305,7 @@ test('file không có dòng giá nào thì báo rõ, không tạo bảng giá r�
   );
   assert.equal(await prisma.candidateBatch.count(), batches);
 });
-test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏi, duyệt thẳng bị chặn', async () => {
+test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏi, duyệt thẳng bị chặn', needsRealFiles, async () => {
   const tn = path.resolve(root, '../tn');
   const buffer = fs.readFileSync(path.join(tn, 'MKLOG.xlsx'));
   const result = await intakeService().processUpload(buffer, 'MKLOG.xlsx', XLSX);
@@ -340,7 +341,7 @@ test('upload thật: câu hỏi bắt buộc có ngay, ô chưa đọc bị hỏ
   assert(done.questions.every((q) => q.chosen_value === pick(q)), 'nhớ lựa chọn để hiện lại');
   assert.notEqual(after.sheets.find((s) => s.sheet === second.sheet).status, 'DONE');
 });
-test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của KANGO', () => {
+test('đối soát báo dòng "Envelope" của SPT và các ô bỏ sót của KANGO', needsRealFiles, () => {
   const spt = parseSample('SPT').unreadCells.find((u) => u.sheetName === 'UPS - Duoi 21kg');
   assert(spt.sample.some((c) => c.cellAddress === 'B12'));
   const kango = parseSample('KANGO').unreadCells;
@@ -940,7 +941,7 @@ test('phụ phí theo kiện: nhân đúng số kiện; không nhập thì tính
   assert(!three.assumptions.some((a) => a.code === 'PACKAGE_COUNT_ASSUMED'));
 });
 
-test('danh sách phải duyệt do code lập: AI trả lời khác nhau vẫn ra cùng danh sách, thứ chỉ AI thấy không chặn', async () => {
+test('danh sách phải duyệt do code lập: AI trả lời khác nhau vẫn ra cùng danh sách, thứ chỉ AI thấy không chặn', needsRealFiles, async () => {
   const dispatch = (aiRules) => {
     const gateway = {
       isConfigured: () => true,
@@ -1635,7 +1636,7 @@ test('file Excel giải nén quá lớn hoặc quá nhiều mục ("bom nén") b
   many.addFile('xl/workbook.xml', Buffer.from('<workbook/>'));
   for (let i = 0; i < 10_001; i += 1) many.addFile(`x/${i}.xml`, Buffer.from('a'));
   assert.equal(workbookTooLarge(many.toBuffer()), true);
-  for (const f of fs.readdirSync(path.join(root, '../tn')).filter((n) => n.endsWith('.xlsx'))) {
+  for (const f of HAS_REAL_FILES ? fs.readdirSync(path.join(root, '../tn')).filter((n) => n.endsWith('.xlsx')) : []) {
     assert.equal(workbookTooLarge(fs.readFileSync(path.join(root, '../tn', f))), false, `file thật không bị chặn: ${f}`);
   }
 });

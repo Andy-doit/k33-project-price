@@ -1,6 +1,7 @@
 // Đối chiếu kết quả đọc với đúng ô gốc của file KANGO và MKLOG trong tn/.
 // Chạy trên bản build (dist), không database, không mạng.
 const { test } = require('node:test');
+const { HAS_REAL_FILES, SKIP_REASON } = require('../support/real-files');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,6 +16,11 @@ const { ExcelParserStrategy } = dist('modules/parser/strategies/excel-parser.str
 const { applySheetFixedFx } = dist('domain/sheet-fx');
 
 const tn = path.resolve(root, '../tn');
+// Cả file đối chiếu với ô gốc của file thật: không có tn/ thì bỏ qua cả file
+if (!HAS_REAL_FILES) {
+  test('đối chiếu với file thật', { skip: SKIP_REASON }, () => {});
+  return;
+}
 const parse = (prefix) => {
   const file = fs.readdirSync(tn).find((n) => n.startsWith(prefix) && n.endsWith('.xlsx') && !n.includes('CHUYENTUYEN'));
   return new ExcelParserStrategy().parseWorkbook(fs.readFileSync(path.join(tn, file)), prefix, prefix);

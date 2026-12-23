@@ -1,5 +1,7 @@
 # Đưa K33 Pricing lên server (bản thử)
 
+> Có CI/CD: cài server và cập nhật bản mới tự động theo `docs/CICD.md`. Tài liệu này giữ cách cài tay và các phần dùng chung (nginx, AI, biến cấu hình, sao lưu, kiểm tra).
+
 Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng: trang báo giá chạy ở `https://<tên-miền>`, mỗi người đăng nhập bằng tài khoản riêng, dữ liệu bắt đầu trống.
 
 ## 1. Server cần có
