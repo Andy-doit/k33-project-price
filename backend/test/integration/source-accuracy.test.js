@@ -313,3 +313,11 @@ test('F98: câu hỏi nhanh "1.200kg" không đọc thành 1,2 kg (không đoán
   assert.equal((await gw.parseNaturalQuoteQuery('đi Mỹ 2,5kg')).weight_kg, 2.5);
   assert.equal((await gw.parseNaturalQuoteQuery('Thái 30.2kg')).weight_kg, 30.2);
 });
+
+test('F99: câu ghi chú có số kèm "$" thành phụ phí USD (như các phụ phí khác), không lưu mã "$" thô', () => {
+  const { moneyLineRules } = dist('modules/parser/review-candidates');
+  const sheet = (value) => [{ sheetName: 'TEST', kind: 'TEXT', count: 1, sample: [{ cellAddress: 'B9', value }] }];
+  assert.equal(moneyLineRules(sheet('Yêu cầu chữ ký người nhận 5$'), 'NCC_TEST').rules[0].currency, 'USD');
+  assert.equal(moneyLineRules(sheet('Phụ thu A$7/kiện'), 'NCC_TEST').rules[0].currency, 'AUD');
+  assert.equal(moneyLineRules(sheet('Phụ thu 50.000đ/kiện'), 'NCC_TEST').rules[0].currency, 'VND');
+});

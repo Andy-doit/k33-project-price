@@ -3,6 +3,7 @@
  * chưa thành quy tắc là một mục gắn đúng ô. Cùng file luôn ra cùng danh sách.
  */
 import { analyzeMoneyText } from './money-text';
+import { resolveMentionCurrency } from './strategies/excel/money-detect';
 import type { ExtractedSurchargeRule } from './strategies/excel-parser.strategy';
 import type { UnreadSheet } from './unread-cells';
 
@@ -33,7 +34,9 @@ export function moneyLineRules(
         ruleStatusOverride: 'NEED_REVIEW',
         surchargeAmount: first?.value ?? 0,
         surchargeUnit: /\/\s*kg\b/i.test(cell.value) ? 'PER_KG' : 'PER_SHIPMENT',
-        currency: first?.currency || 'VND',
+        // Cùng cách hiểu ký hiệu tiền với các phụ phí khác ("$" là USD, "A$" là AUD): mã "$" thô không quy đổi được,
+        // lại sinh câu hỏi tỷ giá "$" không trả lời được
+        currency: first?.currency ? resolveMentionCurrency(first, money, cell.value) : 'VND',
         sourceSheetName: sheet.sheetName,
         sourceRowIndex: Number(cell.cellAddress.match(/\d+/)?.[0] ?? 0),
         notes: `Ô ${cell.cellAddress}: ${cell.value}${several ? ' ⚠ Câu có nhiều số tiền, mở file kiểm tra.' : ''}`,
