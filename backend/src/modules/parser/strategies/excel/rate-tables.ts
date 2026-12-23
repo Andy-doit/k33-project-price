@@ -58,7 +58,8 @@ export function extractRateTablesFromSheet(
 
   for (const rNum of sortedRows) {
     for (const c in grid[rNum]) {
-      const rawTxt = (grid[rNum][c]?.val || '').trim();
+      // Chữ có dấu rời ("a" + dấu ngã riêng) nhìn giống hệt chữ liền nhưng không khớp mẫu: chuẩn hoá trước khi đọc ghi chú
+      const rawTxt = (grid[rNum][c]?.val || '').trim().normalize('NFC');
       const cellRef = grid[rNum][c]?.ref || `R${rNum}C${c}`;
       const txt = rawTxt.toUpperCase();
       if (rNum <= 10 && txt) {
@@ -79,10 +80,20 @@ export function extractRateTablesFromSheet(
       }
       // Inspect clause by clause (avoid splitting inside decimal weights like "0.5 kg", split ", CHƯA BAO GỒM..." like MKLOG AIR ÚC N38)
       const clauses = txt
-        .split(/(?<!\d)\.(?!\d)|[\n;]+|(?=\bGIÁ\s+CHƯA\b)|,\s*(?=CHƯA\b|ĐÃ\b)/)
+        .split(/(?<!\d)\.(?!\d)|[\n;]+|(?=\bGIÁ\s+CHƯA\b)|,\s*(?=CHƯA\b|ĐÃ\b)|\s+[-–]\s+(?=CHƯA\b|ĐÃ\b)/)
         .map((s) => s.trim())
         .filter(Boolean);
       for (const cl of clauses) {
+        // Câu nói về một khoản phí riêng ("Phí biến động chưa bao gồm PPXD và VAT", "Áp dụng phí Hải quan… (chưa bao gồm VAT)")
+        // là VAT/PPXD của khoản phí đó, không phải của cả bảng giá; câu về chính phụ phí xăng dầu thì vẫn đọc
+        const lead = cl.replace(/^[-–•*+\s]+/, '');
+        if (
+          /^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ(?![\p{L}])/u.test(lead) &&
+          !/^(?:ÁP\s*DỤNG\s+)?(?:PHỤ\s*)?PHÍ\s*(?:XĂNG|NHIÊN\s*LIỆU|FUEL)/u.test(lead) &&
+          !/BẢNG\s*GIÁ|GIÁ\s*CƯỚC|(?<![\p{L}])CƯỚC(?![\p{L}])/u.test(cl)
+        ) {
+          continue;
+        }
         // Trap guard: "đã bao gồm phụ phí cho các mặt hàng thực phẩm..." is NOT fuel surcharge
         const isCommodityBundleClause = /CHO\s+CÁC\s+MẶT\s+HÀNG/i.test(cl);
         if (
@@ -96,13 +107,18 @@ export function extractRateTablesFromSheet(
           sheetHasFuelIncluded = true;
           if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
         }
-        if (/CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b)|EXCL\.?\s*FUEL/i.test(cl)) {
+        if (
+          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b)|EXCL\.?\s*FUEL/i.test(cl) ||
+          // Liệt kê: "Giá trên chưa bao gồm phí môi trường…, FSC & VAT" (FSC = phụ phí xăng dầu)
+          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:PHỤ\s*PHÍ\s*XĂNG\s*DẦU|\bPPXD\b|\bFSC\b|\bFUEL\b)/i.test(cl)
+        ) {
           sheetHasFuelExcl = true;
           if (!sheetFuelSource) sheetFuelSource = `Ô ${cellRef} · Sheet ${sName}`;
         }
         const isBelow21Clause = /0[.,]5\s*(?:KG)?\s*[-–]\s*20|DƯỚI\s*2[01]\s*KG/i.test(cl);
         const isAbove21Clause = /TỪ\s*21\+|>\s*20|>=\s*21|21\s*KG\s*\+/i.test(cl);
-        const vatPctMatch = cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i);
+        const vatPctMatch =
+          cl.match(/(?:VAT|THUẾ\s*GTGT)\s*(?:\(\s*)?(\d+(?:[.,]\d+)?)\s*%/i) ?? cl.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:VAT|THUẾ\s*GTGT)/i);
         const parsedVatPct = vatPctMatch ? parseFloat(vatPctMatch[1].replace(',', '.')) : null;
         const isTruncatedNeuLay = /NẾU\s*LẤ[YT]?\s*(?:…|\.\.\.)?\s*$/i.test(cl);
 
@@ -119,7 +135,11 @@ export function extractRateTablesFromSheet(
             sheetVatStatus = 'INCLUDED';
             sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
           }
-        } else if (/CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl)) {
+        } else if (
+          /CHƯA\s*(?:(?:BAO\s*)?GỒM\s*)?(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:THUẾ\s*GTGT|\bVAT\b)|EXCL\.?\s*VAT|\bNO\s+VAT\b/i.test(cl) ||
+          // Liệt kê: "Giá trên chưa gồm phụ phí xăng dầu…, phụ phí Gogreen…, 8% thuế GTGT…" (không có "đã" chen giữa)
+          /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:THUẾ\s*GTGT|\bVAT\b)/i.test(cl)
+        ) {
           if (isAbove21Clause) {
             sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
           } else if (isBelow21Clause) {

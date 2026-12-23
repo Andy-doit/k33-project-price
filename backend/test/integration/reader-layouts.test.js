@@ -279,3 +279,21 @@ test('F52: dòng ghi chú "giá đã gồm VAT…" ngay trên bảng không bị
   const titled = read('SEA US', [[1, { A: 'SEA UST' }], [2, { A: 'Weight', B: 'USA' }], [3, { A: '21-44', B: 55000 }]]);
   assert.match(titled[0].serviceName, /SEA UST/);
 });
+
+test('F53: VAT/PPXD của bảng đọc đúng ghi chú, không lấy VAT của một khoản phí riêng', () => {
+  const tax = (items) => [...new Set(items.map((i) => `${i.vatStatus}${i.vatRatePercent != null ? ' ' + i.vatRatePercent : ''}/${i.fuelStatus}`))];
+  const base = [[1, { A: 'Weight', B: 'USA' }], [2, { A: 1, B: 210000 }], [3, { A: 2, B: 320000 }]];
+  // Bảng đã gồm VAT; dòng phí Hải quan nằm dưới ghi "chưa bao gồm VAT" là VAT của phí đó
+  assert.deepEqual(tax(read('DHL VAT', [...base,
+    [6, { A: 'Khách lấy hay không lấy hóa đơn đều tính VAT, Bảng giá đã bao gồm VAT phí Go Green, chưa bao gồm phí nhu cầu' }],
+    [7, { A: 'Áp dụng phí Hải quan từ ngày 12/10/2025, mức thu 10,000VNĐ/ tờ khai ( chưa bao gồm VAT)' }],
+    [8, { A: '- Phụ phí vùng sâu vùng xa: 15,000++ đồng/kg (chưa bao gồm PPXD và VAT)' }]])), ['INCLUDED/UNKNOWN']);
+  // Chữ có dấu rời ("a" + dấu ngã riêng) và "chưa bao gồm 8% VAT" sau dấu gạch
+  assert.deepEqual(tax(read('DHL USA', [...base,
+    [6, { A: 'Bảng giá đ\u0061\u0303 bao gồm PPXD và phí mùa cao điểm - chưa bao gồm 8% VAT' }]])), ['EXCL 8/INCLUDED']);
+  // Liệt kê: "Giá trên chưa gồm phụ phí xăng dầu…, 8% thuế GTGT…" và "…, FSC & VAT"
+  assert.deepEqual(tax(read('DHL LIST', [...base,
+    [6, { A: '- Giá trên chưa gồm phụ phí xăng dầu (thay đổi từng tháng), phụ phí mùa cao điểm, 8% thuế GTGT và các phụ phí phát sinh khác' }]])), ['EXCL 8/EXCL']);
+  assert.deepEqual(tax(read('DHL FSC', [...base,
+    [6, { A: '- Giá trên chưa bao gồm phí môi trường 6.000vnđ/kg và phí nhu cầu (bảng đính kèm), FSC & VAT' }]])), ['EXCL/EXCL']);
+});
