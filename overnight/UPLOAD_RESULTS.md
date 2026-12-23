@@ -116,3 +116,9 @@ Nạp lại cùng file (F20, cùng sha256):
 
 ### Idempotency trên file thật (F13)
 - Gửi 2 lần cùng lúc → cùng một việc, `isDuplicate`; lần 3 chọn nhà cung cấp khác → `isDuplicate` + báo giữ nhà cung cấp cũ. Vẫn 1 phiếu, 1 bảng, 580/580 giá.
+
+## Vòng 5 (24/12 01:12 – 01:23) — tắt máy giữa lúc đọc (F07, file thật, khôi phục snapshot trước mỗi lần)
+| lần | lúc tắt | sau khởi động lại | dữ liệu |
+|---|---|---|---|
+| 1 (trước F86) | giây 20: 1 phiếu, 0 bảng | việc tự chạy tiếp, DONE, `isDuplicate:true` (sai) | 1 phiếu, 1 bảng, 4.084/4.084 giá, 0 lệch ô, số câu hỏi = vòng 4 |
+| 2 (sau F86) | giây 20: 1 phiếu, 0 bảng | DONE, `isDuplicate:false`, câu báo "đã bóc 4084 dòng" | như trên |
