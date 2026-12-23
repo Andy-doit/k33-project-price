@@ -56,7 +56,11 @@ export function SupplierQuestionsCard({ list, partnerName, filename, approved = 
           (approved ? (
             <> Câu PPXD, VAT hoặc tỷ giá không sửa được ở bảng đã duyệt: khi đại lý trả lời, mở &quot;Màn chi tiết&quot;, bấm &quot;Tạo bản chỉnh sửa&quot; rồi sửa câu đó ở bản mới và duyệt lại.</>
           ) : (
-            <> Câu PPXD, VAT hoặc tỷ giá chỉ sửa được trước khi duyệt.</>
+            reupload.some((x) => x.tax) ? (
+              <> Còn câu PPXD hoặc VAT chờ đại lý thì chưa duyệt được bảng này.</>
+            ) : (
+              <> Câu tỷ giá chỉ sửa được trước khi duyệt.</>
+            )
           ))}
       </p>
       {showText && (

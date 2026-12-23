@@ -197,6 +197,8 @@ export interface SupplierQuestion {
   text: string;
   /** Sửa được sau khi duyệt (câu quy tắc, câu AI hỏi); câu PPXD/VAT/tỷ giá thì phải tạo bản chỉnh sửa */
   lateEditable: boolean;
+  /** Câu PPXD/VAT chờ đại lý: còn câu này thì chưa duyệt được bảng */
+  tax?: boolean;
 }
 
 const waitsForSupplier = (q: Q) => {
@@ -223,7 +225,7 @@ export function supplierQuestions(questions: Q[]): SupplierQuestion[] {
       if (choices.length > 0) text = `${text} (${choices.join(' / ')})`;
     }
     const lateEditable = kindOf(q) === 'rule' || q.question_key.startsWith('AI_AUDIT:');
-    return { id: q.id, sheet: q.target_sheet, text, lateEditable };
+    return { id: q.id, sheet: q.target_sheet, text, lateEditable, tax: value === FUEL_HOLD || value === VAT_HOLD };
   });
 }
 

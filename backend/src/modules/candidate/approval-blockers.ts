@@ -18,6 +18,7 @@ export type BlockerCode =
   | 'SURCHARGE_RULES'
   | 'OPEN_QUESTIONS'
   | 'UNVERIFIED_TAX'
+  | 'TAX_ON_HOLD'
   | 'UNCONFIRMED_FINDINGS';
 
 export interface ApprovalBlocker {
@@ -116,6 +117,17 @@ export async function listApprovalBlockers(
       count: unverifiedCount,
       tax: { fuel_rows: fuelRows, vat_rows: vatRows },
       message: `Còn ${unverifiedCount} dòng chưa xác minh ${subject}. Vui lòng trả lời câu hỏi ${fuelRows > 0 && vatRows > 0 ? 'PPXD/VAT' : fuelRows > 0 ? 'PPXD' : 'VAT'} trước khi duyệt.`,
+    });
+  }
+
+  // "Chưa rõ – hỏi đại lý" ở câu PPXD/VAT: chưa rõ thì không duyệt, chờ đại lý trả lời rồi sửa câu đó
+  const onHold = Array.from(new Set([...heldSheets, ...heldVatSheets]));
+  if (onHold.length > 0) {
+    const subject = heldSheets.length > 0 && heldVatSheets.length > 0 ? 'PPXD và VAT' : heldSheets.length > 0 ? 'PPXD' : 'VAT';
+    blockers.push({
+      code: 'TAX_ON_HOLD',
+      count: onHold.length,
+      message: `Sheet ${onHold.join(', ')} còn chờ đại lý trả lời ${subject}. Khi đại lý trả lời, sửa câu đó rồi mới duyệt được.`,
     });
   }
 

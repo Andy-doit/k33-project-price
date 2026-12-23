@@ -829,7 +829,7 @@ export interface UploadJob {
 
 /** Việc còn chặn duyệt; cùng danh sách máy chủ kiểm khi bấm Duyệt */
 export interface ApprovalBlocker {
-  code: 'NO_ROWS' | 'ERROR_ROWS' | 'REMOTE_ZIPS' | 'SURCHARGE_RULES' | 'OPEN_QUESTIONS' | 'UNVERIFIED_TAX' | 'UNCONFIRMED_FINDINGS';
+  code: 'NO_ROWS' | 'ERROR_ROWS' | 'REMOTE_ZIPS' | 'SURCHARGE_RULES' | 'OPEN_QUESTIONS' | 'UNVERIFIED_TAX' | 'TAX_ON_HOLD' | 'UNCONFIRMED_FINDINGS';
   count: number;
   message: string;
   /** Chỉ với UNVERIFIED_TAX: số dòng thiếu PPXD, số dòng thiếu VAT */

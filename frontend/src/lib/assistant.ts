@@ -203,6 +203,8 @@ function taxSubject(blocker: ApprovalBlocker): string {
 }
 
 export function blockerInChat(blocker: ApprovalBlocker, taxOpen: boolean): boolean {
+  // Câu PPXD/VAT "chờ đại lý" sửa ngay ở trợ lý nên lý do chặn cũng hiện ở đây
+  if (blocker.code === 'TAX_ON_HOLD') return true;
   return blocker.code === 'UNVERIFIED_TAX' ? taxOpen : blocker.code in IN_CHAT;
 }
 

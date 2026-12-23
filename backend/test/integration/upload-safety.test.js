@@ -667,7 +667,7 @@ test('không tự duyệt thay: khoản có tiền phải có người chốt, g
   assert.deepEqual([noted.ruleStatus, noted.verifiedBy], ['APPROVED', null]);
 });
 
-test('chưa biết PPXD: chỉ chốt được khi chọn giữ khóa, dữ liệu giữ UNKNOWN và không ra báo giá', async () => {
+test('chưa biết PPXD: chọn giữ khóa thì dữ liệu giữ UNKNOWN, không ra báo giá và chưa duyệt được tới khi đại lý trả lời', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { fuelStatus: 'UNKNOWN' } });
   const questions = await skill.syncAndListClarifications(id);
@@ -678,15 +678,18 @@ test('chưa biết PPXD: chỉ chốt được khi chọn giữ khóa, dữ li�
   const fuel = questions.questions.find((x) => x.question_key === 'SHEET_FUEL:TEST');
   assert(fuel.suggested_options.some((o) => o.value === 'FUEL_HOLD'));
   await answer(id, fuel.id, 'FUEL_HOLD');
-  await candidate.approveBatch(id, 'QA');
   const item = await prisma.candidateItem.findFirst({ where: { batchId: id } });
   assert.equal(item.fuelStatus, 'UNKNOWN');
   const result = await simulate(id, { batchId: id });
   assert.equal(result.is_quotable, false);
   assert.match(result.unquotable_reason, /PPXD/);
+  // Chưa rõ thì không duyệt; đại lý trả lời rồi sửa câu đó thì duyệt được
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /chờ đại lý trả lời PPXD/);
+  await answer(id, fuel.id, 'FUEL_INCLUDED');
+  await candidate.approveBatch(id, 'QA');
 });
 
-test('chưa rõ VAT: chọn hỏi đại lý thì chốt được, dữ liệu giữ UNKNOWN và không ra báo giá', async () => {
+test('chưa rõ VAT: chọn hỏi đại lý thì dữ liệu giữ UNKNOWN, không ra báo giá và chưa duyệt được', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'UNKNOWN', vatRatePercent: null } });
   const questions = await skill.syncAndListClarifications(id);
@@ -697,7 +700,7 @@ test('chưa rõ VAT: chọn hỏi đại lý thì chốt được, dữ liệu g
   const vat = questions.questions.find((x) => x.question_key === 'SHEET_VAT:TEST');
   assert(vat.suggested_options.some((o) => o.value === 'VAT_HOLD'));
   await answer(id, vat.id, 'VAT_HOLD');
-  await candidate.approveBatch(id, 'QA');
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /chờ đại lý trả lời VAT/);
   const item = await prisma.candidateItem.findFirst({ where: { batchId: id } });
   assert.equal(item.vatStatus, 'UNKNOWN');
   const result = await simulate(id, { batchId: id });
@@ -725,7 +728,7 @@ for (const [tax, key, holdValue, setTo, field] of [
     await answer(id, q.id, holdValue);
     const item = await prisma.candidateItem.findFirst({ where: { batchId: id } });
     assert.equal(item[field], 'UNKNOWN');
-    await candidate.approveBatch(id, 'QA');
+    await assert.rejects(() => candidate.approveBatch(id, 'QA'), /chờ đại lý trả lời/);
     const result = await simulate(id, { batchId: id });
     assert.equal(result.is_quotable, false);
     assert.match(result.unquotable_reason, new RegExp(tax));
@@ -743,7 +746,7 @@ test('F47: câu VAT hệ thống đã xác định từ file, sửa sang "chưa 
   }
   await answer(id, vat.id, 'VAT_HOLD');
   assert.equal((await prisma.candidateItem.findFirst({ where: { batchId: id } })).vatStatus, 'UNKNOWN');
-  await candidate.approveBatch(id, 'QA');
+  await assert.rejects(() => candidate.approveBatch(id, 'QA'), /chờ đại lý trả lời VAT/);
   const result = await simulate(id, { batchId: id });
   assert.equal(result.is_quotable, false);
   assert.match(result.unquotable_reason, /VAT/);
