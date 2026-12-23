@@ -183,14 +183,19 @@ export class AuthService {
     if (!ROLES.includes(role as Role)) throw new BadRequestException('Vai trò không hợp lệ.');
     const active = typeof input.active === 'boolean' ? input.active : user.active;
     const losesAdmin = user.role === 'ADMIN' && user.active && (role !== 'ADMIN' || !active);
-    if (losesAdmin && (await this.otherActiveAdmins(id)) === 0) {
-      throw new BadRequestException('Đây là Quản trị cuối cùng đang hoạt động. Tạo hoặc bật một Quản trị khác trước.');
-    }
+    const lastAdmin = () => new BadRequestException('Đây là Quản trị cuối cùng đang hoạt động. Tạo hoặc bật một Quản trị khác trước.');
+    if (losesAdmin && (await this.otherActiveAdmins(id)) === 0) throw lastAdmin();
     const displayName =
       typeof input.displayName === 'string' && input.displayName.trim() ? input.displayName.trim().slice(0, 80) : user.displayName;
     const canSeeCost = role === 'SALES' ? (typeof input.canSeeCost === 'boolean' ? input.canSeeCost : user.canSeeCost) : false;
     const customerId = await this.customerFor(role as Role, input.customerId === undefined ? user.customerId : input.customerId);
-    const updated = await this.prisma.user.update({ where: { id }, data: { displayName, role, active, canSeeCost, customerId } });
+    // Ghi trước rồi đếm lại trong cùng transaction: SQLite chỉ cho một bên ghi một lúc, nên hai Quản trị
+    // hạ quyền nhau cùng lúc thì bên sau sẽ thấy bên trước đã ghi và bị huỷ, không thể cùng qua
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.user.update({ where: { id }, data: { displayName, role, active, canSeeCost, customerId } });
+      if (losesAdmin && (await tx.user.count({ where: { role: 'ADMIN', active: true, id: { not: id } } })) === 0) throw lastAdmin();
+      return row;
+    });
     // Đổi vai trò, đổi khách hoặc khóa: đăng xuất mọi phiên đang mở để quyền mới có hiệu lực ngay
     if (role !== user.role || !active || customerId !== (user.customerId ?? null)) await this.prisma.session.deleteMany({ where: { userId: id } });
     return toAuthUser(updated);

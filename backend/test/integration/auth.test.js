@@ -357,3 +357,17 @@ test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xe
   for (const secret of [PASSWORD, 'mat-khau-moi-2', 'mat-khau-moi-3', 'sai-mat-khau']) assert.equal(text.includes(secret), false, `lộ ${secret}`);
   assert.equal((await call('GET', '/api/v1/audit', { cookie: await loginAs('ops1') })).status, 403);
 });
+
+test('F37: hai Quản trị hạ quyền nhau cùng lúc thì chỉ một bên được, luôn còn một Quản trị', async () => {
+  const second = await auth.createUser({ username: 'quantri2', role: 'ADMIN', password: PASSWORD });
+  const first = await prisma.user.findUnique({ where: { username: 'quantri' } });
+  const results = await Promise.allSettled([
+    auth.updateUser(first.id, { role: 'OPS' }),
+    auth.updateUser(second.id, { role: 'OPS' }),
+  ]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1, 'chỉ một bên được hạ quyền');
+  assert.match(results.find((r) => r.status === 'rejected').reason.message, /Quản trị cuối cùng/);
+  assert.equal(await prisma.user.count({ where: { role: 'ADMIN', active: true } }), 1);
+  await prisma.user.update({ where: { id: first.id }, data: { role: 'ADMIN' } });
+  await prisma.user.delete({ where: { id: second.id } });
+});
