@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
+import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
 import type { QuoteResult } from '@/types/pricing';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
@@ -30,12 +31,12 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           : 'bg-rose-100 text-rose-800'
                     }`}
                   >
-                    {quoteResult.quote_status}
+                    {formatQuoteStatus(quoteResult.quote_status)}
                   </span>
                 )}
                 {quoteResult.confidence && (
                   <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold text-[11px]">
-                    {quoteResult.confidence}
+                    {formatConfidence(quoteResult.confidence)}
                   </span>
                 )}
                 {quoteResult.is_preview_unconfirmed && (
@@ -228,7 +229,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                                       : 'bg-slate-200 text-slate-700'
                                 }`}
                               >
-                                {item.confidence}
+                                {formatConfidence(item.confidence)}
                               </span>
                             )}
                           </div>

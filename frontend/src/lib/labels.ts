@@ -139,3 +139,31 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
 export function formatEditField(field: string): string {
   return EDIT_FIELD_LABELS[field] ?? field;
 }
+
+/** Trạng thái một kết quả tính giá, cho người đọc */
+export function formatQuoteStatus(status?: string | null): string {
+  switch (status) {
+    case 'QUOTABLE':
+      return 'Báo giá được';
+    case 'QUOTABLE_WITH_ASSUMPTIONS':
+      return 'Báo giá được, có giả định';
+    case 'BLOCKED':
+      return 'Tạm khóa';
+    default:
+      return status ?? '';
+  }
+}
+
+/** Số này đến từ đâu: đọc từ file, AI suy ra, hay người vận hành đã xác nhận */
+export function formatConfidence(confidence?: string | null): string {
+  switch (confidence) {
+    case 'FROM_FILE':
+      return 'Theo file';
+    case 'INFERRED_AI':
+      return 'AI suy ra';
+    case 'OPS_CONFIRMED':
+      return 'Đã xác nhận';
+    default:
+      return confidence ?? '';
+  }
+}
