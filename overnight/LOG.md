@@ -139,3 +139,24 @@
 - Quét bí mật trong overnight/ (khóa sk-, Bearer, mật khẩu demo): 0 kết quả.
 - Quyết định: không commit overnight/ (có log lớn và fixture 100k dòng); để chủ xem rồi quyết. Không push.
 - 04:35 Dừng mở việc mới; lý do ghi trong STATE.md.
+
+## Vòng 8 — 23/12 08:33 (chạy ban ngày, dừng 11:00)
+- Nhánh audit/2026-12-23-day tách từ main 9a8f79a. FE mốc: tsc sạch, vitest 35/131 qua.
+- F32 sửa (mã tiền tỷ giá). F33 hoãn, ghi NOTES. Quyết định: không đổi cách ghi tên người sửa vì đụng nhiều API.
+- 08:42 Upload B (CSV) qua API → PENDING_REVIEW 5 giá. Upload A (PNG) qua API → AI_UNAVAILABLE: log "OpenAI 400 Invalid MIME type" — script gửi octet-stream (hôm qua A đi qua Chrome nên có image/png). → F34.
+- 08:45 Sửa F34, build, khởi động lại (không reset). "Cho AI đọc lại" A: 1 lần gọi thật, 15,8 s, ~$0,0154, 4 giá. ai-runs.jsonl 10 dòng (1 lần lỗi 400 không tốn token đầu ra + 1 lần thành công).
+- UI (Chrome): A duyệt → "Đã kích hoạt bản v1". B: ngày hôm nay, PPXD gồm, VAT gồm → kích hoạt. Thấy thông báo ghi ngày ISO → F35.
+- Giá: MULTI_ZONE 2 kg 340.000, 5 kg 590.000; USA 0,5 kg 378.000 (có giả định), 3 kg 1.069.200. Khớp vòng 6. PASS (evidence/iter-8/quotes.txt). Console 0 lỗi, network 0 lỗi ≥400.
+- F33 hoá ra báo nhầm (đã có ActorNameInterceptor) → no_change, bỏ khỏi NOTES.
+- BE sau F34: 197/12/103/106 + golden qua. FE sau F35: tsc sạch, vitest 35/132 qua.
+- File C (CSV TEST): ngày hôm nay, PPXD "Chưa rõ – hỏi đại lý", VAT gồm → duyệt được → so giá MULTI_ZONE 1 kg: C BLOCKED, không có giá (đúng: không đoán). Thẻ duyệt hứa "3 dòng giá sẽ dùng để báo giá" → F36 (9118b6d). Kiểm lại bằng file D trên bản build .next-f36: hiện đúng câu mới. F35 kiểm UI: "Đã ghi: Áp dụng từ hôm nay (23/12/2026)".
+- 08:57–09:04 Tính giá nhanh: F38 (4c1e575) cân nặng sai không còn bị đoán; F39 (0f47c2e) bỏ mã QUOTABLE/OPS_CONFIRMED; F40 (065a0d5) "Ô R4C2" → "Ô B4". Mỗi mục: test đỏ trước, vitest toàn bộ qua (37 file / 140 test), build riêng .next-f3x, kiểm trên Chrome, console 0 lỗi.
+- F37 (last-admin ngoài transaction) ghi NOTES, không sửa (vùng auth, xác suất rất thấp).
+
+## Vòng 9 (23/12 sáng, file thật, AI tắt, chặn mạng ra ngoài)
+- 09:05 Reset DB thử overnight, nạp 19 file Excel thật (AI tắt). 19/19 DONE, số dòng theo sheet khớp reader-baseline 19/19. Chứng cứ có tên/giá thật để ở data/overnight-evidence-real/ (không commit). 6 ảnh thật không chạy (chưa được duyệt gửi AI).
+- 09:18 Đi trọn 1 file thật (1 sheet, 88 dòng) trên giao diện: ngày = hôm nay, PPXD và làm tròn = "Chưa rõ – hỏi đại lý" → duyệt + kích hoạt → so giá: BLOCKED, không có giá, lý do "Chưa rõ PPXD" (đúng, không đoán).
+- Sửa câu làm tròn sau khi duyệt: được. Sửa PPXD sau khi duyệt: không có cách trong Trợ lý, hướng dẫn sai → F41 (b71cde7).
+- Đường mở khóa thật: Màn chi tiết → "Tạo bản chỉnh sửa (v2)" (chép cả câu trả lời) → sửa PPXD bằng giá trị TEST → duyệt → so giá QUOTABLE_WITH_ASSUMPTIONS ở 0,5/5/25 kg; 21,3 kg tính 22 kg (đúng câu làm tròn); giá theo kg × số kg khớp.
+- v3 đặt lại PPXD "Chưa rõ" để xem câu hướng dẫn sau duyệt: hiện đúng. Console 0 lỗi, network 0 lỗi ≥400. FE: tsc sạch, vitest 37 file / 142 test qua.
+- F42 (VAT không chọn sẵn ở bản chỉnh sửa) ghi lại, chưa sửa.

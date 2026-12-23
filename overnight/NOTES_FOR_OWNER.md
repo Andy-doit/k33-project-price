@@ -22,3 +22,10 @@
 - Thu hồi một link chia sẻ đã thu hồi rồi sẽ ghi đè người/giờ thu hồi lần đầu. Nên trả "đã thu hồi" và giữ thông tin cũ.
 - Công tắc bật/tắt AI trong app ghi `AI_ENABLED` vào file `.env` mà K33_ENV_FILE trỏ tới. Khi chạy thử cùng `.env` thật, bấm công tắc sẽ đổi file thật. Đêm nay em không bấm công tắc; muốn tắt AI thì khởi động lại backend không có `--ai`.
 - Cửa API so sánh/tính giá (`/quotes/compare`, `/quotes/simulate`) không giới hạn trên cân nặng và độ dài tên vùng (cổng khách có Max 100.000 kg). Không gây sai giá (cân quá lớn bị chặn "ngoài phạm vi"), chỉ ra chữ "1e+308kg". Nên thêm `@Max(100000)` và `@MaxLength(80)`; em chưa làm vì đó là siết hợp đồng API.
+
+## Vòng 8 (23/12 sáng)
+- Mã tiền do AI đọc từ ảnh không bị giới hạn danh sách (ai-gateway dòng ~1258). Nếu AI trả mã lạ (ví dụ "US$"), câu hỏi tỷ giá sẽ không lưu được vì F32 chỉ nhận 3 chữ cái. Rủi ro thấp; có thể chuẩn hoá mã ở bước đọc ảnh.
+- F37: chặn "Quản trị cuối cùng" chưa nằm trong transaction (hai admin hạ quyền nhau đúng cùng lúc). Rất khó xảy ra; nếu muốn chắc thì gói đếm + cập nhật vào `$transaction`.
+
+## Vòng 9 (23/12 sáng, file thật)
+- Cần anh/chị quyết: bảng đã duyệt mà PPXD/VAT còn "Chưa rõ", khi đại lý trả lời thì hiện phải "Tạo bản chỉnh sửa" rồi duyệt lại (có người duyệt lần 2). Có muốn cho sửa thẳng câu PPXD/VAT trên bảng đang dùng (như câu làm tròn) không? Em chưa mở vì sửa thẳng là đổi giá đang báo mà không duyệt lại.
