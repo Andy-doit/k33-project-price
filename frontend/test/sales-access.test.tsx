@@ -197,4 +197,28 @@ describe('ô cân ở So sánh giá', () => {
     await waitFor(() => expect(notes.some((m) => /Trọng lượng/.test(m))).toBe(true));
     expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(false);
   });
+
+  it('F92: so giá ở 30,5 kg rồi sửa ô thành 50 thì phiếu vẫn lưu theo 30,5 kg đã thấy', async () => {
+    const option = {
+      option_ref: 'REF-1', service_name: 'Dịch vụ TEST', dest_zone: 'ZONE 1', region: 'USA', currency: 'VND', chargeable_weight_kg: 31,
+      markup_percent: 0, sell_price: 1000000, fuel_status: 'INCLUDED', vat_note: null, is_quotable: true, unquotable_reason: null,
+      assumptions: [], export_block_reason: null, customer_message: 'Báo giá TEST', price_list_valid_to: null, origin: null,
+    };
+    const sent = stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.endsWith('/quotes/regions')) return ['USA'];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 0, total_options: 1, options: [option] };
+      if (url.endsWith('/quotes/simulate')) return { snapshot_code: 'QT-TEST', sell_price: 1000000, is_quotable: true };
+      return [];
+    });
+    wrap(<CompareQuotesTab onNotify={() => undefined} />);
+    const input = (await screen.findByLabelText('Trọng lượng (kg):')) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '30,5' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    const save = await screen.findAllByRole('button', { name: /Tạo phiếu/ });
+    fireEvent.change(input, { target: { value: '50' } });
+    fireEvent.click(save[0]);
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/simulate'))).toBe(true));
+    expect((sent.find((r) => r.url.endsWith('/quotes/simulate'))!.body as Record<string, unknown>).weight_kg).toBe(30.5);
+  });
 });

@@ -116,25 +116,26 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const simulateMutation = useSimulateQuoteMutation();
 
   const handleCreateSnapshot = async (opt: CompareQuoteOption) => {
-    if (weightInvalid) {
-      onNotify({ type: 'error', message: WEIGHT_ERROR });
-      return;
-    }
+    // Phiếu theo đúng thông số của lần so sánh đang hiện: sửa ô cân, kích thước, khách… sau khi so
+    // không được đổi giá đã thấy (phiếu gắn yêu cầu đi thẳng tới cổng khách)
+    const compared = compareMutation.variables;
+    if (!compared) return;
     setCreatingCode(optionKey(opt));
     try {
       const res = await simulateMutation.mutateAsync({
         // Không xem giá vốn thì máy chủ không đưa mã dịch vụ, chỉ đưa mã lựa chọn
         ...(opt.option_ref ? { option_ref: opt.option_ref } : { service_code: opt.service_code, region: opt.region }),
-        weight_kg: weightKg,
-        package_count: packageCount,
-        ...(dimsComplete ? dimsPayload : {}),
-        country: country.trim() || undefined,
-        commodity_code: commodityCode,
-        destination_zip: destinationZip.trim() || undefined,
-        require_vat: requireVat,
-        ...markupPayload,
-        // Phiếu theo đúng khách của lần so sánh đang hiện (đổi ô khách sau đó không đổi giá đã thấy)
-        ...(comparedCustomerId ? { customer_id: comparedCustomerId } : {}),
+        weight_kg: compared.weight_kg,
+        package_count: compared.package_count,
+        length_cm: compared.length_cm,
+        width_cm: compared.width_cm,
+        height_cm: compared.height_cm,
+        country: compared.country,
+        commodity_code: compared.commodity_code,
+        destination_zip: compared.destination_zip,
+        require_vat: compared.require_vat,
+        ...(compared.markup_percent === undefined ? {} : { markup_percent: compared.markup_percent }),
+        ...(compared.customer_id ? { customer_id: compared.customer_id } : {}),
         ...(fromRequest ? { request_id: fromRequest.id } : {}),
       });
       if (fromRequest) {
@@ -255,6 +256,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
           ))}
       </>
     );
+  // So với cân của lần so sánh đang hiện, không phải ô cân vừa sửa
+  const comparedWeight = compareMutation.variables?.weight_kg;
   const renderPrice = (opt: CompareQuoteOption) => (
       <>
         {opt.is_quotable && (opt.sell_price ?? opt.level3_final_allin) !== null ? (
@@ -262,9 +265,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
             <span className="text-emerald-700 text-sm">
               {formatAmount(opt.sell_price ?? opt.level3_final_allin ?? 0, opt.currency)}
             </span>
-            {(opt.vat_note || opt.chargeable_weight_kg !== weightKg) && (
+            {(opt.vat_note || opt.chargeable_weight_kg !== comparedWeight) && (
               <div className="text-[11px] font-normal text-slate-500">
-                {[opt.chargeable_weight_kg !== weightKg ? `tính theo ${opt.chargeable_weight_kg} kg` : null, opt.vat_note]
+                {[opt.chargeable_weight_kg !== comparedWeight ? `tính theo ${opt.chargeable_weight_kg} kg` : null, opt.vat_note]
                   .filter(Boolean)
                   .join(' · ')}
               </div>
