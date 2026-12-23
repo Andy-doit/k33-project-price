@@ -13,6 +13,7 @@ import {
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { vnTodayIso } from '@/lib/datetime';
+import { parsePercent } from '@/lib/money';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800' },
@@ -45,7 +46,7 @@ export function FuelSurchargePanel() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pct = parseFloat(ratePercent);
+    const pct = parsePercent(ratePercent) ?? NaN;
     if (!partnerId || !Number.isFinite(pct) || pct < 0 || !confirmationRef.trim()) {
       setFeedback({ ok: false, text: 'Vui lòng chọn đối tác, nhập tỷ lệ % phụ phí xăng dầu và căn cứ xác nhận.' });
       return;
@@ -183,9 +184,9 @@ export function FuelSurchargePanel() {
             <label htmlFor="fuel-pct" className="font-semibold text-slate-700 block mb-1">Tỷ lệ % PPXD:</label>
             <Input
               id="fuel-pct"
-              type="number"
-              min="0"
-              step="0.5"
+              type="text"
+              inputMode="decimal"
+              placeholder="VD: 18 hoặc 8,5"
               value={ratePercent}
               onChange={(e) => setRatePercent(e.target.value)}
               className="w-full"

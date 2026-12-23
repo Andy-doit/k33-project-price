@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMoney } from '@/lib/money';
+import { parseMoney, parsePercent } from '@/lib/money';
 
 describe('đọc số tiền gõ tay', () => {
   it('dấu chấm hay phẩy ngăn hàng nghìn không biến 25.000 thành 25', () => {
@@ -14,5 +14,20 @@ describe('đọc số tiền gõ tay', () => {
     expect(parseMoney('25000')).toBe(25000);
     expect(parseMoney('25k')).toBeNaN();
     expect(parseMoney('-5')).toBeNaN();
+  });
+});
+
+describe('parsePercent', () => {
+  it('F93: đọc "8,5" và "8.5" là 8,5%, không thành 85 hay 8', () => {
+    expect(parsePercent('8,5')).toBe(8.5);
+    expect(parsePercent(' 8.5 ')).toBe(8.5);
+    expect(parsePercent('18')).toBe(18);
+    expect(parsePercent('0')).toBe(0);
+  });
+  it('chữ lẫn vào hoặc trống thì trả null, không cắt lấy phần đầu', () => {
+    expect(parsePercent('')).toBeNull();
+    expect(parsePercent('8,5,1')).toBeNull();
+    expect(parsePercent('8%')).toBeNull();
+    expect(parsePercent('-5')).toBeNull();
   });
 });

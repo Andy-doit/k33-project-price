@@ -1,5 +1,5 @@
 import { isRequiredRule } from '@/lib/rule-review';
-import { parseMoney } from '@/lib/money';
+import { parseMoney, parsePercent } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation, type ItemExpectedValues } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
@@ -293,6 +293,10 @@ export function useIntakeGate({
   ) => {
     if (!selectedBatchId) return;
     if (!targetSheet && selectedIds.length === 0) return;
+    if (Number.isNaN(fuelRatePercent) || Number.isNaN(vatRatePercent)) {
+      onNotify({ type: 'error', message: 'Tỷ lệ % phải là số, VD: 18 hoặc 8,5. Chưa đổi dòng nào.' });
+      return;
+    }
     try {
       const res = await bulkMutation.mutateAsync({
         batchId: selectedBatchId,
@@ -423,13 +427,12 @@ export function useIntakeGate({
       setEditError('Cước gốc phải là số dương lớn hơn 0.');
       return;
     }
-    const parsedPct = editFuelPercent.trim() ? parseFloat(editFuelPercent) : undefined;
-    const parsedVatPct =
-      editVat === 'EXCL'
-        ? editVatPercent.trim()
-          ? parseFloat(editVatPercent)
-          : null
-        : null;
+    const parsedPct = editFuelPercent.trim() ? parsePercent(editFuelPercent) ?? NaN : undefined;
+    const parsedVatPct = editVat === 'EXCL' && editVatPercent.trim() ? parsePercent(editVatPercent) ?? NaN : null;
+    if (Number.isNaN(parsedPct) || Number.isNaN(parsedVatPct)) {
+      setEditError('Tỷ lệ % phải là số, VD: 18 hoặc 8,5.');
+      return;
+    }
     setEditError(null);
     try {
       await editMutation.mutateAsync({

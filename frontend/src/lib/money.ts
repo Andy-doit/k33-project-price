@@ -14,3 +14,13 @@ export function parseMoney(text: string): number {
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw)) return Number(raw.replace(/,/g, ''));
   return /^\d+([.,]\d+)?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
 }
+
+/**
+ * Tỷ lệ % gõ tay: "8,5" và "8.5" đều là tám rưỡi. Ô số của trình duyệt bỏ dấu phẩy ("8,5" thành 85)
+ * nên ô % dùng ô chữ và đọc bằng hàm này. Trống hoặc sai trả null.
+ */
+export function parsePercent(text: string): number | null {
+  const raw = text.trim();
+  if (!/^\d+([.,]\d+)?$/.test(raw)) return null;
+  return Number(raw.replace(',', '.'));
+}

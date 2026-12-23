@@ -1,6 +1,10 @@
 import { CheckSquare } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import type { IntakeGateModel } from './useIntakeGate';
+import { parsePercent } from '@/lib/money';
+
+/** Ô trống: không kèm %; gõ sai: NaN để bước cập nhật báo lỗi, không lưu số khác */
+const percentOrNaN = (text: string) => (text.trim() ? parsePercent(text) ?? NaN : undefined);
 
 export function BulkActionBar({ model }: { model: IntakeGateModel }) {
   const {
@@ -27,9 +31,8 @@ export function BulkActionBar({ model }: { model: IntakeGateModel }) {
               </Button>
               <div className="inline-flex items-center gap-1 bg-white/15 rounded-md p-0.5">
                 <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   value={bulkFuelPercent}
                   onChange={(e) => setBulkFuelPercent(e.target.value)}
                   aria-label="Tỷ lệ % PPXD áp dụng hàng loạt"
@@ -40,8 +43,7 @@ export function BulkActionBar({ model }: { model: IntakeGateModel }) {
                   type="button"
                   disabled={bulkMutation.isPending}
                   onClick={() => {
-                    const pct = parseFloat(bulkFuelPercent);
-                    void handleBulkUpdate('EXCL', undefined, Number.isFinite(pct) ? pct : undefined);
+                    void handleBulkUpdate('EXCL', undefined, percentOrNaN(bulkFuelPercent));
                   }}
                 >
                   Áp Chưa gồm + %
@@ -65,9 +67,8 @@ export function BulkActionBar({ model }: { model: IntakeGateModel }) {
               </Button>
               <div className="inline-flex items-center gap-1 bg-white/15 rounded-md p-0.5">
                 <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   value={bulkVatPercent}
                   onChange={(e) => setBulkVatPercent(e.target.value)}
                   aria-label="Tỷ lệ % VAT áp dụng hàng loạt"
@@ -78,14 +79,7 @@ export function BulkActionBar({ model }: { model: IntakeGateModel }) {
                   type="button"
                   disabled={bulkMutation.isPending}
                   onClick={() => {
-                    const vpct = parseFloat(bulkVatPercent);
-                    void handleBulkUpdate(
-                      undefined,
-                      undefined,
-                      undefined,
-                      'EXCL',
-                      Number.isFinite(vpct) ? vpct : null,
-                    );
+                    void handleBulkUpdate(undefined, undefined, undefined, 'EXCL', percentOrNaN(bulkVatPercent) ?? null);
                   }}
                 >
                   Áp Chưa gồm VAT

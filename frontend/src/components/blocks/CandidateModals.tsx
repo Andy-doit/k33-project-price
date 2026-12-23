@@ -115,9 +115,8 @@ export function EditCandidateModal({
               </label>
               <Input
                 id="edit-fuel-pct-input"
-                type="number"
-                min="0"
-                step="0.5"
+                type="text"
+                inputMode="decimal"
                 placeholder="VD: 18"
                 value={editFuelPercent}
                 onChange={(e) => onChangeFuelPercent(e.target.value)}
@@ -149,9 +148,8 @@ export function EditCandidateModal({
               </label>
               <Input
                 id="edit-vat-pct-input"
-                type="number"
-                min="0"
-                step="0.5"
+                type="text"
+                inputMode="decimal"
                 placeholder="VD: 8 hoặc 10"
                 value={editVatPercent}
                 onChange={(e) => onChangeVatPercent(e.target.value)}
