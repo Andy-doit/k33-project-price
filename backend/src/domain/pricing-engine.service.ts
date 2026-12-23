@@ -499,7 +499,7 @@ export class DomainPricingEngine {
           return;
         }
         setLockReason(
-          `Đơn giá gốc dùng ngoại tệ (${rateCurrency}) trong khi phụ phí "${labelVi}" tính bằng VND và chưa có tỷ giá FX được duyệt (RV-02).`,
+          `Đơn giá gốc dùng ngoại tệ (${rateCurrency}) trong khi phụ phí "${labelVi}" tính bằng VND và chưa có tỷ giá FX được duyệt.`,
         );
         breakdown.push({
           code,
@@ -544,7 +544,7 @@ export class DomainPricingEngine {
       // Khoản UNSUPPORTED đã thành giả định phía trên; các loại còn lại vẫn khóa giá
       if (blk.ruleCategory !== 'UNSUPPORTED_RULE') {
         setLockReason(
-          `Sheet có thành phần/công thức đang ở trạng thái ${blk.ruleStatus} (${blk.commodityNameVi}) — cần Pricing xác minh trước khi kết luận ALL-IN (DA-CP03/Q06, RV-02).`,
+          `Sheet có thành phần/công thức chưa được duyệt (${blk.commodityNameVi}): cần Ops xác minh trước khi báo giá All-in.`,
         );
       }
       breakdown.push({
@@ -898,7 +898,7 @@ export class DomainPricingEngine {
             sourceRef: `Sheet Remote ${postalRegion}`,
           });
         } else if (matches.length > 1) {
-          setLockReason('Có nhiều quy tắc ZIP/Remote cùng khớp chưa xác minh quan hệ kết hợp (RV-06).');
+          setLockReason('Có nhiều quy tắc ZIP/Remote cùng khớp chưa xác minh quan hệ kết hợp.');
         }
 
         if (options.heldRemoteZones?.length) {
@@ -984,7 +984,7 @@ export class DomainPricingEngine {
             }
           } else {
             setLockReason(
-              `Postcode "${zipInput}" nằm trong danh mục vùng xa (${remoteInfo.zoneType}) của đối tác nhưng bảng gốc chưa nêu mức tiền phụ phí (RV-02).`,
+              `Postcode "${zipInput}" nằm trong danh mục vùng xa (${remoteInfo.zoneType}) của đối tác nhưng bảng gốc chưa nêu mức tiền phụ phí.`,
             );
             breakdown.push({
               code: `SURCHARGE_${remoteInfo.zoneType}`,
@@ -1052,7 +1052,7 @@ export class DomainPricingEngine {
         !group.every((g) => g.combinationMode === 'ADDITIVE');
       if (hasConflict) {
         setLockReason(
-          `Có ${group.length} quy tắc phụ phí "${group[0].commodityNameVi}" xung đột chưa xác minh quan hệ kết hợp (RV-06 HOLD).`,
+          `Có ${group.length} quy tắc phụ phí "${group[0].commodityNameVi}" xung đột chưa xác minh quan hệ kết hợp.`,
         );
         breakdown.push({
           code: `MANDATORY_${mCode}`,
@@ -1066,7 +1066,7 @@ export class DomainPricingEngine {
 
       for (const mf of group) {
         if (mf.surchargeUnit === 'NOTE_ONLY' || mf.surchargeUnit === 'UNKNOWN_AMOUNT' || !Number.isFinite(mf.surchargeAmount) || mf.surchargeAmount <= 0) {
-          setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" chưa có mức tiền/công thức được xác minh (RV-02).`);
+          setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" chưa có mức tiền/công thức được xác minh.`);
           breakdown.push({ code: `MANDATORY_${mf.commodityCode}`, labelVi: mf.commodityNameVi,
             amount: 0, status: 'UNKNOWN', notes: mf.notes || 'Chưa xác minh mức phí bắt buộc' });
           continue;
@@ -1126,7 +1126,7 @@ export class DomainPricingEngine {
         const minAmt = Math.min(...regionalPeakFees.map((p) => p.surchargeAmount));
         const maxAmt = Math.max(...regionalPeakFees.map((p) => p.surchargeAmount));
         setLockReason(
-          `Bảng giá có Phí cao điểm bắt buộc theo khu vực (${minAmt.toLocaleString('vi-VN')}–${maxAmt.toLocaleString('vi-VN')} đ/kg). Cần nhập nước nhận (VD: "đi Mỹ", "đi Anh") để cộng đúng khu vực (RV-02).`,
+          `Bảng giá có Phí cao điểm bắt buộc theo khu vực (${minAmt.toLocaleString('vi-VN')}–${maxAmt.toLocaleString('vi-VN')} đ/kg). Cần nhập nước nhận (VD: "đi Mỹ", "đi Anh") để cộng đúng khu vực.`,
         );
         breakdown.push({
           code: 'MANDATORY_PEAK_SURCHARGE',
@@ -1168,7 +1168,7 @@ export class DomainPricingEngine {
       });
     } else if (selectedRate.vatStatus !== 'EXCL' ||
       (shouldApplyVat && (selectedRate.vatRatePercent === undefined || selectedRate.vatRatePercent === null))) {
-      setLockReason('Chưa xác minh trạng thái hoặc tỷ lệ VAT; không được tự suy ra 0đ hay 8% (RV-02).');
+      setLockReason('Chưa xác minh trạng thái hoặc tỷ lệ VAT; không được tự suy ra 0đ hay 8%.');
       breakdown.push({
         code: 'TAX_VAT',
         labelVi: 'Thuế GTGT (VAT)',

@@ -23,7 +23,7 @@ export function MandatoryFeesCard() {
             Lưu ý Phụ phí bắt buộc chưa bao gồm trong đơn giá P0 ({fees.length} khoản đang ACTIVE)
           </h3>
           <p className="text-[11px] text-amber-900">
-            Theo ghi chú file gốc đối tác (không được bỏ qua khi báo ALL-IN theo quy tắc DA-CP03/RV-02):
+            Theo ghi chú file gốc đối tác (không được bỏ qua khi báo giá All-in):
           </p>
         </div>
       </div>
