@@ -386,3 +386,48 @@ test('F37: hai Quản trị hạ quyền nhau cùng lúc thì chỉ một bên �
   await prisma.user.update({ where: { id: first.id }, data: { role: 'ADMIN' } });
   await prisma.user.delete({ where: { id: second.id } });
 });
+
+test('F100: PPXD và tỷ giá ghi đúng người đang đăng nhập khi trang không gửi tên', async () => {
+  const ops = await loginAs('ops1');
+  const created = await call('POST', '/api/v1/catalog/surcharges/fuel', { cookie: ops, body: { partner_id: 'NCC_F100', target_region: 'ALL', surcharge_amount: 12, confirmation_channel: 'FILE', confirmation_ref: 'TEST' } });
+  assert.equal(created.status, 201);
+  assert.equal((await call('POST', `/api/v1/catalog/surcharges/fuel/${created.body.id}/approve`, { cookie: ops, body: {} })).status, 201);
+  assert.equal((await call('POST', `/api/v1/catalog/surcharges/fuel/${created.body.id}/activate`, { cookie: ops, body: {} })).status, 201);
+  const rule = (await call('GET', '/api/v1/catalog/surcharges/fuel?partner_id=NCC_F100', { cookie: ops })).body.find((r) => r.id === created.body.id);
+  assert.equal(rule.verified_by, 'ops1');
+  assert.equal(rule.activated_by, 'ops1');
+  assert.equal((await call('PUT', '/api/v1/catalog/fx-rates/USD', { cookie: ops, body: { rate_to_vnd: 25450 } })).status, 200);
+  const fx = (await call('GET', '/api/v1/catalog/fx-rates', { cookie: ops })).body.find((r) => r.currency === 'USD');
+  assert.equal(fx.updated_by, 'ops1');
+});
+
+test('F101: "thay quy tắc" khi áp dụng PPXD chỉ nhận PPXD đang dùng của cùng đối tác', async () => {
+  const ops = await loginAs('ops1');
+  const make = async (partner, region) => {
+    const r = await call('POST', '/api/v1/catalog/surcharges/fuel', { cookie: ops, body: { partner_id: partner, target_region: region, surcharge_amount: 10, confirmation_channel: 'FILE', confirmation_ref: 'TEST' } });
+    assert.equal(r.status, 201);
+    await call('POST', `/api/v1/catalog/surcharges/fuel/${r.body.id}/approve`, { cookie: ops, body: {} });
+    return r.body.id;
+  };
+  const other = await make('NCC_F101_KHAC', 'ALL');
+  assert.equal((await call('POST', `/api/v1/catalog/surcharges/fuel/${other}/activate`, { cookie: ops, body: {} })).status, 201);
+  const mine = await make('NCC_F101', 'ZONE 1');
+  const res = await call('POST', `/api/v1/catalog/surcharges/fuel/${mine}/activate`, { cookie: ops, body: { supersede_rule_id: other } });
+  assert.equal(res.status, 400);
+  const list = (await call('GET', '/api/v1/catalog/surcharges/fuel?partner_id=NCC_F101_KHAC', { cookie: ops })).body;
+  assert.equal(list.find((r) => r.id === other).rule_status, 'ACTIVE');
+  assert.equal((await call('GET', '/api/v1/catalog/surcharges/fuel?partner_id=NCC_F101', { cookie: ops })).body.find((r) => r.id === mine).rule_status, 'APPROVED');
+  // Cùng đối tác, khác vùng, đang dùng: vẫn thay được như trước
+  const mineAll = await make('NCC_F101', 'ALL');
+  assert.equal((await call('POST', `/api/v1/catalog/surcharges/fuel/${mineAll}/activate`, { cookie: ops, body: {} })).status, 201);
+  const ok = await call('POST', `/api/v1/catalog/surcharges/fuel/${mine}/activate`, { cookie: ops, body: { supersede_rule_id: mineAll } });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.superseded_count, 1);
+});
+
+test('F102: mức PPXD theo đối tác trên 100% bị chặn', async () => {
+  const ops = await loginAs('ops1');
+  const res = await call('POST', '/api/v1/catalog/surcharges/fuel', { cookie: ops, body: { partner_id: 'NCC_F102', target_region: 'ALL', surcharge_amount: 850, confirmation_channel: 'FILE', confirmation_ref: 'TEST' } });
+  assert.equal(res.status, 400);
+  assert.equal((await call('GET', '/api/v1/catalog/surcharges/fuel?partner_id=NCC_F102', { cookie: ops })).body.length, 0);
+});

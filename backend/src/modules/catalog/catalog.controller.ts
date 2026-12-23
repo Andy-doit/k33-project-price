@@ -1,9 +1,10 @@
 import { Controller, Get, Post, Put, Param, Query, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsIn, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, Max, IsIn, MaxLength } from 'class-validator';
 import { CatalogService } from './catalog.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
+import { actorNameOf } from '@modules/auth/actor-name.interceptor';
 import { makeNameScrubber, salesCommodities } from '@modules/quote/sales-view';
 
 export class CreateFuelSurchargeDto {
@@ -33,7 +34,8 @@ export class CreateFuelSurchargeDto {
 
   @ApiProperty({ example: 18 })
   @IsNumber()
-  @Min(0)
+  @Min(0, { message: 'Mức PPXD phải từ 0 đến 100%.' })
+  @Max(100, { message: 'Mức PPXD phải từ 0 đến 100%.' })
   surcharge_amount: number;
 
   @ApiProperty({ required: false, enum: ['UNRESOLVED', 'OVERRIDE', 'ADDITIVE', 'EXCLUSIVE'] })
@@ -145,20 +147,21 @@ export class CatalogController {
 
   @Post('surcharges/fuel/:id/approve')
   @ApiOperation({ summary: 'Phê duyệt dữ liệu quy tắc PPXD (PENDING_REVIEW -> APPROVED, chưa ACTIVE)' })
-  async approveFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
-    return this.catalogService.approveFuelSurcharge(id, dto?.actor_name);
+  async approveFuelSurcharge(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    // Người duyệt là người đang đăng nhập (trang không gửi tên)
+    return this.catalogService.approveFuelSurcharge(id, actorNameOf(user));
   }
 
   @Post('surcharges/fuel/:id/activate')
   @ApiOperation({ summary: 'Kích hoạt quy tắc PPXD đã duyệt (APPROVED -> ACTIVE)' })
-  async activateFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
-    return this.catalogService.activateFuelSurcharge(id, dto?.actor_name, dto?.supersede_rule_id);
+  async activateFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto, @CurrentUser() user: AuthUser) {
+    return this.catalogService.activateFuelSurcharge(id, actorNameOf(user), dto?.supersede_rule_id);
   }
 
   @Post('surcharges/fuel/:id/hold')
   @ApiOperation({ summary: 'Đưa quy tắc PPXD vào trạng thái HOLD để rà soát lại phạm vi' })
-  async holdFuelSurcharge(@Param('id') id: string, @Body() dto: FuelActionDto) {
-    return this.catalogService.holdFuelSurcharge(id, dto?.actor_name);
+  async holdFuelSurcharge(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.catalogService.holdFuelSurcharge(id, actorNameOf(user));
   }
 
   @Roles(...STAFF)
@@ -193,8 +196,9 @@ export class CatalogController {
   @ApiOperation({ summary: 'Cập nhật tỷ giá quy đổi sang VND cho một ngoại tệ' })
   async upsertFxRate(
     @Param('currency') currency: string,
-    @Body() dto: { rate_to_vnd: number; actor_name?: string; confirm_unusual?: boolean },
+    @Body() dto: { rate_to_vnd: number; confirm_unusual?: boolean },
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.catalogService.upsertFxRate(currency, Number(dto?.rate_to_vnd), dto?.actor_name, dto?.confirm_unusual === true);
+    return this.catalogService.upsertFxRate(currency, Number(dto?.rate_to_vnd), actorNameOf(user), dto?.confirm_unusual === true);
   }
 }

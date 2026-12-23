@@ -475,6 +475,11 @@ export class CatalogService {
       });
       const toSupersedeIds = sameScopeActives.map((r) => r.id);
       if (supersedeRuleId && !toSupersedeIds.includes(supersedeRuleId)) {
+        // Chỉ thay được một PPXD đang dùng của cùng đối tác, không đụng phụ phí khác hay đối tác khác
+        const target = supersedeRuleId === id ? null : await tx.surchargeRule.findUnique({ where: { id: supersedeRuleId } });
+        if (!target || target.ruleCategory !== 'FUEL_SURCHARGE' || target.partnerId !== rule.partnerId || target.ruleStatus !== 'ACTIVE') {
+          throw new BadRequestException('Quy tắc cần thay phải là PPXD đang dùng của cùng đối tác. Chưa đổi gì.');
+        }
         toSupersedeIds.push(supersedeRuleId);
       }
       if (toSupersedeIds.length > 0) {
