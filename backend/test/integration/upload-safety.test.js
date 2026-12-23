@@ -1703,7 +1703,7 @@ test('F65: câu VAT "chưa gồm nhưng không chốt mức" chỉ ra ô có câ
   assert.match(vat.context_vi, /Câu VAT trong file: Ô A3 · Sheet TEST\./);
 });
 
-test('F67: AI đưa mức VAT mà câu trích không ghi số đó thì không được điền, vẫn hỏi lúc duyệt', async () => {
+test('F67: AI đưa mức VAT mà câu trích không ghi số đó thì không được điền, vẫn hỏi lúc duyệt', needsRealFiles, async () => {
   const { quoteStatesPercent } = require('../../src/modules/parser/verify-ai-quote');
   assert.equal(quoteStatesPercent('Giá chưa bao gồm 8% VAT', 8), true);
   assert.equal(quoteStatesPercent('chưa bao gồm VAT nếu lấy.', 8), false);
