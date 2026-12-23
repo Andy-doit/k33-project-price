@@ -12,6 +12,7 @@ import { QuoteSharePanel } from '@/components/blocks/QuoteSharePanel';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { formatAmount } from '@/lib/money';
+import { formatKg } from '@/lib/weight';
 import type { QuoteSnapshotItem } from '@/types/pricing';
 import { estimateNote, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
 import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
@@ -293,7 +294,7 @@ export function QuoteSnapshotsTab({
               <div>
                 <div className="text-slate-500">Cân tính cước</div>
                 <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
-                  {activeSnap.chargeable_weight_kg} kg
+                  {formatKg(activeSnap.chargeable_weight_kg)}
                 </div>
               </div>
               <div>

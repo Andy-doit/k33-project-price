@@ -7,6 +7,7 @@ import { Button } from '@/components/ui';
 import { QuoteLetterhead, QuoteTerms } from '@/components/blocks/QuoteLetterhead';
 import { fetchApi } from '@/lib/api-client';
 import { formatAmount } from '@/lib/money';
+import { formatKg } from '@/lib/weight';
 import { formatDateTime, formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 import { estimateNote, missingForFinalPrice } from '@/lib/export-gate';
 import type { QuoteDocumentSettings } from '@/hooks/useWorkspace';
@@ -127,7 +128,7 @@ export function CustomerQuoteView({ q, actions }: { q: PublicQuoteData; actions?
         )}
         <div>
           <dt className="text-slate-500">Cân tính cước</dt>
-          <dd className="mt-0.5 font-bold text-slate-900 tabular-nums">{q.chargeable_weight_kg} kg</dd>
+          <dd className="mt-0.5 font-bold text-slate-900 tabular-nums">{formatKg(q.chargeable_weight_kg)}</dd>
         </div>
         <div>
           <dt className="text-slate-500">Tổng cước {q.vat_included ? '(đã gồm VAT)' : '(chưa gồm VAT)'}</dt>

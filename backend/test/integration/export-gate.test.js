@@ -127,3 +127,9 @@ test('tin nhắn gửi khách nói rõ kho đến kho hay giao tận nơi', () =
   assert.doesNotMatch(message('SEA US · SEA US TRUCKING (KHO CALIFORNIA)'), /Hình thức/);
   assert.doesNotMatch(message('KHO - KHO và GIAO TẬN NƠI'), /Hình thức/);
 });
+
+test('F89: tin nhắn gửi khách viết cân lẻ kiểu Việt (2,5 kg), không viết 2.5 dễ đọc nhầm với hàng nghìn', () => {
+  const option = (kg) => ({ service_name: 'TEST', chargeable_weight_kg: kg, currency: 'VND', sell_price: 1000, level3_final_allin: 1000 });
+  assert.match(buildCustomerMessage(option(2.5), [], {}), /Trọng lượng tính cước: 2,5 kg/);
+  assert.match(buildCustomerMessage(option(31), [], {}), /Trọng lượng tính cước: 31 kg/);
+});

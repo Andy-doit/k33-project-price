@@ -86,7 +86,7 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
     option.origin ? `• Nhận hàng tại: kho ${option.origin}` : null,
     commodity ? `• Loại hàng áp dụng: ${commodity}` : null,
     deliveryTime ? `• Thời gian: ${deliveryTime}` : null,
-    `• Trọng lượng tính cước: ${option.chargeable_weight_kg} kg`,
+    `• Trọng lượng tính cước: ${option.chargeable_weight_kg.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg`,
     country ? `• Quốc gia nhận: ${country}` : null,
     zip ? `• Mã bưu chính: ${zip}` : null,
     `• Tổng cước (${request.requireVat !== false ? 'Đã gồm VAT' : 'Chưa VAT'}): ${
