@@ -108,3 +108,21 @@ test('nạp lại cùng file bằng đúng model đã đọc: trả kết quả 
   assert.equal(result.batchId, batch.id);
   assert.equal(await prisma.candidateBatch.count(), 1);
 });
+
+test('F44: nạp lại file mà bảng cũ đã được thay bằng bản chỉnh sửa: mở bản mới nhất của đúng file đó', async () => {
+  const batch = await prisma.candidateBatch.findFirst();
+  const receipt = await prisma.sourceReceipt.findUnique({ where: { id: batch.receiptId } });
+  const { id: _r, receiptCode: _c, ...receiptRest } = receipt;
+  const { id: _b, batchCode: _bc, receiptId: _ri, ...batchRest } = batch;
+  await prisma.sourceReceipt.create({ data: { ...receiptRest, id: 'rcp-v2', receiptCode: 'RCP-V2', fileSha256: 'clone-v2' } });
+  await prisma.candidateBatch.create({ data: { ...batchRest, id: 'bat-v2', batchCode: 'BAT-V2', receiptId: 'rcp-v2', versionNumber: (batch.versionNumber ?? 1) + 1, batchStatus: 'ACTIVE' } });
+  await prisma.candidateBatch.update({ where: { id: batch.id }, data: { batchStatus: 'SUPERSEDED' } });
+  sent.length = 0;
+
+  const result = await intake.processUpload(bytes, file, mime, undefined, 'gpt-6.1-terra');
+
+  assert.equal(result.isDuplicate, true);
+  assert.equal(result.batchId, 'bat-v2');
+  assert.equal(result.batchStatus, 'ACTIVE');
+  assert.equal(sent.length, 0);
+});

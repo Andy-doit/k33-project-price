@@ -67,6 +67,10 @@ describe('file trùng nội dung lần nạp trước', () => {
     const { duplicateNote } = await import('@/components/features/UploadDrawer');
     expect(duplicateNote('Đại lý B', 'ACTIVE')).toMatch(/bảng cũ của Đại lý B \(bảng này đã duyệt\), không tạo bảng mới/);
     expect(duplicateNote('Đại lý B', 'PENDING_REVIEW')).toMatch(/đang chờ duyệt/);
+    // F44: bảng cũ đã bị thay hoặc đã hủy thì không được nói "đang chờ duyệt"
+    expect(duplicateNote('Đại lý B', 'SUPERSEDED')).toMatch(/đã được thay bằng bảng khác/);
+    expect(duplicateNote('Đại lý B', 'REJECTED')).toMatch(/đã hủy/);
+    expect(duplicateNote('Đại lý B', 'SUPERSEDED')).not.toMatch(/chờ duyệt/);
   });
 
   it('ảnh/PDF chưa đọc được vì AI không chạy: không báo "Đã đọc xong", nói rõ cần AI đọc lại', () => {

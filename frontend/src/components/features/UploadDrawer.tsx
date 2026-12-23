@@ -24,7 +24,13 @@ const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
 
 /** File trùng nội dung một lần nạp trước: dùng lại bảng cũ, đại lý theo lần nạp đó */
 export function duplicateNote(partnerName: string, batchStatus: string): string {
-  const state = LIVE_STATUSES.includes(batchStatus) ? 'bảng này đã duyệt' : 'bảng này đang chờ duyệt';
+  const state = LIVE_STATUSES.includes(batchStatus)
+    ? 'bảng này đã duyệt'
+    : batchStatus === 'SUPERSEDED'
+      ? 'bảng này đã được thay bằng bảng khác, không còn dùng để báo giá'
+      : batchStatus === 'REJECTED'
+        ? 'bảng này đã hủy'
+        : 'bảng này đang chờ duyệt';
   return `Nội dung giống hệt một file đã nạp trước nên hệ thống dùng lại bảng cũ của ${partnerName} (${state}), không tạo bảng mới.`;
 }
 
@@ -438,13 +444,18 @@ export function UploadDrawer({
               )}
               <div className="text-emerald-800">
                 Đối tác: <strong>{uploadResult.partnerName}</strong> ·{' '}
-                <strong>{uploadResult.totalRows.toLocaleString('vi-VN')}</strong> dòng cước (
-                <strong>{uploadResult.validRows.toLocaleString('vi-VN')}</strong> đã đủ thông tin,{' '}
-                <strong>{uploadResult.warningRows.toLocaleString('vi-VN')}</strong> chưa rõ phụ phí nhiên liệu)
+                <strong>{uploadResult.totalRows.toLocaleString('vi-VN')}</strong> dòng cước
+                {/* File trùng: số đếm là của lần đọc đầu, chưa tính các câu đã trả lời sau đó nên không hiện */}
+                {!uploadResult.isDuplicate && (
+                  <>
+                    {' '}(<strong>{uploadResult.validRows.toLocaleString('vi-VN')}</strong> đã đủ thông tin,{' '}
+                    <strong>{uploadResult.warningRows.toLocaleString('vi-VN')}</strong> chưa rõ phụ phí nhiên liệu)
+                  </>
+                )}
               </div>
               <div className="rounded-lg border border-emerald-200 bg-white p-2.5 text-[11px] text-slate-800">
                 {uploadResult.isDuplicate && LIVE_STATUSES.includes(uploadResult.batchStatus) ? (
-                  'Bảng này đã duyệt, không cần làm gì thêm.'
+                  'Bảng này đã duyệt. Bấm "Xử lý tiếp" để xem còn sheet nào đang khóa báo giá hay không.'
                 ) : !clarifications || !resultSummary ? (
                   'Đang kiểm tra việc còn phải làm…'
                 ) : requiredQuestions + rulesToCheck === 0 ? (

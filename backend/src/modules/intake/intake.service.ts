@@ -369,6 +369,15 @@ export class IntakeService {
       return this.reparseBatch(batch.id, true, model);
     }
 
+    // Bảng của file này đã được thay bằng bản chỉnh sửa (v2, v3...): mở bản mới nhất của đúng file đó, không mở bản cũ đã thay
+    if (batch && batch.batchStatus === 'SUPERSEDED' && existingReceipt) {
+      const newest = await this.prisma.candidateBatch.findFirst({
+        where: { receipt: { partnerId: existingReceipt.partnerId, sourceFilename: existingReceipt.sourceFilename } },
+        orderBy: { versionNumber: 'desc' },
+      });
+      if (newest) batch = newest;
+    }
+
     let totalRows = 0;
     let validRows = 0;
     let warningRows = 0;
