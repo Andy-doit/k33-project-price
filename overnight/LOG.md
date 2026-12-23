@@ -160,3 +160,6 @@
 - Đường mở khóa thật: Màn chi tiết → "Tạo bản chỉnh sửa (v2)" (chép cả câu trả lời) → sửa PPXD bằng giá trị TEST → duyệt → so giá QUOTABLE_WITH_ASSUMPTIONS ở 0,5/5/25 kg; 21,3 kg tính 22 kg (đúng câu làm tròn); giá theo kg × số kg khớp.
 - v3 đặt lại PPXD "Chưa rõ" để xem câu hướng dẫn sau duyệt: hiện đúng. Console 0 lỗi, network 0 lỗi ≥400. FE: tsc sạch, vitest 37 file / 142 test qua.
 - F42 (VAT không chọn sẵn ở bản chỉnh sửa) ghi lại, chưa sửa.
+- 09:30 So sánh giá trên giao diện sau khi duyệt v3 (PPXD "Chưa rõ"): vẫn ra giá "Đã gồm PPXD" → F43 BLOCKER. Nguyên nhân: trả lời giữ khóa không đụng dòng nào, dòng vẫn mang câu trả lời cũ (chép từ v2).
+- 09:36 Sửa F43 (bf63ab9), test đỏ trước, BE toàn bộ qua. Build lại backend, khởi động không reset. Kiểm lại v4: đã gồm → chưa rõ → duyệt → BLOCKED, lý do PPXD. Console 0 lỗi, network 0 lỗi ≥400.
+- File thật thứ hai (ePacket, 2 sheet, 120 dòng): ngày theo tên file, tỷ giá USD "Ops nhập sau", PPXD/VAT giá trị TEST → duyệt → so giá USA ra giá (cước là VND, USD chỉ ở phụ phí đang giữ) — đúng.
