@@ -226,3 +226,4 @@
 
 ## Đêm 24/12 — Vòng 3 (00:20 – 00:31)
 - Khôi phục snapshot. Nạp lần lượt 18 Excel + 5 ảnh: 0 khác biệt so với vòng 2. Idempotency F20 đúng. Gửi lại F03 qua AI đúng 1 lần (lý do F76): 34/34 giá đúng ảnh, có cảnh báo khoảng hở cân. Bật AI chỉ trong lúc nạp F03 rồi tắt.
+- 00:31–00:50 Audit thêm: BE-15/BE-16/BE-21 không có lỗi; Lighthouse màn Trợ lý A11y 100 / BP 100 (R8 bác bỏ). Đi luồng Sales trên bảng thử biển (giá TEST) → F83 (biển hiện "Đường bay"). Sửa f117e50: BE 211/12/114/112 + golden; FE tsc + 155 test; FE build OK; kiểm lại trên trình duyệt đúng nhóm "Đường biển", console sạch. Lệch 1 đ khi cộng % → D9 (hoãn).

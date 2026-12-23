@@ -103,3 +103,7 @@ Nạp lại cùng file (F20, cùng sha256):
 |---|---|---|
 | F03 | pass | 34/34 giá so lại từng ô với ảnh (5 + 5 dòng dưới 20 kg, 9 + 9 dòng từ 21 kg, 6 dòng pallet; ô 1001+ pallet trống không sinh dòng). Ngày hiệu lực, /6000, VAT "chưa gồm" không ghi % → hỏi, PPXD → hỏi: giống vòng 1. **Mới:** có cảnh báo WEIGHT_GAP "Khoảng hở cân nặng 1–2kg và 9 khoảng khác" (F76 đã kiểm trên ảnh thật). 38 giây, model mặc định trong cấu hình. Vẫn chưa chắc: "Min 1kg" lưu thành mốc 1–1 kg |
 - AI#1 (F22) không gửi lại: chưa có bản sửa nào đụng tới đường đọc của nó sau vòng 1.
+
+### Đi luồng Sales trên bảng thử (giá TEST, không phải giá thật)
+- Bảng thử đường biển 55.555/kg, Úc 30 kg, mức lời +15% (TEST): giá bán hiện 1.916.647 đ; tính tay 30 × 55.555 × 1,15 = 1.916.647,5 → lệch 1 đ do làm tròn dấu phẩy động (D9).
+- Trước F83 bảng biển nằm dưới "Đường bay"; sau f117e50 nằm dưới "Đường biển".
