@@ -372,3 +372,22 @@ test('F62: thẻ "thiếu đơn vị tiền tệ" ghi số của chính sheet, k
   assert.doesNotMatch(f.detailVi, /260\.\.4090/);
   assert.match(f.detailVi, /71\.500–77\.000/);
 });
+
+test('F63: ô chỉ ghi số tiền ngoại tệ ("250 C$", "310 $") mà không đọc vào bảng giá thì phải được báo, "C$" là đô Canada', () => {
+  const { analyzeMoneyText } = dist('modules/parser/money-text');
+  const { findUncapturedMoneyText } = dist('modules/parser/unread-cells');
+  const { detectSurchargeCurrency } = dist('modules/parser/strategies/excel/money-detect');
+  assert.equal(analyzeMoneyText('250 C$').amounts[0].currency, 'CAD');
+  assert.equal(analyzeMoneyText('A$ 40').amounts[0].currency, 'AUD');
+  assert.equal(detectSurchargeCurrency('Phí trucking 250 C$ / lô'), 'CAD');
+  const cell = (ref, val) => ({ ref, val });
+  const grid = {
+    10: { 11: cell('K10', 'Tối đa 1 Pallet') },
+    12: { 9: cell('I12', '75000'), 11: cell('K12', '250 C$'), 12: cell('L12', '310 $') },
+    13: { 11: cell('K13', 'Zone 3') },
+  };
+  const found = findUncapturedMoneyText({ sheetName: 'SEA CANADA', grid, usedCells: new Set(['I12']), rules: [] });
+  assert.deepEqual(found.sample.map((s) => s.cellAddress), ['K12', 'L12']);
+  // Ô giá đã đọc vào bảng thì không báo lại
+  assert.equal(findUncapturedMoneyText({ sheetName: 'X', grid, usedCells: new Set(['I12', 'K12', 'L12']), rules: [] }), null);
+});

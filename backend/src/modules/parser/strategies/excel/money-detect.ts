@@ -7,8 +7,9 @@ export function detectSurchargeCurrency(text: string): string {
   // Mã dính gạch nối với chữ là tên dịch vụ/tuyến ("AIR-CAD", "CAD-YEN SAO"), không phải đơn vị tiền
   const has = (words: string) => new RegExp(`(?<![\\p{L}])(?<!\\p{L}-)(?:${words})(?![\\p{L}])(?!-\\p{L})`, 'u').test(t);
   if (has(`gbp|${GBP_WORD}|bang`) || t.includes('£')) return 'GBP';
-  if (has('cad')) return 'CAD';
-  if (has('aud')) return 'AUD';
+  // "C$"/"A$" là đô Canada/Úc, phải xét trước dấu "$" (đô Mỹ)
+  if (has('cad') || /(?<![\p{L}])c\$/u.test(t)) return 'CAD';
+  if (has('aud') || /(?<![\p{L}])a\$/u.test(t)) return 'AUD';
   if (has('eur|euro') || t.includes('€')) return 'EUR';
   if (has('usd|đô') || t.includes('$')) return 'USD';
   return 'VND';

@@ -32,10 +32,11 @@ const MEASURE_SUFFIX = new RegExp(
   'iu',
 );
 const MONEY_SUFFIX = new RegExp(
-  `^\\s*(?:(vnđ|vnd|đồng|dong|đ|k|tr|triệu|trieu|ngàn|ngan|nghìn|nghin|usd|aud|cad|eur|euro|gbp|${GBP_WORD}|bang)${NOT_LETTER}|(\\$|€|£))`,
+  `^\\s*(?:(vnđ|vnd|đồng|dong|đ|k|tr|triệu|trieu|ngàn|ngan|nghìn|nghin|usd|aud|cad|eur|euro|gbp|${GBP_WORD}|bang)${NOT_LETTER}|(us\\$|c\\$|a\\$|\\$|€|£))`,
   'iu',
 );
-const MONEY_PREFIX = /(?:(usd|aud|cad|eur|gbp|vnd|vnđ)\s*|(\$|€|£)\s*)$/iu;
+// "C$" là đô Canada, "A$" đô Úc, "US$" đô Mỹ: đọc trước "$" chưa rõ loại
+const MONEY_PREFIX = /(?:(usd|aud|cad|eur|gbp|vnd|vnđ|us\$|c\$|a\$)\s*|(\$|€|£)\s*)$/iu;
 const PER_UNIT_SUFFIX = /^\s*\+?\s*\/\s*(?:1\s*)?(?:kg|kiện|kien|bill|lô|lo|đơn|don|shipment|shpt|cbm|m3|pallet|cái|cai|chiếc|chiec|món|mon|chai|hộp|hop|con|máy|may|tờ khai|ngày|ngay)(?![\p{L}])/iu;
 
 const CURRENCY_BY_TOKEN: Record<string, MoneyMention['currency']> = {
@@ -50,6 +51,9 @@ const CURRENCY_BY_TOKEN: Record<string, MoneyMention['currency']> = {
   bang: 'GBP',
   '£': 'GBP',
   $: '$',
+  'us$': 'USD',
+  'c$': 'CAD',
+  'a$': 'AUD',
 };
 
 const MULTIPLIER: Record<string, number> = {

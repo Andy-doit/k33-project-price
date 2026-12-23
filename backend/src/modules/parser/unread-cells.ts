@@ -115,7 +115,10 @@ export function findUncapturedMoneyText({ sheetName, grid, usedCells, rules }: U
       if (usedCells.has(cell.ref)) continue;
       for (const raw of (cell.val || '').split(/\r?\n/)) {
         const line = squash(raw);
-        if ((line.match(/\p{L}/gu)?.length ?? 0) < 6 || /tỷ\s*giá/i.test(line)) continue;
+        // Ô chỉ ghi một số tiền ngoại tệ ("250 C$", "USD 40") là mức phí của bảng cạnh bên, không phải chữ ngắn vô nghĩa
+        const lone = analyzeMoneyText(line).amounts;
+        const bareForeign = lone.length === 1 && lone[0].currency !== null && lone[0].currency !== 'VND' && lone[0].raw.length >= line.length - 1;
+        if (((line.match(/\p{L}/gu)?.length ?? 0) < 6 && !bareForeign) || /tỷ\s*giá/i.test(line)) continue;
         const money = analyzeMoneyText(line).amounts.filter(
           (m) => m.hasExplicitUnit && (m.value >= 1000 || (m.currency !== null && m.currency !== 'VND')),
         );
