@@ -570,6 +570,7 @@ function AssistantChat({
             list={askSupplier}
             partnerName={s.partner_name || 'đại lý'}
             filename={s.source_filename || ''}
+            approved={!editable}
             onNotify={onNotify}
           />
 
@@ -581,6 +582,7 @@ function AssistantChat({
               onNotify={onNotify}
               onActivated={() => void refetch()}
               lockedSheets={Array.from(new Set(askSupplier.map((q) => q.sheet || 'chung của file')))}
+              reuploadSheets={Array.from(new Set(askSupplier.filter((q) => !q.lateEditable).map((q) => q.sheet || 'chung của file')))}
             />
           )}
 

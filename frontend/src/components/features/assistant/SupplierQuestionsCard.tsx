@@ -10,14 +10,18 @@ interface Props {
   list: SupplierQuestion[];
   partnerName: string;
   filename: string;
+  /** Bảng đã duyệt: câu PPXD/VAT/tỷ giá không sửa ở đây được nữa */
+  approved?: boolean;
   onNotify: (notice: ToastNotice) => void;
 }
 
 /** Các câu đã chọn "Chưa rõ – hỏi đại lý", gom lại để gửi đại lý một lần */
-export function SupplierQuestionsCard({ list, partnerName, filename, onNotify }: Props) {
+export function SupplierQuestionsCard({ list, partnerName, filename, approved = false, onNotify }: Props) {
   const [showText, setShowText] = useState(false);
   if (list.length === 0) return null;
   const message = supplierMessage(partnerName, filename, list);
+  const canEdit = approved ? list.filter((x) => x.lateEditable) : list;
+  const reupload = list.filter((x) => !x.lateEditable);
 
   const copy = async () => {
     try {
@@ -46,7 +50,14 @@ export function SupplierQuestionsCard({ list, partnerName, filename, onNotify }:
         ))}
       </ol>
       <p className="text-xs text-slate-600">
-        Các sheet này đang khóa báo giá. Khi đại lý trả lời, bấm &quot;Sửa câu trả lời&quot; ở sheet đó trong phần &quot;Từng sheet&quot;.
+        Các sheet này đang khóa báo giá.
+        {canEdit.length > 0 && <> Khi đại lý trả lời, bấm &quot;Sửa câu trả lời&quot; ở sheet đó trong phần &quot;Từng sheet&quot;.</>}
+        {reupload.length > 0 &&
+          (approved ? (
+            <> Câu PPXD, VAT hoặc tỷ giá không sửa được ở bảng đã duyệt: khi đại lý trả lời, mở &quot;Màn chi tiết&quot;, bấm &quot;Tạo bản chỉnh sửa&quot; rồi sửa câu đó ở bản mới và duyệt lại.</>
+          ) : (
+            <> Câu PPXD, VAT hoặc tỷ giá chỉ sửa được trước khi duyệt.</>
+          ))}
       </p>
       {showText && (
         <textarea

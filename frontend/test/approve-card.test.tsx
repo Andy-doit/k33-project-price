@@ -54,13 +54,13 @@ describe('nút "Duyệt & áp dụng"', () => {
 });
 
 describe('F36: sheet chờ đại lý trả lời', () => {
-  const mount = (lockedSheets?: string[]) => {
+  const mount = (lockedSheets?: string[], reuploadSheets?: string[]) => {
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
     const summary = { batch_id: 'b1', batch_status: 'PENDING_REVIEW', total_items: 3, effective_from: null, effective_to: null } as unknown as AssistantSummary;
     render(
       <QueryClientProvider client={new QueryClient()}>
         <Theme>
-          <ApproveCard summary={summary} onNotify={() => undefined} onActivated={() => undefined} lockedSheets={lockedSheets} />
+          <ApproveCard summary={summary} onNotify={() => undefined} onActivated={() => undefined} lockedSheets={lockedSheets} reuploadSheets={reuploadSheets} />
         </Theme>
       </QueryClientProvider>,
     );
@@ -71,6 +71,14 @@ describe('F36: sheet chờ đại lý trả lời', () => {
     expect(screen.queryByText('Dòng giá sẽ dùng để báo giá')).toBeNull();
     expect(screen.getByText('Dòng giá trong bảng')).toBeTruthy();
     expect(screen.getByText(/Sheet CSV còn chờ đại lý trả lời: duyệt xong vẫn khóa báo giá/)).toBeTruthy();
+  });
+
+  it('F41: câu PPXD/VAT chờ đại lý thì nói trước là duyệt rồi phải nạp lại file', () => {
+    mount(['CSV'], ['CSV']);
+    expect(screen.getByText(/không sửa được sau khi duyệt/)).toBeTruthy();
+    cleanup();
+    mount(['CSV'], []);
+    expect(screen.queryByText(/không sửa được sau khi duyệt/)).toBeNull();
   });
 
   it('không có sheet khóa thì giữ nguyên câu cũ', () => {

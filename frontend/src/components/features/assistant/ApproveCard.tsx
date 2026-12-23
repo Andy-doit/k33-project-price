@@ -20,13 +20,15 @@ interface Props {
   onActivated: () => void;
   /** Sheet có câu "Chưa rõ – hỏi đại lý": duyệt xong vẫn khóa báo giá tới khi sửa câu trả lời */
   lockedSheets?: string[];
+  /** Trong số đó, sheet có câu PPXD/VAT/tỷ giá chờ đại lý: duyệt rồi không sửa được, phải nạp lại file */
+  reuploadSheets?: string[];
 }
 
 /**
  * Duyệt và áp dụng trong một bước: ghi tên người duyệt, cam kết, rồi máy chủ kiểm lại toàn bộ điều kiện.
  * Duyệt xong mà áp dụng lỗi thì bảng ở trạng thái "đã duyệt": sửa ngày hoặc cách thay rồi bấm lại để áp dụng.
  */
-export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [] }: Props) {
+export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [], reuploadSheets = [] }: Props) {
   const approve = useApproveBatchMutation();
   const activate = useActivateBatchMutation();
   const saveSkill = useGeneratePartnerSkillMutation();
@@ -90,6 +92,8 @@ export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [] 
       {lockedSheets.length > 0 && (
         <p className="text-xs font-semibold text-amber-800">
           Sheet {lockedSheets.join(', ')} còn chờ đại lý trả lời: duyệt xong vẫn khóa báo giá, tới khi sửa câu trả lời ở sheet đó.
+          {reuploadSheets.length > 0 &&
+            ` Riêng câu PPXD, VAT hoặc tỷ giá của sheet ${reuploadSheets.join(', ')} không sửa được sau khi duyệt: muốn mở khóa phải tạo bản chỉnh sửa ở màn chi tiết rồi duyệt lại. Nếu đại lý sắp trả lời, nên chờ rồi hãy duyệt.`}
         </p>
       )}
       {(counts.held > 0 || counts.needReview > 0) && (

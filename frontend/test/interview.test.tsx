@@ -130,5 +130,19 @@ describe('câu cần hỏi đại lý', () => {
       ['AIR C', 'Giá đã gồm phụ phí xăng dầu (PPXD) chưa? Nếu chưa thì thu thêm bao nhiêu %?'],
     ]);
     expect(supplierMessage('NCC thử', 'thu.xlsx', list)).toContain('2. Sheet AIR C: Giá đã gồm');
+    // F41: câu quy tắc sửa được sau khi duyệt; câu PPXD/VAT thì không
+    expect(list.map((x) => x.lateEditable)).toEqual([true, false]);
+  });
+
+  it('F41: bảng đã duyệt mà còn câu PPXD chờ đại lý thì hướng dẫn tạo bản chỉnh sửa, không bảo "Sửa câu trả lời"', async () => {
+    const { SupplierQuestionsCard } = await import('@/components/features/assistant/SupplierQuestionsCard');
+    const list = [{ id: 'f', sheet: 'AIR C', text: 'PPXD?', lateEditable: false }];
+    const { unmount } = render(<SupplierQuestionsCard list={list} partnerName="NCC thử" filename="thu.xlsx" approved onNotify={() => undefined} />);
+    expect(screen.getByText(/Tạo bản chỉnh sửa/)).toBeTruthy();
+    expect(screen.queryByText(/bấm "Sửa câu trả lời"/)).toBeNull();
+    unmount();
+    render(<SupplierQuestionsCard list={[{ ...list[0], lateEditable: true }]} partnerName="NCC thử" filename="thu.xlsx" approved onNotify={() => undefined} />);
+    expect(screen.getByText(/bấm "Sửa câu trả lời"/)).toBeTruthy();
+    expect(screen.queryByText(/Tạo bản chỉnh sửa/)).toBeNull();
   });
 });
