@@ -94,6 +94,14 @@ describe('file trùng nội dung lần nạp trước', () => {
     expect(aiShareNote([])).toMatch(/được gửi tới nhà cung cấp AI/);
   });
 
+  it('F45: AI tắt hoặc chưa có Key thì không hứa gửi AI, không cho chọn model', async () => {
+    const { aiWillRead } = await import('@/components/features/UploadDrawer');
+    expect(aiWillRead(undefined)).toBe(false);
+    expect(aiWillRead({ enabled: true, configured: false })).toBe(false);
+    expect(aiWillRead({ enabled: false, configured: true })).toBe(false);
+    expect(aiWillRead({ enabled: true, configured: true })).toBe(true);
+  });
+
   it('file nạp trước không bị làm mờ (giữ đủ tương phản chữ)', () => {
     render(
       <UploadJobList

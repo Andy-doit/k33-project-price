@@ -42,6 +42,11 @@ export function aiShareNote(files: Pick<File, 'name'>[]): string {
   return 'Nội dung file được gửi tới nhà cung cấp AI của model đã chọn. AI đọc ghi chú và cấu trúc; giá trong bảng Excel do hệ thống đọc trực tiếp, đổi model không đổi giá.';
 }
 
+/** Máy chủ có gửi file cho AI đọc không: AI phải đang bật và đã có Key. Không thì không được hứa gửi AI hay cho chọn model. */
+export function aiWillRead(config: { enabled?: boolean; configured?: boolean } | undefined): boolean {
+  return Boolean(config && config.enabled !== false && config.configured);
+}
+
 interface UploadDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -121,6 +126,7 @@ export function UploadDrawer({
   if (!open) return null;
 
   const isAiReady = Boolean(aiConfig?.configured && aiConfig.lastStatus === 'READY');
+  const aiOn = aiWillRead(aiConfig);
 
   const handleFileUpload = async (files: File[]) => {
     if (isUploading) return;
@@ -178,7 +184,7 @@ export function UploadDrawer({
         {/* Body */}
         <div className="p-6 flex-1 overflow-y-auto space-y-5">
           {/* AI Missing / Fallback Warning Banner */}
-          {aiConfig && !isAiReady && models.length === 0 && (
+          {aiConfig && !aiOn && (
             <div
               role="alert"
               className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs space-y-2"
@@ -347,7 +353,7 @@ export function UploadDrawer({
             }}
           />
 
-          {models.length > 0 && (
+          {aiOn && models.length > 0 && (
             <fieldset disabled={isUploading}>
               <legend className="text-xs font-bold text-slate-700 mb-2">Model AI phân tích</legend>
               <RadioGroup.Root value={model} onValueChange={setModelChoice} aria-label="Model AI phân tích">
