@@ -27,6 +27,8 @@ const ZONE_WORDS = /(zip\s*code|zipcode)[\s\d,]*|remote\s*\d*|metro|ngoài\s*cal
 const priceOf = (o: CompareQuoteOption) => o.sell_price ?? o.level3_final_allin;
 
 export const transportMode = (o: CompareQuoteOption): TransportMode => {
+  // Sales không nhận tên sheet: máy chủ gửi sẵn đường vận chuyển
+  if (o.transport_mode) return o.transport_mode;
   const text = `${o.sheet_name ?? ''} ${o.dest_zone ?? ''}`.normalize('NFC');
   return SEA.test(text) ? 'SEA' : ROAD.test(text) ? 'ROAD' : 'AIR';
 };

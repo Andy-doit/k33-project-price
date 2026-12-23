@@ -17,6 +17,13 @@ describe('top dịch vụ', () => {
     expect(top.AIR.map((g) => [g.min, g.max, g.zones])).toEqual([[300, 320, 2]]);
   });
 
+  it('F83 Sales không có tên sheet: dùng đường vận chuyển máy chủ gửi', () => {
+    const sales = { ...option('', 'ZONE 1', 1900), sheet_name: undefined, transport_mode: 'SEA' as const };
+    const top = topServices([sales]);
+    expect(top.SEA.length).toBe(1);
+    expect(top.AIR.length).toBe(0);
+  });
+
   it('hai dịch vụ khác số ngày không bị gộp thành hai vùng giá', () => {
     const top = topServices([option('Ảnh · China', 'Dịch vụ 5-7 ngày', 405), option('Ảnh · China', 'Dịch vụ 3-5 ngày', 469)]);
     expect(top.AIR.map((g) => [g.min, g.zones])).toEqual([[405, 1], [469, 1]]);

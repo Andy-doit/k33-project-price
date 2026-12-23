@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { PARTNER_CATALOG } from '@domain/partner-code';
+import { transportModeOf } from '@domain/transport-mode';
 import { publicCommodity, publicDeliveryScope, publicServiceName } from './customer-view';
 
 /**
@@ -131,6 +132,7 @@ interface RawCompareOption {
   service_code: string;
   service_name: string;
   dest_zone: string;
+  sheet_name?: string | null;
   region: string;
   currency: string;
   chargeable_weight_kg: number;
@@ -154,6 +156,8 @@ export function salesCompareOption(o: RawCompareOption, scrub: Scrub) {
     option_ref: o.is_quotable ? sealOptionRef({ serviceCode: o.service_code, region: o.region }) : null,
     service_name: salesServiceName(o.service_name, o.dest_zone),
     dest_zone: scrub(o.dest_zone) ?? '',
+    // Tên sheet bị ẩn với người không xem giá vốn: gửi sẵn đường vận chuyển để không xếp hàng biển vào "Đường bay"
+    transport_mode: transportModeOf(o.sheet_name, o.dest_zone),
     region: o.region,
     currency: o.currency,
     chargeable_weight_kg: o.chargeable_weight_kg,

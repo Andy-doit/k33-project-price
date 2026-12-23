@@ -555,6 +555,8 @@ export interface CompareQuoteOption {
   partner_name?: string;
   service_code?: string;
   service_name: string;
+  /** Máy chủ tính từ tên sheet (Sales không nhận tên sheet) */
+  transport_mode?: 'AIR' | 'SEA' | 'ROAD';
   dest_zone: string;
   region: string;
   currency: string;

@@ -221,6 +221,17 @@ test('dòng đa vùng báo giá được cũng có mã lưu phiếu; dòng khôn
   assert.equal(salesCompareOption({ ...base, is_quotable: false }, scrub).option_ref, null);
 });
 
+test('F83 Sales không nhận tên sheet nhưng vẫn biết dòng nào là đường biển', () => {
+  const { salesCompareOption, makeNameScrubber } = dist('modules/quote/sales-view');
+  const scrub = makeNameScrubber([PARTNER]);
+  const base = { service_code: `${PARTNER}_AU_SEA_AU_B`, service_name: 'x', dest_zone: 'ZONE 1', region: 'AU', currency: 'VND', chargeable_weight_kg: 30, fuel_status: 'INCLUDED', is_quotable: true, unquotable_reason: null, export_block_reason: null };
+  const sea = salesCompareOption({ ...base, sheet_name: 'SEA AU' }, scrub);
+  assert.equal(sea.transport_mode, 'SEA');
+  assert.equal('sheet_name' in sea, false);
+  assert.equal(salesCompareOption({ ...base, sheet_name: 'TRUCKING AU' }, scrub).transport_mode, 'ROAD');
+  assert.equal(salesCompareOption({ ...base, sheet_name: 'AIR AU' }, scrub).transport_mode, 'AIR');
+});
+
 test('so sánh/tính giá: cân, kích thước, tên vùng quá lớn bị từ chối thay vì ra "1e+308kg" hay "Infinity"', async () => {
   for (const [field, value] of [['weight_kg', 1e308], ['length_cm', 1e300], ['country', 'A'.repeat(5000)], ['destination_zip', 'Z'.repeat(200)]]) {
     const compare = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, [field]: value });
