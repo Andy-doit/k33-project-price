@@ -1,6 +1,7 @@
 import { findUnreadObjects } from '@modules/intake/source-workbook';
 import { dropAmountsFromGuidance } from './guidance-guard';
 import { verifyAiQuote } from './verify-ai-quote';
+import { visionMimeType } from './vision-mime';
 import { Injectable, BadRequestException, Inject, Optional } from '@nestjs/common';
 import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
 import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
@@ -603,7 +604,7 @@ export class ParserDispatcher {
     // 3. PDF và ảnh (multimodal Vision AI)
     const isPdf = ext === 'pdf' || mimeType === 'application/pdf';
     if (isPdf || ['png', 'jpg', 'jpeg', 'webp'].includes(ext || '') || mimeType.startsWith('image/')) {
-      const outcome = await this.aiVisionStrategy.parseImageBuffer(buffer, isPdf ? 'application/pdf' : mimeType, partnerName, partnerId);
+      const outcome = await this.aiVisionStrategy.parseImageBuffer(buffer, visionMimeType(buffer, ext, isPdf ? 'application/pdf' : mimeType), partnerName, partnerId);
       return {
         items: outcome.items,
         surcharges: outcome.surcharges ?? [],

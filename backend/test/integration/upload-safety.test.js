@@ -1614,3 +1614,21 @@ test('"Đọc lại file": hai lần cùng lúc thì lần sau bị từ chối;
   assert.equal(kept.baseRate, 130000);
   assert.ok(!fs.existsSync(`${artifact.storageUri}.carry.json`));
 });
+
+test('F34: ảnh gửi lên không ghi loại file (octet-stream) vẫn được gửi cho AI đúng loại ảnh', async () => {
+  const seen = [];
+  const vision = { parseImageBuffer: async (_buf, mime) => { seen.push(mime); return { items: [], surcharges: [], aiUsed: false }; } };
+  const gateway = { isConfigured: () => true, trackRun: async (_m, work) => ({ result: await work(), usage: { calls: 0 } }) };
+  const dispatcher = new ParserDispatcher(vision, gateway);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(32)]);
+  const pdf = Buffer.from('%PDF-1.7\n' + ' '.repeat(32));
+  await dispatcher.parseFileWithMetadata(png, 'bang-gia.png', 'application/octet-stream', 'X', 'X');
+  await dispatcher.parseFileWithMetadata(jpg, 'bang-gia.jpg', 'application/octet-stream', 'X', 'X');
+  await dispatcher.parseFileWithMetadata(webp, 'bang-gia.webp', '', 'X', 'X');
+  await dispatcher.parseFileWithMetadata(pdf, 'bang-gia.pdf', 'application/octet-stream', 'X', 'X');
+  // khai sai loại: nội dung là PNG dù đuôi .jpg và loại khai image/jpeg
+  await dispatcher.parseFileWithMetadata(png, 'anh.jpg', 'image/jpeg', 'X', 'X');
+  assert.deepEqual(seen, ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'image/png']);
+});
