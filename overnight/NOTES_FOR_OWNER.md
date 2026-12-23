@@ -68,3 +68,8 @@
 ### N6. Câu tìm nhanh không có cân thì app tự lấy 2 kg (D11, chưa sửa)
 - Hiện tại: tóm tắt có ghi "(Cân: 2 kg)" nên không im lặng, nhưng vẫn là một số tự đặt.
 - Đề xuất: không tính giá khi chưa có cân, hỏi lại. Đổi hành vi màn Tính giá nhanh nên để anh/chị quyết.
+
+### N7. Dấu "$" đứng một mình trong câu ghi chú phụ phí (F99)
+- App vốn hiểu "$" là USD ("A$" là AUD, "C$" là CAD) ở mọi chỗ đọc phụ phí; đêm nay sửa cho câu ghi chú đi cùng quy tắc đó (trước lưu "$" thô, không quy đổi được, câu hỏi tỷ giá "$" không trả lời được).
+- Trên 18 file thật: 252 mục thành USD; 7 mục trong số đó nằm ở sheet chỉ có giá AUD — có thể là AUD. Mọi mục này đều ở trạng thái "chờ duyệt", người duyệt thấy tiền tệ và đổi được.
+- Cần xác nhận: giữ "$" = USD, hay ở sheet chỉ có giá AUD thì hiểu "$" là AUD? Em giữ nguyên quy tắc chung, chưa đổi.
