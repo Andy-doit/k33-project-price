@@ -35,7 +35,7 @@ AI: chỉ 2 file được gửi, đúng như cho phép. AI#1 (F22, Excel) vòng 
 
 ## 2. Commit và nhánh
 
-- `git log --oneline main..overnight/2026-12-24`: 64 commit (sửa lỗi + sổ ghi đêm). Mỗi lỗi một commit, ghi mã F trong FINDINGS.md.
+- `git log --oneline main..overnight/2026-12-24`: 65 commit (sửa lỗi + sổ ghi đêm). Mỗi lỗi một commit, ghi mã F trong FINDINGS.md.
 - Push: nhánh `overnight/2026-12-24` push thường (không force) lên origin, repo của dự án. `main` không đụng. Muốn dùng thì mở PR từ nhánh này, CI chạy rồi mới gộp.
 
 ## 3. Chưa làm được / cần anh/chị
