@@ -14,7 +14,7 @@
 
 ## 23/12 sáng (vòng 8–9, nhánh audit/2026-12-23-day)
 - Giờ: 10:05 — dừng mở việc mới.
-- Findings mới: F32–F48 (sửa 14, không cần sửa 1, hoãn 3: F37, F42, F45).
+- Findings mới: F32–F49 (sửa 18, không cần sửa 1, hoãn 0).
 - File thật: 19/19 Excel khớp baseline; đi trọn 2 file thật trên giao diện (AI tắt, chặn mạng ra ngoài).
 - Nhánh audit/2026-12-23-day, commit chỉ trên máy; không push.
 - Server đang chạy: BE 3014 (không AI, data/overnight), FE 3015 (.next-f48).

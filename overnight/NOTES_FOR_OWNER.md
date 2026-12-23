@@ -25,9 +25,7 @@
 
 ## Vòng 8 (23/12 sáng)
 - Mã tiền do AI đọc từ ảnh không bị giới hạn danh sách (ai-gateway dòng ~1258). Nếu AI trả mã lạ (ví dụ "US$"), câu hỏi tỷ giá sẽ không lưu được vì F32 chỉ nhận 3 chữ cái. Rủi ro thấp; có thể chuẩn hoá mã ở bước đọc ảnh.
-- F37: chặn "Quản trị cuối cùng" chưa nằm trong transaction (hai admin hạ quyền nhau đúng cùng lúc). Rất khó xảy ra; nếu muốn chắc thì gói đếm + cập nhật vào `$transaction`.
 
 ## Vòng 9 (23/12 sáng, file thật)
 - Cần anh/chị quyết: bảng đã duyệt mà PPXD/VAT còn "Chưa rõ", khi đại lý trả lời thì hiện phải "Tạo bản chỉnh sửa" rồi duyệt lại (có người duyệt lần 2). Có muốn cho sửa thẳng câu PPXD/VAT trên bảng đang dùng (như câu làm tròn) không? Em chưa mở vì sửa thẳng là đổi giá đang báo mà không duyệt lại.
-- F45: khi chưa có AI Key, cửa sổ nạp file vẫn ghi "nội dung được gửi tới AI" và cho chọn model. Thực tế không gửi. Nên ẩn phần chọn model và đổi câu khi AI tắt; em chưa sửa vì đụng phần cấu hình AI.
 - Đổi câu tỷ giá từ "nhập tỷ giá" sang "giữ ngoại tệ" không xoá tỷ giá đã lưu (tỷ giá là dùng chung mọi đại lý). Nếu muốn "giữ ngoại tệ" nghĩa là khóa lại thì cần quyết định thêm.

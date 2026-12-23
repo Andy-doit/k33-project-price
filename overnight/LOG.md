@@ -168,3 +168,7 @@
 - 09:55–10:05 F47: câu VAT do file xác định, sửa sang "chưa rõ" vẫn ra giá → sửa (2ff39e7), kiểm v5 trên giao diện: BLOCKED vì VAT. F48: bỏ mã RV-xx khỏi lý do khóa (d625358). BE 198/12/106/106 + golden, FE 38/145. Console 0 lỗi, network 0 lỗi ≥400.
 - 10:05 Dừng mở việc mới. Bảng thử NZ đã qua v1→v5 (chỉ DB thử overnight).
 - 10:15–10:40 F49 theo quyết định chủ dự án "chặn duyệt khi chưa rõ luôn": PPXD/VAT "Chưa rõ" giờ chặn duyệt (c27980a). Kiểm v6 trên giao diện: "Trước khi duyệt còn" ghi sheet chờ đại lý trả lời VAT, không có nút duyệt; trả lời VAT bằng giá trị TEST → "Đủ điều kiện duyệt", nút duyệt hiện. Console 0 lỗi, network 0 lỗi ≥400.
+
+## Vòng 10 (23/12 trưa)
+- Sửa nốt 3 việc đã hoãn: F37 (9a25f6f), F42 (cdc093d), F45 (7546802). BE 199/12/106/106 + golden, FE 39/148, tsc sạch, build OK. UI: cửa sổ nạp file khi chưa có Key không còn chọn model/hứa gửi AI. Console 0 lỗi, network 0 lỗi ≥400.
+- Còn lại cần chủ dự án quyết: đổi câu tỷ giá sang "giữ ngoại tệ" có xoá tỷ giá chung hay không. F6 vẫn không tái hiện được.
