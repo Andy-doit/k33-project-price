@@ -340,3 +340,22 @@ test('F57: tên dịch vụ dính gạch nối ("AIR-CAD") không phải đơn v
   assert.equal(detectSurchargeCurrency('Phí 35cad/kiện'), 'CAD');
   assert.equal(detectSurchargeCurrency('Phí 5 USD - kiện'), 'USD');
 });
+
+test('F60: câu máy tự chốt từ file ghi rõ giá trị đã chốt để người duyệt đối chiếu', () => {
+  const { resolvedFromFileText } = dist('modules/skill/lib/clarification-sync');
+  const vatOptions = [
+    { label: 'Chưa gồm VAT — cộng 8%', value: 'VAT_EXCL_8', action: 'SET_VAT', payload: { vat_status: 'EXCL', vat_rate_percent: 8 } },
+    { label: 'Đã bao gồm VAT (INCLUDED)', value: 'VAT_INCLUDED', action: 'SET_VAT', payload: { vat_status: 'INCLUDED', vat_rate_percent: 0 } },
+  ];
+  assert.equal(
+    resolvedFromFileText({ questionKey: 'SHEET_VAT:A', suggestedOptions: vatOptions, filePayload: { vat_status: 'EXCL', vat_rate_percent: 8 } }, null),
+    'Theo file: Chưa gồm VAT — cộng 8%',
+  );
+  assert.equal(resolvedFromFileText({ questionKey: 'BATCH_EFFECTIVE_FROM', suggestedOptions: [] }, '2026-05-01'), 'Theo file: áp dụng từ 01/05/2026');
+  // Không khớp phương án nào thì giữ câu chung, không bịa giá trị
+  assert.equal(
+    resolvedFromFileText({ questionKey: 'SHEET_VAT:A', suggestedOptions: vatOptions, filePayload: { vat_status: 'EXCL', vat_rate_percent: 7 } }, null),
+    'Đã xác định sẵn từ file gốc',
+  );
+});
+

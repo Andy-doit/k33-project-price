@@ -14,7 +14,7 @@ import {
   useReparseBatchMutation,
   useUploadFileMutation,
 } from '@/hooks/usePricingQueries';
-import { aiQuoteHolds, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, isAuditQuestion, pendingFindings, readingText } from '@/lib/assistant';
+import { aiQuoteHolds, answeredByText, answeredQuestions, approvalTodo, blockerInChat, blockerText, diffChips, isAuditQuestion, pendingFindings, readingText } from '@/lib/assistant';
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
@@ -556,7 +556,7 @@ function AssistantChat({
                               {q.status === 'AUTO_RESOLVED_BY_SKILL' || (q.answered_by || '').includes(' · theo ')
                                 ? ' · tự điền theo lần trước'
                                 : q.answered_by
-                                  ? ` · ${q.answered_by}`
+                                  ? ` · ${answeredByText(q.answered_by)}`
                                   : ''}
                             </span>
                           </p>

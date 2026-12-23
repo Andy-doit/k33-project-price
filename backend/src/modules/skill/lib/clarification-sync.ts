@@ -1090,7 +1090,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         contextVi: q.contextVi,
         suggestedOptionsJson: JSON.stringify(q.suggestedOptions),
         status: q.isResolvedNow ? 'ANSWERED' : 'OPEN',
-        answerRaw: q.isResolvedNow ? 'Đã xác định sẵn từ file gốc' : null,
+        answerRaw: q.isResolvedNow ? resolvedFromFileText(q, batch.effectiveFrom) : null,
         answeredBy: q.isResolvedNow ? 'SYSTEM_EXTRACTOR' : null,
         answeredAt: q.isResolvedNow ? nowIso : null,
         answerPayloadJson: q.isResolvedNow && q.filePayload ? JSON.stringify(q.filePayload) : null,
@@ -1255,4 +1255,26 @@ function uniformTax(seen: Set<string>, key: 'fuel' | 'vat'): Record<string, unkn
   if (status === 'INCLUDED') return { [`${key}_status`]: 'INCLUDED', [`${key}_rate_percent`]: 0 };
   if (status === 'EXCL' && rate !== '') return { [`${key}_status`]: 'EXCL', [`${key}_rate_percent`]: Number(rate) };
   return undefined;
+}
+
+/**
+ * Câu máy tự chốt từ file: ghi rõ đã chốt giá trị nào để người duyệt đối chiếu với file gốc
+ * ("Theo file: Chưa gồm VAT — cộng 8%"), thay vì chỉ ghi "đã xác định".
+ */
+export function resolvedFromFileText(q: {
+  questionKey: string;
+  suggestedOptions: SuggestedOption[];
+  filePayload?: Record<string, unknown>;
+}, effectiveFrom: string | null): string {
+  const filePayload = q.filePayload;
+  if (filePayload) {
+    const match = q.suggestedOptions.find((o) => {
+      const payload = (o.payload ?? {}) as Record<string, unknown>;
+      return Object.entries(filePayload).every(([k, v]) => payload[k] === v);
+    });
+    if (match) return `Theo file: ${match.label}`;
+  }
+  const iso = effectiveFrom?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (q.questionKey === 'BATCH_EFFECTIVE_FROM' && iso) return `Theo file: áp dụng từ ${iso[3]}/${iso[2]}/${iso[1]}`;
+  return 'Đã xác định sẵn từ file gốc';
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingText } from '@/lib/assistant';
+import { answeredByText, readingText } from '@/lib/assistant';
 
 const base = { ai_used: false, ai_status: 'MISSING_KEY', ai_sheets: 0, ai_failed_sheets: [], ai_suggested_fees: 0, ai_questions: 0, skill_code: null, skill_summary: null };
 
@@ -30,5 +30,13 @@ describe('nhãn "AI gợi ý"', () => {
     expect(isAiQuestion({ question_key: 'AI_AUDIT:vat-ups' })).toBe(true);
     expect(isAiQuestion({ question_key: 'UNREAD_CELLS:UPS' })).toBe(false);
     expect(isAiQuestion({ question_key: 'BATCH_FOREIGN_CURRENCY' })).toBe(false);
+  });
+});
+
+describe('answeredByText', () => {
+  it('không hiện mã nội bộ SYSTEM_EXTRACTOR cho người dùng', () => {
+    expect(answeredByText('SYSTEM_EXTRACTOR')).toBe('hệ thống đọc từ file');
+    expect(answeredByText('Ops (demo)')).toBe('Ops (demo)');
+    expect(answeredByText(null)).toBe('');
   });
 });

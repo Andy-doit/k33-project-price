@@ -314,3 +314,6 @@ export function readingText(r: AssistantReading | undefined): string[] {
   if (r.skill_code) lines.push(`Đã dùng ghi nhớ của đại lý (${r.skill_code}).`);
   return lines;
 }
+
+/** Người/nguồn trả lời câu hỏi, viết cho người dùng đọc (mã nội bộ không hiện ra màn hình). */
+export const answeredByText = (by: string | null | undefined) => (by === 'SYSTEM_EXTRACTOR' ? 'hệ thống đọc từ file' : by || '');

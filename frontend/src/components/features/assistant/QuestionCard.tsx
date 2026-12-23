@@ -6,7 +6,7 @@ import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
 import { TypedAnswerForms } from './TypedAnswerForms';
-import { acceptsFreeText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
+import { acceptsFreeText, answeredByText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
@@ -90,7 +90,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       {question.status !== 'OPEN' && (
         <p className="text-xs text-slate-700">
           Đang ghi: <b>{question.answer_raw || 'đã xác nhận'}</b>
-          {question.answered_by ? ` · ${question.answered_by}` : ''}. Chọn lại bên dưới để sửa.
+          {question.answered_by ? ` · ${answeredByText(question.answered_by)}` : ''}. Chọn lại bên dưới để sửa.
         </p>
       )}
       {cells.length > 0 && question.target_sheet ? (
