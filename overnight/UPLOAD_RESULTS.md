@@ -1,0 +1,87 @@
+# UPLOAD_RESULTS — đêm 24/12/2026
+
+Mã file F01–F25 theo `upload-manifest.csv` (chỉ mã + sha256; bảng tên thật để ngoài repo). Không ghi giá thật.
+
+Cách kiểm mỗi file Excel: nạp qua `POST /api/v1/intake/uploads` (đường giao diện dùng, qua proxy FE, tài khoản Ops) → chờ đọc xong → đọc DB chỉ đọc:
+- đúng 1 phiếu nhận file theo sha256, đúng 1 bảng đang dùng;
+- số giá theo từng sheet = mốc `tn/reader-baseline.json`;
+- từng giá đã lưu so với ô gốc trong file (đọc thẳng XML, không qua bộ đọc của app);
+- không có dòng/bảng mồ côi.
+
+## Vòng 1 (23/12 22:58 – 23:10), AI tắt
+
+| file | sha256 (12 ký tự) | đường | kết quả | giá lưu / mốc | sheet lệch | giá lệch ô gốc | ô không thấy | tiền tệ | câu hỏi mở | chọn NCC tay | giây |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| F01 | 1066a102605b | Excel (không AI) | pass | 88 / 88 | 0 | 0 | 0 | VND | 6 | không | 2 |
+| F02 | 409a803b7405 | Excel (không AI) | pass | 1501 / 1501 | 0 | 0 | 0 | VND | 55 | không | 13 |
+| F05 | 186c71d75458 | Excel (không AI) | pass | 132 / 132 | 0 | 0 | 0 | VND | 50 | không | 1 |
+| F06 | d392852e362e | Excel (không AI) | pass | 6739 / 6739 | 0 | 0 | 0 | VND | 227 | không | 43 |
+| F07 | d5855a4bc99b | Excel (không AI) | pass | 4084 / 4084 | 0 | 0 | 0 | VND/AUD/UNKNOWN | 98 | không | 52 |
+| F08 | 4e143589cdb8 | Excel (không AI) | pass | 4399 / 4399 | 0 | 0 | 0 | VND/AUD/UNKNOWN | 136 | không | 80 |
+| F09 | 671dd750b876 | Excel (không AI) | pass | 2164 / 2164 | 0 | 0 | 0 | VND | 77 | không | 36 |
+| F10 | 6583592b49ad | Excel (không AI) | pass | 1637 / 1637 | 0 | 0 | 0 | VND/EUR/UNKNOWN/AUD | 100 | không | 34 |
+| F11 | 7290b3230c55 | Excel (không AI) | pass | 1019 / 1019 | 0 | 0 | 0 | VND | 63 | không | 28 |
+| F12 | fac679e04544 | Excel (không AI) | pass | 125 / 125 | 0 | 0 | 0 | UNKNOWN/USD/VND/EUR | 21 | không | 6 |
+| F13 | cdb1a8ddde22 | Excel (không AI) | pass | 580 / 580 | 0 | 0 | 0 | VND | 44 | không | 5 |
+| F14 | 9b22d2875883 | Excel (không AI) | pass | 7122 / 7122 | 0 | 0 | 0 | VND | 182 | có | 7 |
+| F19 | b4411e7950a1 | Excel (không AI) | pass | 4158 / 4158 | 0 | 0 | 0 | VND/USD/AUD/UNKNOWN | 298 | không | 108 |
+| F20 | f2ae8097d390 | Excel (không AI) | pass | 120 / 120 | 0 | 0 | 0 | VND | 6 | không | 1 |
+| F21 | f9ff7f0a575f | Excel (không AI) | pass | 434 / 434 | 0 | 0 | 0 | VND | 20 | không | 34 |
+| F23 | 19f587fe7dfc | Excel (không AI) | pass | 2164 / 2164 | 0 | 0 | 0 | VND | 77 | không | 29 |
+| F24 | 69218670f79d | Excel (không AI) | pass | 580 / 580 | 0 | 0 | 0 | VND | 45 | không | 4 |
+| F25 | fa9766a79faa | Excel (không AI) | pass | 1886 / 1886 | 0 | 0 | 0 | VND | 50 | không | 4 |
+
+Tổng: 18/18 file Excel pass, 38.932 giá lưu = mốc, 0 giá lệch ô gốc, 0 dòng/bảng mồ côi.
+- Dòng thiếu tiền tệ (130 dòng ở F07, F08, F10, F12, F19) đều có cảnh báo `MISSING_CURRENCY`, không tự gán VND.
+- Mọi bảng chờ duyệt; ngày hiệu lực chưa đặt, hỏi qua câu `BATCH_EFFECTIVE_FROM` (gợi ý ngày ghi trong file khi file ghi đủ ngày/tháng/năm; tên file chỉ có "19.10" thì không đoán năm).
+- F14 không ghi tên nhà cung cấp → chọn nhà cung cấp lúc nạp (như người dùng làm trên giao diện).
+- Lỗi của script kiểm (không phải app): F25 lần đầu không mở được do script chuẩn hoá Unicode đường dẫn (tên file trên đĩa dạng NFD); sửa script, nạp lại pass.
+
+Nạp lại cùng file (F20, cùng sha256):
+- Không chọn nhà cung cấp → `isDuplicate: true`, vẫn 1 phiếu, 1 bảng, 120 giá. Không tạo trùng.
+- Chọn nhà cung cấp khác → vẫn gộp vào phiếu cũ (đúng quyết định chủ dự án), nhưng trước F75 không báo gì → đã thêm câu báo.
+
+### Vòng 1 — 5 ảnh không được gửi AI (AI tắt), qua API hàng đợi
+| file | sha256 (12) | kết quả | ghi chú |
+|---|---|---|---|
+| F04 | 2b4d10e943dd | pass (đúng mong đợi) | AI_UNAVAILABLE, 0 giá (không sinh giá giả), 1 phiếu, 1 câu hỏi mở; cần chọn nhà cung cấp lúc nạp |
+| F15 | 46eba9bdc78c | pass (đúng mong đợi) | như trên |
+| F16 | 11df7eb79b17 | pass (đúng mong đợi) | như trên |
+| F17 | 677ba0e42648 | pass (đúng mong đợi) | như trên |
+| F18 | 8bd1598b502f | pass (đúng mong đợi) | như trên |
+
+### Vòng 1 — 2 file AI, nạp trên giao diện (Chrome, tài khoản Ops, model mặc định gpt-6.1-terra), mỗi file 1 lần
+| file | đường | kết quả | đối chiếu |
+|---|---|---|---|
+| F03 (ảnh) | AI đọc ảnh | pass | 34/34 giá so từng ô với ảnh (5×2 dòng dưới 20 kg, 9×2 dòng từ 21 kg, 6 dòng cột pallet; ô 1001+ trống không sinh dòng). Ngày hiệu lực 07/07/2026 đúng ảnh; quy đổi /6000 đúng; giá theo kg, VND. VAT "chưa gồm" không ghi % → hỏi, không tự điền; PPXD không ghi → hỏi; 3 nhóm phụ thu vùng xa → câu "quy tắc đặc thù". 52 giây, 2.210/4.447 token, ~$0,024. Không chắc: dòng "Min 1kg" lưu thành mốc 1–1 kg, không lưu cân tối thiểu riêng; khoảng hở 1–2, 5–6… kg chưa có cảnh báo (→ F76) |
+| F22 (AI#1) | Excel + AI rà ghi chú | pass | 1.617/1.617 giá = mốc, 0 lệch ô gốc (giá do code đọc). VAT/PPXD từng sheet giống hệt khi đọc không AI (AI không đổi thuế); căn cứ trong file: "chưa bao gồm VAT 8%", "đã bao gồm phụ phí xăng dầu". AI rà 17 sheet, trích 161 ghi chú/phụ phí → câu hỏi; 3 lỗi + 66 cảnh báo cần xử lý. 233 giây, 60.929/27.855 token, ~$0,20 |
+
+## Vòng 2 (24/12 ~23:42 – 00:05) — dữ liệu khôi phục từ snapshot (0 phiếu, 0 giá, 3 tài khoản, integrity ok)
+
+### Nạp đồng thời 23 file (18 Excel + 5 ảnh, AI tắt), gửi cùng lúc vào hàng đợi qua proxy trang web
+- 23/23 xong trong 384 giây, 0 lỗi, 0 từ chối. Excel: SUCCESS; 5 ảnh: AI_UNAVAILABLE, 0 giá, 1 câu hỏi.
+- Đối chiếu lại toàn bộ (verify): 18/18 Excel số giá = mốc, 0 giá lệch ô gốc, 0 ô thiếu, mỗi file 1 phiếu 1 bảng; 0 dòng/bảng mồ côi.
+- So với vòng 1 (nạp lần lượt): F01–F24 giống hệt từng chỉ số (số giá, tiền tệ, số dòng cần sửa, số câu hỏi, trạng thái) → kết quả không phụ thuộc thứ tự hay chạy song song. F25 vòng 1 chạy riêng (lỗi script), vòng 2: 1.886/1.886.
+- 2 file AI không gửi lại (chưa có bản sửa nào đụng tới đường đọc của chúng).
+
+### Ca biên bằng file tự tạo (dữ liệu TEST, không dùng file thật)
+| ca | kết quả | đánh giá |
+|---|---|---|
+| .xlsx hỏng (đầu PK giả) / byte ngẫu nhiên / PDF đổi đuôi .xlsx | job FAILED "File Excel bị hỏng hoặc không phải Excel…" | pass |
+| file 0 byte | 400 "File … rỗng (0 byte)…" | pass |
+| .exe, .txt | 400 "Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg." | pass |
+| .xlsx không có sheet | FAILED "Không đọc được dòng giá nào… Không tạo bảng giá"; phiếu gốc vẫn lưu (R5) | pass |
+| 26 MB qua trang web | trước sửa: 400 "Multipart: Unexpected end of form" → F78; sau sửa: 413 "File quá lớn: tối đa 25 MB" | fixed |
+| 12 MB / 24 MB .xlsx hợp lệ qua trang web | trước sửa: hỏng (F78); sau sửa: SUCCESS | fixed |
+| tên file có dấu, ngoặc kép, <>, &, ;, %20, emoji, 200+ ký tự, `..\` | SUCCESS, chỉ giữ tên sau dấu `/` `\` cuối | pass |
+| tên file `../../../etc/passwd.xlsx` | lưu tên `passwd.xlsx`, không ra ngoài thư mục | pass |
+| nhà cung cấp mới "NCC TEST DEM 2" khi đã có "NCC TEST DEM" | FAILED "… gần giống nhà cung cấp đã có…" | pass |
+| "ncc test đem" (chữ thường, đ) | khớp đúng nhà cung cấp đã có | pass |
+| hai tên dài giống phần đầu | trước sửa: gộp làm một mã (F79); sau sửa: hỏi lại | fixed |
+| tên nhà cung cấp 500 ký tự | trước sửa: lưu nguyên (F80); sau sửa: 400 tối đa 120 | fixed |
+| cùng 1 file gửi 2 lần cùng lúc | 1 phiếu, 1 bảng (gộp vào cùng việc đang chạy) | pass |
+| bảng 3.000 dòng cân | SUCCESS | pass |
+
+### Vòng 2 — luồng duyệt → kích hoạt → so giá (bảng thử NCC TEST DEM, giá TEST)
+- Trả lời 5 câu (ngày hiệu lực hôm nay, PPXD đã gồm, VAT đã gồm, tối thiểu 21 kg, làm tròn lên 1 kg) → "Đủ điều kiện duyệt" → tích xác nhận → "Đã kích hoạt bản v4".
+- So giá Úc 30 kg (thông tin nội bộ bật): ZONE 1 = 1.650.180 đ (= 30 × 55.006, ô B2), ZONE 2 = 1.830.000 đ (= 30 × 61.000, ô C2); "Đã gồm PPXD", "VAT đã gồm trong giá file" → đúng tay tính. Console sạch, không có request 4xx/5xx.

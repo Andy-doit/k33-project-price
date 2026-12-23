@@ -34,3 +34,21 @@
 - Key AI: chỉ ADMIN thấy; Sales không cần.
 - Sửa thẳng VAT/PPXD trên bảng đang dùng: được, theo 2 lớp (dữ liệu gốc giữ nguyên + bảng all-in áp quyết định). Chờ chốt ai được sửa. Chi tiết ở STATE.md.
 - Đã sửa thêm: thu hồi link 2 lần (F69), giới hạn API so giá (F70), mã tiền AI từ ảnh (F71). F6 vẫn không tái hiện.
+
+## Đêm 24/12 — cần anh/chị quyết
+
+### N1. Ai được sửa thẳng VAT/PPXD trên bảng đang dùng (thiết kế 2 lớp gốc / all-in)
+- Lựa chọn: (a) Ops + Quản trị; (b) chỉ Quản trị; (c) Ops sửa, Quản trị duyệt lại.
+- Đêm nay: chưa làm (là tính năng mới, cần chốt người sửa). Hiện vẫn như cũ: sửa qua trả lời câu hỏi/sửa dòng trước khi duyệt; bảng đang dùng muốn đổi thì nạp lại hoặc tạo bản sửa.
+- Em đề xuất (a): Ops đang là người làm bảng giá, Quản trị luôn được. Chi phí: nửa ngày – 1 ngày (lưu quyết định theo sheet, máy tính giá đọc lớp quyết định, màn bảng đang dùng, hiện giá trước/sau).
+- Đổi sang lựa chọn khác: chỉ khác danh sách vai ở một chỗ (@Roles) khi làm.
+
+### N2. 5 ảnh còn lại (F04, F15–F18) không được gửi AI đêm nay
+- Lựa chọn: (a) giữ "Chờ AI đọc lại" tới khi anh/chị cho gửi; (b) cho gửi cả 5 ảnh lên AI ở lần chạy sau (mỗi ảnh 1 lần gọi).
+- Đêm nay: (a) — chỉ ảnh F03 (AI#2) và file F22 (AI#1) được gửi AI theo đúng cho phép. 5 ảnh nạp khi AI tắt để kiểm app báo đúng "chưa đọc được giá", không sinh giá giả.
+- Đề xuất: (b) khi cần dùng các bảng đó (chi phí nhỏ, vài nghìn token mỗi ảnh).
+
+### N3. CSP chưa có script-src (D2)
+- Lựa chọn: (a) giữ như hiện tại (đã khoá frame-ancestors, base-uri, form-action, object-src); (b) thêm script-src với nonce qua middleware Next.
+- Đêm nay: (a), không đổi.
+- Đề xuất: (b) khi lên VPS thật, làm cùng đợt cấu hình nginx/HTTPS; chi phí ~2–3 giờ + kiểm lại mọi trang.

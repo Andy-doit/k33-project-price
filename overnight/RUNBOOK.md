@@ -28,3 +28,14 @@ cd frontend && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json &&
 Frontend không có script lint.
 
 Đo tải nhiều bảng (bản sao DB, không mạng): `node <scratchpad>/scale.js 40`.
+
+## Đêm 24/12/2026 (nhánh overnight/2026-12-24, tạo từ main 66f93cf)
+- Môi trường: chỉ máy này. BE 127.0.0.1:3014, DB `data/n1224/demo.db` (SQLite trong worktree, không phải DB thật `data/k33_pricing.db`); file nạp lưu ở `data/n1224/raw`. FE 127.0.0.1:3015.
+- Build: `cd backend && npx nest build`; `cd frontend && BACKEND_URL=http://127.0.0.1:3014 NEXT_DIST_DIR=.next-n24 npx next build` rồi `git checkout frontend/next-env.d.ts frontend/tsconfig.json`.
+- Chạy không AI: `cd backend && PORT=3014 node scripts/demo.js --dir=n1224`.
+- Chạy có AI (chỉ khi nạp 2 file AI): `cd backend && PORT=3014 K33_ENV_FILE=D:/work/freelance/k33/mvp-v1/backend/.env node scripts/demo.js --dir=n1224 --ai`.
+- FE: `cd frontend && NEXT_DIST_DIR=.next-n24 BACKEND_URL=http://127.0.0.1:3014 npx next start -H 127.0.0.1 -p 3015`.
+- Snapshot trước khi nạp: `data/n1224-snap/` (demo.db tạo bằng `VACUUM INTO`, kiểm `integrity_check = ok`, kèm raw/).
+- Khôi phục: dừng BE → `rm -rf data/n1224 && cp -r data/n1224-snap data/n1224` → chạy lại BE.
+- Nạp + đối chiếu: script trong scratchpad của phiên (`n24/up.js`, `n24/verify.js`; bảng tên thật `n24/manifest-private.csv` để ngoài repo). Nạp qua `POST /api/v1/intake/uploads` (đúng đường giao diện dùng, qua proxy FE), đối chiếu đọc DB ở chế độ chỉ đọc và đọc thẳng XML file gốc.
+- Dự án không có Playwright/UAT ghim sẵn → đi giao diện bằng Chrome DevTools MCP đã có; không cài trình duyệt.

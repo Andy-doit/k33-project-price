@@ -202,3 +202,23 @@
 - F6: 60 lần gọi qua proxy canh mốc nghỉ 5 s → 0 lỗi, vẫn không tái hiện.
 - F68 sửa (đã tái hiện bằng sheet thử, cả không AI). F69 thu hồi link 2 lần. F70 giới hạn cân/kích thước/tên vùng ở API so giá. F71 mã tiền AI từ ảnh.
 - Còn cần chủ dự án quyết (không đổi): gộp file trùng khác đại lý; quyền xem key AI của Sales; sửa thẳng VAT/PPXD trên bảng đang dùng; CSV lớn; lịch sử chạy AI ngoài thư mục dữ liệu.
+
+## Đêm 24/12 — Phase A (22:55)
+- Nhánh overnight/2026-12-24 từ main 66f93cf. BE/FE build mới, chạy trên data/n1224 (máy này). Snapshot data/n1224-snap, integrity ok.
+- Manifest 25 file (19 xlsx, 6 jpg) → overnight/upload-manifest.csv chỉ có mã F01–F25 + sha256 (không tên thật).
+- Chọn file AI: AI#1 = F22 (đúng file chủ dự án chỉ định; một file khác cùng nhà cung cấp (F10) đi đường Excel). AI#2 = F03 (ảnh có độ phân giải cao nhất, nhiều tình huống nhất: 3 tầng giá, quy đổi /6000, cột "không áp dụng"). 5 ảnh còn lại (F04, F15–F18) không được gửi AI → nạp khi AI tắt để kiểm app báo đúng.
+- Không có Playwright ghim sẵn → dùng Chrome DevTools MCP cho phần giao diện; nạp hàng loạt qua đúng endpoint hàng đợi giao diện dùng.
+
+## Đêm 24/12 — Vòng 1 (22:58 – ~23:40)
+- Audit BE (be-audit checklist BE-1..36, đọc code từng chỗ): BE-3 không có gọi ngoài trong transaction; BE-5 mọi khoá ngoại có index; BE-14 chỉ health/auth/link công khai là @Public; BE-21 không log bí mật, không console.*; BE-31 mọi fetch ra ngoài đi qua gateway; BE-23 gọi AI có timeout. Xác nhận F72, F73, F74. Bác bỏ R2, R3.
+- Audit FE (fe-clean, fe-sec, fe-a11y): không có sink XSS; NEXT_PUBLIC_* chỉ URL/cờ; npm audit --omit=dev 0 lỗ hổng cả BE/FE; header bảo mật có (CSP thiếu script-src → D2, đã có quyết định cũ); không `any`/ép kiểu. Bác bỏ R1 (map chỉ ở server/build), R4. Hoãn D1 (component lớn).
+- Không kiểm được: check-env-secrets (phải đọc .env — không mở); gọi API vai khác để thử quyền (đã có test auth tự động thay); NVDA/VoiceOver.
+- Sửa lô 1 (0fbca4d): F72, F73, F74, F75. BE 210/12/109/112 + golden; FE 152; reader-check 19 file 40.549 giá không vấn đề.
+- Nạp: 18 Excel pass (38.932 giá = mốc, 0 lệch ô); 5 ảnh AI tắt đúng mong đợi; nạp trùng không tạo bản sao; F03 (ảnh, AI) 34/34 đúng; F22 (AI#1) 1.617/1.617 đúng.
+- Lỗi mới từ lượt nạp: F76 (ảnh/CSV không có cảnh báo khoảng hở cân), F77 (ngăn nạp giữ nhà cung cấp cũ). Đã sửa, đang chạy test.
+
+## Đêm 24/12 — Vòng 2 (23:42 – 00:05)
+- Khôi phục data/n1224 từ snapshot, chạy lại BE không AI. Nạp đồng thời 23 file: 23/23 xong, kết quả giống hệt vòng 1 (Excel 18/18 = mốc, 0 lệch ô).
+- Ca biên tự tạo: hỏng/rỗng/sai loại/không sheet/tên lạ/đường dẫn/tên NCC gần giống/trùng cùng lúc/3.000 dòng đều đúng. Tìm ra F78 (file 10–25 MB hỏng qua proxy Next), F79 (tên NCC dài bị gộp mã — BLOCKER), F80 (tên NCC không giới hạn). R5 bác bỏ.
+- Sửa lô 3 (e6c393b). BE 210/12/112/112 + golden; FE tsc + 153 test; FE build OK; reader-check 19 file 40.549 giá không vấn đề. Thử thật F78 qua :3015.
+- 00:05–00:16 Đi luồng giao diện: F79 hiện đúng câu trong ngăn nạp; khay ghi sai lý do → F81; câu "gần giống" ghi mã → F82. Sửa lô 4 (6874793): BE 210/12/113/112 + golden; FE tsc + 154 test; FE build OK; kiểm trên trình duyệt. Duyệt → kích hoạt → so giá bảng thử đúng tay tính. R6 bác bỏ; D4, D5 hoãn.
