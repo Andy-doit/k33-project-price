@@ -255,3 +255,5 @@
 - 04:50–05:24 Vòng 8: khôi phục snapshot, 18/18 Excel đạt, 0 khác vòng 7, 6 ảnh AI_UNAVAILABLE, idempotency F21 đúng, kiểm sâu bản chỉnh sửa trên bảng đang dùng (F01) đúng. Trong lúc chờ: rà notification/clarification-answer (không lỗi), viết nháp REPORT_0730. F106 giờ UTC ở màn Ghi nhớ: sửa, commit 2f8b92b. D13 hoãn.
 - 05:24–05:36 Rà màn Phiên bản & vùng giá: D14 (bảng vùng thiếu cột đại lý). Từ đó thấy F107 (created_at lưu chữ "CURRENT_TIMESTAMP", danh sách sắp ngẫu nhiên): test đỏ trước, sửa, BE 222/12/117/112 + golden, commit 7840c1b; D15 hoãn. Phụ phí 530 nghìn dòng là danh sách mã bưu chính vùng sâu / bảng mã bưu chính → vùng có trong file, đúng.
 - 05:36–06:02 Vòng 9 trên code cuối: 18/18 Excel đạt, 0 khác vòng 8, 6 ảnh đúng, F107 kiểm trên dữ liệu thật, idempotency F25 đúng, reader-check 19 file 40.549 giá. Viết NOTES N8–N9, cập nhật STATE. Không mở thêm sửa mới (sau 06:00 chỉ chốt).
+
+- 06:05 — Báo cáo REPORT_0730.md xong, quét không có khoá/mật khẩu/tên NCC. Nhánh overnight/2026-12-24 push thường lên origin, main không đụng. Không mở batch mới; tắt backend/frontend thử.
