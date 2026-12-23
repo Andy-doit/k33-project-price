@@ -3,6 +3,7 @@
 import { Button, Input, Select } from '@/components/ui';
 import { useState } from 'react';
 import type { BatchSummaryResponse } from '@/types/pricing';
+import { parseMoney } from '@/lib/money';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
@@ -47,7 +48,8 @@ function readTiers(json?: string | null): StoredTiers {
   }
 }
 
-const toNumber = (text: string) => Number(text.replace(/[\s,]/g, ''));
+// Ô gợi ý số theo kiểu Việt (25.000): đọc như vậy, "25.000" là hai mươi lăm nghìn, "1,5" là một rưỡi
+const toNumber = (text: string) => parseMoney(text);
 
 /** Máy đọc thấy số dễ nhầm trong câu của file (nhiều số tiền, khoảng giá...): lý do sau dấu "⚠ Cần kiểm số:" */
 export const CHECK_NUMBER_MARK = '⚠ Cần kiểm số:';
@@ -130,7 +132,7 @@ export function PolicyRuleActions({
     setConfirming(false);
     const edits = collect();
     if (!edits) {
-      setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000.');
+      setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000 hoặc 800.000.');
       return;
     }
     setError('');

@@ -45,3 +45,37 @@ describe('duyệt một phụ thu có số dễ nhầm', () => {
     await waitFor(() => expect(onReview).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('sửa số tiền phụ thu', () => {
+  const editAndApprove = async (amount: string, min?: string) => {
+    const onReview = vi.fn(async () => true);
+    render(<Theme><PolicyRuleActions rule={rule('100.000/Kg')} pending={false} onReview={onReview} /></Theme>);
+    fireEvent.click(screen.getByText('Sửa'));
+    fireEvent.change(screen.getByLabelText('Số tiền — Hàng thử'), { target: { value: amount } });
+    if (min !== undefined) fireEvent.change(screen.getByLabelText('Mức tối thiểu — Hàng thử'), { target: { value: min } });
+    fireEvent.click(screen.getByText('Duyệt'));
+    return onReview;
+  };
+
+  it('F95: gõ "120.000" (ô gợi ý viết kiểu Việt) là một trăm hai mươi nghìn, không phải 120', async () => {
+    const onReview = await editAndApprove('120.000', '50.000');
+    await waitFor(() => expect(onReview).toHaveBeenCalledTimes(1));
+    expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ surcharge_amount: 120000, min_surcharge_amount: 50000 }));
+  });
+
+  it('F95: "1,5" là một rưỡi, không thành 15; "800000" giữ nguyên', async () => {
+    const a = await editAndApprove('1,5');
+    await waitFor(() => expect(a).toHaveBeenCalledTimes(1));
+    expect(a).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ surcharge_amount: 1.5 }));
+    cleanup();
+    const b = await editAndApprove('800000');
+    await waitFor(() => expect(b).toHaveBeenCalledTimes(1));
+    expect(b).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ surcharge_amount: 800000 }));
+  });
+
+  it('F95: số viết sai thì báo lỗi, không duyệt', async () => {
+    const onReview = await editAndApprove('12abc');
+    expect(await screen.findByText(/Số không hợp lệ/)).toBeTruthy();
+    expect(onReview).not.toHaveBeenCalled();
+  });
+});
