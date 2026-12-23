@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { floorReasons, markFilePrice } from '@domain/price-floor';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { assertIsoDate } from '@domain/iso-date';
-import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, type ReplaceCandidate } from './replace-scope';
+import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, scheduledSiblings, type ReplaceCandidate } from './replace-scope';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
@@ -712,23 +712,36 @@ export class CandidateService {
       const now = new Date();
       const today = vnToday(now);
       const effectiveFrom = effectiveFromInput?.trim() || batch.effectiveFrom || today;
-      const effectiveTo =
+      const requestedTo =
         effectiveToInput !== undefined
           ? effectiveToInput?.trim() || null
           : batch.effectiveTo || null;
 
       assertIsoDate(effectiveFrom, 'Ngày bắt đầu hiệu lực');
-      assertIsoDate(effectiveTo, 'Ngày hết hạn');
-      if (effectiveTo && effectiveTo < effectiveFrom) {
+      assertIsoDate(requestedTo, 'Ngày hết hạn');
+      if (requestedTo && requestedTo < effectiveFrom) {
         throw new BadRequestException('Ngày hết hạn phải lớn hơn hoặc bằng ngày bắt đầu hiệu lực.');
       }
 
       // Áp dụng bảng đã hết hạn sẽ đẩy bảng đang dùng ra mà không báo giá được gì
-      if (effectiveTo && effectiveTo < today) {
+      if (requestedTo && requestedTo < today) {
         throw new BadRequestException(
-          `Bảng giá này đã hết hạn ngày ${effectiveTo}. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng.`,
+          `Bảng giá này đã hết hạn ngày ${requestedTo}. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng.`,
         );
       }
+
+      // Bảng cùng dịch vụ đã hẹn ngày: tới ngày thì bảng hẹn sau phải thay được bảng trước, không để hai bảng cùng dùng.
+      // Bảng hẹn ngày tự thay đúng các bảng được gắn hết hạn hôm trước ngày của nó (activateDueScheduled). Chọn giữ bảng cũ thì không gắn.
+      const scheduled = replaceMode !== 'KEEP_OLD' && batch.receipt?.partnerId
+        ? await scheduledSiblings(tx, id, batch.receipt.partnerId)
+        : { same: [], other: [] };
+      const scheduledInScope = replaceMode === 'REPLACE_ALL' ? [...scheduled.same, ...scheduled.other] : scheduled.same;
+      const nextStart = scheduledInScope
+        .map((b) => b.effectiveFrom)
+        .filter((d): d is string => Boolean(d) && d! > effectiveFrom)
+        .sort()[0];
+      const cutoff = nextStart ? dayBeforeIso(nextStart) : null;
+      const effectiveTo = cutoff && (!requestedTo || requestedTo > cutoff) ? cutoff : requestedTo;
 
       const isScheduledFuture = effectiveFrom > today;
       const targetStatus = isScheduledFuture ? 'SCHEDULED' : 'ACTIVE';
@@ -762,6 +775,17 @@ export class CandidateService {
       const newer = newerThan(replaced, effectiveFrom);
       if (newer.length > 0) throw new ConflictException(olderFileMessage(newer, effectiveFrom));
 
+      // Bảng này hẹn ngày sau một bảng cùng dịch vụ cũng đang hẹn: gắn hết hạn cho bảng kia để tới ngày bảng này thay nó
+      const earlierScheduled = scheduledInScope.filter((b) => b.effectiveFrom && b.effectiveFrom < effectiveFrom).map((b) => b.id);
+      if (isScheduledFuture && earlierScheduled.length > 0) {
+        const dayBefore = dayBeforeIso(effectiveFrom);
+        const res = await tx.candidateBatch.updateMany({
+          where: { id: { in: earlierScheduled }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: dayBefore } }] },
+          data: { effectiveTo: dayBefore },
+        });
+        scheduledCutoverCount += res.count;
+      }
+
       if (replacedIds.length > 0) {
         if (isScheduledFuture) {
           // Gắn hết hạn đúng ngày trước ngày hiệu lực: tới ngày, activateDueScheduled dựa vào dấu này để biết bảng nào bị thay
@@ -774,7 +798,7 @@ export class CandidateService {
             },
             data: { effectiveTo: dayBefore },
           });
-          scheduledCutoverCount = res.count;
+          scheduledCutoverCount += res.count;
         } else {
           const res = await tx.candidateBatch.updateMany({
             where: {
@@ -829,6 +853,10 @@ export class CandidateService {
         extraMsg = ` Ngày hiệu lực ở tương lai nên chưa dùng hôm nay; ${scheduledCutoverCount} bảng cũ được gắn ngày kết thúc trước ngày đó.`;
       } else if (supersededCount > 0) {
         extraMsg = ` Đã thay ${supersededCount} bảng cũ của ${batch.receipt.partnerName} (chuyển sang ${batchStatusLabel('SUPERSEDED')}).`;
+      }
+      if (cutoff && effectiveTo === cutoff && nextStart) {
+        const vi = (iso: string) => iso.split('-').reverse().join('/');
+        extraMsg += ` Bảng này dùng tới ${vi(cutoff)} vì đã có bảng cùng dịch vụ hẹn dùng từ ${vi(nextStart)}.`;
       }
 
       return {

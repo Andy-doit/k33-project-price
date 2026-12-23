@@ -142,3 +142,45 @@ test('bảng vừa bị người khác đổi trạng thái giữa lúc kiểm v
   }
   assert.equal(await statusOf('B-RACE'), 'APPROVED', 'giao dịch hỏng thì trả lại như cũ');
 });
+
+test('F87: đã hẹn bảng mới, sau đó áp dụng bảng sửa cho hiện tại: tới ngày hẹn bảng mới vẫn thay bảng sửa, không thành hai bảng cùng dùng', async () => {
+  await receipt('R-F87-NEW', 'P87');
+  await receipt('R-F87-FIX', 'P87');
+  await batch('F87-NEW', 'R-F87-NEW', { batchStatus: 'APPROVED', effectiveFrom: '2099-03-01' });
+  await batch('F87-FIX', 'R-F87-FIX', { batchStatus: 'APPROVED', effectiveFrom: '2026-12-01' });
+  assert.equal((await service.activateBatch('F87-NEW', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  const fix = await service.activateBatch('F87-FIX', 'Ops', 'REPLACE_ALL');
+  assert.equal(fix.status, 'ACTIVE');
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F87-FIX' } })).effectiveTo, '2099-02-28');
+  assert.match(fix.handoff_message, /28\/02\/2099/);
+
+  const done = await service.activateDueScheduled(new Date('2099-03-01T03:00:00Z'));
+  assert.deepEqual(done.map((d) => [d.batch_id, d.superseded_batches_count]), [['F87-NEW', 1]]);
+  assert.equal(await statusOf('F87-FIX'), 'SUPERSEDED');
+});
+
+test('F87: hai bảng hẹn ngày nối nhau: tới ngày bảng sau thì bảng trước được thay', async () => {
+  await receipt('R-F87-A', 'P88');
+  await receipt('R-F87-B', 'P88');
+  await batch('F87-A', 'R-F87-A', { batchStatus: 'APPROVED', effectiveFrom: '2099-04-01' });
+  await batch('F87-B', 'R-F87-B', { batchStatus: 'APPROVED', effectiveFrom: '2099-05-01' });
+  assert.equal((await service.activateBatch('F87-A', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  assert.equal((await service.activateBatch('F87-B', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F87-A' } })).effectiveTo, '2099-04-30');
+
+  await service.activateDueScheduled(new Date('2099-04-01T03:00:00Z'));
+  assert.equal(await statusOf('F87-A'), 'ACTIVE');
+  const done = await service.activateDueScheduled(new Date('2099-05-01T03:00:00Z'));
+  assert.deepEqual(done.map((d) => [d.batch_id, d.superseded_batches_count]), [['F87-B', 1]]);
+  assert.equal(await statusOf('F87-A'), 'SUPERSEDED');
+});
+
+test('F87: lúc áp dụng chọn giữ bảng cũ thì không đụng tới bảng đã hẹn', async () => {
+  await receipt('R-F87-KN', 'P89');
+  await receipt('R-F87-KF', 'P89');
+  await batch('F87-KN', 'R-F87-KN', { batchStatus: 'APPROVED', effectiveFrom: '2099-06-01' });
+  await batch('F87-KF', 'R-F87-KF', { batchStatus: 'APPROVED', effectiveFrom: '2026-12-01' });
+  assert.equal((await service.activateBatch('F87-KN', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  assert.equal((await service.activateBatch('F87-KF', 'Ops', 'KEEP_OLD')).status, 'ACTIVE');
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F87-KF' } })).effectiveTo, null);
+});

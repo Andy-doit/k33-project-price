@@ -29,14 +29,24 @@ export function olderFileMessage(newer: ReplaceCandidate[], effectiveFrom: strin
 }
 
 /** Chia các bảng đang áp dụng của cùng đại lý thành "cùng dịch vụ" và "khác dịch vụ" so với bảng mới. */
-export async function activeSiblings(
+export function activeSiblings(db: Prisma.TransactionClient, batchId: string, partnerId: string) {
+  return siblingsWithStatus(db, batchId, partnerId, 'ACTIVE');
+}
+
+/** Như activeSiblings, cho các bảng đã hẹn ngày (chưa tới ngày dùng). */
+export function scheduledSiblings(db: Prisma.TransactionClient, batchId: string, partnerId: string) {
+  return siblingsWithStatus(db, batchId, partnerId, 'SCHEDULED');
+}
+
+async function siblingsWithStatus(
   db: Prisma.TransactionClient,
   batchId: string,
   partnerId: string,
+  batchStatus: 'ACTIVE' | 'SCHEDULED',
 ): Promise<{ same: ReplaceCandidate[]; other: ReplaceCandidate[] }> {
   const current = await db.candidateBatch.findUnique({ where: { id: batchId }, include: { receipt: true } });
   const actives = await db.candidateBatch.findMany({
-    where: { id: { not: batchId }, batchStatus: 'ACTIVE', receipt: { partnerId } },
+    where: { id: { not: batchId }, batchStatus, receipt: { partnerId } },
     include: { receipt: true },
   });
   const scopes = await serviceScopes(db, [
