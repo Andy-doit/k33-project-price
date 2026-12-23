@@ -107,3 +107,12 @@ Nạp lại cùng file (F20, cùng sha256):
 ### Đi luồng Sales trên bảng thử (giá TEST, không phải giá thật)
 - Bảng thử đường biển 55.555/kg, Úc 30 kg, mức lời +15% (TEST): giá bán hiện 1.916.647 đ; tính tay 30 × 55.555 × 1,15 = 1.916.647,5 → lệch 1 đ do làm tròn dấu phẩy động (D9).
 - Trước F83 bảng biển nằm dưới "Đường bay"; sau f117e50 nằm dưới "Đường biển".
+
+## Vòng 4 (24/12 01:03 – 01:12) — khôi phục snapshot, nạp lại trên code mới nhất (0815cf0, có F85 sửa bộ đọc Excel)
+
+### 18 Excel + 6 ảnh (AI tắt), nạp lần lượt
+- 18/18 Excel pass: số giá = mốc, 0 lệch ô gốc, 0 ô thiếu, 1 phiếu 1 bảng mỗi file; số câu hỏi từng file giống hệt vòng 3 (F85 không sinh câu mới trên file thật). 6 ảnh (gồm F03 lần này không qua AI) AI_UNAVAILABLE, 0 giá. 0 mồ côi.
+- Không gửi AI vòng này: từ vòng 3 không có sửa nào đụng đường AI. Phần giá do code đọc của AI#1 (F22) đã kiểm bằng reader-check sau F85 (19 file, 40.549 giá, không vấn đề).
+
+### Idempotency trên file thật (F13)
+- Gửi 2 lần cùng lúc → cùng một việc, `isDuplicate`; lần 3 chọn nhà cung cấp khác → `isDuplicate` + báo giữ nhà cung cấp cũ. Vẫn 1 phiếu, 1 bảng, 580/580 giá.
