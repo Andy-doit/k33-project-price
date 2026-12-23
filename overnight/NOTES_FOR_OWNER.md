@@ -52,3 +52,10 @@
 - Lựa chọn: (a) giữ như hiện tại (đã khoá frame-ancestors, base-uri, form-action, object-src); (b) thêm script-src với nonce qua middleware Next.
 - Đêm nay: (a), không đổi.
 - Đề xuất: (b) khi lên VPS thật, làm cùng đợt cấu hình nginx/HTTPS; chi phí ~2–3 giờ + kiểm lại mọi trang.
+
+### N4. Bảng hẹn ngày gặp bảng sửa áp dụng sau (F87)
+- Tình huống: đã hẹn bảng tháng sau (ví dụ từ 15/01), rồi đại lý gửi bản sửa cho tháng này và Ops áp dụng ngay.
+- Trước đây: tới 15/01 cả hai bảng cùng dùng, có thể còn báo giá cũ.
+- Đêm nay đã làm (mặc định an toàn): bản sửa tự dùng tới 14/01; tới 15/01 bảng hẹn thay nó. Màn kích hoạt ghi rõ "Bảng này dùng tới 14/01/2027 vì đã có bảng cùng dịch vụ hẹn dùng từ 15/01/2027". Khi áp dụng mà chọn "giữ bảng cũ" thì không gắn ngày.
+- Cần anh/chị xác nhận: có trường hợp nào muốn bản sửa dùng tiếp sau ngày hẹn (khi đó phải huỷ hẹn bảng kia — app chưa có nút huỷ hẹn) không? Nếu có, cần thêm nút "huỷ hẹn" (việc mới, chưa làm).
+- Chưa xử lý: hai bảng cùng dịch vụ hẹn **đúng cùng một ngày** — vẫn có thể cùng dùng (rất hiếm).
