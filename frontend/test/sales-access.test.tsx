@@ -95,7 +95,7 @@ describe('quyền xem giá vốn', () => {
       return [];
     });
     wrap(<CompareQuotesTab onNotify={() => undefined} />);
-    const input = (await screen.findByRole('spinbutton', { name: /Nhập % biên lãi/ })) as HTMLInputElement;
+    const input = (await screen.findByRole('textbox', { name: /Nhập % biên lãi/ })) as HTMLInputElement;
     await waitFor(() => expect(input.value).toBe('15'));
     fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
     await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));

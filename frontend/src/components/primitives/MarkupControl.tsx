@@ -2,7 +2,8 @@
 
 import { SegmentedControl } from '@radix-ui/themes';
 import { Input } from '@/components/ui';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { parsePercent } from '@/lib/money';
 
 const PRESETS = [
   { label: '0%', value: 0 },
@@ -31,8 +32,8 @@ export function MarkupControl({ id, value, onChange, label = 'Biên lãi (%)' }:
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY);
       if (saved !== null) {
-        const parsed = parseFloat(saved);
-        if (!Number.isNaN(parsed) && parsed >= 0) {
+        const parsed = parsePercent(saved);
+        if (parsed !== null) {
           onChangeRef.current(parsed);
         }
       }
@@ -40,6 +41,16 @@ export function MarkupControl({ id, value, onChange, label = 'Biên lãi (%)' }:
       // Ignore storage access errors
     }
   }, []);
+
+  // Ô giữ chữ người gõ: ô số của trình duyệt biến "12,5" thành 125, xoá trắng thì thành 0%.
+  // Chữ chưa đọc được thì giữ mức cũ và tô đỏ ô; bấm nút mức có sẵn thì ô theo mức mới.
+  const [text, setText] = useState(String(value));
+  const [shownValue, setShownValue] = useState(value);
+  if (value !== shownValue) {
+    setShownValue(value);
+    if (parsePercent(text) !== value) setText(String(value));
+  }
+  const textInvalid = parsePercent(text) === null;
 
   const updateValue = (next: number) => {
     const safe = Number.isNaN(next) || next < 0 ? 0 : next;
@@ -66,11 +77,19 @@ export function MarkupControl({ id, value, onChange, label = 'Biên lãi (%)' }:
       <div className="relative inline-flex items-center">
         <Input
           id={id}
-          type="number"
-          min="0"
-          step="0.5"
-          value={value}
-          onChange={(e) => updateValue(parseFloat(e.target.value))}
+          type="text"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            const parsed = parsePercent(e.target.value);
+            if (parsed !== null) updateValue(parsed);
+          }}
+          // Rời ô khi chữ chưa đọc được: hiện lại mức đang dùng, để ô luôn khớp mức tính giá
+          onBlur={() => {
+            if (textInvalid) setText(String(value));
+          }}
+          aria-invalid={textInvalid || undefined}
           aria-label="Nhập % biên lãi tùy chỉnh"
           className="w-16"
         />
