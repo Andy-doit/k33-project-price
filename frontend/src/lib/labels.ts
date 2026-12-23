@@ -87,6 +87,12 @@ export function formatFuelInPrice(status: string, priced: boolean): string {
   return formatFuelStatus(status);
 }
 
+/** PPXD của một dòng giá kèm mức % đã cộng vào đơn giá trọn gói (Bảng giá đang dùng), cùng kiểu với "VAT +8%" */
+export function formatFuelRate(status: string, percent: number | null | undefined): string {
+  if (status !== 'EXCL') return formatFuelStatus(status);
+  return percent === null || percent === undefined ? 'Thiếu % PPXD' : `PPXD +${percent.toLocaleString('vi-VN')}%`;
+}
+
 export function formatRuleStatus(status: string): string {
   switch (status) {
     case 'VALID':

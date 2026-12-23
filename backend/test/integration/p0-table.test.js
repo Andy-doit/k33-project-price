@@ -124,3 +124,10 @@ test('tin nhắn khách: kho nhận, loại hàng, hạn báo giá', () => {
   assert.doesNotMatch(text, /Đối tác X|SHEET A - AIR/);
   assert.match(buildCustomerMessage({ ...option, dest_zone: 'TẠP HÓA-THỰC PHẨM' }, [], {}), /Loại hàng áp dụng: Tạp hóa, Thực phẩm/);
 });
+
+test('F105: bảng giá đang dùng trả mức % PPXD để màn hiện "PPXD +x%" cạnh đơn giá trọn gói', async () => {
+  await prisma.candidateItem.create({ data: item('i3', { rowSequence: 3, weightFrom: 31, weightTo: 40, baseRate: 100000, baselineAllinRate: 110000, fuelStatus: 'EXCL', fuelRatePercent: 10 }) });
+  const rows = await new RatesService(prisma).getRates('ALL', 10000);
+  assert.equal(rows.find((r) => r.id === 'i3').fuel_rate_percent, 10);
+  assert.equal(rows.find((r) => r.id === 'i1').fuel_rate_percent, null);
+});

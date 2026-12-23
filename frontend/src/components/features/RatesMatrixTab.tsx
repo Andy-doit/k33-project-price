@@ -7,7 +7,7 @@ import { isLocalDelivery } from '@/lib/public-quote';
 import { Search, Download, Calculator } from 'lucide-react';
 import { useRates } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
-import { formatFuelStatus, formatRegionName, perStepLabel } from '@/lib/labels';
+import { formatFuelRate, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
 import { csvCell } from '@/lib/csv';
@@ -94,7 +94,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
         String(r.weight_kg),
         unitLabel(r),
         String(r.base_rate ?? ''),
-        formatFuelStatus(r.fuel_status),
+        formatFuelRate(r.fuel_status, r.fuel_rate_percent),
         vatLabel(r),
         allin === null ? '' : String(allin),
         sell,
@@ -199,7 +199,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                 <p className="mt-0.5 text-slate-500">
                   {r.partner_name} · {formatRegionName(r.region)} · <span className="tabular-nums">{r.weight_kg} kg</span>
                 </p>
-                <p className="mt-0.5 text-slate-500">{formatFuelStatus(r.fuel_status)} · {vatLabel(r)}</p>
+                <p className="mt-0.5 text-slate-500">{formatFuelRate(r.fuel_status, r.fuel_rate_percent)} · {vatLabel(r)}</p>
               </div>
               <div className="shrink-0 text-right">
                 {allinText(r) ? (
@@ -301,7 +301,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                               : 'bg-amber-500'
                         }`}
                       />
-                      {formatFuelStatus(r.fuel_status)}
+                      {formatFuelRate(r.fuel_status, r.fuel_rate_percent)}
                     </span>
                     <div className={`text-[11px] font-medium mt-0.5 ${r.vat_status === 'UNKNOWN' ? 'text-amber-700' : 'text-slate-500'}`}>
                       {vatLabel(r)}

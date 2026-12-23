@@ -62,6 +62,7 @@ export class RatesService {
       currency: r.currency || 'VND',
       base_rate: r.baseRate,
       fuel_status: r.fuelStatus,
+      fuel_rate_percent: r.fuelRatePercent ?? null,
       vat_status: r.vatStatus || 'UNKNOWN',
       vat_rate_percent: r.vatRatePercent,
       baseline_allin: r.baselineAllinRate,

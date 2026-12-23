@@ -219,6 +219,8 @@ export interface RateItem {
   currency?: string;
   base_rate: number;
   fuel_status: FuelStatus | string;
+  /** Mức % PPXD đã cộng khi giá gốc chưa gồm PPXD */
+  fuel_rate_percent?: number | null;
   vat_status?: string | null;
   vat_rate_percent?: number | null;
   baseline_allin?: number | null;
