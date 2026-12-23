@@ -267,3 +267,15 @@ test('ô đơn giá /kg gộp dọc qua nhiều mức cân thành một khoảng
   const total = build(1500000).items.find((i) => i.cellAddress === 'B3');
   assert.equal(total.weightTo, 5.5);
 });
+
+test('F52: dòng ghi chú "giá đã gồm VAT…" ngay trên bảng không bị lấy làm tên dịch vụ, nhưng vẫn được đọc là đã gồm VAT/PPXD', () => {
+  const items = read('AIR TEST', [
+    [1, { A: 'Giá đã bao gồm VAT và phụ phí xăng dầu' }],
+    [2, { A: 'Weight (kg)', B: 'USA' }], [3, { A: 1, B: 210000 }], [4, { A: 2, B: 320000 }],
+  ]);
+  assert.deepEqual([...new Set(items.map((i) => i.serviceName))], ['TEST · AIR TEST (USA)']);
+  assert.deepEqual([...new Set(items.map((i) => `${i.vatStatus}/${i.fuelStatus}`))], ['INCLUDED/INCLUDED']);
+  // Tiêu đề thật của bảng con thì vẫn giữ làm tên dịch vụ
+  const titled = read('SEA US', [[1, { A: 'SEA UST' }], [2, { A: 'Weight', B: 'USA' }], [3, { A: '21-44', B: 55000 }]]);
+  assert.match(titled[0].serviceName, /SEA UST/);
+});

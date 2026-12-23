@@ -202,7 +202,8 @@ export function extractRateTablesFromSheet(
           aboveTitle &&
           aboveTitle.length <= 55 &&
           !/^(services?|line|weight|kg|country|countries|stt)$/i.test(aboveTitle) &&
-          !isContactOrBannerNoise(aboveTitle)
+          !isContactOrBannerNoise(aboveTitle) &&
+          !isTaxNote(aboveTitle)
         ) {
           currentSectionTitle = aboveTitle;
         }
@@ -1044,4 +1045,9 @@ function perKgMergeSpan(
   const cells: string[] = [];
   for (let r = rowNum + 1; r <= last; r++) for (const rc of rateCols) cells.push(`${indexToCol(rc)}${r}`);
   return { to: end.to, cells };
+}
+
+/** Dòng chỉ nói giá đã/chưa gồm VAT, PPXD (vd "Giá đã bao gồm VAT và phụ phí xăng dầu") là ghi chú, không phải tên dịch vụ */
+function isTaxNote(line: string): boolean {
+  return /^(?:giá\s+)?(?:(?:cước|trên)\s+)?(?:đã|chưa)\s+(?:bao\s+)?gồm(?![\p{L}])/iu.test(line.normalize('NFC').trim());
 }
