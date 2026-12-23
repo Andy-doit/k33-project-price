@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { normalizeCurrencyCode } from '../money-text';
 import { ExtractedExcelItem, WorkbookParseResult, ExtractedSurchargeRule, ExtractedCountryZone, SheetCatalogEntry, SpecialCellMarker } from './excel/types';
 import AdmZip from 'adm-zip';
 import { ExcelSheetDigest } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -722,7 +723,7 @@ export class ExcelParserStrategy {
           weightTo: wParsed.to,
           minBillableWeight: null,
           rateUnit: unit,
-          currency: mapping.currency || 'VND',
+          currency: normalizeCurrencyCode(mapping.currency),
           baseRate,
           fuelStatus: 'UNKNOWN',
           vatStatus: 'UNKNOWN',

@@ -1725,3 +1725,12 @@ test('F67: AI đưa mức VAT mà câu trích không ghi số đó thì không �
   assert(epacket.length > 0);
   assert(epacket.every((i) => i.vatStatus === 'EXCL' && i.vatRatePercent == null), 'mức % file không ghi thì để trống cho câu hỏi VAT');
 });
+
+test('ảnh bảng giá: mã tiền AI ghi lạ được chuẩn hoá, "$" không rõ nước nào thì để chưa rõ, không tự cho là VND', () => {
+  const { visionItems } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+  const cur = (currency) => visionItems({ status: 'SUCCESS', rows: [{ column_header: 'A', unit: 'PER_SHIPMENT', weight_from: 1, weight_to: 1, base_rate: 12, currency }] }, 'V', 'V', 'IMAGE_BBOX').items[0].currency;
+  assert.deepEqual(['US$', 'usd', 'C$', 'A$', '€', '£', 'vnđ', '₫', 'USD'].map(cur), ['USD', 'USD', 'CAD', 'AUD', 'EUR', 'GBP', 'VND', 'VND', 'USD']);
+  assert.equal(cur('$'), 'UNKNOWN');
+  assert.equal(cur('XYZ$'), 'UNKNOWN');
+  assert.equal(cur(undefined), 'VND');
+});

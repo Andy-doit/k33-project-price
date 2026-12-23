@@ -186,3 +186,18 @@ export function uncertainAmountReason(
   if (confusing.length > 0) return `câu còn số khác dễ nhầm (${confusing.slice(0, 4).join(', ')})`;
   return null;
 }
+
+/**
+ * Mã tiền AI ghi (từ ảnh, từ bảng): "US$", "usd", "€", "vnđ" → mã 3 chữ. Trống thì giữ VND như trước.
+ * "$" hay mã lạ không biết của nước nào thì trả UNKNOWN để hỏi, không tự cho là VND.
+ */
+export function normalizeCurrencyCode(raw: string | null | undefined): string {
+  const t = String(raw ?? '').normalize('NFC').trim().toLowerCase();
+  if (!t) return 'VND';
+  if (['vnd', 'vnđ', 'đ', 'đồng', 'dong', '₫'].includes(t)) return 'VND';
+  if (t === 'nzd' || t === 'nz$') return 'NZD';
+  const mapped = CURRENCY_BY_TOKEN[t];
+  if (mapped && mapped !== '$') return mapped;
+  if (/^(?:usd|gbp|eur|cad|aud|nzd|vnd)$/.test(t)) return t.toUpperCase();
+  return 'UNKNOWN';
+}

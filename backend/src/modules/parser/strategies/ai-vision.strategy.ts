@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { normalizeCurrencyCode } from '../money-text';
 import { AiGatewayService, VisionExtractionResult } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { detectRegion } from './excel/cells';
 import type { StandardParsedItem } from '../parser.dispatcher';
@@ -112,7 +113,7 @@ export function visionItems(
         weightTo: row.to,
         weightStep: row.unit === 'PER_STEP' ? row.step : undefined,
         rateUnit: row.unit,
-        currency: row.source.currency || 'VND',
+        currency: normalizeCurrencyCode(row.source.currency),
         baseRate: row.price,
         fuelStatus: row.source.fuel_status || 'UNKNOWN',
         vatStatus,
