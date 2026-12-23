@@ -1,6 +1,13 @@
 # STATE
 
-## MỚI NHẤT — 23/12/2026 22:30 (đọc mục này trước rồi làm tiếp)
+## MỚI NHẤT — 24/12/2026 sáng (chạy đêm 23–24/12, đọc mục này trước rồi làm tiếp)
+- Nhánh `overnight/2026-12-24` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` 66f93cf. Chưa merge vào main. Báo cáo: `overnight/REPORT_0730.md`.
+- Đã sửa F72–F107 (mỗi lỗi một commit, test đỏ trước). Nặng nhất: đọc số kiểu Việt (F90–F97), "$" phụ phí (F99), tên người duyệt PPXD bịa / thay nhầm quy tắc / PPXD > 100% (F100–F102), nhãn PPXD cạnh giá đã cộng (F104), created_at lưu chữ "CURRENT_TIMESTAMP" (F107).
+- Còn hoãn D1–D15 (FINDINGS.md); cần chủ dự án quyết N1–N7 (NOTES_FOR_OWNER.md) và D5/D6/D8/D9/D12–D15.
+- Kiểm cuối: xem REPORT_0730 §1. Dữ liệu thử `data/n1224` (snapshot `data/n1224-snap`); 3 tài khoản admin/ops/sale (mật khẩu trong `data/n1224/demo-logins.txt`, chỉ máy này).
+- Việc làm tiếp đề xuất: (1) chủ dự án duyệt nhánh rồi gộp vào main; (2) D15 + D13 trong đợt chuẩn bị DB chạy thật (migration giờ tạo, mã giờ VN); (3) N1 (2 lớp gốc/all-in) khi đã chốt người sửa.
+
+## Trước đó — 23/12/2026 22:30
 - 23/12 tối: đã gộp `fix/evening-1223` và `ci/setup` (CI + deploy) vào `main`, push `main`. Làm tiếp từ `main`.
 - CI chạy trên GitHub không có `tn/`: test cần file thật tự bỏ qua (test/support/real-files.js, `needsRealFiles`). Test mới dùng file thật phải gắn `needsRealFiles`.
 - Deploy chỉ chạy khi môi trường production trên GitHub có `DEPLOY_ENABLED=true` + secrets (docs/CICD.md); chưa cấu hình thì tự bỏ qua.
