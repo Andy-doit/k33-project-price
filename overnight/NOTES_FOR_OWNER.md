@@ -28,3 +28,9 @@
 
 ## Vòng 9 (23/12 sáng, file thật)
 - Cần anh/chị quyết: bảng đã duyệt mà PPXD/VAT còn "Chưa rõ", khi đại lý trả lời thì hiện phải "Tạo bản chỉnh sửa" rồi duyệt lại (có người duyệt lần 2). Có muốn cho sửa thẳng câu PPXD/VAT trên bảng đang dùng (như câu làm tròn) không? Em chưa mở vì sửa thẳng là đổi giá đang báo mà không duyệt lại.
+
+## Đã chốt 23/12 tối
+- File trùng mã băm: cùng đại lý → gộp như hiện nay (chỉ thêm cảnh báo khi chọn đại lý khác).
+- Key AI: chỉ ADMIN thấy; Sales không cần.
+- Sửa thẳng VAT/PPXD trên bảng đang dùng: được, theo 2 lớp (dữ liệu gốc giữ nguyên + bảng all-in áp quyết định). Chờ chốt ai được sửa. Chi tiết ở STATE.md.
+- Đã sửa thêm: thu hồi link 2 lần (F69), giới hạn API so giá (F70), mã tiền AI từ ảnh (F71). F6 vẫn không tái hiện.

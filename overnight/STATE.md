@@ -1,4 +1,39 @@
 # STATE
+
+## MỚI NHẤT — 23/12/2026 22:30 (đọc mục này trước rồi làm tiếp)
+- Nhánh `fix/evening-1223` (tạo từ main e819f29), đã push lên origin; CHƯA gộp vào main.
+- Nhánh `ci/setup` (CI/CD, 2 commit) vẫn chỉ ở máy, chưa push: chờ chủ dự án đồng ý.
+- Đã sửa tối 23/12: F57, F59–F71 (xem FINDINGS.md). Nặng nhất:
+  - F59/F61/F67: không tự chốt mức VAT khi file không ghi rõ (câu hai nhánh, câu không có %, AI tự điền 8%).
+  - F68: câu PPXD/VAT chỉ cho một khoảng cân không áp cho cả sheet (cả có và không có AI).
+  - F63: ô phí "C$"/"$" đứng riêng được báo là ô chưa đọc.
+  - F70: API so giá chặn cân/kích thước/tên vùng quá lớn. F71: chuẩn hoá mã tiền AI đọc từ ảnh.
+- Kiểm cuối: BE 208/12/109/112 + golden pass; reader-check 19 file 40.549 giá khớp; FE tsc sạch, vitest 39/151, build OK; UI (localhost) console/network sạch.
+- F6 (proxy ECONNRESET) vẫn không tái hiện (thêm 60 lần canh mốc 5 s + 3 lần ngay sau khởi động lại).
+
+### Chủ dự án đã chốt (23/12 tối)
+1. Nạp lại đúng một file = cùng đại lý → gộp vào phiếu cũ như hiện nay là đúng. Việc nhỏ đề xuất: báo một dòng khi người nạp lỡ chọn đại lý khác.
+2. Sales không cần biết key AI → `GET /api/v1/system/ai-config` chỉ trả maskedKey/keyHint cho ADMIN; vai khác chỉ biết AI bật/tắt.
+3. Cho sửa thẳng VAT/PPXD trên bảng đang dùng, theo hướng 2 lớp (đang chờ chốt chi tiết: ai được sửa — đề xuất OPS + ADMIN):
+   - Lớp dữ liệu gốc: giá/VAT/PPXD đúng như file, không ai sửa.
+   - Lớp bảng all-in: quyết định theo sheet (VAT %, PPXD, người, giờ, lý do) áp lên lớp gốc khi tính giá.
+   - Trước khi lưu hiện giá all-in trước/sau vài mức cân; phiếu đã gửi khách giữ ảnh chụp cũ.
+   - Hiện trạng code: trả lời SET_VAT/SET_FUEL ghi đè thẳng candidateItem.vatStatus/vatRatePercent (clarification-answer.ts ~dòng 546), giá trị cũ chỉ còn trong candidateEditLog.
+   - Ước lượng: nửa ngày–1 ngày (lưu quyết định theo sheet, pricing engine đọc lớp quyết định, màn bảng đang dùng).
+
+### Việc làm tiếp (theo thứ tự)
+1. Mục 2: ẩn key AI với vai không phải ADMIN (+ test).
+2. Mục 1: dòng cảnh báo khi chọn đại lý khác cho file trùng.
+3. Mục 3: thiết kế + làm 2 lớp gốc/all-in sau khi chủ dự án chốt người được sửa.
+4. Nhỏ: thông báo lỗi giới hạn ở API so giá đang là tiếng Anh ("weight_kg must not be greater than 100000") → đổi tiếng Việt.
+5. Lô Excel đã đọc bằng AI trước F59/F61/F67 chưa đọc lại (đọc lại cần gửi file lên AI lần nữa → hỏi trước).
+6. Còn để lại: CSV lớn chậm; lịch sử chạy AI nằm ngoài thư mục dữ liệu.
+
+### Cách chạy lại kiểm tra
+- Worktree: D:/work/freelance/k33/mvp-v1-overnight. BE: `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`, `npm test`, `npm run reader:check -- "D:/work/freelance/k33/mvp-v1/tn"`. FE: tsc + `npx vitest run`.
+- Dữ liệu thử: data/eve-ai (không AI, `PORT=3014 node scripts/demo.js --dir=eve-ai`); FE build cần `BACKEND_URL=http://127.0.0.1:3014` lúc build (đường proxy đóng cứng khi build).
+
+## Trước đó (lịch sử)
 - Vòng: 7 xong (A PASS qua đường đọc lại, B PASS) → rà nốt + viết báo cáo
 - Giờ: 04:24
 - Findings: 31 (sửa 29, không cần sửa 1, hoãn 1)
