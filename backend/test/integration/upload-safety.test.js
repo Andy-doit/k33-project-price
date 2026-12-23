@@ -1701,3 +1701,27 @@ test('F65: câu VAT "chưa gồm nhưng không chốt mức" chỉ ra ô có câ
   assert.match(vat.question_vi, /không chốt một mức/);
   assert.match(vat.context_vi, /Câu VAT trong file: Ô A3 · Sheet TEST\./);
 });
+
+test('F67: AI đưa mức VAT mà câu trích không ghi số đó thì không được điền, vẫn hỏi lúc duyệt', async () => {
+  const { quoteStatesPercent } = require('../../src/modules/parser/verify-ai-quote');
+  assert.equal(quoteStatesPercent('Giá chưa bao gồm 8% VAT', 8), true);
+  assert.equal(quoteStatesPercent('chưa bao gồm VAT nếu lấy.', 8), false);
+  assert.equal(quoteStatesPercent('chưa bao gồm VAT nếu lấy, hoặc các Fwd lấy VAT 0%', 0), false);
+  assert.equal(quoteStatesPercent('chưa gồm VAT 10%', 8), false);
+
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const file = walk(path.resolve(root, '../tn')).find((p) => path.basename(p).startsWith('HCM-FWD-KANGO'));
+  if (!file) return;
+  const quote = 'chưa bao gồm VAT nếu lấy';
+  const gateway = {
+    isConfigured: () => true,
+    analyzeExcelSheets: async () => ({ status: 'SUCCESS', insights: [{ sheet_name: 'EPACKET RATES', sheet_role: 'RATE_TABLE', carrier_detected: 'UNKNOWN',
+      fuel_status: 'UNKNOWN', fuel_quote: null, vat_status: 'EXCL', vat_percent: 8, vat_quote: quote, extracted_rules: [] }] }),
+    generateCrossSheetAuditQuestions: async () => [],
+  };
+  const out = await new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway)
+    .parseFileWithMetadata(fs.readFileSync(file), path.basename(file), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'KANGO', 'KANGO');
+  const epacket = out.items.filter((i) => i.sourceSheetOrPage === 'EPACKET RATES');
+  assert(epacket.length > 0);
+  assert(epacket.every((i) => i.vatStatus === 'EXCL' && i.vatRatePercent == null), 'mức % file không ghi thì để trống cho câu hỏi VAT');
+});

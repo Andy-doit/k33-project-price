@@ -1,6 +1,6 @@
 import { findUnreadObjects } from '@modules/intake/source-workbook';
 import { dropAmountsFromGuidance } from './guidance-guard';
-import { verifyAiQuote } from './verify-ai-quote';
+import { quoteStatesPercent, verifyAiQuote } from './verify-ai-quote';
 import { visionMimeType } from './vision-mime';
 import { Injectable, BadRequestException, Inject, Optional } from '@nestjs/common';
 import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
@@ -304,7 +304,8 @@ export class ParserDispatcher {
               confidence = 'INFERRED_AI';
               vatSource = `AI đối chiếu sheet ${matchedIns.sheet_name}`;
             }
-            if ((vatRatePercent === null || vatRatePercent === undefined) && matchedIns.vat_percent != null) {
+            // Mức % chỉ lấy khi câu trích ghi đúng số đó, không để AI tự điền mức file không chốt
+            if ((vatRatePercent === null || vatRatePercent === undefined) && matchedIns.vat_percent != null && quoteStatesPercent(matchedIns.vat_quote, matchedIns.vat_percent)) {
               vatRatePercent = matchedIns.vat_percent;
             }
             aiNoteBits.push(`VAT: ${vatStatus}${vatRatePercent != null ? ` ${vatRatePercent}%` : ''}`);
@@ -346,7 +347,8 @@ export class ParserDispatcher {
           if (
             (vatRatePercent === null || vatRatePercent === undefined) &&
             globalPolicyInsight.vat_percent !== null &&
-            globalPolicyInsight.vat_percent !== undefined
+            globalPolicyInsight.vat_percent !== undefined &&
+            quoteStatesPercent(globalPolicyInsight.vat_quote, globalPolicyInsight.vat_percent)
           ) {
             vatRatePercent = globalPolicyInsight.vat_percent;
           }

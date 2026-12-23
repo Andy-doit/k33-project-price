@@ -19,3 +19,17 @@ export function verifyAiQuote(
   if (parts.length === 0 || !parts.every((p) => sheet.includes(p))) return false;
   return requiredPattern.test(cleaned);
 }
+
+/**
+ * Mức % AI đưa ra chỉ được dùng khi câu trích (đã đối chiếu có thật) ghi đúng số đó kèm "%",
+ * và câu không chia nhánh kiểu "chưa gồm VAT nếu lấy, hoặc … 0%" (mức tùy bên mua).
+ */
+export function quoteStatesPercent(quote: string | null | undefined, percent: number | null | undefined): boolean {
+  if (percent === null || percent === undefined || !Number.isFinite(percent)) return false;
+  const text = (quote || '').normalize('NFC');
+  if (/nếu\s*lấ[yt]/iu.test(text) && /(?<![\p{L}])hoặc(?![\p{L}])/iu.test(text)) return false;
+  for (const m of text.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g)) {
+    if (parseFloat(m[1].replace(',', '.')) === percent) return true;
+  }
+  return false;
+}
