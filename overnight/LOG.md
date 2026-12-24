@@ -298,3 +298,4 @@
 - 22:56 — Vòng 12 (tiếp): quét ô số dạng khoa học trên 18 file thật → R34 (chỉ 2 ô, dưới ngưỡng giá; thử sửa rồi hoàn lại). D25 + N15: số dưới ngưỡng ở cột giá bị bỏ không báo — cần chủ dự án quyết.
 - 23:01 — Vòng 12 (tiếp): rà so sánh/tính giá (be-audit + be-logistics): tải phụ phí ở chế độ xem trước chỉ vài trăm dòng (không nặng); F139 sửa (miễn phụ phí của file khác cùng đại lý bị áp). BE 240/12/125/126 + golden (betest-n25-f139.txt).
 - 23:11 — Vòng 13: nạp đồng thời 23 file = kết quả nạp lần lượt (0 khác), idempotency F14 đạt. Rà FE ô số món → R35 false-positive (trình duyệt chặn "2.5"), hoàn lại bản sửa thử.
+- 23:13 — Vòng 13 (tiếp): R36 so sánh xem trước trên bảng lớn nhất ≤0,6 s, gate "chưa duyệt chưa gửi khách" đạt; R37 BE-6 duyệt/kích hoạt có điều kiện; R38 Lighthouse 100/100/100, LCP 845 ms, CLS 0.
