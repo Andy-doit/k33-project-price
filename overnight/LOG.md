@@ -350,3 +350,8 @@
 - Dò đường ảnh AI: 2 bảng cùng tên cột, cùng nước bị chung mã → F149 sửa dcc0fad. Lighthouse 5 màn: 100 (R55). BE-9 lưu phiếu: NIT chấp nhận (R56).
 - BE đầy đủ: 242/12/128/130 pass, 0 ✖, golden đạt (betest-f149.txt). Build đạt.
 - Vòng AI: F22 1.617/1.617 giống bộ đọc không AI; F03 34/34 khớp ảnh. AI tắt ngay sau đó. Idempotency F03 đạt. Chi tiết UPLOAD_RESULTS vòng 22.
+
+## 02:41 — vòng 23
+- Kiểm sâu BE-6 các thao tác ghi trên bảng: "Đọc lại file" ghi đè bảng vừa duyệt/áp dụng/từ chối → F150 (BLOCKER) sửa 5ed8141; duyệt phụ phí kiểm ngoài transaction (cửa sổ mili-giây) → D28 hoãn; các chỗ khác đạt (R57).
+- BE đầy đủ: 242/12/129/130 pass, 0 ✖, golden đạt (betest-f150.txt). Build đạt. API thật: race Từ chối/Đọc lại → 409, bảng giữ nguyên.
+- Nạp lại toàn bộ: 0 khác vòng 21; đọc lại F06, F21: 0 khác. Idempotency F14 đạt.

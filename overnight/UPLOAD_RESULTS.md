@@ -303,3 +303,9 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 
 - Tổng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); so vòng 21 chỉ F03/F22 khác (do có AI); 0 lệch giá/0 thiếu ô; mồ côi 0/0.
 - Idempotency F03 (AI đã tắt), gửi đúng đuôi .jpg: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không gọi AI, DB giữ 25/25/40.583. Script cũ gửi ảnh với tên "dup.xlsx" → FAILED "File Excel bị hỏng hoặc không phải Excel…", không lưu gì (đúng: sai đuôi thì từ chối).
+
+## Đêm 24→25/12 — vòng 23 (code sau F150)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 21 (vòng không AI gần nhất): 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- "Đọc lại file" trên file thật sau F150: F06 SUCCESS (46 giây), F21 SUCCESS (12 giây); verify sau đọc lại: 0/25 dòng khác.
+- Idempotency F14: 2 lần cùng lúc → dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
+- F150 ở API thật (file TEST 10.000 giá): bấm Từ chối trong lúc đang đọc lại → đọc lại trả 409, bảng REJECTED, 10.000 dòng giữ nguyên.
