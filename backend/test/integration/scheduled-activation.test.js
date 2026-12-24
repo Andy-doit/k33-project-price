@@ -184,3 +184,30 @@ test('F87: lúc áp dụng chọn giữ bảng cũ thì không đụng tới b�
   assert.equal((await service.activateBatch('F87-KF', 'Ops', 'KEEP_OLD')).status, 'ACTIVE');
   assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F87-KF' } })).effectiveTo, null);
 });
+
+test('F110: hai bảng cùng dịch vụ hẹn CÙNG một ngày: bảng hẹn sau thay bảng hẹn trước, tới ngày chỉ một bảng dùng', async () => {
+  await receipt('R-F110-A', 'P110');
+  await receipt('R-F110-B', 'P110');
+  await batch('F110-A', 'R-F110-A', { batchStatus: 'APPROVED', effectiveFrom: '2099-07-01' });
+  await batch('F110-B', 'R-F110-B', { batchStatus: 'APPROVED', effectiveFrom: '2099-07-01' });
+  assert.equal((await service.activateBatch('F110-A', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  const b = await service.activateBatch('F110-B', 'Ops', 'REPLACE_ALL');
+  assert.equal(b.status, 'SCHEDULED');
+  assert.match(b.handoff_message, /cùng ngày/);
+  const a = await prisma.candidateBatch.findUnique({ where: { id: 'F110-A' } });
+  assert.equal(a.batchStatus, 'SUPERSEDED');
+  assert.equal(a.supersededByBatchId, 'F110-B');
+  const done = await service.activateDueScheduled(new Date('2099-07-01T03:00:00Z'));
+  assert.deepEqual(done.map((d) => d.batch_id).filter((id) => id.startsWith('F110')), ['F110-B']);
+  assert.equal(await statusOf('F110-A'), 'SUPERSEDED');
+});
+
+test('F110: hẹn cùng ngày nhưng chọn giữ bảng cũ thì không đụng bảng đã hẹn', async () => {
+  await receipt('R-F110-KA', 'P111');
+  await receipt('R-F110-KB', 'P111');
+  await batch('F110-KA', 'R-F110-KA', { batchStatus: 'APPROVED', effectiveFrom: '2099-08-01' });
+  await batch('F110-KB', 'R-F110-KB', { batchStatus: 'APPROVED', effectiveFrom: '2099-08-01' });
+  await service.activateBatch('F110-KA', 'Ops', 'REPLACE_ALL');
+  await service.activateBatch('F110-KB', 'Ops', 'KEEP_OLD');
+  assert.equal(await statusOf('F110-KA'), 'SCHEDULED');
+});

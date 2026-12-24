@@ -787,6 +787,17 @@ export class CandidateService {
         scheduledCutoverCount += res.count;
       }
 
+      // Bảng cùng dịch vụ đã hẹn đúng ngày này: chưa dùng ngày nào, bảng hẹn sau thay luôn (không thì tới ngày hai bảng cùng dùng)
+      const sameDayScheduled = scheduledInScope.filter((b) => b.effectiveFrom === effectiveFrom).map((b) => b.id);
+      let sameDayReplacedCount = 0;
+      if (sameDayScheduled.length > 0) {
+        const res = await tx.candidateBatch.updateMany({
+          where: { id: { in: sameDayScheduled }, batchStatus: 'SCHEDULED' },
+          data: { batchStatus: 'SUPERSEDED', supersededByBatchId: id },
+        });
+        sameDayReplacedCount = res.count;
+      }
+
       if (replacedIds.length > 0) {
         if (isScheduledFuture) {
           // Gắn hết hạn đúng ngày trước ngày hiệu lực: tới ngày, activateDueScheduled dựa vào dấu này để biết bảng nào bị thay
@@ -854,6 +865,9 @@ export class CandidateService {
         extraMsg = ` Ngày hiệu lực ở tương lai nên chưa dùng hôm nay; ${scheduledCutoverCount} bảng cũ được gắn ngày kết thúc trước ngày đó.`;
       } else if (supersededCount > 0) {
         extraMsg = ` Đã thay ${supersededCount} bảng cũ của ${batch.receipt.partnerName} (chuyển sang ${batchStatusLabel('SUPERSEDED')}).`;
+      }
+      if (sameDayReplacedCount > 0) {
+        extraMsg += ` ${sameDayReplacedCount} bảng cùng dịch vụ đã hẹn dùng cùng ngày được thay bằng bảng này.`;
       }
       if (cutoff && effectiveTo === cutoff && nextStart) {
         const vi = (iso: string) => iso.split('-').reverse().join('/');

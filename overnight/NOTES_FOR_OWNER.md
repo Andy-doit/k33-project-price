@@ -76,9 +76,17 @@
 
 ### N8. Giờ tạo bản ghi và mã bảng trước khi chạy thật (F107, D13, D15)
 - Đêm nay sửa (F107): phiếu nhận, bản lưu file và bảng giá mới ghi giờ tạo thật; trước đó lưu chữ "CURRENT_TIMESTAMP" nên danh sách bảng và thông báo chờ duyệt sắp ngẫu nhiên.
-- Chưa sửa: dòng giá, phụ phí, bảng vùng vẫn lưu chữ đó (không chỗ nào sắp theo giờ); dữ liệu đã nạp trước F107 cũng vậy. Mã bảng "BAT-…" ghi giờ UTC (lệch 7 tiếng so với mã phiếu "QT-…").
+- Đêm 24→25/12 (F108): dòng giá, phụ phí, bảng vùng nạp mới cũng ghi giờ thật. Còn lại: dữ liệu đã nạp trước F107/F108 vẫn lưu chữ đó. Mã bảng "BAT-…" ghi giờ UTC (lệch 7 tiếng so với mã phiếu "QT-…").
 - Đề xuất: làm một lần trong đợt chuẩn bị DB chạy thật: migration đổi mặc định sang giờ máy chủ, lấp giờ cũ từ ngày nhận file, mã mới dùng giờ VN. Chi phí ~2 giờ + chạy lại golden. Không cần quyết gì về nghiệp vụ, chỉ cần chọn thời điểm.
 
 ### N9. Bảng nước → vùng ở màn Phiên bản & vùng giá (D14)
 - Bảng không có cột đại lý/file: hai file cùng đại lý hiện dòng giống hệt; vùng của các đại lý khác nhau cho cùng một nước đứng cạnh nhau mà không biết của ai.
 - Lựa chọn: (a) thêm cột đại lý; (b) thêm ô lọc theo đại lý, mặc định chỉ hiện bảng đang dùng. Em đề xuất (b).
+
+## Đêm 24→25/12/2026
+
+### N10. Hai bảng cùng dịch vụ hẹn dùng cùng một ngày (F110)
+- Trước: hai bảng được hẹn cùng ngày thì tới ngày cả hai cùng được dùng để báo giá (không bảng nào bị thay).
+- Lựa chọn: (a) bảng hẹn sau thay bảng hẹn trước ngay lúc hẹn (giống "file mới thay file cũ" ở bảng đang dùng); (b) từ chối hẹn, bắt Ops đổi ngày (nhưng app chưa có nút huỷ hẹn nên Ops dễ bị kẹt); (c) giữ cả hai.
+- Đêm nay em làm (a), chỉ khi người duyệt chọn thay bảng cũ; chọn "giữ bảng cũ" thì vẫn để cả hai như trước. Thông báo ghi rõ "N bảng cùng dịch vụ đã hẹn dùng cùng ngày được thay bằng bảng này".
+- Muốn đổi sang (b): thay đoạn "sameDayScheduled" trong candidate.service.ts activateBatch bằng ConflictException; ~15 phút. Nên đi cùng nút "huỷ hẹn" (N4).
