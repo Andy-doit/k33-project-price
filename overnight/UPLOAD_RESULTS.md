@@ -272,3 +272,7 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 | F03 (AI#2) | "Cho AI đọc lại" ảnh đã lưu ở trạng thái chờ AI (đường chưa thử ở vòng 1) | pass — AI_VISION, aiStatus SUCCESS; 37 giây; 1 lượt gọi | 34/34 giá so từng ô với ảnh (5+5 dòng ≤20 kg, 9+9 dòng từ 21 kg, 6 dòng pallet; ô pallet 1001+ trống và vùng "không áp dụng" không sinh dòng). Ngày hiệu lực đúng ảnh (tự chốt từ file), /6000, theo kg, VND. VAT "không bao gồm" chưa ghi % → câu bắt buộc; PPXD không nhắc → câu bắt buộc; 3 phụ phí vùng xa giữ dạng ghi chú NEED_REVIEW. Giống vòng 1 |
 - Tổng sau vòng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); bộ nhớ đệm AI 14 lượt (13 + 1), khớp số lượt vòng 1.
 - Idempotency F22 (khi AI đã tắt): gửi lại → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không sinh phiếu/giá mới, không gọi AI.
+
+## Đêm 24→25/12 — vòng 18 (code sau F145)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 16: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
+- Idempotency F11: gửi lại → dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
