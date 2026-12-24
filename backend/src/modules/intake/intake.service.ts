@@ -297,6 +297,12 @@ export class IntakeService {
     // Nhà cung cấp mới: tên người dùng nhập được chuẩn hóa thành mã riêng
     const requested = partnerIdParam && partnerIdParam !== 'AUTO' ? partnerIdParam.trim() : '';
     const requestedCode = toPartnerCode(requested);
+    // Tên gõ tay không ra được mã (toàn chữ Hán, ký hiệu...): hỏi lại, không đoán nhà cung cấp từ tên file
+    if (requested && !requestedCode) {
+      throw new BadRequestException(
+        `Tên nhà cung cấp "${requested}" cần có ít nhất một chữ cái hoặc chữ số (A–Z, 0–9) để tạo mã. Hãy thêm tên viết bằng chữ Latin, ví dụ tên giao dịch tiếng Anh.`,
+      );
+    }
     let detectedPid = requestedCode || 'GENERIC';
     let detectedPname = partnerCatalog[detectedPid] || requested || 'ĐỐI TÁC VẬN CHUYỂN';
 

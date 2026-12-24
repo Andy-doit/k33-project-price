@@ -387,6 +387,15 @@ test('đại lý không nhận ra thì bị hỏi lại; "VIETNAM" không bị n
   assert.equal(receipt.partnerName, 'Đại Phát Express');
   assert(created.batchId);
 });
+test('F144: tên nhà cung cấp gõ tay không có chữ Latin/số thì hỏi lại, không đoán từ tên file', async () => {
+  const before = await prisma.sourceReceipt.count();
+  // Tên file có "SPT" nhưng người dùng đã gõ tên nhà cung cấp khác (chữ Hán, dữ liệu TEST)
+  await assert.rejects(
+    () => intakeService().processUpload(Buffer.from('weight,rate\n3,300000\n'), 'SPT gia.csv', 'text/csv', '测试物流'),
+    (e) => e.getStatus?.() === 400 && /测试物流/.test(e.message) && /A–Z/.test(e.message),
+  );
+  assert.equal(await prisma.sourceReceipt.count(), before);
+});
 test('F79 hai tên dài chỉ giống phần đầu không bị gộp làm một nhà cung cấp', async () => {
   const first = 'Công ty TNHH Giao nhận Quốc tế Thử Nghiệm Một';
   const other = 'Công ty TNHH Giao nhận Quốc tế Thử Nghiệm Hai';
