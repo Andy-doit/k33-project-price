@@ -172,6 +172,10 @@ export function uncertainAmountReason(
     return `số đã đọc ${amount} khác số tiền trong câu (${amounts[0].raw})`;
   }
   if (!amounts[0].hasExplicitUnit) return 'số tiền không ghi đơn vị';
+  // "4.125 USD": kiểu Việt là bốn nghìn, kiểu Anh là 4,125 — ngoại tệ thì không tự chọn
+  const foreign = amounts[0].currency !== null && amounts[0].currency !== 'VND';
+  const digits = amounts[0].raw.match(/\d[\d.,]*/)?.[0] ?? '';
+  if (foreign && /^\d{1,3}[.,]\d{3}$/.test(digits)) return `số ngoại tệ ${amounts[0].raw} có thể là số lẻ hoặc số nghìn`;
   // Số thứ tự đầu câu ("THCN 1 :", "Trường Hợp 2 -") và hệ số Dim/N không phải số dễ nhầm với tiền
   const label = sourceText.match(/^\s*(?:\p{L}+\s+){1,3}(\d{1,2})\s*[:.\-)]/u)?.[1];
   let labelDropped = false;

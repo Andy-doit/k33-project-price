@@ -260,6 +260,14 @@ test('CSV kiểu số Việt Nam và vùng không rõ', () => {
   assert.deepEqual(rows.map((r) => [r.weightFrom, r.baseRate]), [[0.5, 1250000], [1, 1400000]]);
   assert(rows.every((r) => r.regionCode === 'MULTI_ZONE'));
 });
+// F120: "4.125 USD/kg" trong câu ghi chú có thể là 4,125 hoặc 4125 USD: phải để người kiểm. Số giả TEST.
+test('F120 số ngoại tệ một nhóm 3 chữ số trong câu phụ phí cần người kiểm; tiền đồng và số lẻ rõ thì không', () => {
+  assert.match(uncertainAmountReason('Phụ phí pin: 4.125 USD/kg', 4125, 'PER_KG') ?? '', /số lẻ hoặc số nghìn/);
+  assert.match(uncertainAmountReason('Phí xử lý AUD 1,250 mỗi lô', 1250, 'PER_SHIPMENT') ?? '', /số lẻ hoặc số nghìn/);
+  assert.equal(uncertainAmountReason('Phụ thu 12.500đ/kg', 12500, 'PER_KG'), null);
+  assert.equal(uncertainAmountReason('Phí 0,75 USD/kg', 0.75, 'PER_KG'), null);
+  assert.equal(uncertainAmountReason('Remote: AUD 13.5/shipment', 13.5, 'PER_SHIPMENT'), null);
+});
 // F118: CSV ghi tiền ngoại tệ không được lưu thành tiền đồng. Số giả TEST.
 test('F118 CSV đọc loại tiền ở ô và ở tiêu đề cột; "4.125 USD" mơ hồ không thành 4125', () => {
   const read = (csv) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), 'T', 'T').map((r) => [r.weightFrom, r.baseRate, r.currency]);
