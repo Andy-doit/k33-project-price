@@ -262,7 +262,7 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 ## Đêm 24→25/12 — vòng 16 (code sau F143–F144)
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 15: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
 - Idempotency F07: gửi lại → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu / 38.932 giá.
-- Kiểm sâu (file giả TEST, trước khi khôi phục): tên NCC gõ tay toàn chữ Hán → trước đây gán theo tên file "SPT…" (F144), nay 400 nói rõ; tên pha Latin + Hán gần giống NCC TEST đã có → hỏi lại như cũ.
+- Kiểm sâu (file giả TEST, trước khi khôi phục): tên NCC gõ tay toàn chữ Hán → trước đây gán theo tên file "<NCC-B>…" (F144), nay 400 nói rõ; tên pha Latin + Hán gần giống NCC TEST đã có → hỏi lại như cũ.
 
 ## Đêm 24→25/12 — vòng 17 (AI, code sau F144)
 Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ trong lúc xử lý 2 file được phép, rồi tắt ngay. Bộ nhớ đệm AI đã bị xoá khi khôi phục snapshot, nên đây là lượt gọi thật.
