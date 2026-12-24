@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
 import { readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
+import { formatSurcharge } from '@/lib/money';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
 export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | null }) {
@@ -335,7 +336,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                     </div>
                     {n.amount !== null && n.amount > 0 && (
                       <span className="font-bold text-rose-700 tabular-nums shrink-0 text-[11px]">
-                        +{n.amount.toLocaleString('vi-VN')} {n.unit === 'PER_KG' ? 'đ/kg' : n.unit === 'PERCENT' ? '%' : 'đ/lô'}
+                        +{formatSurcharge(n.amount, n.unit, n.currency)}
                       </span>
                     )}
                   </div>

@@ -250,3 +250,39 @@ test('khoảng hở 44–45 kg hết khi dòng giá theo kg làm tròn lên 1 kg
   assert.equal(gapCoveredByStep(44, 45, { rateUnit: 'PER_KG', weightStep: null }), false);
   assert.equal(gapCoveredByStep(44, 46, { rateUnit: 'PER_KG', weightStep: 1 }), false);
 });
+
+// F114: phụ phí bắt buộc ngoại tệ không được cộng như tiền đồng. Số tiền, tỷ giá là số giả (TEST).
+const mand = (o) => ({ partnerId: 'P', receiptId: 'r', serviceCode: 'SVC', ruleCategory: 'MANDATORY_FEE', ruleStatus: 'ACTIVE',
+  combinationMode: 'ADDITIVE', commodityCode: 'GO_GREEN', commodityNameVi: 'Phí TEST', targetRegion: 'ALL',
+  surchargeAmount: 15, surchargeUnit: 'PER_SHIPMENT', minSurchargeAmount: null, sourceSheetName: 'AIR X', ...o });
+const quoteWithMand = (rates, fees, options = {}) =>
+  engine.calculateQuote({ serviceCode: 'SVC', region: 'USA', weightKg: 20, requireVat: false }, rates, [], new Map(), fees, options);
+
+test('F114 phí bắt buộc USD trên bảng giá VND: có tỷ giá thì đổi ra đồng, không cộng 15 đ', () => {
+  const r = quoteWithMand([rate()], [mand({ currency: 'USD' })], { fxRates: { USD: 25000 } });
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'CHARGED');
+  assert.equal(line.amount, 375000);
+});
+
+test('F114 phí bắt buộc USD trên bảng giá VND: chưa có tỷ giá thì khoá, không đoán', () => {
+  const r = quoteWithMand([rate()], [mand({ currency: 'USD' })]);
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'UNKNOWN');
+  assert.equal(line.amount, 0);
+  assert.equal(r.isQuotable, false);
+});
+
+test('F114 phí bắt buộc USD theo kg trên bảng giá USD: cộng thẳng, giữ số lẻ', () => {
+  const r = quoteWithMand([rate({ currency: 'USD', baseRate: 100 })], [mand({ currency: 'USD', surchargeUnit: 'PER_KG', surchargeAmount: 0.15 })]);
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'CHARGED');
+  assert.equal(line.amount, 3);
+});
+
+test('F114 phí bắt buộc VND (hoặc chưa ghi loại tiền) giữ cách tính cũ', () => {
+  const r = quoteWithMand([rate()], [mand({ surchargeAmount: 50000 })]);
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'CHARGED');
+  assert.equal(line.amount, 50000);
+});

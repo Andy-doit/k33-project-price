@@ -1088,20 +1088,43 @@ export class DomainPricingEngine {
           continue;
         }
         if (mf.surchargeAmount <= 0) continue;
+        const feeCurrency = (mf.currency || 'VND').toUpperCase();
         let fee =
           mf.surchargeUnit === 'PER_KG'
-            ? Math.round(mf.surchargeAmount * chargeableWeightKg)
+            ? roundMoney(mf.surchargeAmount * chargeableWeightKg, feeCurrency)
             : mf.surchargeAmount;
         if (mf.minSurchargeAmount && mf.minSurchargeAmount > 0 && fee < mf.minSurchargeAmount) {
           fee = mf.minSurchargeAmount;
         }
-        addFixedVndFee(
-          `MANDATORY_${mf.commodityCode}`,
-          mf.commodityNameVi,
-          fee,
+        const mandCode = `MANDATORY_${mf.commodityCode}`;
+        const mandNotes =
           mf.notes ||
-            `Phụ phí bắt buộc từ sheet ${mf.sourceSheetName || ''} (Dòng ${mf.sourceRowIndex || '—'})`,
+          `Phụ phí bắt buộc từ sheet ${mf.sourceSheetName || ''} (Dòng ${mf.sourceRowIndex || '—'})`;
+        if (feeCurrency === 'VND') {
+          addFixedVndFee(mandCode, mf.commodityNameVi, fee, mandNotes);
+          continue;
+        }
+        // Phí niêm yết bằng ngoại tệ: cùng loại tiền với đơn giá thì cộng thẳng, khác thì quy đổi qua tỷ giá đã duyệt; không có tỷ giá thì khoá.
+        if (feeCurrency === rateCurrency) {
+          currentTotal = roundMoney(currentTotal + fee, rateCurrency);
+          breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: fee, status: 'CHARGED',
+            notes: `${mandNotes} (${formatMoney(fee, feeCurrency)})` });
+          continue;
+        }
+        const feeFxToVnd = options?.fxRates?.[feeCurrency];
+        const rateFxToVnd = rateCurrency === 'VND' ? 1 : options?.fxRates?.[rateCurrency];
+        if (feeFxToVnd && feeFxToVnd > 0 && rateFxToVnd && rateFxToVnd > 0) {
+          const converted = roundMoney((fee * feeFxToVnd) / rateFxToVnd, rateCurrency);
+          currentTotal = roundMoney(currentTotal + converted, rateCurrency);
+          breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: converted, status: 'CHARGED',
+            notes: `${mandNotes} · Quy đổi ${formatMoney(fee, feeCurrency)} × ${feeFxToVnd.toLocaleString('vi-VN')} = ${formatMoney(converted, rateCurrency)}` });
+          continue;
+        }
+        setLockReason(
+          `Phụ phí bắt buộc "${mf.commodityNameVi}" niêm yết bằng ${feeCurrency} (${formatMoney(fee, feeCurrency)}) — chưa có tỷ giá quy đổi sang ${rateCurrency}.`,
         );
+        breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: 0, status: 'UNKNOWN',
+          notes: `Chưa có tỷ giá FX cho ${formatMoney(fee, feeCurrency)}` });
       }
     }
 

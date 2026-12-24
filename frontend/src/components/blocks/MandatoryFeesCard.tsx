@@ -3,6 +3,7 @@
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useActiveMandatoryFees } from '@/hooks/usePricingQueries';
+import { formatSurcharge } from '@/lib/money';
 
 export function MandatoryFeesCard() {
   const { data: fees = [], isLoading } = useActiveMandatoryFees(true);
@@ -37,8 +38,7 @@ export function MandatoryFeesCard() {
             <div className="font-semibold text-slate-800">{fee.commodity_name_vi || fee.commodity_code}</div>
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-bold text-rose-700 tabular-nums">
-                +{fee.surcharge_amount.toLocaleString('vi-VN')}{' '}
-                {fee.surcharge_unit === 'PER_KG' ? 'đ/kg' : 'đ/lô'}
+                +{formatSurcharge(fee.surcharge_amount, fee.surcharge_unit, fee.currency)}
               </span>
               <span className="text-slate-500">
                 {fee.partner_id} · Dòng {fee.source_row_index ?? '—'}

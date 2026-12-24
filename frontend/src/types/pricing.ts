@@ -244,6 +244,7 @@ export interface ActiveMandatoryFeeItem {
   target_region: string;
   surcharge_amount: number;
   surcharge_unit: string;
+  currency?: string;
   source_sheet_name: string | null;
   source_row_index: number | null;
   notes: string | null;
@@ -387,6 +388,7 @@ export interface ExcelNoteItem {
   title: string;
   amount: number | null;
   unit: string;
+  currency?: string;
   target_region?: string;
   source_sheet_name?: string | null;
   source_sheet?: string | null;

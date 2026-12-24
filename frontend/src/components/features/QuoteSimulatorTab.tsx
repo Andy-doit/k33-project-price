@@ -1,6 +1,6 @@
 'use client';
 
-import { parseMoney } from '@/lib/money';
+import { parseMoney, formatSurcharge } from '@/lib/money';
 import { parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
@@ -802,7 +802,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                       </div>
                       {n.amount !== null && n.amount > 0 && (
                         <span className="font-bold text-rose-700 tabular-nums shrink-0 text-[11px]">
-                          +{n.amount.toLocaleString('vi-VN')} {n.unit === 'PER_KG' ? 'đ/kg' : n.unit === 'PERCENT' ? '%' : 'đ/lô'}
+                          +{formatSurcharge(n.amount, n.unit, n.currency)}
                         </span>
                       )}
                     </div>

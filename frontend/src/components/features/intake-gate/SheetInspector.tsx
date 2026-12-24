@@ -1,6 +1,7 @@
 import { Sparkles, ChevronUp, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { IntakeGateModel } from './useIntakeGate';
+import { formatSurcharge } from '@/lib/money';
 
 export function SheetInspector({ model }: { model: IntakeGateModel }) {
   const {
@@ -225,7 +226,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                                   <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 tabular-nums">
                                     {zipGroup.zip_count.toLocaleString('vi-VN')} mã ZIP ·{' '}
                                     {zipGroup.surcharge_amount > 0
-                                      ? `${zipGroup.surcharge_amount.toLocaleString('vi-VN')}đ`
+                                      ? formatSurcharge(zipGroup.surcharge_amount, zipGroup.surcharge_unit, zipGroup.currency)
                                       : 'Chưa gắn phí'}
                                   </span>
                                 )}

@@ -43,6 +43,8 @@ export interface ExcelNoteSummary {
   title: string;
   amount: number | null;
   unit: string;
+  /** Loại tiền của mức phí (thêm mới; ghi chú không có mức tiền thì bỏ trống). */
+  currency?: string;
   source_sheet: string | null;
   source_row: number | null;
   notes: string;
@@ -378,6 +380,7 @@ export class QuoteService {
         surchargeAmount: f.surchargeAmount,
         surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
         minSurchargeAmount: f.minSurchargeAmount ?? null,
+        currency: f.currency || 'VND',
         sourceSheetName: f.sourceSheetName || undefined,
         sourceRowIndex: f.sourceRowIndex || undefined,
         notes: f.notes || undefined,
@@ -460,6 +463,7 @@ export class QuoteService {
         title: r.commodityNameVi || r.commodityCode || 'Lưu ý',
         amount: this.isReviewedRule(r, isPreviewMode) && r.surchargeAmount > 0 ? r.surchargeAmount : null,
         unit: r.surchargeUnit,
+        currency: r.currency || 'VND',
         source_sheet: r.sourceSheetName,
         source_row: r.sourceRowIndex,
         notes: r.notes || '',
@@ -1310,6 +1314,7 @@ export class QuoteService {
         surchargeAmount: f.surchargeAmount,
         surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
         minSurchargeAmount: f.minSurchargeAmount ?? null,
+        currency: f.currency || 'VND',
         sourceSheetName: f.sourceSheetName || undefined,
         sourceRowIndex: f.sourceRowIndex || undefined,
         notes: f.notes || undefined,
@@ -1691,6 +1696,7 @@ export class QuoteService {
         surchargeAmount: f.surchargeAmount,
         surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
         minSurchargeAmount: f.minSurchargeAmount ?? null,
+        currency: f.currency || 'VND',
         sourceSheetName: f.sourceSheetName || undefined,
         sourceRowIndex: f.sourceRowIndex || undefined,
         notes: f.notes || undefined,
@@ -1724,6 +1730,7 @@ export class QuoteService {
         title: n.commodityNameVi || n.commodityCode || 'Lưu ý',
         amount: n.ruleStatus === 'ACTIVE' && n.surchargeAmount > 0 ? n.surchargeAmount : null,
         unit: n.surchargeUnit,
+        currency: n.currency || 'VND',
         source_sheet: n.sourceSheetName,
         source_row: n.sourceRowIndex,
         notes: n.notes || '',

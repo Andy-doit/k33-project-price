@@ -107,6 +107,7 @@ export class RatesService {
       target_region: r.targetRegion,
       surcharge_amount: r.surchargeAmount,
       surcharge_unit: r.surchargeUnit,
+      currency: r.currency || 'VND',
       source_sheet_name: r.sourceSheetName,
       source_row_index: r.sourceRowIndex,
       notes: r.notes,
