@@ -327,3 +327,7 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 ## Đêm 24→25/12 — vòng 27 (code như vòng 26)
 - Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 26: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
 - Idempotency F01: 2 lần cùng lúc → cùng job, dup=true. Lần gửi kèm đại lý trong script trùng đúng đại lý của F01 nên không có gì bị bỏ qua (ign=no là đúng); DB 25/25/40.549.
+
+## Đêm 24→25/12 — vòng 28 (code sau F155, F156: chỉ đổi FE)
+- Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 27: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F02: 2 lần cùng lúc → cùng job, dup=true; lần gửi kèm đại lý trùng đại lý của F02 nên ign=no là đúng. DB 25/25/40.549.

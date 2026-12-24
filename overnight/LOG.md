@@ -373,3 +373,7 @@
 ## 03:45 — vòng 27
 - Rà: cửa nạp đồng bộ cũ (R63), tên đại lý gõ tay lạ (R64), xlsx công thức chưa có kết quả + Excel có mật khẩu + BE-20 (R65), quét mạng/console 10 màn (R66, 1 NIT), sheet ẩn trong file thật (R67), cổng gửi khách ở các đường còn lại (R68) — đều đạt.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 26. Idempotency F01 đạt.
+
+## 04:06 — vòng 28
+- Rà: nạp cùng file qua 2 đường (R69), ô tỷ giá (R70). Ô mức phí ngoại tệ "4.500" ghi 4.500 USD → F155 (e5ce664); mở rộng ra mọi ô gõ tiền: "Sửa giá" điền sẵn "4.125" rồi Lưu thành 4125, "4,125" USD thành 4125 → F156 (64ae82f, hàm chung, WARN, tiềm ẩn trên dữ liệu hiện có). Test đỏ trước; FE vitest 57/207, build OK; trình duyệt với giá/câu TEST. Cân nặng đã đúng (R71).
+- Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 27. Idempotency F02 đạt.
