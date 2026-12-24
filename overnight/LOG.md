@@ -401,3 +401,4 @@
 - R23 đo lại trên trình duyệt: đạt ngoại lệ khoảng cách của SC 2.5.8 (vùng bấm khác cách tâm ≥ 32 px).
 - R46 làm lại bằng bộ đọc ô gốc: 93% giá khớp tiêu đề cột/nhãn dòng/số vùng; phần còn lại là 3 kiểu đặt tên đã xem mẫu, chưa thấy gán sai. Vẫn để ở §4.
 - fe-a11y rà lại F159/F160: lỗi kích thước chưa gắn aria → F161 (a1889c9, NIT).
+- Idempotency cả 25 file thật một lượt: 25/25 báo trùng, DB không đổi (R78).
