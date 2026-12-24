@@ -149,3 +149,39 @@ test('F130 lỗi "file quá nặng" thành câu báo sửa file (không phải "
   assert.equal(heavyFileMessage(new Error('database is locked')), null);
   assert.equal(heavyFileMessage('chuỗi'), null);
 });
+
+test('F131 tra cứu file gốc: đọc chữ từng dòng qua worker ra đúng như đọc thẳng, luồng chính không bị chặn', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { IntakeService } = require(path.join(root, 'dist/modules/intake/intake.service'));
+  // Bộ tra cứu tìm sheet qua xl/_rels/workbook.xml.rels như file Excel thật
+  const zip = new AdmZip(workbook(6000));
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="USA" r:id="rId1"/></sheets></workbook>'));
+  zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'));
+  const file = zip.toBuffer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-f131-'));
+  const storageUri = path.join(dir, 'TEST.xlsx');
+  fs.writeFileSync(storageUri, file);
+  try {
+    const calls = [];
+    const spy = { run: (task, ...args) => { calls.push(task); return cpu.run(task, ...args); } };
+    const svc = new IntakeService(null, null, null, null, spy);
+    svc.getBatchSourceFile = async () => ({ storageUri, sourceFilename: 'TEST.xlsx' });
+    let last = Date.now();
+    let maxGap = 0;
+    const timer = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; }, 5);
+    const viaWorker = await svc.searchSource('b1', { q: '100' });
+    clearInterval(timer);
+    assert.deepEqual(calls, ['sourceSheets']);
+    const inline = await new IntakeService(null, null, null, null, INLINE_CPU);
+    inline.getBatchSourceFile = svc.getBatchSourceFile;
+    assert.deepEqual(viaWorker, await inline.searchSource('b1', { q: '100' }));
+    assert.ok(viaWorker.total > 0, 'tìm thấy dòng có "100"');
+    // Lần sau dùng bản đã đọc, không đọc lại
+    await svc.searchSource('b1', { q: '200' });
+    assert.deepEqual(calls, ['sourceSheets']);
+    assert.ok(maxGap < 100, `luồng chính bị chặn ${maxGap} ms`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

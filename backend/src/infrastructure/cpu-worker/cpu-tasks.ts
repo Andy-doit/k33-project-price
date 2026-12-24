@@ -1,5 +1,5 @@
 import { ExcelParserStrategy } from '@modules/parser/strategies/excel-parser.strategy';
-import { findUnreadObjects } from '@modules/intake/source-workbook';
+import { findUnreadObjects, readSourceSheets } from '@modules/intake/source-workbook';
 import { workbookRowRecords } from '@modules/intake/sheet-rows';
 
 /**
@@ -12,6 +12,8 @@ export const CPU_TASKS = {
     new ExcelParserStrategy().parseWorkbook(Buffer.from(file), partnerName, partnerId),
   unreadObjects: (file: Uint8Array) => findUnreadObjects(Buffer.from(file)),
   rowRecords: (file: Uint8Array, receiptId: string) => workbookRowRecords(Buffer.from(file), receiptId),
+  /** Chữ từng dòng của file gốc cho ô tra cứu: file lớn mất ~9 giây, chạy trên luồng chính thì cả máy chủ đứng */
+  sourceSheets: (file: Uint8Array) => readSourceSheets(Buffer.from(file)),
 };
 
 export type CpuTaskName = keyof typeof CPU_TASKS;

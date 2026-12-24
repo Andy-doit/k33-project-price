@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Inject } from '@nestjs/common';
 import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
 import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
-import { readSourceSheets, searchSheets, type SourceSheet } from './source-workbook';
+import { searchSheets, type SourceSheet } from './source-workbook';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelAiAnalysisOutcome, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
@@ -1760,7 +1760,7 @@ export class IntakeService {
     }
     let sheets = this.sourceCache.get(file.storageUri);
     if (!sheets) {
-      sheets = readSourceSheets(fs.readFileSync(file.storageUri));
+      sheets = await (this.cpu ?? INLINE_CPU).run('sourceSheets', fs.readFileSync(file.storageUri));
       this.sourceCache.set(file.storageUri, sheets);
       const oldest = this.sourceCache.keys().next().value;
       if (this.sourceCache.size > 3 && oldest !== undefined) this.sourceCache.delete(oldest);

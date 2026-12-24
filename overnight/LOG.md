@@ -286,3 +286,4 @@
 - 21:03 — Vòng 7 nạp lại: khớp vòng 6 (0/24 khác). Idempotency F13 + file mới gửi đồng thời (1 phiếu/1 bảng). UPLOAD_RESULTS cập nhật.
 - 21:08 — Vòng 8: R18 (link chia sẻ) đạt, R19 (cổng khách) đạt; ca biên tên sheet: F129 sửa (mã ký tự số), D22 hoãn (xlsx có tiền tố namespace). BE 234/12/121/124 + golden.
 - 21:30 — Vòng 8 nạp: 18/18 Excel = vòng 7, idempotency F09 đạt. Kiểm sâu file giả: F130 sửa (file phình to → câu báo đúng, không thử lại), R20 đạt, R21 false-positive. BE 237/12/121/124 + golden (betest-n25-f130.txt).
+- 21:42 — Vòng 9 rà: fe-a11y 10 màn đạt (R22), ô tick nhỏ chưa rõ (R23); F131 sửa (tra file gốc chặn luồng chính 9 giây → dưới 1 giây). BE 238/12/121/124 + golden (betest-n25-f131.txt).
