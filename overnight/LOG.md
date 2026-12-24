@@ -301,3 +301,4 @@
 - 23:13 — Vòng 13 (tiếp): R36 so sánh xem trước trên bảng lớn nhất ≤0,6 s, gate "chưa duyệt chưa gửi khách" đạt; R37 BE-6 duyệt/kích hoạt có điều kiện; R38 Lighthouse 100/100/100, LCP 845 ms, CLS 0.
 - 23:21 — Vòng 14: R39 kiểm chéo 2.421 phụ phí thật (đạt); F140 sửa (BE-19: biến môi trường số âm lọt qua → dừng khởi động kèm câu rõ). BE 241/12/125/126 + golden (betest-n25-f140.txt).
 - 23:31 — Vòng 14 nạp lại: 18/18 Excel = vòng 13 (0 khác), 6 ảnh nhận, idempotency F19 đạt.
+- 23:37 — Vòng 14 (tiếp): R40 đọc lại 4 file thật = kết quả cũ, không nhân đôi; luồng chính khựng tối đa ~2 giây khi đọc lại F06.
