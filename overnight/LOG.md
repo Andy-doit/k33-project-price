@@ -392,3 +392,6 @@
 
 ## 04:55 — vòng 32 (AI, vòng nạp cuối)
 - Khôi phục snapshot → 18 Excel + 5 ảnh không AI → bật AI chỉ cho F22 và F03 (mỗi file 1 lần gọi) → tắt AI. F22 1.617/1.617 giống bộ đọc không AI; F03 34/34 khớp ảnh. So vòng 22: 0 khác. Idempotency F03 đạt.
+
+## 05:03 — vòng 33
+- Rà: cổng khách tạo yêu cầu (R75). Kiểm sâu tắt máy chủ giữa lúc đọc file TEST lớn rồi nạp lại (R76) — đạt.
