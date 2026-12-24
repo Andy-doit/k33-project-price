@@ -163,7 +163,8 @@ export class DomainPricingEngine {
     const kgRates = matchingRates.some((r) => r.rateUnit !== 'PER_CBM')
       ? matchingRates.filter((r) => r.rateUnit !== 'PER_CBM')
       : matchingRates;
-    kgRates.sort((a, b) => a.weightFrom - b.weightFrom);
+    // Cùng mốc bắt đầu thì dòng hẹp hơn đứng trước: "COMBO 5KG" (5–5) trước ">5KG" (5–10,99), không tùy thứ tự đọc từ DB
+    kgRates.sort((a, b) => a.weightFrom - b.weightFrom || a.weightTo - b.weightTo);
 
     const baseRateRow = kgRates[0];
     const rateCurrency = baseRateRow?.currency || 'VND';

@@ -38,6 +38,14 @@ function calculate({ rates = [rate()], request = {}, fees = [], commodities = []
   return engine.calculateQuote({ serviceCode: 'TEST', region: 'USA', weightKg: 1,
     requireVat: false, ...request }, rates, commodities, new Map(remote.map((r, i) => [String(i), r])), fees, options);
 }
+test('F146: "COMBO 5KG" (trọn gói) và ">5KG" (theo kg) cùng mốc 5: hàng đúng 5 kg lấy giá combo, không tùy thứ tự dòng', () => {
+  const combo = rate({ weightFrom: 5, weightTo: 5, rateUnit: 'PER_SHIPMENT', baseRate: 500000, provenance: { type: 'EXCEL_CELL', fileName: 't.xlsx', sheetName: 'TEST', cellAddress: 'B10' } });
+  const perKg = rate({ weightFrom: 5, weightTo: 10.99, rateUnit: 'PER_KG', baseRate: 90000, provenance: { type: 'EXCEL_CELL', fileName: 't.xlsx', sheetName: 'TEST', cellAddress: 'B11' } });
+  for (const rates of [[combo, perKg], [perKg, combo]]) {
+    assert.equal(calculate({ rates, request: { weightKg: 5 } }).provenance.cellAddress, 'B10');
+    assert.equal(calculate({ rates, request: { weightKg: 5.2 } }).provenance.cellAddress, 'B11');
+  }
+});
 function fee(overrides = {}) {
   return { commodityCode: 'SECURITY', commodityNameVi: 'Security', targetRegion: 'ALL',
     surchargeAmount: 20000, surchargeUnit: 'PER_SHIPMENT', ...overrides };
