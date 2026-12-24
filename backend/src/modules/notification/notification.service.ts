@@ -21,6 +21,9 @@ export interface AppNotification {
 /** Số ngày báo trước khi bảng giá đang dùng hết hạn */
 export const EXPIRY_WARN_DAYS = 7;
 
+/** Số file chờ duyệt liệt kê riêng từng dòng trong chuông */
+const MAX_WAITING_LISTED = 50;
+
 const plusDays = (iso: string, days: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -140,11 +143,12 @@ export class NotificationService {
       });
     }
 
+    const waitingWhere = { batchStatus: { in: ['PENDING_REVIEW', 'AI_UNAVAILABLE'] } };
     const waiting = await this.prisma.candidateBatch.findMany({
-      where: { batchStatus: { in: ['PENDING_REVIEW', 'AI_UNAVAILABLE'] } },
+      where: waitingWhere,
       include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: MAX_WAITING_LISTED,
     });
     const openCounts = waiting.length
       ? await this.prisma.clarificationQuestion.groupBy({
@@ -177,6 +181,20 @@ export class NotificationService {
         nav: 'assistant',
         batch_id: b.id,
       });
+    }
+    // Chỉ liệt kê từng file cho 50 file mới nhất; phần còn lại nói số lượng, không bỏ lặng lẽ
+    if (waiting.length === MAX_WAITING_LISTED) {
+      const more = (await this.prisma.candidateBatch.count({ where: waitingWhere })) - waiting.length;
+      if (more > 0) {
+        out.push({
+          id: `pending-more:${more}`,
+          level: 'info',
+          title: `Còn ${more} file chờ duyệt khác`,
+          detail: 'Mở Trợ lý bảng giá để xem hết danh sách file đang chờ.',
+          nav: 'assistant',
+          batch_id: null,
+        });
+      }
     }
     return out;
   }

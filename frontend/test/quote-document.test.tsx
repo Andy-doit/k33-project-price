@@ -137,6 +137,19 @@ describe('link gửi khách', () => {
     await waitFor(() => expect(sent.some((r) => r.url === '/api/v1/quotes/shares/sh1/revoke' && r.method === 'POST')).toBe(true));
   });
 
+  it('F111: trình duyệt chặn chép link thì nói rõ và chỉ cách chép tay', async () => {
+    const { QuoteSharePanel } = await import('@/components/blocks/QuoteSharePanel');
+    stub((url, init) => {
+      if (url.endsWith('/shares') && init?.method === 'POST') return { id: 'sh3', snapshot_code: 'QT-1', created_by: 'sale1', created_at: '2026-12-20T03:00:00Z', expires_at: '2099-01-01T00:00:00Z', revoked: false, view_count: 0, last_viewed_at: null, token: 'TOKEN_f111' };
+      return [];
+    });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
+    wrap(<QuoteSharePanel code="QT-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chép link' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Chưa chép được.*Ctrl\+C/);
+  });
+
   it('trang khách: in đúng phiếu gửi khách; link hỏng thì nói rõ', async () => {
     const { PublicQuote } = await import('@/components/features/PublicQuote');
     stub(() => ({

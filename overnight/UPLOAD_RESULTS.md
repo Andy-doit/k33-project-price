@@ -175,3 +175,12 @@ Nạp lại cùng file (F20, cùng sha256):
 | F23 | xlsx | Excel, không AI | đạt | 2.164 | 0 |
 | F24 | xlsx | Excel, không AI | đạt | 580 | 0 |
 | F25 | xlsx | Excel, không AI | đạt | 1.886 | 0 |
+
+## Đêm 24→25/12 — vòng 1 (code sau F108–F110, nhánh overnight/2026-12-25)
+
+Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/intake/uploads qua proxy FE :3015, backend :3014 **không AI** cho 18 Excel + 5 ảnh; đối chiếu đọc DB chỉ đọc + đọc thẳng XML file gốc (verify.js).
+
+- 18/18 Excel DONE, 38.932 giá; so với vòng 9 đêm trước: 0 khác ở mọi cột (số giá, loại tiền, số dòng cần sửa, câu mở, trạng thái, nguồn ô); lệch ô gốc 0, ô thiếu 0; ORPHANS 0/0.
+- 5 ảnh không được gửi AI (F04, F15–F18): AI_UNAVAILABLE, 0 giá, báo "chưa đọc được".
+- Idempotency F05 (chưa thử ở các vòng trước): 2 lần gửi cùng lúc → cùng một việc trong hàng đợi, báo "đã có"; gửi lại với NCC khác → "đã có", NCC bị bỏ qua. DB: 1 phiếu nhận, 1 bảng, 132 giá.
+- AI#1 (F22) và AI#2 (F03): xem mục AI vòng 1 bên dưới.

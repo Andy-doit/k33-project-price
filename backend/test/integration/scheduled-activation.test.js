@@ -211,3 +211,18 @@ test('F110: hẹn cùng ngày nhưng chọn giữ bảng cũ thì không đụng
   await service.activateBatch('F110-KB', 'Ops', 'KEEP_OLD');
   assert.equal(await statusOf('F110-KA'), 'SCHEDULED');
 });
+
+test('F112: quá 50 file chờ duyệt thì chuông nói còn bao nhiêu file khác, không im lặng bỏ', async () => {
+  for (let i = 0; i < 52; i++) {
+    await receipt(`R-F112-${i}`, 'P112');
+    await batch(`F112-${i}`, `R-F112-${i}`, { batchStatus: 'PENDING_REVIEW', createdAt: `2026-12-01 00:00:${String(i).padStart(2, '0')}` });
+  }
+  const waiting = await prisma.candidateBatch.count({ where: { batchStatus: { in: ['PENDING_REVIEW', 'AI_UNAVAILABLE'] } } });
+  const notifications = new NotificationService(prisma, { openCount: async () => 0 });
+  const ops = { id: 'u1', username: 'ops', displayName: 'Ops', role: 'OPS', canSeeCost: true };
+  const list = await notifications.forUser(ops, '2026-12-02');
+  assert.equal(list.filter((n) => n.id.startsWith('pending:') || n.id.startsWith('unread:')).length, 50);
+  const more = list.find((n) => n.id.startsWith('pending-more:'));
+  assert(more, 'phải có dòng báo còn file chờ khác');
+  assert.match(more.title, new RegExp(`Còn ${waiting - 50} file chờ duyệt khác`));
+});

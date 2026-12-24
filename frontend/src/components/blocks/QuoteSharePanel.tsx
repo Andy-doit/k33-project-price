@@ -17,14 +17,14 @@ export function QuoteSharePanel({ code }: { code: string }) {
   const create = useCreateQuoteShare();
   const revoke = useRevokeQuoteShare();
   const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
   const live = shares.filter((s) => !s.revoked && Date.parse(s.expires_at) > Date.now());
 
   const make = () =>
     create.mutate(code, {
       onSuccess: (s) => {
         setFresh({ id: s.id, url: `${window.location.origin}/q/${s.token}` });
-        setCopied(false);
+        setCopied('idle');
       },
     });
 
@@ -32,9 +32,10 @@ export function QuoteSharePanel({ code }: { code: string }) {
     if (!fresh) return;
     try {
       await navigator.clipboard.writeText(fresh.url);
-      setCopied(true);
+      setCopied('done');
     } catch {
-      setCopied(false);
+      // Trình duyệt chặn chép tự động (chưa cho quyền, trang không an toàn): nói rõ, chỉ cách chép tay
+      setCopied('failed');
     }
   };
 
@@ -56,10 +57,13 @@ export function QuoteSharePanel({ code }: { code: string }) {
           <div className="flex items-center gap-2">
             <Input aria-label="Link báo giá" readOnly value={fresh.url} className="min-w-0 flex-1 font-mono" onFocus={(e) => e.currentTarget.select()} />
             <Button variant="primary" size="1" type="button" onClick={() => void copy()}>
-              {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-              {copied ? 'Đã chép' : 'Chép link'}
+              {copied === 'done' ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              {copied === 'done' ? 'Đã chép' : 'Chép link'}
             </Button>
           </div>
+          {copied === 'failed' && (
+            <p role="alert" className="text-rose-700">Chưa chép được tự động. Bấm vào ô link rồi nhấn Ctrl+C để chép.</p>
+          )}
           <p className="text-slate-500">Link chỉ hiện một lần. Cần gửi lại thì tạo link mới.</p>
         </div>
       )}

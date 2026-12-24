@@ -265,3 +265,6 @@
 - 17:18 — Báo cáo trước: REPORT_0730.md (24/12) → REPORT_prev.md; REPORT_0700.md (23/12) → REPORT_prev_1223.md. Báo cáo đêm nay sẽ là REPORT_0700.md.
 - 17:18 — Manifest: 25/25 file đúng sha256 như upload-manifest.csv; thư mục còn 1 zip + 2 json (không phải báo giá, không nạp).
 - 17:18 — Backlog từ REPORT_prev + FINDINGS (D1–D15) + NOTES (N1–N9) + §4 "chứng minh yếu". Không có câu trả lời mới của chủ dự án cho N1–N9 → giữ mặc định.
+- 17:48 — Vòng 1 (sửa backlog): F108 (giờ tạo dòng giá/phụ phí/vùng, 16c3f6d), F109 (USD mất số lẻ khi Ops sửa PPXD + cộng % lệch 1 đ, D9, 63ea5bf), F110 (hai bảng hẹn cùng ngày, 7a16e47). Mỗi sửa có test đỏ trước; BE 225/12/118/112 + golden.
+- 17:48 — Vòng 1 nạp: 18/18 Excel = vòng 9 đêm trước (38.932 giá, 0 lệch, 0 mồ côi); 5 ảnh AI_UNAVAILABLE; idempotency F05 đạt.
+- 17:48 — Rà module chưa rà các đêm trước (customer, pricing-policy, notification, settings, guidance; FE QuoteSharePanel, /q/[token], UsersScreen): R11, R12 bác; D16 hoãn; F111 (chép link lỗi không báo), F112 (quá 50 file chờ thì chuông bỏ lặng). D6 giữ hoãn: thêm cột phải prisma generate trên node_modules dùng chung (junction sang repo chính).
