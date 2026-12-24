@@ -411,3 +411,5 @@
 - Cập nhật RUNBOOK + STATE (53e333b).
 - Kiểm sâu tên file TEST: 240 ký tự NFD + emoji → đạt (R79). Tên 2.004 ký tự lưu nguyên, menu chọn bảng tràn khung nhìn → D30 (NIT, hoãn để vòng 34 vẫn chạy trên code cuối). DB dev thêm 2 phiếu TEST (TESTLONG, TESTLONG2); 25 phiếu thật không đổi.
 - fe-a11y rà form quản trị: `Field` không gắn gợi ý/lỗi vào ô → F162 (df45a71, NIT). Chỉ FE; vòng 34 vẫn đúng với code nạp file cuối (BE không đổi từ c87cc06).
+- Rà thêm (chỉ đọc): sw.js/thanh mất mạng (R80), khách hàng theo Sales (R81), quản lý tài khoản (R82), cookie phiên + kiểm Origin (R83) — đạt. F162 đi thử thêm form Thêm tài khoản (admin demo, DB thử, không gửi). Kiểm sâu 2 file TEST cùng lúc cùng tên đại lý mới viết khác nhau → một mã (R84).
+- Quét overnight/: 0 bí mật; 3 dòng thêm đêm nay có mã đại lý → thay bí danh (8043289). Báo cáo viết gọn còn ~2 trang.
