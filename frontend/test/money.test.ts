@@ -31,3 +31,24 @@ describe('parsePercent', () => {
     expect(parsePercent('-5')).toBeNull();
   });
 });
+
+describe('F156: tiền ngoại tệ gõ tay có một dấu tách và đúng 3 chữ số sau', () => {
+  it('"4.500" / "4,125" USD chưa rõ hàng nghìn hay số lẻ thì hỏi lại; gợi ý cách gõ không còn mơ hồ', async () => {
+    const { ambiguousForeignAmount } = await import('@/lib/money');
+    const ask = ambiguousForeignAmount('4,125', 'USD');
+    expect(ask).toMatch(/4125/);
+    expect(ask).toMatch(/4,1250/);
+    expect(parseMoney('4,1250')).toBe(4.125);
+    expect(ambiguousForeignAmount('4,1250', 'USD')).toBeNull();
+    expect(ambiguousForeignAmount('4.500', 'EUR')).toMatch(/4,5\b/);
+    expect(ambiguousForeignAmount('1.250', 'UNKNOWN')).not.toBeNull();
+  });
+  it('tiền đồng, số có nhiều dấu tách, hoặc số lẻ khác 3 chữ số thì không hỏi', async () => {
+    const { ambiguousForeignAmount } = await import('@/lib/money');
+    expect(ambiguousForeignAmount('25.000', 'VND')).toBeNull();
+    expect(ambiguousForeignAmount('1.234.567', 'USD')).toBeNull();
+    expect(ambiguousForeignAmount('4,5', 'USD')).toBeNull();
+    expect(ambiguousForeignAmount('12.50', 'USD')).toBeNull();
+    expect(ambiguousForeignAmount('4500', 'USD')).toBeNull();
+  });
+});

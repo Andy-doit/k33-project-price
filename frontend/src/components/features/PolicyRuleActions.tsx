@@ -3,7 +3,7 @@
 import { Button, Input, Select } from '@/components/ui';
 import { useState } from 'react';
 import type { BatchSummaryResponse } from '@/types/pricing';
-import { parseMoney } from '@/lib/money';
+import { ambiguousForeignAmount, parseMoney } from '@/lib/money';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
@@ -130,6 +130,16 @@ export function PolicyRuleActions({
       return;
     }
     setConfirming(false);
+    // Tiền ngoại tệ "4.500": hàng nghìn hay số lẻ? Hỏi lại, không đoán (ô khoảng/đơn vị/tiền tệ không phải số tiền)
+    const currency = draft.currency || rule.currency || 'VND';
+    const ask = Object.entries(draft)
+      .filter(([key, value]) => !['unit', 'currency', 'rmin', 'rmax'].includes(key) && value.trim() !== '')
+      .map(([, value]) => ambiguousForeignAmount(value, currency))
+      .find(Boolean);
+    if (ask) {
+      setError(ask);
+      return;
+    }
     const edits = collect();
     if (!edits) {
       setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000 hoặc 800.000.');

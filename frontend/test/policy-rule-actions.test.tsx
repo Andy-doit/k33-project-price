@@ -79,3 +79,19 @@ describe('sửa số tiền phụ thu', () => {
     expect(onReview).not.toHaveBeenCalled();
   });
 });
+
+describe('F156: sửa phụ thu ngoại tệ', () => {
+  it('khoản tính USD: gõ "4.500" chưa rõ 4500 hay 4,5 thì hỏi lại, không duyệt; "4,5" thì gửi 4,5', async () => {
+    const usd = { ...rule('4,5 USD/Kg'), currency: 'USD', surcharge_amount: 4 } as unknown as Rule;
+    const onReview = vi.fn(async () => true);
+    render(<Theme><PolicyRuleActions rule={usd} pending={false} onReview={onReview} /></Theme>);
+    fireEvent.click(screen.getByText('Sửa'));
+    fireEvent.change(screen.getByLabelText('Số tiền — Hàng thử'), { target: { value: '4.500' } });
+    fireEvent.click(screen.getByText('Duyệt'));
+    expect(await screen.findByText(/chưa rõ là 4500 hay 4,5 USD/)).toBeTruthy();
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Số tiền — Hàng thử'), { target: { value: '4,5' } });
+    fireEvent.click(screen.getByText('Duyệt'));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ surcharge_amount: 4.5 })));
+  });
+});

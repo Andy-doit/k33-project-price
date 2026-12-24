@@ -16,6 +16,23 @@ export function parseMoney(text: string): number {
 }
 
 /**
+ * Tiền ngoại tệ gõ tay "4.500" hay "4,125": một dấu tách và đúng 3 chữ số sau thì không rõ là hàng nghìn
+ * hay số lẻ (đọc kiểu Việt ra 4500, 4125). Không đoán: trả câu hỏi lại kèm cách gõ không còn mơ hồ, rõ thì trả null.
+ * Tiền đồng không có số lẻ nên "25.000" luôn là hai mươi lăm nghìn.
+ */
+export function ambiguousForeignAmount(text: string, currency: string | null | undefined): string | null {
+  const raw = text.replace(/\s/g, '');
+  if (currency === 'VND' || !/^\d{1,3}[.,]\d{3}$/.test(raw)) return null;
+  const unit = currency || '(chưa rõ loại tiền)';
+  const thousands = Number(raw.replace(/[.,]/, ''));
+  const decimal = Number(raw.replace(',', '.'));
+  const decimalShown = decimal.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+  // "4,125" vẫn mơ hồ: thêm một số 0 ("4,1250") để chắc là số lẻ
+  const decimalTyped = /^\d{1,3},\d{3}$/.test(decimalShown) ? `${decimalShown}0` : decimalShown;
+  return `"${text.trim()} ${unit}" chưa rõ là ${thousands} hay ${decimalShown} ${unit}. Gõ ${thousands} nếu là ${thousands} ${unit}, hoặc ${decimalTyped} nếu là số lẻ.`;
+}
+
+/**
  * Tỷ lệ % gõ tay: "8,5" và "8.5" đều là tám rưỡi. Ô số của trình duyệt bỏ dấu phẩy ("8,5" thành 85)
  * nên ô % dùng ô chữ và đọc bằng hàm này. Trống hoặc sai trả null.
  */

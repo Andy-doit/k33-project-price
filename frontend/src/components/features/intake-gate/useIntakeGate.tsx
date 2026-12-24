@@ -1,5 +1,5 @@
 import { isRequiredRule } from '@/lib/rule-review';
-import { parseMoney, parsePercent } from '@/lib/money';
+import { ambiguousForeignAmount, parseMoney, parsePercent } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation, type ItemExpectedValues } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
@@ -422,9 +422,16 @@ export function useIntakeGate({
 
   const handleSaveEdit = async () => {
     if (!editingItem) return;
-    const parsedRate = parseMoney(editRate);
+    // Ô còn đúng số điền sẵn thì giữ số gốc: String(4.125) là "4.125", đọc kiểu Việt sẽ thành 4125
+    const unchanged = editRate.trim() === String(editingItem.base_rate);
+    const parsedRate = unchanged ? editingItem.base_rate : parseMoney(editRate);
     if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
       setEditError('Cước gốc phải là số dương lớn hơn 0.');
+      return;
+    }
+    const ask = unchanged ? null : ambiguousForeignAmount(editRate, editingItem.currency ?? 'VND');
+    if (ask) {
+      setEditError(ask);
       return;
     }
     const parsedPct = editFuelPercent.trim() ? parsePercent(editFuelPercent) ?? NaN : undefined;

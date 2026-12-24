@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input, Select } from '@/components/ui';
-import { parseMoney } from '@/lib/money';
+import { ambiguousForeignAmount, parseMoney } from '@/lib/money';
 import type { ClarificationQuestionItem } from '@/types/pricing';
 
 type Payload = Record<string, unknown>;
@@ -97,14 +97,9 @@ function AmountForm({ busy, onSend, onError }: Props) {
         if (!(amount > 0) || !typed.unit || !typed.currency) {
           return onError('Nhập mức phí lớn hơn 0, chọn đơn vị và loại tiền theo đúng file hoặc lời đại lý.');
         }
-        // Ngoại tệ "4.500" hay "4,500": bốn nghìn năm trăm hay bốn phẩy năm? Không đoán, hỏi lại (như khi đọc ô trong file)
-        const raw = typed.value.replace(/\s/g, '');
-        if (typed.currency !== 'VND' && /^\d{1,3}[.,]\d{3}$/.test(raw)) {
-          const asDecimal = Number(raw.replace(',', '.')).toLocaleString('vi-VN');
-          return onError(
-            `"${typed.value} ${typed.currency}" chưa rõ là ${amount} hay ${asDecimal} ${typed.currency}. Gõ không dấu (VD: ${amount}) hoặc dùng dấu phẩy cho số lẻ (VD: ${asDecimal}).`,
-          );
-        }
+        // Ngoại tệ "4.500" hay "4,125": hàng nghìn hay số lẻ? Không đoán, hỏi lại (như khi đọc ô trong file)
+        const ask = ambiguousForeignAmount(typed.value, typed.currency);
+        if (ask) return onError(ask);
         void onSend(
           { surcharge_amount: amount, surcharge_unit: typed.unit, currency: typed.currency, rule_status: 'APPROVED' },
           `Đã ghi mức phí ${amount.toLocaleString('vi-VN')} ${typed.currency}.`,
