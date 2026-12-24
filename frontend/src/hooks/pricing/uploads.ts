@@ -2,7 +2,7 @@
 
 /** Nạp file và theo dõi hàng đợi đọc file */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { fetchApi } from '@/lib/api-client';
 import { trackUpload } from '@/lib/upload-tray';
 import type { UploadJob } from '@/types/pricing';
@@ -18,13 +18,20 @@ export function useUploadJobs() {
     queryFn: () => fetchApi<UploadJob[]>('/api/v1/intake/uploads'),
     refetchInterval: (q) => (q.state.data?.some(isReading) ? 1500 : false),
   });
-  const finished = (query.data ?? []).filter((j) => !isReading(j)).length;
+  // Theo id, không theo số đếm: máy chủ chỉ giữ 20 file đã xong gần nhất nên số đếm có thể đứng yên khi có file mới xong
+  const finishedIds = query.data ? query.data.filter((j) => !isReading(j)).map((j) => j.id).join('|') : null;
+  // Lần đầu thấy danh sách chỉ ghi nhận mốc: file đã đọc xong từ trước thì dữ liệu đã mới, không tải lại
+  const seenFinished = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (finished === 0) return;
+    if (finishedIds === null) return;
+    const ids = finishedIds ? finishedIds.split('|') : [];
+    const before = seenFinished.current;
+    seenFinished.current = new Set(ids);
+    if (before === null || ids.every((id) => before.has(id))) return;
     void queryClient.invalidateQueries({ queryKey: ['partners'] });
     void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
     void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
-  }, [finished, queryClient]);
+  }, [finishedIds, queryClient]);
   return query;
 }
 
