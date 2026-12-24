@@ -60,7 +60,8 @@ const NOT_READ = ['AI_UNAVAILABLE', 'INGESTING'];
 /** Bảng đang chờ: nói rõ còn bao nhiêu câu (cùng cách đếm với màn hội thoại) */
 function WaitingLabel({ batchId }: { batchId: string }) {
   const { data } = useBatchClarifications(batchId);
-  if (!data) return <>Đang chờ</>;
+  // Chưa tải xong thì nói đang đếm, không ghi "Đang chờ" (dễ hiểu nhầm là trạng thái của bảng)
+  if (!data) return <>Đang đếm câu hỏi…</>;
   const open = buildInterview(data.questions ?? []).openCount;
   return <>{open > 0 ? `Còn ${open} câu hỏi` : 'Đang chờ duyệt'}</>;
 }
