@@ -130,3 +130,7 @@
 - Hiện tại: `deploy/remote-deploy.sh` sao lưu DB rồi chạy `prisma db push` không có `--accept-data-loss` — thay đổi nào làm mất dữ liệu thì deploy dừng, bản đang chạy không bị đụng. Các file `backend/prisma/sql/*.sql` chỉ để tham khảo, không có bảng ghi "đã chạy migration nào".
 - Rủi ro: quy tắc BE-1 muốn migration là nguồn duy nhất của cấu trúc DB. Với `db push`, đổi tên cột sẽ thành xoá + tạo (deploy dừng, phải xử lý tay); không có lịch sử cấu trúc theo phiên bản để quay lại.
 - Lựa chọn: (a) giữ `db push` cho giai đoạn dùng thử (một máy, SQLite, có sao lưu trước deploy) — em đề xuất; (b) chuyển sang `prisma migrate` (tạo migration gốc từ cấu trúc hiện tại, deploy chạy `migrate deploy`) trước khi có dữ liệu thật lâu dài. Chi phí (b) ~2–3 giờ + chạy lại toàn bộ test; nên làm cùng đợt chuẩn bị DB chạy thật ở N8.
+
+### N19. Máy chủ chưa hỏi lại khi giá sửa tay lệch rất xa giá cũ (R73)
+- Hiện tại: sửa giá một dòng chỉ bị chặn ≤ 0 hoặc quá lớn. Màn hình đã hỏi lại khi gõ kiểu "4,125" với tiền ngoại (F156), nhưng gọi thẳng API hoặc gõ nhầm "1200000" thay vì "120000" vẫn được lưu. Mọi lần sửa đều ghi lịch sử (giá cũ → giá mới, người sửa) và bảng phải được duyệt mới dùng, nên vẫn tìm lại và sửa được.
+- Lựa chọn: (a) giữ như hiện tại; (b) làm thêm: khi giá mới lệch quá ×10 hoặc ÷10 so với giá đọc từ file thì máy chủ trả 409 "Giá lệch nhiều, xác nhận lại", và người sửa phải bấm xác nhận mới lưu (giống chặn tỷ giá bất thường). Em đề xuất (b) ở đợt sau. Đây là hành vi mới nên đêm nay em chưa làm.
