@@ -344,3 +344,14 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 ## Đêm 24→25/12 — vòng 31 (code sau F158: chỉ đổi FE)
 - Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 30: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
 - Idempotency F06: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
+
+## Đêm 24→25/12 — vòng 32 (AI, vòng nạp cuối; code sau F157, F158)
+- Khôi phục snapshot (0/0/0, 3 user) → AI tắt: 18/18 Excel SUCCESS, 5 ảnh (F04, F15–F18) AI_UNAVAILABLE; 23 phiếu, 38.932 giá. Bật AI (app tự đọc key, không mở file key) → nạp mới F22 rồi F03, mỗi file 1 lần gọi → tắt AI ngay. Log lúc bật AI: 0 dòng lỗi; ai-cache 14 mục.
+
+| file | đường | kết quả | so sánh |
+|---|---|---|---|
+| F22 (AI#1) | nạp mới, Excel + AI rà ghi chú | pass — SUCCESS, 225 giây, 1.617 giá, 104 câu mở | 1.617/1.617 ô giống bộ đọc Excel không AI (giá, PPXD, VAT, tiền); 0 lệch ô gốc |
+| F03 (AI#2) | nạp mới, AI đọc ảnh | pass — AI_VISION SUCCESS, 41 giây, 34 giá, 5 câu mở | 34/34 khớp ảnh (em xem ảnh trong phiên, 5 nhóm dịch vụ 5+5+9+9+6); VAT chưa gồm, theo kg, thể tích /6000 đúng ghi chú; PPXD chưa rõ (ảnh không ghi) → hỏi; phụ phí vùng xa → câu "quy tắc đặc thù"; "Min 1kg" → 1–1 kg (D26, chưa đổi) |
+
+- Tổng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); so vòng 22 (vòng AI trước): 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0.
+- Idempotency F03 (ảnh, dup.jpg, AI đã tắt): 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.583. Không có lần gọi AI nào sau khi tắt.

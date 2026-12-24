@@ -389,3 +389,6 @@
 ## 04:35 — vòng 31
 - Rà: xử lý 409 ở giao diện. Sửa giá/trả lời câu đã tải lại; duyệt phụ phí/duyệt/áp dụng/từ chối thì chưa → F158 (5395ab2, NIT). Test đỏ trước; FE 58/212, build OK; đi thử trên trình duyệt với bảng TEST.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 30. Idempotency F06 đạt.
+
+## 04:55 — vòng 32 (AI, vòng nạp cuối)
+- Khôi phục snapshot → 18 Excel + 5 ảnh không AI → bật AI chỉ cho F22 và F03 (mỗi file 1 lần gọi) → tắt AI. F22 1.617/1.617 giống bộ đọc không AI; F03 34/34 khớp ảnh. So vòng 22: 0 khác. Idempotency F03 đạt.
