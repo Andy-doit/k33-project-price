@@ -733,7 +733,7 @@ export class IntakeService {
         vatRatePercent: effectiveVatStatus === 'EXCL' ? (item.vatRatePercent ?? null) : null,
         dimDivisor: item.dimDivisor ?? 5000,
         baselineAllinRate: item.fuelStatus === 'UNKNOWN' ? null : item.baseRate,
-        sourceSheetIndex: 0,
+        sourceSheetIndex: item.sourceSheetIndex ?? 0,
         sourceSheetName: item.sourceSheetOrPage || 'Sheet 1',
         sourceCellAddress: item.sourceCellAddress || 'A1',
         sourceRowIndex: item.sourceRowIndex || 1,

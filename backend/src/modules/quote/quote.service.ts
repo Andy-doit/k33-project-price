@@ -77,6 +77,19 @@ const northCaliAssumption = (zip: string): QuoteAssumption => ({
   sourceRef: 'Sheet AIR US (C4/D4)',
 });
 
+/** Nhiều bảng đang dùng cùng một mã dịch vụ ("Giữ song song bảng giá cũ"): không tự chọn giá của bảng nào để gửi khách */
+const parallelTablesAssumption = (tableCount: number, sheetName: string): QuoteAssumption => ({
+  code: 'PARALLEL_PRICE_TABLES',
+  messageVi: `Dịch vụ này đang có ${tableCount} bảng giá dùng song song (cùng sheet "${sheetName}"). Đang hiện giá của bảng nạp sau cùng; hãy ngừng bảng không dùng nữa hoặc hỏi lại nhà cung cấp trước khi gửi khách.`,
+  priceImpact: 'UNKNOWN',
+  sourceRef: `Sheet ${sheetName}`,
+});
+
+/** Mỗi mã dịch vụ lấy đúng một bảng: dòng đã xếp bảng nạp sau cùng lên đầu */
+function newestTableOnly<T extends { batchId: string }>(rows: T[]): { rows: T[]; tableCount: number } {
+  return { rows: rows.filter((r) => r.batchId === rows[0].batchId), tableCount: new Set(rows.map((r) => r.batchId)).size };
+}
+
 interface SnapshotRow {
   id: string;
   snapshotCode: string;
@@ -287,9 +300,7 @@ export class QuoteService {
           select: { p0HandoffId: true, versionNumber: true, receiptId: true, batchStatus: true },
         },
       },
-      orderBy: {
-        batch: { versionNumber: 'desc' },
-      },
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }],
     });
 
     if (rawRates.length === 0) {
@@ -299,7 +310,7 @@ export class QuoteService {
     }
 
     const firstBatchId = rawRates[0].batchId;
-    const batchRowsOnly = rawRates.filter((r) => r.batchId === firstBatchId);
+    const { rows: batchRowsOnly, tableCount: parallelTables } = newestTableOnly(rawRates);
     const p0HandoffId = batchRowsOnly[0].batch?.p0HandoffId || null;
     const isOpsConfirmedBatch = batchRowsOnly[0].batch?.batchStatus === 'ACTIVE';
     const isPreviewMode = !isOpsConfirmedBatch;
@@ -536,6 +547,7 @@ export class QuoteService {
     const byPostcode = await this.postcodeZone(rates[0], req.destinationZip);
     const zipBlock = (await this.zipBlockReason(firstBatchId, rates[0], req.destinationZip)) || byPostcode.block;
     if (byPostcode.note) destCtx.assumptions.push({ code: 'POSTCODE_ZONE', messageVi: byPostcode.note, priceImpact: 'NEUTRAL' });
+    if (parallelTables > 1) destCtx.assumptions.push(parallelTablesAssumption(parallelTables, targetSheetName));
     const result = this.engine.calculateQuote(effectiveReq, resolvedRates, commodities, remoteZipcodes, mandatoryFees, {
       partnerHasRemoteCatalog: partnersWithCatalog.has(targetPartnerId),
       heldRemoteZones: heldRemoteZones.get(targetPartnerId),
@@ -1234,7 +1246,7 @@ export class QuoteService {
       include: {
         batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } } },
       },
-      orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
     });
     // Hạn bảng giá và nơi nhận hàng của từng đợt, để tin nhắn khách ghi hạn báo giá và kho nhận
     const batchInfo = new Map(
@@ -1383,8 +1395,10 @@ export class QuoteService {
     );
     const sheetOrigins = await this.titleOrigins([...byService.values()].map((r) => ({ receiptId: r[0].receiptId, sheetName: r[0].provenance.sheetName })));
     const commodityLabel = await this.commodityLabel(input.commodityCode);
-    for (const [svcCode, svcRates] of byService.entries()) {
+    for (const [svcCode, serviceRates] of byService.entries()) {
       try {
+        // Cùng quy tắc với báo giá chi tiết: một bảng, kèm cảnh báo nếu còn bảng khác dùng song song
+        const { rows: svcRates, tableCount: parallelTables } = newestTableOnly(serviceRates);
         const sheetName = svcRates[0].provenance.sheetName || '';
         const { partnersWithCatalog, remoteZipcodes, heldRemoteZones } = await this.loadRemoteZipContext(
           input.destinationZip, [svcRates[0].partnerId],
@@ -1456,6 +1470,7 @@ export class QuoteService {
             isOpsConfirmedBatch: !isPreviewMode,
             blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
             preflightAssumptions: [
+              ...(parallelTables > 1 ? [parallelTablesAssumption(parallelTables, sheetName)] : []),
               ...(coverage?.assumptions ?? []),
               ...(byPostcode.note ? [{ code: 'POSTCODE_ZONE', messageVi: byPostcode.note, priceImpact: 'NEUTRAL' as const }] : []),
               ...(isNorthCaliOutside(svcRates[0].provenance.sheetName || '', input.destinationZip || '') && !zipBlock
@@ -1624,7 +1639,7 @@ export class QuoteService {
     const allRates = await this.prisma.candidateItem.findMany({
       where: whereRates,
       include: { batch: { select: { receiptId: true, receipt: { select: { partnerName: true } } } } },
-      orderBy: [{ batch: { versionNumber: 'desc' } }, { weightFrom: 'asc' }],
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
     });
     // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
     const rawRates = allRates.filter(
@@ -1800,8 +1815,9 @@ export class QuoteService {
       [...byService.values()].map((r) => r[0].batchId),
       await this.loadActiveFxRatesMap(),
     );
-    for (const [svcCode, svcRates] of byService.entries()) {
+    for (const [svcCode, serviceRates] of byService.entries()) {
       try {
+        const { rows: svcRates, tableCount: parallelTables } = newestTableOnly(serviceRates);
         const context = coverageByBatch.get(svcRates[0].batchId);
         const coverage = context
           ? quoteCoverage(context, svcRates[0].provenance.sheetName || '', { weightKg: effectiveWeightKg }, svcRates[0].dimDivisor, svcRates[0].regionCode, undefined, svcRates[0].serviceCode)
@@ -1823,6 +1839,7 @@ export class QuoteService {
             fxRates: fxFor(svcRates[0].batchId, svcRates[0].provenance.sheetName || ''),
             blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
             preflightAssumptions: [
+              ...(parallelTables > 1 ? [parallelTablesAssumption(parallelTables, svcRates[0].provenance.sheetName || '')] : []),
               ...(coverage?.assumptions ?? []),
               ...(destinationMatch(intent.country || '', svcRates[0]) === 'UNCONFIRMED'
                 ? [{

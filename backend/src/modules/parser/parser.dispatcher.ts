@@ -77,6 +77,8 @@ export interface StandardParsedItem {
   priceFloorPrevCell?: string | null;
   provenanceType: 'EXCEL_CELL' | 'CSV_ROW' | 'PDF_PAGE' | 'IMAGE_BBOX';
   sourceSheetOrPage?: string;
+  /** Thứ tự sheet trong file (0 = sheet đầu); ảnh/PDF không có */
+  sourceSheetIndex?: number;
   sourceCellAddress?: string;
   sourceRowIndex?: number;
   sourceColIndex?: number;
@@ -434,6 +436,7 @@ export class ParserDispatcher {
           priceFloorPrevCell: priceDropFloor?.prevCell ?? null,
           provenanceType: 'EXCEL_CELL',
           sourceSheetOrPage: item.sheetName,
+          sourceSheetIndex: item.sheetIndex,
           sourceCellAddress: item.cellAddress,
           sourceRowIndex: item.rowIndex,
           sourceColIndex: item.colIndex,

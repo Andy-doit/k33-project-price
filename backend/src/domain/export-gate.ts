@@ -22,6 +22,9 @@ export function exportBlockReason(quote: ExportableQuote): string | null {
   if (warned('REMOTE_ZIP_PROVISIONAL')) {
     return 'ZIP có nhiều mức phí vùng xa, đang tính giá tạm theo mức cao hơn nên chưa gửi khách được.';
   }
+  if (warned('PARALLEL_PRICE_TABLES')) {
+    return 'Dịch vụ này đang có nhiều bảng giá dùng song song nên chưa biết lấy giá nào, chưa gửi khách được.';
+  }
   if (warned('WEIGHT_BOUNDARY_AMBIGUOUS')) {
     return 'Cân nặng đúng mốc giữa hai mức giá mà file không nói thuộc mức nào nên chưa gửi khách được.';
   }

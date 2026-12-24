@@ -116,3 +116,8 @@
 - Lý do có ngưỡng: tránh nhận nhầm số vùng, số cân, số thứ tự thành giá.
 - Đo trên 18 file Excel thật: không ô giá nào bị bỏ vì ngưỡng; 20 ô dưới ngưỡng duy nhất (F02) là cột cân nặng, không phải giá.
 - Lựa chọn: (a) giữ như cũ; (b) vẫn bỏ khỏi bảng giá nhưng liệt kê vào "ô chưa đọc". Theo số đo, (b) hiện chỉ sinh 20 ô báo thừa (cột cân) mà không cứu được giá nào → em đề xuất (a), xem lại khi có nhà cung cấp báo giá rất nhỏ (vd. USD/kg dưới 0,5).
+
+### N16. "Giữ song song bảng giá cũ" cho file cùng dịch vụ (F141)
+- Hiện tại (sau F141): nếu hai file của một nhà cung cấp cùng sheet giá mà vẫn chọn "Giữ song song", app hiện giá của bảng nạp sau cùng, gắn cảnh báo "đang có N bảng giá dùng song song" và **không cho gửi khách** dịch vụ đó cho tới khi ngừng một bảng.
+- Lý do không làm hơn: hai bảng đang trùng mã dịch vụ (mã dựng từ nhà cung cấp + tên sheet + cột). Cho cả hai cùng báo giá thì phải đổi cách đặt mã, ảnh hưởng phụ phí xăng theo dịch vụ, báo giá đã lưu, ma trận giá — là thiết kế lại, ngoài phạm vi đêm nay.
+- Cần anh quyết: (a) giữ như hiện tại (an toàn, phải ngừng một bảng mới gửi khách được); (b) khi chọn "Giữ song song" mà file cùng dịch vụ thì app từ chối và gợi ý "Thay bảng cũ cùng dịch vụ"; (c) cho hai bảng cùng báo giá như hai lựa chọn riêng (cần đổi mã dịch vụ, việc lớn). Em đề xuất (b) nếu "Giữ song song" chỉ dùng cho file khác dịch vụ; (a) nếu có lúc cần giữ tạm cả hai.

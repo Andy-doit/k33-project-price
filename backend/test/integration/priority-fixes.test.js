@@ -14,6 +14,7 @@ require('tsconfig-paths').register({ baseUrl: root, paths: {
   '@infrastructure/*': ['src/infrastructure/*'],
 } });
 const { DomainPricingEngine, buildRemoteZipLookupKeys } = require('../../src/domain/pricing-engine.service');
+const { exportBlockReason } = require('../../src/domain/export-gate');
 const { PrismaService } = require('../../src/infrastructure/prisma/prisma.service');
 const { CandidateService } = require('../../src/modules/candidate/candidate.service');
 const { QuoteService } = require('../../src/modules/quote/quote.service');
@@ -136,6 +137,25 @@ function workbook(sheetName, note, currency = '') {
     <row r="4"><c r="A4" t="inlineStr"><is><t>${note}</t></is></c></row></sheetData></worksheet>`));
   return z.toBuffer();
 }
+test('F142: dòng giá giữ đúng số thứ tự sheet trong file', async () => {
+  const z = new AdmZip();
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR TEST" r:id="rId1"/><sheet name="AIR TEST ALLIN" r:id="rId2"/></sheets></workbook>'));
+  const sheet = (price) => Buffer.from(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Weight</t></is></c><c r="B1" t="inlineStr"><is><t>USA</t></is></c></row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>${price}</v></c></row>
+    <row r="3"><c r="A3"><v>2</v></c><c r="B3"><v>${price + 100000}</v></c></row></sheetData></worksheet>`);
+  z.addFile('xl/worksheets/sheet1.xml', sheet(200000));
+  z.addFile('xl/worksheets/sheet2.xml', sheet(250000));
+  const gateway = { isConfigured: () => false };
+  const out = await new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway)
+    .parseFileWithMetadata(z.toBuffer(), 't.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'T', 'T');
+  const intake = Object.create(IntakeService.prototype);
+  const { candidateRows } = intake.buildCandidateRows(out.items, 'batch', 'T', 't.xlsx');
+  const index = new Map(candidateRows.map((r) => [r.sourceSheetName, r.sourceSheetIndex]));
+  assert.equal(index.size, 2);
+  assert.equal(index.get('AIR TEST'), 0);
+  assert.equal(index.get('AIR TEST ALLIN'), 1);
+});
 test('import-tax inclusion does not imply fuel inclusion', () => {
   const w = new ExcelParserStrategy().parseWorkbook(workbook('USA BAO THUẾ', 'Bao thuế nhập khẩu'), 'TEST', 'TEST');
   assert.equal(w.items.length, 2);
@@ -336,6 +356,31 @@ test('F68: AI trích câu chỉ áp cho một khoảng cân thì không áp PPXD
   assert(both.length > 0 && both.every((i) => i.fuelStatus === 'INCLUDED'));
 });
 // F139: quy tắc miễn phụ phí (EXEMPTION) chỉ áp cho giá của chính file đó, như mọi quy tắc khác. Số giả TEST.
+test('SQLite F141: hai bảng cùng dịch vụ đang dùng song song không trộn giá và không gửi khách được', async () => {
+  // "Giữ song song bảng giá cũ": hai file của một đại lý cùng ACTIVE, cùng mã dịch vụ, khác giá (dữ liệu TEST)
+  const id = await seed();
+  const other = await seed({ partnerId: id, serviceCode: id, baseRate: 120000 });
+  await prisma.sourceReceipt.update({ where: { id: other }, data: { partnerId: id } });
+  const sim = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, requireVat: false });
+  assert(sim.assumptions.some((a) => a.code === 'PARALLEL_PRICE_TABLES'), 'báo giá chi tiết phải nói có hai bảng dùng song song');
+  assert.notEqual(sim.quote_status, 'QUOTABLE');
+  assert.match(exportBlockReason({ is_quotable: sim.is_quotable, assumptions: sim.assumptions }) ?? '', /song song/);
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false });
+  const opts = cmp.options.filter((o) => o.service_code === id);
+  assert.equal(opts.length, 1);
+  assert(opts[0].assumptions.some((a) => a.code === 'PARALLEL_PRICE_TABLES'), 'so sánh phải nói có hai bảng dùng song song');
+  assert(!opts[0].assumptions.some((a) => a.code === 'WEIGHT_BOUNDARY_AMBIGUOUS'), 'không báo nhầm thành mốc cân');
+  assert.equal(opts[0].level1_raw_rate, sim.level1_raw_rate, 'hai màn lấy cùng một bảng');
+  assert.match(opts[0].export_block_reason ?? '', /song song/);
+  const smart = new QuoteService(prisma, { parseNaturalQuoteQuery: async () => ({ country: null, region: 'USA', weight_kg: 1 }) });
+  const found = (await smart.smartQueryQuotes({ query: 'TEST', requireVat: false })).options.filter((o) => o.service_code === id);
+  assert.equal(found.length, 1);
+  assert(found[0].warnings.some((w) => /song song/.test(w)), 'tra nhanh cũng phải báo hai bảng song song');
+  // Xem trước đúng một bảng thì không có cảnh báo này
+  const own = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, requireVat: false, batchId: other });
+  assert.equal(own.level1_raw_rate, 120000);
+  assert(!own.assumptions.some((a) => a.code === 'PARALLEL_PRICE_TABLES'));
+});
 test('SQLite F139: miễn phụ phí vùng xa của file khác cùng đại lý không được áp', async () => {
   const id = await seed();
   const other = await seed({ partnerId: id, serviceCode: randomUUID() });
