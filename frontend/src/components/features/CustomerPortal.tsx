@@ -8,7 +8,7 @@ import { CustomerQuoteView } from '@/components/features/PublicQuote';
 import { usePortalQuote, usePortalSummary, useSendQuoteRequest, type QuoteRequest } from '@/hooks/useQuoteRequests';
 import type { CurrentUser } from '@/hooks/useAuth';
 import { formatDateTime } from '@/lib/datetime';
-import { formatKg, parseWeightKg, WEIGHT_HINT } from '@/lib/weight';
+import { formatKg, parseSizeCm, parseWeightKg, WEIGHT_HINT } from '@/lib/weight';
 import type { ToastNotice } from '@/types/pricing';
 
 const STATUS: Record<QuoteRequest['status'], { label: string; cls: string }> = {
@@ -17,9 +17,10 @@ const STATUS: Record<QuoteRequest['status'], { label: string; cls: string }> = {
   CLOSED: { label: 'Đã đóng', cls: 'bg-slate-100 text-slate-700' },
 };
 
-const num = (v: string) => {
-  const n = Number(v.replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : undefined;
+/** Số kiện: chỉ nhận số nguyên viết liền ("1000"); "1.000" hay "2,5" không đoán mà bắt gõ lại */
+const parseCount = (v: string): number | undefined => {
+  const t = v.trim();
+  return /^\d+$/.test(t) && Number(t) > 0 ? Number(t) : undefined;
 };
 
 const EMPTY = { country: '', zip: '', weight: '', length: '', width: '', height: '', packages: '', goods: '', note: '' };
@@ -38,9 +39,14 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
   const weight = parseWeightKg(form.weight) ?? undefined;
   /** Đã gõ mà không đọc được thành số > 0 thì nói ngay cạnh ô, không chỉ khóa nút */
   const weightBad = form.weight.trim() !== '' && !weight;
-  const dims = [num(form.length), num(form.width), num(form.height)];
-  const dimsPartial = dims.some(Boolean) && !dims.every(Boolean);
-  const canSend = Boolean(form.country.trim()) && Boolean(weight) && !dimsPartial && !send.isPending;
+  const dimTexts = [form.length, form.width, form.height];
+  const dims = dimTexts.map((t) => parseSizeCm(t) ?? undefined);
+  /** Đã gõ mà không đọc được ("50cm", "1.200") thì báo, không gửi thiếu kích thước mà không nói */
+  const dimsBad = dimTexts.some((t, i) => t.trim() !== '' && !dims[i]);
+  const dimsPartial = !dimsBad && dims.some(Boolean) && !dims.every(Boolean);
+  const packages = parseCount(form.packages);
+  const packagesBad = form.packages.trim() !== '' && !packages;
+  const canSend = Boolean(form.country.trim()) && Boolean(weight) && !dimsBad && !dimsPartial && !packagesBad && !send.isPending;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +57,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
         destination_zip: form.zip.trim() || undefined,
         weight_kg: weight,
         ...(dims.every(Boolean) ? { length_cm: dims[0], width_cm: dims[1], height_cm: dims[2] } : {}),
-        package_count: num(form.packages) ? Math.trunc(num(form.packages) as number) : undefined,
+        package_count: packages,
         goods: form.goods.trim() || undefined,
         note: form.note.trim() || undefined,
       },
@@ -143,7 +149,19 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               )}
             </PortalField>
             <PortalField id="req-packages" label="Số kiện">
-              <Input id="req-packages" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value)} />
+              <Input
+                id="req-packages"
+                inputMode="numeric"
+                value={form.packages}
+                onChange={(e) => set('packages', e.target.value)}
+                aria-invalid={packagesBad || undefined}
+                aria-describedby={packagesBad ? 'req-packages-error' : undefined}
+              />
+              {packagesBad && (
+                <p id="req-packages-error" className="text-[11px] text-rose-700">
+                  Số kiện là số nguyên lớn hơn 0, viết liền (1000), không viết 1.000.
+                </p>
+              )}
             </PortalField>
           </div>
           <fieldset className="flex flex-col gap-1">
@@ -153,6 +171,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               <Input aria-label="Rộng (cm)" placeholder="Rộng" inputMode="decimal" value={form.width} onChange={(e) => set('width', e.target.value)} />
               <Input aria-label="Cao (cm)" placeholder="Cao" inputMode="decimal" value={form.height} onChange={(e) => set('height', e.target.value)} />
             </div>
+            {dimsBad && <p className="text-[11px] text-rose-700">Kích thước gõ số cm, không kèm chữ. {WEIGHT_HINT}</p>}
             {dimsPartial && <p className="text-[11px] text-rose-700">Nhập đủ dài, rộng, cao hoặc để trống cả ba.</p>}
           </fieldset>
           <PortalField id="req-zip" label="Mã bưu chính nơi nhận">

@@ -64,6 +64,39 @@ describe('cổng khách', () => {
     expect(sent.find((r) => r.method === 'POST')!.body).toEqual({ country: 'Mỹ', weight_kg: 5.5, length_cm: 30, width_cm: 20, height_cm: 10, goods: 'Quần áo' });
   });
 
+  it('F159 số kiện và kích thước đọc như ô cân: "1.000" kiện, "1.200" cm hay "50cm" không bị đọc sai hay bỏ im lặng', async () => {
+    const sent = stub((url, init) => {
+      if (url.endsWith('/portal/requests') && init?.method === 'POST') return { ...REQ, code: 'YC261220-NEW002' };
+      if (url.endsWith('/portal/summary')) return { customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: null, requests: [] };
+      return [];
+    });
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    const packages = await screen.findByLabelText('Số kiện');
+    fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: 'Mỹ' } });
+    fireEvent.change(screen.getByLabelText('Cân nặng (kg) *'), { target: { value: '5' } });
+    const button = screen.getByRole('button', { name: /Gửi yêu cầu/ });
+    for (const bad of ['1.000', '2,5', 'abc', '0']) {
+      fireEvent.change(packages, { target: { value: bad } });
+      expect(button).toHaveProperty('disabled', true);
+      expect(screen.getByText(/Số kiện là số nguyên lớn hơn 0/)).toBeTruthy();
+      expect(packages.getAttribute('aria-invalid')).toBe('true');
+    }
+    fireEvent.change(packages, { target: { value: '1000' } });
+    expect(screen.queryByText(/Số kiện là số nguyên lớn hơn 0/)).toBeNull();
+    for (const [l, w, h] of [['50cm', '40cm', '30cm'], ['1.200', '40', '30']]) {
+      fireEvent.change(screen.getByLabelText('Dài (cm)'), { target: { value: l } });
+      fireEvent.change(screen.getByLabelText('Rộng (cm)'), { target: { value: w } });
+      fireEvent.change(screen.getByLabelText('Cao (cm)'), { target: { value: h } });
+      expect(button).toHaveProperty('disabled', true);
+      expect(screen.getByText(/Kích thước gõ số/)).toBeTruthy();
+    }
+    fireEvent.change(screen.getByLabelText('Dài (cm)'), { target: { value: '120,5' } });
+    expect(screen.queryByText(/Kích thước gõ số/)).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByText(/Đã gửi yêu cầu YC261220-NEW002/)).toBeTruthy();
+    expect(sent.find((r) => r.method === 'POST')!.body).toEqual({ country: 'Mỹ', weight_kg: 5, length_cm: 120.5, width_cm: 40, height_cm: 30, package_count: 1000 });
+  });
+
   it('cân nặng gõ sai (âm, 0, chữ) thì báo ngay cạnh ô, không chỉ khóa nút', async () => {
     stub((url) => (url.endsWith('/portal/summary') ? { customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: null, requests: [] } : []));
     wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
