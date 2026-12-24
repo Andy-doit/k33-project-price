@@ -307,3 +307,4 @@
 - 23:43 — Đo D25 trên 18 file thật: 0 ô giá bị bỏ vì ngưỡng (20 ô dưới ngưỡng ở F02 là cột cân); N15 đổi đề xuất sang giữ như cũ.
 - 23:46 — R44: quét 18 file thật tìm ô giá bị bỏ im lặng trong vùng giá → 0 (các ô còn lại là số vùng/cột cân).
 - 23:50 — R45: kiểm cân nặng 36.298 giá thật với nhãn dòng/cột gốc → khớp hết (3 ô '+1KG' đúng nghĩa).
+- 23:57 — R45 phủ đủ 38.932 giá (tên sheet chuẩn hoá NFC); ô gốc của 6 sheet tên chưa chuẩn hoá đúng 20/20.
