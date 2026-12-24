@@ -251,3 +251,33 @@ describe('nhãn PPXD ở So sánh giá', () => {
     expect(screen.getAllByText('Chưa gồm PPXD').length).toBeGreaterThan(0);
   });
 });
+
+describe('lý do chưa gửi khách ở So sánh giá', () => {
+  it('F147: dịch vụ có 2 bảng giá song song hoặc ZIP tính tạm thì hiện lời cảnh báo ngay trên dòng, không chỉ khóa nút Copy', async () => {
+    const base = {
+      dest_zone: 'ZONE 1', region: 'USA', currency: 'VND', chargeable_weight_kg: 2, markup_percent: 0, vat_note: null,
+      fuel_status: 'INCLUDED', is_quotable: true, unquotable_reason: null, sell_price: 350000,
+      customer_message: null, price_list_valid_to: null, origin: null,
+    };
+    const options = [
+      { ...base, option_ref: 'R1', service_name: 'Dịch vụ TEST song song',
+        assumptions: [{ code: 'PARALLEL_PRICE_TABLES', messageVi: 'Dịch vụ này đang có 2 bảng giá dùng song song (TEST).', priceImpact: 'UNKNOWN' }],
+        export_block_reason: 'Dịch vụ này đang có nhiều bảng giá dùng song song nên chưa biết lấy giá nào, chưa gửi khách được.' },
+      { ...base, option_ref: 'R2', service_name: 'Dịch vụ TEST ZIP tạm',
+        assumptions: [{ code: 'REMOTE_ZIP_PROVISIONAL', messageVi: 'ZIP TEST có nhiều mức phí vùng xa, đang tính tạm.', priceImpact: 'UNKNOWN' }],
+        export_block_reason: 'ZIP có nhiều mức phí vùng xa, đang tính giá tạm theo mức cao hơn nên chưa gửi khách được.' },
+    ];
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return saleMe;
+      if (url.endsWith('/quotes/regions')) return ['USA'];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 0, total_options: 2, options };
+      return [];
+    });
+    wrap(<CompareQuotesTab onNotify={() => undefined} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    await screen.findAllByRole('button', { name: /Tạo phiếu/ });
+    expect(screen.getAllByText('Dịch vụ này đang có 2 bảng giá dùng song song (TEST).').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ZIP TEST có nhiều mức phí vùng xa, đang tính tạm.').length).toBeGreaterThan(0);
+    for (const b of screen.getAllByRole('button', { name: /Copy/ })) expect((b as HTMLButtonElement).disabled).toBe(true);
+  });
+});

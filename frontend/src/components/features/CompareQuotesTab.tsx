@@ -61,7 +61,7 @@ const optionTitle = (opt: CompareQuoteOption, showInternal: boolean) => {
 /** Khóa của một lựa chọn: mã lựa chọn (người không xem giá vốn) hoặc mã dịch vụ */
 const optionKey = (o: CompareQuoteOption) => o.option_ref ?? o.service_code ?? `${o.region}|${o.dest_zone}`;
 
-const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED'];
+const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED', 'PARALLEL_PRICE_TABLES', 'REMOTE_ZIP_PROVISIONAL'];
 
 export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null, onLeaveRequest }: CompareQuotesTabProps) {
   const queryClient = useQueryClient();
