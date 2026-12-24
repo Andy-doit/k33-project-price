@@ -121,3 +121,7 @@
 - Hiện tại (sau F141): nếu hai file của một nhà cung cấp cùng sheet giá mà vẫn chọn "Giữ song song", app hiện giá của bảng nạp sau cùng, gắn cảnh báo "đang có N bảng giá dùng song song" và **không cho gửi khách** dịch vụ đó cho tới khi ngừng một bảng.
 - Lý do không làm hơn: hai bảng đang trùng mã dịch vụ (mã dựng từ nhà cung cấp + tên sheet + cột). Cho cả hai cùng báo giá thì phải đổi cách đặt mã, ảnh hưởng phụ phí xăng theo dịch vụ, báo giá đã lưu, ma trận giá — là thiết kế lại, ngoài phạm vi đêm nay.
 - Cần anh quyết: (a) giữ như hiện tại (an toàn, phải ngừng một bảng mới gửi khách được); (b) khi chọn "Giữ song song" mà file cùng dịch vụ thì app từ chối và gợi ý "Thay bảng cũ cùng dịch vụ"; (c) cho hai bảng cùng báo giá như hai lựa chọn riêng (cần đổi mã dịch vụ, việc lớn). Em đề xuất (b) nếu "Giữ song song" chỉ dùng cho file khác dịch vụ; (a) nếu có lúc cần giữ tạm cả hai.
+
+### N17. Ảnh ghi "Min 1kg" (D26)
+- Hiện tại: AI đọc dòng "Min 1kg" của ảnh thành mức 1 kg. Hàng dưới 1 kg bị chặn "ngoài phạm vi", hàng 1,5 kg bị chặn "khoảng hở", chờ người trả lời câu hỏi bước cân. Không có giá sai, chỉ thiếu báo giá cho hàng nhẹ.
+- Lựa chọn: (a) giữ, người duyệt trả lời câu hỏi bước cân/cân tối thiểu; (b) làm thêm: khi đọc ảnh mà thấy "Min X kg" thì ghi cân tối thiểu X kg (hàng nhẹ hơn tính X kg) và vẫn hỏi lại để xác nhận. Em đề xuất (b) ở đợt sau.
