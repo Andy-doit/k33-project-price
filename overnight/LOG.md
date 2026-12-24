@@ -398,3 +398,4 @@
 - Rà ô nhập cổng khách: số kiện/kích thước đọc sai hoặc bỏ im lặng → F159 (026f9b8, WARN). Test đỏ trước; FE 58/213, build OK; đi thử với khách TEST.
 - Quét các chỗ đọc số còn lại: ô % (0–100) không có nhầm hàng nghìn; So sánh giá đọc kích thước sai → F160 (9dda27e, NIT; sửa lại nhận định ở R71).
 - Kiểm sâu CSV kiểu Excel Việt ("120.000", "0,5", ";"): đọc đúng. Giá đồng rất nhỏ trong CSV dạng cột → D29 (thử sửa làm đỏ test F76 → hoàn tác, đề xuất N20). Excel "ĐVT: 1.000 VNĐ" → từ chối rõ ràng, không ghi giá sai.
+- R23 đo lại trên trình duyệt: đạt ngoại lệ khoảng cách của SC 2.5.8 (vùng bấm khác cách tâm ≥ 32 px).
