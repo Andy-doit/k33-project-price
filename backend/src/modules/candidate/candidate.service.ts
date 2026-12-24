@@ -1356,7 +1356,19 @@ export class CandidateService {
    * on extracted SurchargeRules (MANDATORY_FEE, CONDITION_NOTE, UNSUPPORTED_RULE, AI-extracted) inside M01.
    */
   public async reviewSurchargeRule(ruleId: string, dto: ReviewSurchargeRuleInput) {
-    const rule = await this.prisma.surchargeRule.findUnique({ where: { id: ruleId } });
+    // Giữ quyền ghi ngay từ đầu (SQLite chỉ một người ghi): Chốt duyệt không chen được giữa lúc
+    // kiểm trạng thái bảng và lúc ghi khoản; nó chạy xong trước, hoặc chờ việc này xong mới chạy.
+    return this.prisma.$transaction(async (tx) => {
+      const held = await tx.surchargeRule.updateMany({ where: { id: ruleId }, data: { version: { increment: 0 } } });
+      if (held.count === 0) {
+        throw new NotFoundException('Không tìm thấy quy tắc phụ phí / điều kiện này.');
+      }
+      return this.applySurchargeReview(tx, ruleId, dto);
+    });
+  }
+
+  private async applySurchargeReview(tx: Prisma.TransactionClient, ruleId: string, dto: ReviewSurchargeRuleInput) {
+    const rule = await tx.surchargeRule.findUnique({ where: { id: ruleId } });
     if (!rule) {
       throw new NotFoundException('Không tìm thấy quy tắc phụ phí / điều kiện này.');
     }
@@ -1369,7 +1381,7 @@ export class CandidateService {
 
     // Bảng đã chốt thì khóa: sửa ở đây sẽ không bao giờ lên ACTIVE
     const batches = rule.receiptId
-      ? await this.prisma.candidateBatch.findMany({
+      ? await tx.candidateBatch.findMany({
           where: { receiptId: rule.receiptId },
           select: { batchStatus: true, effectiveFrom: true, effectiveTo: true },
         })
@@ -1415,7 +1427,7 @@ export class CandidateService {
     const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const reviewer = dto.reviewer_name?.trim() || 'Chưa ghi tên';
 
-    const updated = await this.prisma.surchargeRule.update({
+    const updated = await tx.surchargeRule.update({
       where: { id: ruleId },
       data: {
         ...(lockedBatch

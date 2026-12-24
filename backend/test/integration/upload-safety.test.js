@@ -2065,3 +2065,30 @@ test('F150 "Đọc lại file": bảng được duyệt trong lúc đang đọc 
   const res = await intake.reparseBatch(uploaded.batchId);
   assert.equal(res.status, 'SUCCESS');
 });
+
+test('D28 duyệt một phụ phí: bảng được Chốt duyệt chen giữa lúc kiểm và lúc ghi thì không sửa khoản của bảng đã chốt', async () => {
+  const batchId = await seedBatch('PENDING_REVIEW');
+  const ruleId = (await addRule(batchId, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'MANDATORY_BASELINE', ruleStatus: 'NEED_REVIEW' })).id;
+  // Người khác bấm Chốt duyệt đúng lúc này. Code cũ: sau khi đọc trạng thái bảng; code mới giữ quyền ghi
+  // ngay đầu transaction nên chỉ còn hai thứ tự: duyệt xong trước, hoặc chờ tới sau.
+  let approve = () => prisma.candidateBatch.update({ where: { id: batchId }, data: { batchStatus: 'APPROVED' } });
+  const runApprove = async () => { if (approve) { const run = approve; approve = null; await run(); } };
+  const originalTx = prisma.$transaction;
+  const originalFind = prisma.candidateBatch.findMany;
+  prisma.$transaction = async (...args) => { await runApprove(); return originalTx.apply(prisma, args); };
+  prisma.candidateBatch.findMany = async (...args) => { const rows = await originalFind.apply(prisma.candidateBatch, args); await runApprove(); return rows; };
+  try {
+    await assert.rejects(candidate.reviewSurchargeRule(ruleId, { rule_status: 'APPROVED', reviewer_name: 'QA' }), (err) => err.status === 409);
+  } finally {
+    prisma.$transaction = originalTx;
+    prisma.candidateBatch.findMany = originalFind;
+  }
+  const rule = await prisma.surchargeRule.findUnique({ where: { id: ruleId } });
+  assert.equal(rule.ruleStatus, 'NEED_REVIEW', 'khoản bắt buộc của bảng đã chốt giữ nguyên');
+  assert.equal(rule.verifiedBy, null);
+  // Bảng còn chờ duyệt thì duyệt khoản vẫn chạy bình thường
+  await prisma.candidateBatch.update({ where: { id: batchId }, data: { batchStatus: 'PENDING_REVIEW' } });
+  const ok = await candidate.reviewSurchargeRule(ruleId, { rule_status: 'APPROVED', reviewer_name: 'QA' });
+  assert.equal(ok.rule_status, 'APPROVED');
+  await assert.rejects(candidate.reviewSurchargeRule(randomUUID(), { rule_status: 'APPROVED' }), (err) => err.status === 404);
+});
