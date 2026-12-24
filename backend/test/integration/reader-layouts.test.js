@@ -416,3 +416,22 @@ test('F121 Dim ghi trong tiêu đề nhiều dòng của một cột chỉ áp c
     [[1, { B: 0, C: 1, D: 2 }], [2, { B: 3, C: 4, D: 4 }], [4, { B: 5, C: 6 }]]);
   assert.deepEqual(note.items.map((i) => [i.cellAddress, i.dimDivisor ?? null]), [['C2', 5000], ['D2', 5000]]);
 });
+
+// F124: ô chữ ghi ngay trong sheet (inlineStr) mà nhiều đoạn (rich-text) trước đây thành ô trống. Số giả TEST.
+test('F124 ô inlineStr nhiều đoạn chữ đọc đủ, giá không mất', () => {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="SEA EU" r:id="rId1"/></sheets></workbook>'));
+  const inl = (ref, s) => `<c t="inlineStr" r="${ref}"><is>${s}</is></c>`;
+  const rich = (...runs) => runs.map((r) => `<r><rPr><b/></rPr><t xml:space="preserve">${r}</t></r>`).join('');
+  const rows = [
+    `<row r="1">${inl('A1', '<t>Weight</t>')}${inl('B1', rich('ZONE', ' 1'))}</row>`,
+    `<row r="2">${inl('A2', '<t>21-44</t>')}${inl('B2', rich('125.', '000'))}</row>`,
+    `<row r="3">${inl('A3', rich('45', '-99'))}${inl('B3', rich('118', '.500'))}</row>`,
+  ].join('');
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${rows}</sheetData></worksheet>`));
+  const r = new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+  assert.deepEqual(r.items.map((i) => [i.cellAddress, i.baseRate, i.weightFrom, i.weightTo, i.destZone]), [
+    ['B2', 125000, 21, 44, 'ZONE 1'],
+    ['B3', 118500, 45, 99, 'ZONE 1'],
+  ]);
+});

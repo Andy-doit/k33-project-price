@@ -77,6 +77,21 @@ export function readSharedStrings(xml: string): string[] {
   return out;
 }
 
+/**
+ * Ô chữ ghi ngay trong sheet (t="inlineStr") viết bằng nhiều đoạn (rich-text): bộ đọc XML ép số từng đoạn
+ * và không ghép, ô thành trống. Đọc chữ gốc theo địa chỉ ô, cùng cách với sharedStrings.
+ */
+export function readRichInlineStrings(sheetXml: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const c of sheetXml.matchAll(/<(?:\w+:)?c\b([^>]*[^/>])>\s*<(?:\w+:)?is>([\s\S]*?)<\/(?:\w+:)?is>/g)) {
+    const attrs = c[1];
+    const ref = attrs.match(/\br="([A-Z]+\d+)"/)?.[1];
+    if (!ref || !/\bt="inlineStr"/.test(attrs) || !/<(?:\w+:)?r>/.test(c[2])) continue;
+    out.set(ref, readSharedStrings(`<si>${c[2]}</si>`)[0] ?? '');
+  }
+  return out;
+}
+
 /** '400.000', '12.500', '1.200.000': dấu chấm ngăn nghìn kiểu Việt Nam, không phải số thập phân */
 const THOUSANDS_GROUPED = /^\d{1,3}(?:\.\d{3})+$/;
 const unmarkGrouped = (val: string) => (val.startsWith(' ') && THOUSANDS_GROUPED.test(val.slice(1)) ? val.slice(1) : val);
@@ -226,6 +241,7 @@ export class ExcelParserStrategy {
       const sName = orderedSheets[sIdx].name;
       const sXmlStr = sFile.getData().toString('utf8');
       const parsedSheet = this.xmlParser.parse(sXmlStr);
+      const richInline = /<(?:\w+:)?is>\s*<(?:\w+:)?r>/.test(sXmlStr) ? readRichInlineStrings(sXmlStr) : null;
 
       const rowsNode = parsedSheet.worksheet?.sheetData?.row || [];
       const rows = Array.isArray(rowsNode) ? rowsNode : [rowsNode];
@@ -253,6 +269,8 @@ export class ExcelParserStrategy {
           if (t === 's' && rawV !== '') {
             const ssIdx = parseInt(rawV, 10);
             val = sharedStrings[ssIdx] ?? '';
+          } else if (t === 'inlineStr' && richInline?.has(ref)) {
+            val = richInline.get(ref) ?? '';
           } else if (t === 'inlineStr' && c.is?.t !== undefined) {
             // Bộ đọc XML tự đổi "<t>6</t>" thành số 6: phải giữ lại, nếu không ô cân nặng thành trống
             val = typeof c.is.t === 'object' ? String(c.is.t['#text'] ?? '') : String(c.is.t);

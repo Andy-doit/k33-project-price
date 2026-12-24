@@ -96,3 +96,8 @@
 - Còn một điểm cần chọn: giá ngoại tệ đang được làm tròn 2 số lẻ khi lưu (quy ước có sẵn), nên 3,375 lưu thành 3,38; chữ gốc ô vẫn lưu để đối chiếu.
 - Lựa chọn: (a) giữ làm tròn 2 số lẻ (tiền cent) như hiện nay; (b) giữ đúng số lẻ của file (tối đa 4 số), chỉ làm tròn khi ra báo giá.
 - Đêm nay em giữ (a), không đổi. Em nghiêng về (b) vì không sửa giá gốc của NCC; đổi ở roundMoney (parser.dispatcher.ts) và 3 chỗ làm tròn trong rate-tables.ts / fee-sheets.ts, kèm chạy lại toàn bộ file mẫu; ~1 giờ.
+
+### N12. Tên người duyệt lưu kèm phụ phí / bảng giá (rà be-audit, không sửa)
+- Hiện tại: cột "người duyệt" (verified_by) lấy tên do trình duyệt gửi lên — tên gõ gần nhất trên máy đó (hoặc ô tên trong hộp thoại duyệt), không lấy từ tài khoản đang đăng nhập. Máy dùng chung thì tên có thể sai người; duyệt hàng loạt khi chưa ai gõ tên thì ghi "Chưa ghi tên".
+- Không mất dấu vết: Nhật ký thao tác (Quản trị) vẫn ghi đúng tài khoản thật cho mọi lần duyệt.
+- Lựa chọn: (a) giữ như hiện nay; (b) máy chủ ghi tên tài khoản đăng nhập, tên gõ tay (nếu có) ghi kèm làm ghi chú. Em nghiêng về (b); đổi ở candidate.service (các hàm duyệt/giữ/kích hoạt) + màn hiển thị, ~1–2 giờ, cần chạy lại luồng duyệt.
