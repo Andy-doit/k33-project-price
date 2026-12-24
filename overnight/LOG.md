@@ -413,3 +413,4 @@
 - fe-a11y rà form quản trị: `Field` không gắn gợi ý/lỗi vào ô → F162 (df45a71, NIT). Chỉ FE; vòng 34 vẫn đúng với code nạp file cuối (BE không đổi từ c87cc06).
 - Rà thêm (chỉ đọc): sw.js/thanh mất mạng (R80), khách hàng theo Sales (R81), quản lý tài khoản (R82), cookie phiên + kiểm Origin (R83) — đạt. F162 đi thử thêm form Thêm tài khoản (admin demo, DB thử, không gửi). Kiểm sâu 2 file TEST cùng lúc cùng tên đại lý mới viết khác nhau → một mã (R84).
 - Quét overnight/: 0 bí mật; 3 dòng thêm đêm nay có mã đại lý → thay bí danh (8043289). Báo cáo viết gọn còn ~2 trang.
+- Kiểm sâu thêm (file TEST): PDF khi AI tắt (R85), cùng tên file nội dung mới (R86), Excel 150 sheet (R87) — đạt. DB dev thêm các phiếu TEST; 25 phiếu thật không đổi. Sẽ khôi phục snapshot ở bước kiểm cuối.
