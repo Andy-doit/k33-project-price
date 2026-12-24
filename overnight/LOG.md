@@ -416,3 +416,4 @@
 - Kiểm sâu thêm (file TEST): PDF khi AI tắt (R85), cùng tên file nội dung mới (R86), Excel 150 sheet (R87) — đạt. DB dev thêm các phiếu TEST; 25 phiếu thật không đổi. Sẽ khôi phục snapshot ở bước kiểm cuối.
 - Rà thêm: trang lỗi toàn cục (R88), quyền GET /rates (R89, false-positive: @RequiresCost cấp class). Idempotency cả 25 file lần 2 trên dữ liệu vòng 34 (R90): 75/75 báo trùng, DB không đổi.
 - Rà thêm (chỉ đọc): api-client (R91), giờ/ngày (R92, đo nửa đêm trên Node + Chrome), tỷ giá gõ tay (R93 false-positive nhờ khoảng hợp lý), gợi ý nặng hơn rẻ hơn (R94), giữ khóa PPXD/VAT (R95) — đạt. Cờ `is_simulation` vẫn áp câu trả lời → D31 (NIT, hoãn).
+- Rà thêm: trí nhớ câu trả lời (R96), đi một vòng 15 màn trên bản build cuối (R97: console sạch, request đều 200), gọi danh sách mô hình AI (R98), CSV BOM + CRLF (R99) — đạt.
