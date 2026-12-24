@@ -101,3 +101,8 @@
 - Hiện tại: cột "người duyệt" (verified_by) lấy tên do trình duyệt gửi lên — tên gõ gần nhất trên máy đó (hoặc ô tên trong hộp thoại duyệt), không lấy từ tài khoản đang đăng nhập. Máy dùng chung thì tên có thể sai người; duyệt hàng loạt khi chưa ai gõ tên thì ghi "Chưa ghi tên".
 - Không mất dấu vết: Nhật ký thao tác (Quản trị) vẫn ghi đúng tài khoản thật cho mọi lần duyệt.
 - Lựa chọn: (a) giữ như hiện nay; (b) máy chủ ghi tên tài khoản đăng nhập, tên gõ tay (nếu có) ghi kèm làm ghi chú. Em nghiêng về (b); đổi ở candidate.service (các hàm duyệt/giữ/kích hoạt) + màn hiển thị, ~1–2 giờ, cần chạy lại luồng duyệt.
+
+### N13. RAM cho VPS (số đo đêm nay, dùng khi chọn gói)
+- Đọc file Excel chạy trong worker giới hạn 1 GB (file quá nặng thì worker dừng, máy chủ vẫn chạy — F130).
+- "Tra file gốc" giữ bản đọc của tối đa 3 file gần nhất trên tiến trình chính: file lớn nhất đang có ~110–120 MB mỗi file → tối đa ~360 MB (đo F06/F07/F08/F19).
+- Cộng Node + Next + SQLite: em đề xuất VPS tối thiểu 4 GB RAM cho app này (2 GB dễ hết bộ nhớ khi vừa nạp file lớn vừa tra cứu). Nếu chỉ có 2 GB: (a) hạ K33_CPU_WORKER_HEAP_MB xuống 512 (file rất lớn có thể không đọc được, sẽ báo "quá nặng") hoặc (b) giữ 1 GB và thêm swap 2 GB.
