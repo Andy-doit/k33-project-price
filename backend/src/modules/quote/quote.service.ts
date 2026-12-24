@@ -390,6 +390,8 @@ export class QuoteService {
     const exemptFlags: string[] = [];
     for (const r of allPartnerRules) {
       if (r.ruleCategory !== 'EXEMPTION' || !this.isReviewedRule(r, isPreviewMode)) continue;
+      // Miễn phí của file khác (bản cũ giữ song song, bản nháp) không áp cho giá của file này
+      if (r.receiptId && targetReceiptId && r.receiptId !== targetReceiptId) continue;
       if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
       if (r.tiersJson) {
         try {
@@ -1392,6 +1394,7 @@ export class QuoteService {
         const exemptFlags: string[] = [];
         for (const ex of rawExemptions) {
           if (ex.partnerId !== svcRates[0].partnerId) continue;
+          if (ex.receiptId && svcRates[0].receiptId && ex.receiptId !== svcRates[0].receiptId) continue;
           if (!this.isReviewedRule(ex, isPreviewMode)) continue;
           if (ex.sourceSheetName && sheetName && ex.sourceSheetName.toLowerCase() !== sheetName.toLowerCase()) continue;
           if (ex.tiersJson) {

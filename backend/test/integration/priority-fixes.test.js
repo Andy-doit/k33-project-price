@@ -335,3 +335,22 @@ test('F68: AI trích câu chỉ áp cho một khoảng cân thì không áp PPXD
   const both = new ExcelParserStrategy().parseWorkbook(workbook('AIR TEST', 'Giá đã bao gồm PPXD đối với mức từ 0.5 kg - 20kg; Đối với mức từ 21+, Giá đã bao gồm PPXD'), 'T', 'T').items;
   assert(both.length > 0 && both.every((i) => i.fuelStatus === 'INCLUDED'));
 });
+// F139: quy tắc miễn phụ phí (EXEMPTION) chỉ áp cho giá của chính file đó, như mọi quy tắc khác. Số giả TEST.
+test('SQLite F139: miễn phụ phí vùng xa của file khác cùng đại lý không được áp', async () => {
+  const id = await seed();
+  const other = await seed({ partnerId: id, serviceCode: randomUUID() });
+  await prisma.sourceReceipt.update({ where: { id: other }, data: { partnerId: id } });
+  await addRule(other, { partnerId: id, ruleCategory: 'EXEMPTION', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'EXEMPT',
+    surchargeAmount: 0, surchargeUnit: 'NOTE_ONLY', tiersJson: JSON.stringify({ exemptFlags: ['VSVX'] }) });
+  const req = { serviceCode: id, region: 'USA', weightKg: 1, destinationZip: '90001', requireVat: false };
+  const r = await quote.simulateQuote(req);
+  assert(!r.breakdown.some((b) => b.code === 'SURCHARGE_REMOTE_EXEMPT'), 'simulate không được lấy miễn phí của file khác');
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, destinationZip: '90001', requireVat: false });
+  const opt = cmp.options.find((o) => o.service_code === id);
+  assert(opt, 'phải có lựa chọn của file đang xét');
+  assert(!JSON.stringify(opt).includes('SURCHARGE_REMOTE_EXEMPT'), 'so sánh không được lấy miễn phí của file khác');
+  await addRule(id, { ruleCategory: 'EXEMPTION', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'EXEMPT',
+    surchargeAmount: 0, surchargeUnit: 'NOTE_ONLY', tiersJson: JSON.stringify({ exemptFlags: ['VSVX'] }) });
+  const own = await quote.simulateQuote(req);
+  assert(own.breakdown.some((b) => b.code === 'SURCHARGE_REMOTE_EXEMPT'), 'miễn phí của chính file vẫn áp');
+});
