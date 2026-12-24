@@ -22,7 +22,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
 - **34 vòng** từ 17:18: rà theo skill BE/FE → kiểm từng nghi vấn → sửa ≤ 5 lỗi/đợt → chạy kiểm tra → khôi phục snapshot → nạp lại 25 file → so với ô gốc và vòng trước → kiểm nạp lặp. Vòng 33 không nạp lại toàn bộ, thay bằng kiểm nạp lặp cả 25 file (R78). Sau vòng 34 chỉ có F162 (form quản trị, chỉ FE). Phần máy chủ không đổi từ F157, nên vòng 34 vẫn là vòng nạp trên code cuối.
 - **Đêm nay:**
   - **55 lỗi sửa** (F108–F162), mỗi lỗi có test đỏ trước khi sửa.
-  - **96 lần rà/kiểm sâu** (R11–R106): đạt, không phải lỗi, hoặc xác nhận lỗi đã hoãn (R100 → D19).
+  - **97 lần rà/kiểm sâu** (R11–R107): đạt, không phải lỗi, hoặc xác nhận lỗi đã hoãn (R100 → D19).
   - **15 việc hoãn** có lý do (D16–D31, trừ D28 đã sửa thành F151).
   - Mã rule tra trong `audit-checklist.md` của be-audit (BE-*, BR-*) và các skill be-auth, fe-ux, fe-a11y, fe-clean, fe-sec, fe-perf, fe-i18n, fe-pwa, fe-data.
 - **Sửa nặng nhất:**
@@ -58,6 +58,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
 - Hoàn tác:
   - 1 lần thử sửa D29 làm đỏ test cũ F76 → hoàn tác trước khi commit; không có commit nào bị revert.
   - {REVERT0630}
+- Quét bí mật toàn bộ `overnight/` (429 file, gồm cả log không commit): 0 key/token/cookie phiên. Không mở file `.env`.
 - Che tên:
   - Lần quét cuối thấy 3 dòng thêm đêm nay có mã đại lý. Các mã này vốn có trong danh mục đại lý ở mã nguồn.
   - Đã thay bằng bí danh. Bản cũ vẫn trong lịch sử commit vì không được force-push.
@@ -78,7 +79,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
   - F151: cuộc đua chỉ dựng được bằng test vá hàm.
 - **R46:** vùng của giá khớp tiêu đề cột gốc 93% bằng so tự động; 7% còn lại chỉ xem mẫu tay.
 - **R39:** 2.421/2.421 phụ phí có số trong chữ gốc hoặc đã có cảnh báo, nhưng một phần ghi chú do chính bộ đọc ghi nên bằng chứng chỉ ở mức vừa.
-- **AI:** mỗi file 1 lần gọi mỗi vòng AI (vòng 17, 22, 32, 34); chưa đo độ ổn định giữa nhiều lần gọi.
+- **AI:** mỗi file 1 lần gọi mỗi vòng AI (vòng 17, 22, 32, 34); chưa đo độ ổn định giữa nhiều lần gọi. PDF hỏng khi AI bật chưa thử (R85).
 
 ## 5. Chạy lại và khôi phục
 
