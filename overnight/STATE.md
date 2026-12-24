@@ -1,6 +1,13 @@
 # STATE
 
-## MỚI NHẤT — 24/12/2026 sáng (chạy đêm 23–24/12, đọc mục này trước rồi làm tiếp)
+## MỚI NHẤT — 25/12/2026 sáng (chạy đêm 24–25/12, đọc mục này trước rồi làm tiếp)
+- Nhánh `overnight/2026-12-25` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` d48927e, đã push (không force). Chưa merge vào main. Báo cáo: `overnight/REPORT_0700.md`.
+- Đã sửa F108–F161 (mỗi lỗi một commit, có test). Kiểm thêm R11–R78 (đạt). Hoãn D16–D29 (D28 đã sửa thành F151); cần chủ dự án quyết N1–N20 (NOTES_FOR_OWNER.md).
+- Vòng cuối 34 chạy trên code sau F161: 18 Excel + F22 (AI#1) + F03 (AI#2, ảnh) + 6 ảnh không AI, 25 phiếu, 40.583 giá, khớp vòng 32 từng dòng; idempotency đạt.
+- Dữ liệu thử `data/n1225` (snapshot rỗng `data/n1225-snap`). Lệnh chạy/khôi phục: RUNBOOK.md mục 24→25/12.
+- Việc làm tiếp đề xuất: (1) chủ dự án duyệt nhánh rồi gộp main; (2) quyết N19 (chặn sửa giá lệch ×10 phía server) và N20 (giá VND nhỏ trong CSV, D29); (3) các mục N còn mở trong REPORT_0700 §0.
+
+## Trước đó — 24/12/2026 sáng (chạy đêm 23–24/12)
 - Nhánh `overnight/2026-12-24` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` 66f93cf. Chưa merge vào main. Báo cáo: `overnight/REPORT_0730.md`.
 - Đã sửa F72–F107 (mỗi lỗi một commit, test đỏ trước). Nặng nhất: đọc số kiểu Việt (F90–F97), "$" phụ phí (F99), tên người duyệt PPXD bịa / thay nhầm quy tắc / PPXD > 100% (F100–F102), nhãn PPXD cạnh giá đã cộng (F104), created_at lưu chữ "CURRENT_TIMESTAMP" (F107).
 - Còn hoãn D1–D15 (FINDINGS.md); cần chủ dự án quyết N1–N7 (NOTES_FOR_OWNER.md) và D5/D6/D8/D9/D12–D15.
