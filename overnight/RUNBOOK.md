@@ -39,3 +39,13 @@ Frontend không có script lint.
 - Khôi phục: dừng BE → `rm -rf data/n1224 && cp -r data/n1224-snap data/n1224` → chạy lại BE.
 - Nạp + đối chiếu: script trong scratchpad của phiên (`n24/up.js`, `n24/verify.js`; bảng tên thật `n24/manifest-private.csv` để ngoài repo). Nạp qua `POST /api/v1/intake/uploads` (đúng đường giao diện dùng, qua proxy FE), đối chiếu đọc DB ở chế độ chỉ đọc và đọc thẳng XML file gốc.
 - Dự án không có Playwright/UAT ghim sẵn → đi giao diện bằng Chrome DevTools MCP đã có; không cài trình duyệt.
+
+## Đêm 24→25/12/2026 (nhánh overnight/2026-12-25, tạo từ main d48927e)
+- Môi trường: chỉ máy này. BE 127.0.0.1:3014, DB `data/n1225/demo.db` (worktree, không phải DB thật); FE 127.0.0.1:3015 bản build `.next-n25`.
+- Build: `cd backend && node node_modules/@nestjs/cli/bin/nest.js build`; `cd frontend && BACKEND_URL=http://127.0.0.1:3014 NEXT_DIST_DIR=.next-n25 npx next build` rồi `git checkout next-env.d.ts tsconfig.json` (trong frontend/).
+- Chạy không AI: `cd backend && PORT=3014 node scripts/demo.js --dir=n1225` (sẵn sàng khi log có "RUNNING on"). Có AI (chỉ 2 file AI#1/AI#2): thêm `K33_ENV_FILE=D:/work/freelance/k33/mvp-v1/backend/.env … --ai`.
+- FE: `cd frontend && NEXT_DIST_DIR=.next-n25 BACKEND_URL=http://127.0.0.1:3014 npx next start -H 127.0.0.1 -p 3015`.
+- Snapshot rỗng: `data/n1225-snap/`. Khôi phục (đã làm mỗi vòng nạp, vòng 11–14): dừng BE → `rm -rf data/n1225 && cp -r data/n1225-snap data/n1225` → chạy lại BE → đăng nhập lại trên trình duyệt (phiên cũ mất).
+- Kiểm của dự án: BE `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` + `npm test` (**đêm nay luôn dừng BE trước khi chạy**); FE `npx tsc --noEmit -p tsconfig.json` + `npx vitest run`.
+- Test lẻ: upload-safety / http-hardening / priority-fixes chạy từ src (`node --require ./test/support/isolate-env.js --test --test-name-pattern=<tên> test/integration/<file>`); cpu-worker / reader-layouts dùng dist → `nest build` trước.
+- Script của phiên (scratchpad `n24/`, ngoài repo): `up.js excel` và `up.js F03,F04,F15,F16,F17,F18` (nạp lần lượt), `up-par.js` (nạp đồng thời), `verify.js` (**phải đặt `DATA=<đường dẫn data/n1225>`**), `idem.js <alias>` (idempotency), `q.js "<sql>"` (đọc DB chỉ đọc), `upfile.js <file> <tên> [NCC]` (nạp 1 file giả), `blockpost.js` (đo so sánh giá + độ chặn luồng chính).
