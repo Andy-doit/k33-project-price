@@ -46,6 +46,12 @@ export function isBrokenZipError(error: unknown): boolean {
   return error.message.startsWith('ADM-ZIP:') || code === 'ERR_BUFFER_TOO_LARGE' || /^Z_(DATA|BUF)_ERROR$/.test(code);
 }
 
+/** CSV là chữ UTF-8 (có hay không BOM): không phải UTF-16 (có BOM FF FE / FE FF hoặc byte 0), không có byte sai UTF-8 */
+export function isUtf8Csv(buffer: Buffer): boolean {
+  if (buffer.length >= 2 && ((buffer[0] === 0xff && buffer[1] === 0xfe) || (buffer[0] === 0xfe && buffer[1] === 0xff))) return false;
+  return !buffer.includes(0) && isUtf8(buffer);
+}
+
 /**
  * Worker đọc file dừng vì file quá nặng: hết bộ nhớ cho phép (file giải nén ra quá nhiều dữ liệu)
  * hoặc đọc quá giờ. Đọc lại cũng dừng y như vậy, nên báo người dùng sửa file thay vì "nạp lại".
@@ -75,6 +81,7 @@ export function workbookTooLarge(buffer: Buffer): boolean {
     return false;
   }
 }
+import { isUtf8 } from 'buffer';
 import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
@@ -234,6 +241,14 @@ export class IntakeService {
     if (fileBuffer.length >= 4 && fileBuffer.readUInt32BE(0) === 0xd0cf11e0) {
       throw new BadRequestException(
         'Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. Hãy mở bằng Excel, bỏ mật khẩu và lưu lại thành .xlsx.',
+      );
+    }
+
+    // CSV đọc theo UTF-8: Excel "CSV (Comma delimited)" ghi theo bảng mã của máy, giá vẫn đọc được nhưng
+    // tên vùng / dịch vụ có dấu thành "�" mà không ai biết. Không đoán bảng mã, báo người dùng lưu lại.
+    if (/\.csv$/i.test(filename) && !isUtf8Csv(fileBuffer)) {
+      throw new BadRequestException(
+        'File CSV không lưu dạng UTF-8 nên chữ có dấu (tên vùng, dịch vụ) sẽ bị lỗi. Hãy mở bằng Excel, chọn Lưu thành "CSV UTF-8 (Comma delimited)" rồi nạp lại.',
       );
     }
 

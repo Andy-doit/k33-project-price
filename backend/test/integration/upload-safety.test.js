@@ -281,6 +281,26 @@ test('F118 nạp CSV giá USD thì dòng giá lưu USD', async () => {
   const items = await prisma.candidateItem.findMany({ where: { batchId: created.batchId }, orderBy: { weightFrom: 'asc' } });
   assert.deepEqual(items.map((i) => [i.baseRate, i.currency]), [[12.5, 'USD'], [11.75, 'USD']]);
 });
+test('F132 CSV không phải UTF-8 (bảng mã ANSI, UTF-16) bị từ chối kèm cách lưu lại, không lưu gì; CSV UTF-8 có/không BOM vẫn nạp', async () => {
+  const { isUtf8Csv } = require('../../src/modules/intake/intake.service');
+  const text = 'weight,Zone Pháp\n2,150000\n';
+  const ansi = Buffer.from(text, 'latin1');
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+  const utf16NoBom = Buffer.from('weight,rate\n2,150000\n', 'utf16le');
+  assert.equal(isUtf8Csv(ansi), false);
+  assert.equal(isUtf8Csv(utf16), false);
+  assert.equal(isUtf8Csv(utf16NoBom), false);
+  assert.equal(isUtf8Csv(Buffer.from(text, 'utf8')), true);
+  assert.equal(isUtf8Csv(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')])), true);
+  const before = await prisma.sourceReceipt.count();
+  for (const [buf, name] of [[ansi, 'ansi.csv'], [utf16, 'utf16.csv']]) {
+    await assert.rejects(() => intakeService().processUpload(buf, name, 'text/csv', 'CSV TEST MA'), /không lưu dạng UTF-8.*CSV UTF-8/);
+  }
+  assert.equal(await prisma.sourceReceipt.count(), before);
+  const ok = await intakeService().processUpload(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')]), 'bom.csv', 'text/csv', 'CSV TEST MA');
+  const items = await prisma.candidateItem.findMany({ where: { batchId: ok.batchId } });
+  assert.deepEqual(items.map((i) => [i.destZone, i.baseRate]), [['Zone Pháp', 150000]]);
+});
 test('upload .xls cũ báo rõ và không lưu gì', async () => {
   const before = await prisma.sourceReceipt.count();
   const xls = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
