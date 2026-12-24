@@ -406,3 +406,7 @@
 ## 05:38 — vòng 34 (VÒNG CUỐI, AI)
 - Khôi phục snapshot → 18 Excel + 5 ảnh không AI → bật AI chỉ cho F22, F03 (1 lần gọi mỗi file) → tắt AI. F22 1.617/1.617; F03 34/34 giống vòng 32 (đã so với ảnh). So vòng 32: 0 khác. Idempotency F22 đạt.
 - Sau khi tắt AI, em lỡ khởi động backend bằng "&" (không theo dõi được theo id) → tìm đúng tiến trình đó theo cổng 3014 và tắt, khởi động lại có theo dõi. Không đụng tiến trình khác.
+
+## 05:47 — sau vòng cuối (chỉ rà, không đổi code)
+- Cập nhật RUNBOOK + STATE (53e333b).
+- Kiểm sâu tên file TEST: 240 ký tự NFD + emoji → đạt (R79). Tên 2.004 ký tự lưu nguyên, menu chọn bảng tràn khung nhìn → D30 (NIT, hoãn để vòng 34 vẫn chạy trên code cuối). DB dev thêm 2 phiếu TEST (TESTLONG, TESTLONG2); 25 phiếu thật không đổi.
