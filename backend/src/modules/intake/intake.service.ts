@@ -983,6 +983,18 @@ export class IntakeService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        // Đọc file có thể mất vài phút: bảng được duyệt / áp dụng / hủy trong lúc đó thì không xoá giá đã duyệt
+        const unchanged = await tx.candidateBatch.updateMany({
+          where: { id: batch.id, batchStatus: batch.batchStatus },
+          data: { batchStatus: batch.batchStatus },
+        });
+        if (unchanged.count === 0) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'EDIT_CONFLICT',
+            message: 'Bảng giá vừa được đổi trạng thái (duyệt, hủy hoặc áp dụng) trong lúc đọc lại file. Chưa ghi kết quả đọc lại, bảng giữ nguyên. Tải lại để xem.',
+          });
+        }
         await tx.clarificationQuestion.deleteMany({ where: { batchId: batch.id } });
         await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
         await tx.findingReview.deleteMany({ where: { batchId: batch.id } });

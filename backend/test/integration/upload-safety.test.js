@@ -2039,3 +2039,29 @@ test('F149 ảnh đọc bằng AI: hai bảng cùng tên cột, cùng nước, g
   ] }, 'TEST', 'TEST', 'IMAGE_BBOX').items;
   assert.deepEqual([...new Set(one.map((i) => i.serviceCode))], ['TEST_USA_ZONE_1']);
 });
+
+test('F150 "Đọc lại file": bảng được duyệt trong lúc đang đọc file thì không xoá giá đã duyệt, báo 409', async () => {
+  const intake = intakeService();
+  const uploaded = await intake.processUpload(Buffer.from('weight;rate;service\n1;125000;Tuyến TEST duyệt giữa chừng\n'), 'f150-test.csv', 'text/csv', 'TEST F150');
+  const before = await prisma.candidateItem.findMany({ where: { batchId: uploaded.batchId } });
+  // Người khác bấm Duyệt sau lúc đọc lại kiểm trạng thái, trước lúc ghi kết quả
+  const original = prisma.$transaction;
+  let approve = () => prisma.candidateBatch.update({ where: { id: uploaded.batchId }, data: { batchStatus: 'APPROVED' } });
+  prisma.$transaction = async (...args) => {
+    if (approve) { const run = approve; approve = null; await run(); }
+    return original.apply(prisma, args);
+  };
+  try {
+    await assert.rejects(intake.reparseBatch(uploaded.batchId), (err) => err.status === 409 && /Tải lại/.test(err.message));
+  } finally {
+    prisma.$transaction = original;
+  }
+  const batch = await prisma.candidateBatch.findUnique({ where: { id: uploaded.batchId } });
+  assert.equal(batch.batchStatus, 'APPROVED', 'bảng đã duyệt giữ trạng thái');
+  const after = await prisma.candidateItem.findMany({ where: { batchId: uploaded.batchId } });
+  assert.deepEqual(after.map((i) => i.id), before.map((i) => i.id), 'không xoá/ghi lại dòng giá đã duyệt');
+  // Bảng còn chờ duyệt thì đọc lại vẫn chạy bình thường
+  await prisma.candidateBatch.update({ where: { id: uploaded.batchId }, data: { batchStatus: 'PENDING_REVIEW' } });
+  const res = await intake.reparseBatch(uploaded.batchId);
+  assert.equal(res.status, 'SUCCESS');
+});
