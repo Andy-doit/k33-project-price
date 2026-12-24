@@ -2,7 +2,7 @@
 
 ## MỚI NHẤT — 25/12/2026 sáng (chạy đêm 24–25/12, đọc mục này trước rồi làm tiếp)
 - Nhánh `overnight/2026-12-25` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` d48927e, đã push (không force). Chưa merge vào main. Báo cáo: `overnight/REPORT_0700.md`.
-- Đã sửa F108–F162 (mỗi lỗi một commit, có test). Kiểm thêm R11–R103 (đạt). Hoãn D16–D31 (D28 đã sửa thành F151); cần chủ dự án quyết N1–N20 (NOTES_FOR_OWNER.md).
+- Đã sửa F108–F162 (mỗi lỗi một commit, có test). Kiểm thêm R11–R104 (đạt). Hoãn D16–D31 (D28 đã sửa thành F151); cần chủ dự án quyết N1–N20 (NOTES_FOR_OWNER.md).
 - Vòng cuối 34 chạy trên code sau F161: 18 Excel + F22 (AI#1) + F03 (AI#2, ảnh) + 6 ảnh không AI, 25 phiếu, 40.583 giá, khớp vòng 32 từng dòng; idempotency đạt.
 - Dữ liệu thử `data/n1225` (snapshot rỗng `data/n1225-snap`). Lệnh chạy/khôi phục: RUNBOOK.md mục 24→25/12.
 - Việc làm tiếp đề xuất: (1) chủ dự án duyệt nhánh rồi gộp main; (2) quyết N19 (chặn sửa giá lệch ×10 phía server) và N20 (giá VND nhỏ trong CSV, D29); (3) các mục N còn mở trong REPORT_0700 §0.

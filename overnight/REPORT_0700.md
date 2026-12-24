@@ -22,7 +22,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
 - **34 vòng** từ 17:18: rà theo skill BE/FE → kiểm từng nghi vấn → sửa ≤ 5 lỗi/đợt → chạy kiểm tra → khôi phục snapshot → nạp lại 25 file → so với ô gốc và vòng trước → kiểm nạp lặp. Vòng 33 không nạp lại toàn bộ, thay bằng kiểm nạp lặp cả 25 file (R78). Sau vòng 34 chỉ có F162 (form quản trị, chỉ FE). Phần máy chủ không đổi từ F157, nên vòng 34 vẫn là vòng nạp trên code cuối.
 - **Đêm nay:**
   - **55 lỗi sửa** (F108–F162), mỗi lỗi có test đỏ trước khi sửa.
-  - **93 lần rà/kiểm sâu** (R11–R103): đạt, không phải lỗi, hoặc xác nhận lỗi đã hoãn (R100 → D19).
+  - **94 lần rà/kiểm sâu** (R11–R104): đạt, không phải lỗi, hoặc xác nhận lỗi đã hoãn (R100 → D19).
   - **15 việc hoãn** có lý do (D16–D31, trừ D28 đã sửa thành F151).
   - Mã rule tra trong `audit-checklist.md` của be-audit (BE-*, BR-*) và các skill be-auth, fe-ux, fe-a11y, fe-clean, fe-sec, fe-perf, fe-i18n, fe-pwa, fe-data.
 - **Sửa nặng nhất:**
