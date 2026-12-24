@@ -329,6 +329,27 @@ test('F133 xem ô gốc của giá đọc từ CSV tô đúng ô chứa giá (b�
     }
   }
 });
+test('F135 ảnh/PDF đổi đuôi (chữ, file Excel đổi thành .png) bị từ chối, không lưu chờ AI; ảnh/PDF thật vẫn nhận', async () => {
+  const { documentKindProblem } = require('../../src/modules/intake/intake.service');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(32)]);
+  const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(32)]);
+  assert.equal(documentKindProblem('a.png', png), null);
+  assert.equal(documentKindProblem('a.JPG', jpg), null);
+  assert.equal(documentKindProblem('a.jpg', png), null, 'ảnh PNG đặt đuôi .jpg vẫn là ảnh');
+  assert.equal(documentKindProblem('a.jpg', webp), null, 'ảnh WebP đặt đuôi .jpg vẫn là ảnh');
+  assert.equal(documentKindProblem('a.pdf', Buffer.from('%PDF-1.7\n')), null);
+  assert.equal(documentKindProblem('a.pdf', Buffer.concat([Buffer.alloc(100, 0x20), Buffer.from('%PDF-1.4')])), null);
+  assert.equal(documentKindProblem('a.xlsx', zip), null);
+  assert.match(documentKindProblem('a.png', zip), /không phải ảnh thật/);
+  assert.match(documentKindProblem('a.jpeg', Buffer.from('TEST chữ')), /không phải ảnh thật/);
+  assert.match(documentKindProblem('a.pdf', Buffer.from('TEST chữ')), /không phải PDF thật/);
+  const before = await prisma.sourceReceipt.count();
+  await assert.rejects(() => intakeService().processUpload(zip, 'bang-gia.png', 'image/png', 'ANH TEST DOI DUOI'), /không phải ảnh thật/);
+  await assert.rejects(() => intakeService().processUpload(Buffer.from('TEST'), 'bang-gia.pdf', 'application/pdf', 'ANH TEST DOI DUOI'), /không phải PDF thật/);
+  assert.equal(await prisma.sourceReceipt.count(), before);
+});
 test('upload .xls cũ báo rõ và không lưu gì', async () => {
   const before = await prisma.sourceReceipt.count();
   const xls = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);

@@ -47,6 +47,23 @@ export function isBrokenZipError(error: unknown): boolean {
   return error.message.startsWith('ADM-ZIP:') || code === 'ERR_BUFFER_TOO_LARGE' || /^Z_(DATA|BUF)_ERROR$/.test(code);
 }
 
+/** Ảnh .png/.jpg/.jpeg phải là ảnh PNG, JPEG hoặc WebP thật; .pdf phải có dấu "%PDF-" ở đầu. Đúng thì trả null. */
+export function documentKindProblem(filename: string, buffer: Buffer): string | null {
+  const ext = (/\.([a-z0-9]+)$/i.exec(filename)?.[1] ?? '').toLowerCase();
+  const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  // Ảnh WebP lưu đuôi .jpg (ảnh tải từ ứng dụng chat) vẫn là ảnh; bộ đọc ảnh tự nhận đúng loại
+  const isWebp = buffer.length >= 12 && buffer.subarray(0, 4).toString('latin1') === 'RIFF' && buffer.subarray(8, 12).toString('latin1') === 'WEBP';
+  if (['png', 'jpg', 'jpeg'].includes(ext) && !isPng && !isJpeg && !isWebp) {
+    return `File .${ext} này không phải ảnh thật (có thể đã đổi đuôi từ loại file khác). Hãy mở file gốc, lưu lại thành ảnh .png/.jpg rồi nạp lại; file Excel thì nạp thẳng file .xlsx.`;
+  }
+  // Theo chuẩn PDF, dấu mở đầu nằm trong 1.024 byte đầu
+  if (ext === 'pdf' && !buffer.subarray(0, 1024).includes(Buffer.from('%PDF-'))) {
+    return 'File .pdf này không phải PDF thật (có thể đã đổi đuôi từ loại file khác). Hãy xuất lại thành PDF rồi nạp lại.';
+  }
+  return null;
+}
+
 /** CSV là chữ UTF-8 (có hay không BOM): không phải UTF-16 (có BOM FF FE / FE FF hoặc byte 0), không có byte sai UTF-8 */
 export function isUtf8Csv(buffer: Buffer): boolean {
   if (buffer.length >= 2 && ((buffer[0] === 0xff && buffer[1] === 0xfe) || (buffer[0] === 0xfe && buffer[1] === 0xff))) return false;
@@ -244,6 +261,11 @@ export class IntakeService {
         'Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. Hãy mở bằng Excel, bỏ mật khẩu và lưu lại thành .xlsx.',
       );
     }
+
+    // Ảnh / PDF: kiểm chữ ký đầu file như với Excel. File đổi đuôi (chữ, file Excel đổi thành .png) không được giữ
+    // chờ AI: bật AI lên sẽ gửi nhầm nội dung ra ngoài và tốn tiền mà không ra giá nào
+    const kind = documentKindProblem(filename, fileBuffer);
+    if (kind) throw new BadRequestException(kind);
 
     // CSV đọc theo UTF-8: Excel "CSV (Comma delimited)" ghi theo bảng mã của máy, giá vẫn đọc được nhưng
     // tên vùng / dịch vụ có dấu thành "�" mà không ai biết. Không đoán bảng mã, báo người dùng lưu lại.

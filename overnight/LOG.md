@@ -293,3 +293,4 @@
 - 22:13 — Vòng 10 nạp lại: 18/18 Excel = vòng 9, idempotency F11 đạt; ô gốc file thật 216/216 (R27).
 - 22:15 — Vòng 11 rà: BE-21 nhật ký (R28), fe-sec (R29), đọc lại đồng thời (R30) — đạt / chấp nhận.
 - 22:21 — Vòng 11: kiểm sâu từ chối rồi nạp lại F20 (DB thử) → F134 sửa (báo rõ bảng đã hủy, nút "Mở xem"); N14 cho chủ dự án. FE 55/199, build OK (febuild-n25h.txt). File >25 MB → 413 "tối đa 25 MB" (đạt); /health, Swagger tắt khi production, nginx 30m (đạt).
+- 22:35 — Vòng 11: F135 sửa (file đổi đuôi thành ảnh/PDF bị nhận rồi chờ gửi AI → kiểm chữ ký file, báo rõ). BE 238/12/125/124 + golden (betest-n25-f135.txt). Nạp lại vòng 11 trên DB sạch: 18/18 Excel = vòng 10 (0 khác), 6 ảnh vẫn nhận, idempotency F12 đạt; 3 file giả FAILED đúng câu, UI + console sạch. R32 cửa công khai đạt.
