@@ -314,3 +314,7 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 23: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
 - Idempotency F23: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
 - F151 ở API thật (bảng TEST CSV + 2 phụ phí TEST chèn vào DB dev): duyệt khi chờ duyệt 200; bảng đã chốt: khoản tuỳ chọn duyệt muộn 200 có ngày hiệu lực; khoản bắt buộc 409; id không có 404.
+
+## Đêm 24→25/12 — vòng 25 (code sau F152, F153: chỉ đổi FE)
+- Khôi phục snapshot (0 phiếu/0 bảng/0 giá/3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS, nạp qua FE mới. 25 phiếu, 40.549 giá; so vòng 24: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F24: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.

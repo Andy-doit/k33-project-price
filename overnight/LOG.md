@@ -360,3 +360,8 @@
 - R60 (BR-4/BR-6: cửa, job nền, CLI, model AI, vòng đời) và R61 (mọi mã chặn gửi khách hiện lý do ở So sánh giá) đạt.
 - D28 sửa thành F151 (3ab3fa1): duyệt một phụ phí giữ quyền ghi từ đầu transaction. Test đỏ trước; BE đầy đủ 242/12/130/130 pass, 0 ✖, golden đạt (betest-d28.txt). Build đạt. API thật trên TEST: 200/200/409/404.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 23. Idempotency F23 đạt.
+
+## 03:18 — vòng 25
+- Kiểm danh sách dài (bảng 297 câu mở) trên trình duyệt: R62 đạt. Nhãn lúc đang tải "Đang chờ" → F152 sửa (09c4225).
+- Trang chủ gọi lại danh sách đại lý 3 lần → tìm ra F153 (WARN, có từ trước): máy chủ chỉ giữ 20 file xong nên từ file thứ 21 danh sách bảng giá không tự hiện bảng mới. Sửa theo id (9d3b2ff), 2 test đỏ trước; FE vitest 56/202, build OK; trình duyệt: bảng TEST mới hiện sau 2 giây khi máy chủ giữ đủ 20 file.
+- Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 24. Idempotency F24 đạt.
