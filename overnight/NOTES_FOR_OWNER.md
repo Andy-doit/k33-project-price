@@ -114,4 +114,5 @@
 ### N15. Số rất nhỏ trong cột giá bị bỏ qua không báo (D25)
 - Hiện tại: ô số trong cột giá nhỏ hơn 0,5 (ngoại tệ) hoặc 1.000 (VND) bị coi là không phải giá và bỏ qua, không hiện ở "ô chưa đọc".
 - Lý do có ngưỡng: tránh nhận nhầm số vùng, số cân, số thứ tự thành giá.
-- Lựa chọn: (a) giữ như cũ; (b) vẫn bỏ khỏi bảng giá nhưng liệt kê vào "ô chưa đọc" để người duyệt thấy. Em nghiêng về (b) nhưng cần thử trên file thật trước vì có thể sinh nhiều ô báo thừa.
+- Đo trên 18 file Excel thật: không ô giá nào bị bỏ vì ngưỡng; 20 ô dưới ngưỡng duy nhất (F02) là cột cân nặng, không phải giá.
+- Lựa chọn: (a) giữ như cũ; (b) vẫn bỏ khỏi bảng giá nhưng liệt kê vào "ô chưa đọc". Theo số đo, (b) hiện chỉ sinh 20 ô báo thừa (cột cân) mà không cứu được giá nào → em đề xuất (a), xem lại khi có nhà cung cấp báo giá rất nhỏ (vd. USD/kg dưới 0,5).

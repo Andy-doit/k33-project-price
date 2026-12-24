@@ -304,3 +304,4 @@
 - 23:37 — Vòng 14 (tiếp): R40 đọc lại 4 file thật = kết quả cũ, không nhân đôi; luồng chính khựng tối đa ~2 giây khi đọc lại F06.
 - 23:38 — Vòng 14 (tiếp): R41 sửa tay giữ qua đọc lại; R42 fe-clean phần FE đêm nay (chỉ NIT).
 - 23:39 — Vòng 14 (tiếp): R43 rà BE-3/BE-11/BE-13 — đạt / chấp nhận.
+- 23:43 — Đo D25 trên 18 file thật: 0 ô giá bị bỏ vì ngưỡng (20 ô dưới ngưỡng ở F02 là cột cân); N15 đổi đề xuất sang giữ như cũ.
