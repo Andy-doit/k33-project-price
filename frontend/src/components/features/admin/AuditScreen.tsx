@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { Table } from '@radix-ui/themes';
-import { Input } from '@/components/ui';
-import { useAuditLog } from '@/hooks/useAdmin';
+import { Button, Input } from '@/components/ui';
+import { AUDIT_LIMIT, useAuditLog } from '@/hooks/useAdmin';
 import { formatDateTime } from '@/lib/datetime';
 
 /** Nhật ký thao tác: 200 dòng gần nhất, lọc theo tên đăng nhập. Không có nội dung gửi lên (mật khẩu, giá). */
@@ -27,7 +27,15 @@ export function AuditScreen() {
           </label>
           <Input id="audit-user" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Để trống: mọi người" />
         </div>
+        <Button variant="secondary" type="submit">
+          Lọc
+        </Button>
       </form>
+      {rows.length >= AUDIT_LIMIT && (
+        <p className="text-xs text-slate-600">
+          Đang hiện {AUDIT_LIMIT} thao tác gần nhất{username ? ` của ${username}` : ''}; thao tác cũ hơn chưa xem được ở màn này.
+        </p>
+      )}
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <Table.Root size="1">

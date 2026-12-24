@@ -84,10 +84,13 @@ export function useDeletePolicy() {
   });
 }
 
+/** Số dòng nhật ký lấy mỗi lần; màn hình nói rõ khi chạm trần. */
+export const AUDIT_LIMIT = 200;
+
 export function useAuditLog(username: string) {
   return useQuery({
     queryKey: ['admin', 'audit', username] as const,
     queryFn: ({ signal }) =>
-      fetchApi<AuditRow[]>(`/api/v1/audit?limit=200${username ? `&username=${encodeURIComponent(username)}` : ''}`, { signal }),
+      fetchApi<AuditRow[]>(`/api/v1/audit?limit=${AUDIT_LIMIT}${username ? `&username=${encodeURIComponent(username)}` : ''}`, { signal }),
   });
 }
