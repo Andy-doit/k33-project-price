@@ -309,3 +309,8 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - "Đọc lại file" trên file thật sau F150: F06 SUCCESS (46 giây), F21 SUCCESS (12 giây); verify sau đọc lại: 0/25 dòng khác.
 - Idempotency F14: 2 lần cùng lúc → dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
 - F150 ở API thật (file TEST 10.000 giá): bấm Từ chối trong lúc đang đọc lại → đọc lại trả 409, bảng REJECTED, 10.000 dòng giữ nguyên.
+
+## Đêm 24→25/12 — vòng 24 (code sau F151)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 23: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F23: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
+- F151 ở API thật (bảng TEST CSV + 2 phụ phí TEST chèn vào DB dev): duyệt khi chờ duyệt 200; bảng đã chốt: khoản tuỳ chọn duyệt muộn 200 có ngày hiệu lực; khoản bắt buộc 409; id không có 404.
