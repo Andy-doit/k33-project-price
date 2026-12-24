@@ -190,3 +190,16 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 |---|---|---|
 | F22 (AI#1, Excel) | pass | HYBRID_EXCEL_AI, AI rà 17/17 sheet, 0 sheet lỗi, 4 câu hỏi rà soát. 1.617/1.617 giá khớp ô gốc; so từng ô với bộ đọc Excel không AI chạy tại máy: giá, PPXD, VAT, loại tiền giống hệt 1.617/1.617 (AI không tự đổi số). 13 lượt gọi AI, 0 lỗi, ~61k token vào / 27k ra |
 | F03 (AI#2, ảnh) | pass | 34/34 giá so từng ô với ảnh (5+5 dòng ≤20 kg, 9+9 dòng từ 21 kg, 6 dòng pallet; ô pallet 1001+ trống và vùng "không áp dụng" không sinh dòng). Ngày hiệu lực 07/07/2026, /6000, theo kg, VND đúng ảnh. VAT "không bao gồm" không ghi % → câu bắt buộc; PPXD không nhắc → câu bắt buộc; khoảng trống 20–21 kg và bước cân → câu khuyên trả lời. 3 dòng phụ phí vùng xa 5/10/15% giữ dạng ghi chú NEED_REVIEW, không tự gán số. Giờ tạo phụ phí là giờ thật (F108 trên dữ liệu thật). 1 lượt gọi AI, 0 lỗi |
+
+## Đêm 24→25/12 — vòng 2 (code sau F113–F115)
+- Khôi phục snapshot (0 bảng, 3 user) → 18/18 Excel DONE, 38.932 giá, = vòng 1 ở mọi cột; lệch ô gốc 0, ô không thấy 0, mồ côi 0/0. 5 ảnh AI_UNAVAILABLE.
+- Idempotency F12 (file khác vòng 1): 2 lần gửi cùng lúc → cùng job id, dup=true; gửi lại với NCC khác → dup=true, NCC bị bỏ qua. DB: 23 receipt / 23 batch, 38.932 giá (không sinh bản trùng).
+- Kiểm sâu (vòng xanh): đọc số trong ô. Ô số 3 số lẻ bị đọc ×1000 (F116), ô chữ "4.125" cột ngoại tệ (F117), CSV mất loại tiền (F118), câu phụ phí "4.125 USD" (F120). Tất cả thử bằng file giả trong test; quét 25 file thật chỉ đọc: 44 ô số 3 số lẻ (F19 sheet thuế nhập 43, F06 1), 0/243 giá ngoại tệ ở dạng chữ mơ hồ; file thật không có CSV.
+
+## Đêm 24→25/12 — vòng 3 (code sau F116)
+- Khôi phục snapshot → 18/18 Excel DONE + 5 ảnh AI_UNAVAILABLE. 38.932 giá, = vòng 1 ở mọi cột trừ F19 câu mở 298 → 297 (câu "ô chưa đọc" của cột E sheet thuế nhập chỉ sinh ra do lỗi F116; sheet vẫn có câu "sheet chưa hỗ trợ"; xem D18). Lệch 0, thiếu 0, mồ côi 0/0.
+- Sau F117: đọc 19 file Excel thật (gồm F22, không AI) bằng bản trước/sau sửa: hash ô/giá/tiền/cân + ô chưa đọc giống hệt (0/19 khác).
+
+## Đêm 24→25/12 — vòng 4 (code sau F117–F120)
+- Khôi phục snapshot → 18/18 Excel DONE + 5 ảnh AI_UNAVAILABLE. 38.932 giá, = vòng 3 ở mọi cột; lệch 0, thiếu 0, mồ côi 0/0.
+- Phụ phí: NEED_REVIEW 2.478 → 2.485, PENDING_REVIEW 527.619 → 527.612, HOLD 468 như cũ (đúng 7 ghi chú điều kiện ghi số ngoại tệ kiểu "x.xxx USD", F120).
