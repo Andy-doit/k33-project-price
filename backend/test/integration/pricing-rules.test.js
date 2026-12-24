@@ -298,6 +298,12 @@ test('F127 phí bắt buộc theo kiện nhân số kiện, không cộng một 
   assert.equal(line.amount, 150000);
 });
 
+test('F127 phí bắt buộc theo kiện chưa nhập số kiện: tính 1 kiện và ghi rõ giả định', () => {
+  const r = quoteReq({}, [rate()], [mand({ surchargeUnit: 'PER_PACKAGE', surchargeAmount: 50000 })]);
+  assert.equal(r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN').amount, 50000);
+  assert.ok(r.assumptions.some((a) => a.code === 'PACKAGE_COUNT_ASSUMED' && /Phí TEST/.test(a.messageVi)));
+});
+
 test('F127 phí bắt buộc theo món mà chưa nhập số món thì khoá, không coi là 1', () => {
   const r = quoteReq({}, [rate()], [mand({ surchargeUnit: 'PER_ITEM', surchargeAmount: 50000 })]);
   const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');

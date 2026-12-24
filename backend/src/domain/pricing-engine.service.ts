@@ -1120,20 +1120,29 @@ export class DomainPricingEngine {
         const mandNotes =
           mf.notes ||
           `Phụ phí bắt buộc từ sheet ${mf.sourceSheetName || ''} (Dòng ${mf.sourceRowIndex || '—'})`;
-        // Theo kiện / theo món: nhân số khách nhập; chưa nhập thì khoá, không tự coi là 1
-        const countUnit = mf.surchargeUnit === 'PER_PACKAGE' ? 'kiện' : mf.surchargeUnit === 'PER_ITEM' ? 'món' : null;
-        const count = mf.surchargeUnit === 'PER_PACKAGE' ? req.packageCount : req.itemCount;
-        if (countUnit && !(count && count > 0)) {
-          setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" tính theo ${countUnit}: cần nhập số ${countUnit} để báo giá.`);
+        // Theo món: chưa nhập số món thì khoá (như phụ thu mặt hàng). Theo kiện: chưa nhập số kiện thì tính 1 kiện
+        // và ghi rõ giả định (như phụ phí vùng xa), không lặng lẽ coi là phí một lần
+        if (mf.surchargeUnit === 'PER_ITEM' && !(req.itemCount && req.itemCount > 0)) {
+          setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" tính theo món: cần nhập số món để báo giá.`);
           breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: 0, status: 'UNKNOWN',
-            notes: `${mandNotes} · Chưa có số ${countUnit}` });
+            notes: `${mandNotes} · Chưa có số món (item_count)` });
           continue;
         }
+        if (mf.surchargeUnit === 'PER_PACKAGE' && !(req.packageCount && req.packageCount > 0)) {
+          assumptions.push({
+            code: 'PACKAGE_COUNT_ASSUMED',
+            messageVi: `Phụ phí bắt buộc "${mf.commodityNameVi}" tính theo kiện; chưa nhập số kiện nên mới tính 1 kiện.`,
+            priceImpact: 'RAISES',
+            sourceRef: mf.sourceSheetName ? `Sheet ${mf.sourceSheetName}` : undefined,
+          });
+        }
+        const count =
+          mf.surchargeUnit === 'PER_ITEM' ? (req.itemCount as number) : mf.surchargeUnit === 'PER_PACKAGE' ? req.packageCount || 1 : 1;
         let fee =
           mf.surchargeUnit === 'PER_KG'
             ? roundMoney(mf.surchargeAmount * chargeableWeightKg, feeCurrency)
-            : countUnit
-              ? roundMoney(mf.surchargeAmount * (count as number), feeCurrency)
+            : mf.surchargeUnit === 'PER_ITEM' || mf.surchargeUnit === 'PER_PACKAGE'
+              ? roundMoney(mf.surchargeAmount * count, feeCurrency)
               : mf.surchargeAmount;
         if (mf.minSurchargeAmount && mf.minSurchargeAmount > 0 && fee < mf.minSurchargeAmount) {
           fee = mf.minSurchargeAmount;
