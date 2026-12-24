@@ -286,3 +286,32 @@ test('F114 phí bắt buộc VND (hoặc chưa ghi loại tiền) giữ cách t�
   assert.equal(line.status, 'CHARGED');
   assert.equal(line.amount, 50000);
 });
+
+// F127: phí bắt buộc theo kiện / theo món nhân số khách nhập (thiếu thì khoá); phí cao điểm theo đúng loại tiền. Số giả TEST.
+const quoteReq = (extra, rates, fees, options = {}) =>
+  engine.calculateQuote({ serviceCode: 'SVC', region: 'USA', weightKg: 20, requireVat: false, ...extra }, rates, [], new Map(), fees, options);
+
+test('F127 phí bắt buộc theo kiện nhân số kiện, không cộng một lần', () => {
+  const r = quoteReq({ packageCount: 3 }, [rate()], [mand({ surchargeUnit: 'PER_PACKAGE', surchargeAmount: 50000 })]);
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'CHARGED');
+  assert.equal(line.amount, 150000);
+});
+
+test('F127 phí bắt buộc theo món mà chưa nhập số món thì khoá, không coi là 1', () => {
+  const r = quoteReq({}, [rate()], [mand({ surchargeUnit: 'PER_ITEM', surchargeAmount: 50000 })]);
+  const line = r.breakdown.find((b) => b.code === 'MANDATORY_GO_GREEN');
+  assert.equal(line.status, 'UNKNOWN');
+  assert.equal(r.isQuotable, false);
+});
+
+test('F127 phí cao điểm USD/kg trên bảng giá VND đổi qua tỷ giá, không cộng như tiền đồng', () => {
+  const peak = mand({ commodityCode: 'X_PEAK_AMERICAS', targetRegion: 'AMERICAS', surchargeUnit: 'PER_KG', surchargeAmount: 0.2, currency: 'USD' });
+  const ok = quoteReq({ countryHint: 'Mỹ' }, [rate()], [peak], { fxRates: { USD: 25000 } });
+  const line = ok.breakdown.find((b) => b.code === 'MANDATORY_X_PEAK_AMERICAS');
+  assert.equal(line.status, 'CHARGED');
+  assert.equal(line.amount, 100000);
+  const noFx = quoteReq({ countryHint: 'Mỹ' }, [rate()], [peak]);
+  assert.equal(noFx.breakdown.find((b) => b.code === 'MANDATORY_X_PEAK_AMERICAS').status, 'UNKNOWN');
+  assert.equal(noFx.isQuotable, false);
+});

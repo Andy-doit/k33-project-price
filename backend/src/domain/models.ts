@@ -116,7 +116,8 @@ export interface MandatoryFeeModel extends PricingRuleScope {
   commodityNameVi: string;
   targetRegion: string;
   surchargeAmount: number;
-  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PERCENT' | 'NOTE_ONLY' | 'UNKNOWN_AMOUNT';
+  /** Người duyệt đổi được đơn vị trên màn (theo món / theo kiện), DB truyền thẳng chuỗi tới đây */
+  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PERCENT' | 'PER_ITEM' | 'PER_PACKAGE' | 'NOTE_ONLY' | 'UNKNOWN_AMOUNT';
   minSurchargeAmount?: number | null;
   /** Loại tiền của mức phí; không có thì coi là VND như trước. */
   currency?: string;

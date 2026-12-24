@@ -1028,6 +1028,33 @@ export class DomainPricingEngine {
       }
     }
 
+    // Phí bắt buộc theo đúng loại tiền niêm yết: VND đi qua addFixedVndFee; cùng loại tiền với đơn giá thì cộng thẳng,
+    // khác thì quy đổi qua tỷ giá đã duyệt; không có tỷ giá thì khoá.
+    const addMandatoryFee = (code: string, labelVi: string, fee: number, feeCurrency: string, notes: string) => {
+      if (feeCurrency === 'VND') {
+        addFixedVndFee(code, labelVi, fee, notes);
+        return;
+      }
+      if (feeCurrency === rateCurrency) {
+        currentTotal = roundMoney(currentTotal + fee, rateCurrency);
+        breakdown.push({ code, labelVi, amount: fee, status: 'CHARGED', notes: `${notes} (${formatMoney(fee, feeCurrency)})` });
+        return;
+      }
+      const feeFxToVnd = options?.fxRates?.[feeCurrency];
+      const rateFxToVnd = rateCurrency === 'VND' ? 1 : options?.fxRates?.[rateCurrency];
+      if (feeFxToVnd && feeFxToVnd > 0 && rateFxToVnd && rateFxToVnd > 0) {
+        const converted = roundMoney((fee * feeFxToVnd) / rateFxToVnd, rateCurrency);
+        currentTotal = roundMoney(currentTotal + converted, rateCurrency);
+        breakdown.push({ code, labelVi, amount: converted, status: 'CHARGED',
+          notes: `${notes} · Quy đổi ${formatMoney(fee, feeCurrency)} × ${feeFxToVnd.toLocaleString('vi-VN')} = ${formatMoney(converted, rateCurrency)}` });
+        return;
+      }
+      setLockReason(
+        `Phụ phí bắt buộc "${labelVi}" niêm yết bằng ${feeCurrency} (${formatMoney(fee, feeCurrency)}) — chưa có tỷ giá quy đổi sang ${rateCurrency}.`,
+      );
+      breakdown.push({ code, labelVi, amount: 0, status: 'UNKNOWN', notes: `Chưa có tỷ giá FX cho ${formatMoney(fee, feeCurrency)}` });
+    };
+
     // Apply Mandatory Baseline Fees attached to this sheet/service (e.g. Go Green, Peak Season, US Import)
     const scopedMandatory = mandatoryFees.filter(
       (f) => matchesPricingRuleScope(f, selectedRate),
@@ -1089,42 +1116,29 @@ export class DomainPricingEngine {
         }
         if (mf.surchargeAmount <= 0) continue;
         const feeCurrency = (mf.currency || 'VND').toUpperCase();
-        let fee =
-          mf.surchargeUnit === 'PER_KG'
-            ? roundMoney(mf.surchargeAmount * chargeableWeightKg, feeCurrency)
-            : mf.surchargeAmount;
-        if (mf.minSurchargeAmount && mf.minSurchargeAmount > 0 && fee < mf.minSurchargeAmount) {
-          fee = mf.minSurchargeAmount;
-        }
         const mandCode = `MANDATORY_${mf.commodityCode}`;
         const mandNotes =
           mf.notes ||
           `Phụ phí bắt buộc từ sheet ${mf.sourceSheetName || ''} (Dòng ${mf.sourceRowIndex || '—'})`;
-        if (feeCurrency === 'VND') {
-          addFixedVndFee(mandCode, mf.commodityNameVi, fee, mandNotes);
+        // Theo kiện / theo món: nhân số khách nhập; chưa nhập thì khoá, không tự coi là 1
+        const countUnit = mf.surchargeUnit === 'PER_PACKAGE' ? 'kiện' : mf.surchargeUnit === 'PER_ITEM' ? 'món' : null;
+        const count = mf.surchargeUnit === 'PER_PACKAGE' ? req.packageCount : req.itemCount;
+        if (countUnit && !(count && count > 0)) {
+          setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" tính theo ${countUnit}: cần nhập số ${countUnit} để báo giá.`);
+          breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: 0, status: 'UNKNOWN',
+            notes: `${mandNotes} · Chưa có số ${countUnit}` });
           continue;
         }
-        // Phí niêm yết bằng ngoại tệ: cùng loại tiền với đơn giá thì cộng thẳng, khác thì quy đổi qua tỷ giá đã duyệt; không có tỷ giá thì khoá.
-        if (feeCurrency === rateCurrency) {
-          currentTotal = roundMoney(currentTotal + fee, rateCurrency);
-          breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: fee, status: 'CHARGED',
-            notes: `${mandNotes} (${formatMoney(fee, feeCurrency)})` });
-          continue;
+        let fee =
+          mf.surchargeUnit === 'PER_KG'
+            ? roundMoney(mf.surchargeAmount * chargeableWeightKg, feeCurrency)
+            : countUnit
+              ? roundMoney(mf.surchargeAmount * (count as number), feeCurrency)
+              : mf.surchargeAmount;
+        if (mf.minSurchargeAmount && mf.minSurchargeAmount > 0 && fee < mf.minSurchargeAmount) {
+          fee = mf.minSurchargeAmount;
         }
-        const feeFxToVnd = options?.fxRates?.[feeCurrency];
-        const rateFxToVnd = rateCurrency === 'VND' ? 1 : options?.fxRates?.[rateCurrency];
-        if (feeFxToVnd && feeFxToVnd > 0 && rateFxToVnd && rateFxToVnd > 0) {
-          const converted = roundMoney((fee * feeFxToVnd) / rateFxToVnd, rateCurrency);
-          currentTotal = roundMoney(currentTotal + converted, rateCurrency);
-          breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: converted, status: 'CHARGED',
-            notes: `${mandNotes} · Quy đổi ${formatMoney(fee, feeCurrency)} × ${feeFxToVnd.toLocaleString('vi-VN')} = ${formatMoney(converted, rateCurrency)}` });
-          continue;
-        }
-        setLockReason(
-          `Phụ phí bắt buộc "${mf.commodityNameVi}" niêm yết bằng ${feeCurrency} (${formatMoney(fee, feeCurrency)}) — chưa có tỷ giá quy đổi sang ${rateCurrency}.`,
-        );
-        breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: 0, status: 'UNKNOWN',
-          notes: `Chưa có tỷ giá FX cho ${formatMoney(fee, feeCurrency)}` });
+        addMandatoryFee(mandCode, mf.commodityNameVi, fee, feeCurrency, mandNotes);
       }
     }
 
@@ -1136,14 +1150,16 @@ export class DomainPricingEngine {
         : [];
       const matchedPeak = peakMatches.length === 1 ? peakMatches[0] : undefined;
       if (matchedPeak && matchedPeak.surchargeAmount > 0) {
+        const peakCurrency = (matchedPeak.currency || 'VND').toUpperCase();
         const fee =
           matchedPeak.surchargeUnit === 'PER_KG'
-            ? Math.round(matchedPeak.surchargeAmount * chargeableWeightKg)
+            ? roundMoney(matchedPeak.surchargeAmount * chargeableWeightKg, peakCurrency)
             : matchedPeak.surchargeAmount;
-        addFixedVndFee(
+        addMandatoryFee(
           `MANDATORY_${matchedPeak.commodityCode}`,
           matchedPeak.commodityNameVi,
           fee,
+          peakCurrency,
           matchedPeak.notes ||
             `Áp dụng theo nước nhận ${req.countryHint || targetPeakRegion} (Dòng ${matchedPeak.sourceRowIndex || '—'})`,
         );
