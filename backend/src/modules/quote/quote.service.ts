@@ -5,7 +5,7 @@ import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zip
 import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { codeSpellings, zonedColumn, zoneTableServesSheet } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
 import {
@@ -117,6 +117,7 @@ const TITLE_ROWS = 15;
 @Injectable()
 export class QuoteService {
   private engine = new DomainPricingEngine();
+  private readonly logger = new Logger(QuoteService.name);
 
   constructor(
     private prisma: PrismaService,
@@ -1529,8 +1530,9 @@ export class QuoteService {
             return o ? ORIGIN_LABEL[o] : null;
           })(),
         });
-      } catch {
-        // Skip unmatched service
+      } catch (err) {
+        // Một dịch vụ lỗi không làm hỏng cả bảng so sánh, nhưng phải để lại dấu: lựa chọn này đang bị thiếu
+        this.logger.error(`Bỏ qua dịch vụ ${svcCode} khi so sánh giá: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
@@ -1888,8 +1890,9 @@ export class QuoteService {
             .filter((a) => a.code !== 'VAT_COMPANY_DEFAULT_SCOPE' && a.code !== 'VAT_TRUNCATED_NEU_LAY')
             .map((a) => a.messageVi),
         });
-      } catch {
-        // Skip unmatched service
+      } catch (err) {
+        // Một dịch vụ lỗi không làm hỏng cả bảng so sánh, nhưng phải để lại dấu: lựa chọn này đang bị thiếu
+        this.logger.error(`Bỏ qua dịch vụ ${svcCode} khi so sánh giá: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 

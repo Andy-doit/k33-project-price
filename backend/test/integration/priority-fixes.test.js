@@ -381,6 +381,23 @@ test('SQLite F141: hai bảng cùng dịch vụ đang dùng song song không tr�
   assert.equal(own.level1_raw_rate, 120000);
   assert(!own.assumptions.some((a) => a.code === 'PARALLEL_PRICE_TABLES'));
 });
+test('SQLite F145: lỗi khi tính một dịch vụ trong so sánh được ghi log, không mất im lặng', async () => {
+  const id = await seed();
+  const logged = [];
+  const original = quote.engine.calculateQuote;
+  quote.logger.error = (msg) => logged.push(String(msg));
+  quote.engine.calculateQuote = function (req, ...rest) {
+    if (req.serviceCode === id) throw new Error('TEST lỗi tính giá');
+    return original.call(this, req, ...rest);
+  };
+  try {
+    const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false });
+    assert(!cmp.options.some((o) => o.service_code === id));
+  } finally {
+    quote.engine.calculateQuote = original;
+  }
+  assert(logged.some((m) => m.includes(id) && m.includes('TEST lỗi tính giá')), 'phải để lại dấu trong log');
+});
 test('SQLite F139: miễn phụ phí vùng xa của file khác cùng đại lý không được áp', async () => {
   const id = await seed();
   const other = await seed({ partnerId: id, serviceCode: randomUUID() });
