@@ -355,3 +355,16 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 
 - Tổng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); so vòng 22 (vòng AI trước): 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0.
 - Idempotency F03 (ảnh, dup.jpg, AI đã tắt): 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.583. Không có lần gọi AI nào sau khi tắt.
+
+## Đêm 24→25/12 — vòng 34 (VÒNG CUỐI, AI; code cuối sau F161)
+- Khôi phục snapshot (0/0/0, 3 user) → AI tắt: 18/18 Excel SUCCESS, 5 ảnh (F04, F15–F18) AI_UNAVAILABLE; 23 phiếu, 38.932 giá. Bật AI (app tự đọc key) → nạp mới F22 rồi F03, mỗi file 1 lần gọi → tắt AI ngay. Log lúc bật AI: 0 dòng lỗi.
+
+| file | đường | kết quả | so sánh |
+|---|---|---|---|
+| 18 file Excel | Excel, không AI | pass — SUCCESS, 38.932 giá | 0 lệch giá, 0 ô thiếu so với ô gốc; 0 khác vòng 32 |
+| F22 (AI#1) | nạp mới, Excel + AI rà ghi chú | pass — SUCCESS, 230 giây, 1.617 giá | 1.617/1.617 ô giống bộ đọc Excel không AI |
+| F03 (AI#2) | nạp mới, AI đọc ảnh | pass — AI_VISION SUCCESS, 40 giây, 34 giá | 34/34 dòng giống hệt vòng 32 (vòng 32 đã so từng ô với ảnh); thể tích /6000 |
+| F04, F15–F18 | AI tắt | đúng — AI_UNAVAILABLE, 0 giá giả | chưa gửi AI (N2) |
+
+- Tổng: 25 phiếu, 40.583 giá; so vòng 32: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.669.
+- Idempotency F22 (AI đã tắt): 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không có lần gọi AI nào. DB 25/25/40.583.

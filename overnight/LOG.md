@@ -402,3 +402,7 @@
 - R46 làm lại bằng bộ đọc ô gốc: 93% giá khớp tiêu đề cột/nhãn dòng/số vùng; phần còn lại là 3 kiểu đặt tên đã xem mẫu, chưa thấy gán sai. Vẫn để ở §4.
 - fe-a11y rà lại F159/F160: lỗi kích thước chưa gắn aria → F161 (a1889c9, NIT).
 - Idempotency cả 25 file thật một lượt: 25/25 báo trùng, DB không đổi (R78).
+
+## 05:38 — vòng 34 (VÒNG CUỐI, AI)
+- Khôi phục snapshot → 18 Excel + 5 ảnh không AI → bật AI chỉ cho F22, F03 (1 lần gọi mỗi file) → tắt AI. F22 1.617/1.617; F03 34/34 giống vòng 32 (đã so với ảnh). So vòng 32: 0 khác. Idempotency F22 đạt.
+- Sau khi tắt AI, em lỡ khởi động backend bằng "&" (không theo dõi được theo id) → tìm đúng tiến trình đó theo cổng 3014 và tắt, khởi động lại có theo dõi. Không đụng tiến trình khác.
