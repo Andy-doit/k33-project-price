@@ -410,3 +410,4 @@
 ## 05:47 — sau vòng cuối (chỉ rà, không đổi code)
 - Cập nhật RUNBOOK + STATE (53e333b).
 - Kiểm sâu tên file TEST: 240 ký tự NFD + emoji → đạt (R79). Tên 2.004 ký tự lưu nguyên, menu chọn bảng tràn khung nhìn → D30 (NIT, hoãn để vòng 34 vẫn chạy trên code cuối). DB dev thêm 2 phiếu TEST (TESTLONG, TESTLONG2); 25 phiếu thật không đổi.
+- fe-a11y rà form quản trị: `Field` không gắn gợi ý/lỗi vào ô → F162 (df45a71, NIT). Chỉ FE; vòng 34 vẫn đúng với code nạp file cuối (BE không đổi từ c87cc06).
