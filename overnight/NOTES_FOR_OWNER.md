@@ -90,3 +90,9 @@
 - Lựa chọn: (a) bảng hẹn sau thay bảng hẹn trước ngay lúc hẹn (giống "file mới thay file cũ" ở bảng đang dùng); (b) từ chối hẹn, bắt Ops đổi ngày (nhưng app chưa có nút huỷ hẹn nên Ops dễ bị kẹt); (c) giữ cả hai.
 - Đêm nay em làm (a), chỉ khi người duyệt chọn thay bảng cũ; chọn "giữ bảng cũ" thì vẫn để cả hai như trước. Thông báo ghi rõ "N bảng cùng dịch vụ đã hẹn dùng cùng ngày được thay bằng bảng này".
 - Muốn đổi sang (b): thay đoạn "sameDayScheduled" trong candidate.service.ts activateBatch bằng ConflictException; ~15 phút. Nên đi cùng nút "huỷ hẹn" (N4).
+
+### N11. Giá ngoại tệ có 3 số lẻ (F116)
+- Tình huống: NCC ghi giá USD/EUR dạng 4,125 hay 3,375 (3 số lẻ). Trước đêm nay, ô số kiểu này bị đọc gấp 1000 lần (4,125 USD thành 4125 USD; cột trộn còn thành tiền đồng), không có cảnh báo. Đã sửa (F116), file thật hiện chưa có bảng cước nào dính.
+- Còn một điểm cần chọn: giá ngoại tệ đang được làm tròn 2 số lẻ khi lưu (quy ước có sẵn), nên 3,375 lưu thành 3,38; chữ gốc ô vẫn lưu để đối chiếu.
+- Lựa chọn: (a) giữ làm tròn 2 số lẻ (tiền cent) như hiện nay; (b) giữ đúng số lẻ của file (tối đa 4 số), chỉ làm tròn khi ra báo giá.
+- Đêm nay em giữ (a), không đổi. Em nghiêng về (b) vì không sửa giá gốc của NCC; đổi ở roundMoney (parser.dispatcher.ts) và 3 chỗ làm tròn trong rate-tables.ts / fee-sheets.ts, kèm chạy lại toàn bộ file mẫu; ~1 giờ.

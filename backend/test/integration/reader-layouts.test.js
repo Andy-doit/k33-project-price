@@ -332,3 +332,20 @@ test('F61: "chưa bao gồm VAT nếu lấy." không ghi mức % thì không t�
   // Câu cụt nhưng có ghi mức thì vẫn giữ mức của file
   assert.deepEqual(tax(read('AIR EU', [...base, [6, { A: 'Giá trên đã bao gồm phụ phí xăng dầu, chưa bao gồm VAT 8% nếu lấy' }]])), ['EXCL 8/INCLUDED']);
 });
+
+// F116: ô số trong xlsx luôn ghi dấu chấm thập phân; "4.125" là 4,125 chứ không phải 4.125 nghìn. Số giả TEST.
+// Giá ngoại tệ đang làm tròn 2 số lẻ theo quy ước hiện có (roundMoney); đổi quy ước là việc chủ dự án quyết (N11).
+test('F116 ô số 3 chữ số lẻ trong bảng USD giữ đúng giá, không nhân 1000', () => {
+  const items = read('AIR US', [[1, { A: 'Weight (kg)', B: 'USD/KG' }], [2, { A: '21-44', B: 4.125 }], [3, { A: '45-99', B: 3.875 }], [4, { A: '100-299', B: 3.625 }], [5, { A: '300-499', B: 2.1 }]]);
+  assert.deepEqual(items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 4.13, 'USD'], ['B3', 3.88, 'USD'], ['B4', 3.63, 'USD'], ['B5', 2.1, 'USD']]);
+});
+
+test('F116 cột USD có lẫn ô 3 chữ số lẻ không bị đổi thành tiền đồng', () => {
+  const items = read('EXPRESS US', [[1, { A: 'Weight (kg)', B: 'Zone 1 (USD)' }], [2, { A: '0.5', B: 12.125 }], [3, { A: '1', B: 15.25 }], [4, { A: '1.5', B: 18.375 }], [5, { A: '2', B: 21.5 }]]);
+  assert.deepEqual(items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 12.13, 'USD'], ['B3', 15.25, 'USD'], ['B4', 18.38, 'USD'], ['B5', 21.5, 'USD']]);
+});
+
+test('F116 chữ "400.000" trong ô chữ vẫn là bốn trăm nghìn đồng', () => {
+  const items = read('SEA EU', [[1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: '21-44', B: '400.000' }], [3, { A: '45-99', B: '380.000' }]]);
+  assert.deepEqual(items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 400000, 'VND'], ['B3', 380000, 'VND']]);
+});

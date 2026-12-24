@@ -222,6 +222,10 @@ export class ExcelParserStrategy {
           } else if (t === 'inlineStr' && c.is?.t !== undefined) {
             // Bộ đọc XML tự đổi "<t>6</t>" thành số 6: phải giữ lại, nếu không ô cân nặng thành trống
             val = typeof c.is.t === 'object' ? String(c.is.t['#text'] ?? '') : String(c.is.t);
+          } else if ((t === '' || t === 'n') && THOUSANDS_GROUPED.test(rawV.trim())) {
+            // Ô số: xlsx luôn ghi dấu chấm thập phân, "4.125" là 4,125 (Excel ghi 4125 thành "4125").
+            // Thêm số 0 cuối để các bước sau không đọc nhầm thành 4.125 nghìn; giá trị không đổi.
+            val = `${rawV.trim()}0`;
           }
 
           const colMatch = ref.match(/^[A-Z]+/);
