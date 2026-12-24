@@ -134,3 +134,8 @@
 ### N19. Máy chủ chưa hỏi lại khi giá sửa tay lệch rất xa giá cũ (R73)
 - Hiện tại: sửa giá một dòng chỉ bị chặn ≤ 0 hoặc quá lớn. Màn hình đã hỏi lại khi gõ kiểu "4,125" với tiền ngoại (F156), nhưng gọi thẳng API hoặc gõ nhầm "1200000" thay vì "120000" vẫn được lưu. Mọi lần sửa đều ghi lịch sử (giá cũ → giá mới, người sửa) và bảng phải được duyệt mới dùng, nên vẫn tìm lại và sửa được.
 - Lựa chọn: (a) giữ như hiện tại; (b) làm thêm: khi giá mới lệch quá ×10 hoặc ÷10 so với giá đọc từ file thì máy chủ trả 409 "Giá lệch nhiều, xác nhận lại", và người sửa phải bấm xác nhận mới lưu (giống chặn tỷ giá bất thường). Em đề xuất (b) ở đợt sau. Đây là hành vi mới nên đêm nay em chưa làm.
+
+### N20. Giá tiền đồng rất nhỏ trong file CSV (D29)
+- Hiện tại: CSV dạng cột (weight; rate) nhận cả giá 99,5 đ hay bảng ghi "tính theo nghìn đồng" (120 = 120.000 đ) thành giá thật, chỉ hỏi PPXD/VAT như thường. CSV dạng bảng nhiều vùng và Excel thì bỏ giá dưới 1.000 đ. Các dòng CSV bị bỏ không được báo. 25 file thật hiện không có CSV nên chưa gặp.
+- Cần anh/chị chốt: có loại cước nào dưới 1.000 đ (ví dụ cước xe tải nội địa theo kg) không?
+- Lựa chọn: (a) không có → dùng chung ngưỡng 1.000 đ cho mọi CSV và báo "N dòng bị bỏ vì giá quá nhỏ" thành câu hỏi chặn duyệt; (b) có → giữ dòng nhưng thêm câu hỏi chặn duyệt "giá dưới 1.000 đ, có phải bảng tính theo nghìn đồng?". Em đề xuất (b) vì không bỏ dữ liệu.
