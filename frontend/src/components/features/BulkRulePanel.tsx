@@ -7,12 +7,13 @@ import { groupIdenticalRules, hasTiers, placesOf, sourceText } from '@/lib/group
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
 import { checkNumberReason } from './PolicyRuleActions';
+import { formatSurcharge } from '@/lib/money';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
 const amountText = (rule: PolicyRule) => {
   const money = rule.surcharge_amount > 0
-    ? `${rule.surcharge_amount.toLocaleString('vi-VN')} ${rule.currency || 'VND'} (${rule.surcharge_unit})`
+    ? formatSurcharge(rule.surcharge_amount, rule.surcharge_unit, rule.currency)
     : 'không có số tiền';
   return hasTiers(rule.tiers_json) ? `${money}, có nhiều bậc: mở từng khoản để xem` : money;
 };
@@ -67,8 +68,8 @@ export function BulkRulePanel({
     if (!(await confirm(question, { confirmLabel: status === 'APPROVED' ? 'Duyệt' : 'Giữ lại' }))) return;
     setError('');
     setSkipped([]);
+    const result = { updated: 0, skipped: [] as Array<{ id: string; name: string; reason: string }> };
     try {
-      const result = { updated: 0, skipped: [] as Array<{ id: string; name: string; reason: string }> };
       // Máy chủ nhận tối đa 500 khoản mỗi lần
       for (let from = 0; from < chosen.length; from += 500) {
         const part = await bulk.mutateAsync({ batchId, rule_ids: chosen.slice(from, from + 500), rule_status: status });
@@ -84,7 +85,12 @@ export function BulkRulePanel({
         }.`,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không cập nhật được.');
+      const reason = err instanceof Error ? err.message : 'Không cập nhật được.';
+      // Lượt trước đã lưu thì phải nói ra, kẻo người nhập tưởng chưa khoản nào được duyệt
+      setSkipped(result.skipped);
+      setError(result.updated > 0
+        ? `Đã ${status === 'APPROVED' ? 'duyệt' : 'giữ lại'} ${result.updated} khoản, phần còn lại chưa cập nhật được: ${reason}`
+        : reason);
     }
   };
 
