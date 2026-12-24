@@ -189,4 +189,26 @@ describe('hộp yêu cầu của Sales', () => {
     expect(sent.find((r) => r.url.endsWith('/quotes/simulate'))!.body).toMatchObject({ option_ref: 'REF-1', customer_id: 'c1', request_id: 'r1', country: 'Mỹ' });
     expect(notices.at(-1)).toContain('gửi cho khách qua cổng khách');
   });
+
+  it('F160 So sánh giá: kích thước điền sẵn 1,25 đọc lại đúng; "1.200" không bị đọc thành 1,2 cm', async () => {
+    const sent = stub((url) => {
+      if (url.endsWith('/auth/me')) return { user: { ...customerMe, id: 's1', username: 'sale1', role: 'SALES', sees_cost: false, customer_id: null } };
+      if (url.includes('/customers')) return [{ id: 'c1', code: 'KH0001', name: 'Khách Thử', active: true }];
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 20, total_options: 0, options: [] };
+      return [];
+    });
+    wrap(<CompareQuotesTab fromRequest={{ ...REQ, length_cm: 1.25 }} onLeaveRequest={() => undefined} onNotify={() => undefined} />);
+    expect(await screen.findByText(/Đang báo giá cho yêu cầu/)).toBeTruthy();
+    const length = screen.getByLabelText('Dài (cm)') as HTMLInputElement;
+    expect(length.value).toBe('1,25');
+    const compare = () => fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    fireEvent.change(length, { target: { value: '1.200' } });
+    compare();
+    expect(await screen.findByText(/Kích thước gõ số cm/)).toBeTruthy();
+    expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(false);
+    fireEvent.change(length, { target: { value: '120,5' } });
+    compare();
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));
+    expect(sent.find((r) => r.url.endsWith('/quotes/compare'))!.body).toMatchObject({ length_cm: 120.5, width_cm: 20, height_cm: 10 });
+  });
 });

@@ -23,13 +23,11 @@ import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
-import { parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
+import { parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 
-/** Kích thước một kiện (cm): số dương, không thì bỏ qua */
-const cm = (v: string) => {
-  const n = Number(v.replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : undefined;
-};
+/** Kích thước một kiện (cm): cùng luật với ô cân ("30,5" được, "1.200" hay "50cm" phải gõ lại) */
+const cm = (v: string) => parseSizeCm(v) ?? undefined;
+const DIMS_ERROR = `Kích thước gõ số cm, không kèm chữ. ${WEIGHT_HINT}`;
 
 /** Loại hàng ghi trên dòng giá; dòng không ghi loại hàng là giá chung, luôn giữ lại khi lọc */
 const commoditiesOf = (opt: CompareQuoteOption) => publicCommodity(opt.dest_zone)?.split(', ') ?? [];
@@ -42,7 +40,7 @@ interface CompareQuotesTabProps {
   onLeaveRequest?: () => void;
 }
 
-const sizeText = (v: number | null) => (v ? String(v) : '');
+const sizeText = (v: number | null) => (v ? weightText(v) : '');
 
 const WEIGHT_ERROR = `Trọng lượng phải là số từ 0,1 kg trở lên. ${WEIGHT_HINT}`;
 
@@ -95,7 +93,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     height_cm: cm(dims.height),
   };
   const dimsComplete = Boolean(dimsPayload.length_cm && dimsPayload.width_cm && dimsPayload.height_cm);
-  const dimsPartial = !dimsComplete && Boolean(dims.length || dims.width || dims.height);
+  const dimsBad = (['length', 'width', 'height'] as const).some((k) => dims[k].trim() !== '' && !cm(dims[k]));
+  const dimsPartial = !dimsBad && !dimsComplete && Boolean(dims.length || dims.width || dims.height);
 
   const { data: commoditiesList = [] } = useCommodities();
   // Chỉ cho chọn tuyến đang có giá
@@ -172,6 +171,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const handleCompare = async () => {
     if (weightInvalid) {
       onNotify({ type: 'error', message: WEIGHT_ERROR });
+      return;
+    }
+    if (dimsBad) {
+      onNotify({ type: 'error', message: DIMS_ERROR });
       return;
     }
     if (dimsPartial) {
@@ -472,10 +475,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                 placeholder={k === 'length' ? 'Dài' : k === 'width' ? 'Rộng' : 'Cao'}
                 value={dims[k]}
                 onChange={(e) => setDims((d) => ({ ...d, [k]: e.target.value }))}
-                aria-invalid={dimsPartial && !cm(dims[k])}
+                aria-invalid={(dimsBad || dimsPartial) && !cm(dims[k])}
               />
             ))}
           </div>
+          {dimsBad && <p className="mt-1 text-rose-700">{DIMS_ERROR}</p>}
           {dimsPartial && <p className="mt-1 text-rose-700">Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba.</p>}
         </fieldset>
 
