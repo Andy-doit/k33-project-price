@@ -315,3 +315,9 @@
 - Quét trùng mã dịch vụ (từ kiểm đơn điệu F14) → F141 (giữ song song 2 bảng cùng dịch vụ: báo giá chi tiết lấy giá bất kỳ không cảnh báo; so sánh/tra nhanh trộn 2 bảng) và F142 (thứ tự sheet luôn 0). Sửa + test đỏ→xanh, commit 471ec56. N16 cho chủ dự án.
 - BE đầy đủ: 241/12/125/128 pass, 0 ✖, golden đạt (betest-f142.txt).
 - Nạp lại toàn bộ (snapshot sạch): 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE; khác vòng 14 đúng 1 câu hỏi F12 do qua ngày (A/B xác nhận). Idempotency F20 đạt.
+
+## 00:49 — vòng 16
+- Rà BE-25/24/26 (R48 đạt/NIT), BE-6 ở trả lời câu hỏi: F143 (duyệt chen giữa lúc AI hiểu câu trả lời → sửa bảng đã duyệt) sửa ở dd0fbce; hai người cùng trả lời: R49 sai (đã có hàng đợi theo bảng).
+- Kiểm sâu tên NCC: F144 (tên toàn chữ Hán → đoán NCC từ tên file) sửa, commit e704036.
+- BE đầy đủ: 242/12/126/128 pass, 0 ✖, golden đạt (betest-f144.txt).
+- Nạp lại toàn bộ: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE, 0 khác vòng 15. Idempotency F07 đạt.
