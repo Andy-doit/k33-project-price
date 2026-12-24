@@ -184,3 +184,9 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - 5 ảnh không được gửi AI (F04, F15–F18): AI_UNAVAILABLE, 0 giá, báo "chưa đọc được".
 - Idempotency F05 (chưa thử ở các vòng trước): 2 lần gửi cùng lúc → cùng một việc trong hàng đợi, báo "đã có"; gửi lại với NCC khác → "đã có", NCC bị bỏ qua. DB: 1 phiếu nhận, 1 bảng, 132 giá.
 - AI#1 (F22) và AI#2 (F03): xem mục AI vòng 1 bên dưới.
+
+### AI vòng 1 (backend bật AI chỉ trong lúc nạp 2 file này; mỗi file 1 lần nạp)
+| File | Kết quả | Kiểm |
+|---|---|---|
+| F22 (AI#1, Excel) | pass | HYBRID_EXCEL_AI, AI rà 17/17 sheet, 0 sheet lỗi, 4 câu hỏi rà soát. 1.617/1.617 giá khớp ô gốc; so từng ô với bộ đọc Excel không AI chạy tại máy: giá, PPXD, VAT, loại tiền giống hệt 1.617/1.617 (AI không tự đổi số). 13 lượt gọi AI, 0 lỗi, ~61k token vào / 27k ra |
+| F03 (AI#2, ảnh) | pass | 34/34 giá so từng ô với ảnh (5+5 dòng ≤20 kg, 9+9 dòng từ 21 kg, 6 dòng pallet; ô pallet 1001+ trống và vùng "không áp dụng" không sinh dòng). Ngày hiệu lực 07/07/2026, /6000, theo kg, VND đúng ảnh. VAT "không bao gồm" không ghi % → câu bắt buộc; PPXD không nhắc → câu bắt buộc; khoảng trống 20–21 kg và bước cân → câu khuyên trả lời. 3 dòng phụ phí vùng xa 5/10/15% giữ dạng ghi chú NEED_REVIEW, không tự gán số. Giờ tạo phụ phí là giờ thật (F108 trên dữ liệu thật). 1 lượt gọi AI, 0 lỗi |

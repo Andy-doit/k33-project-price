@@ -8,6 +8,7 @@ import { useSheetPreview } from '@/hooks/usePricingQueries';
 import type { CandidateItem, CandidateEditLog } from '@/types/pricing';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
 import { formatEditField, perStepLabel } from '@/lib/labels';
+import { formatAmount } from '@/lib/money';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -192,10 +193,10 @@ export function EditCandidateModal({
 }
 
 /** Bỏ các thẻ kỹ thuật [XXX:...] trong ghi chú; chỉ giữ phần người đọc hiểu được. */
-function cleanFootnote(raw: string): string {
-  const cliff = /\[TIER_CLIFF:(\d+(?:\.\d+)?)kg=(\d+)->(\d+(?:\.\d+)?)kg=(\d+)\]/.exec(raw);
+function cleanFootnote(raw: string, currency?: string | null): string {
+  const cliff = /\[TIER_CLIFF:(\d+(?:\.\d+)?)kg=(\d+(?:\.\d+)?)->(\d+(?:\.\d+)?)kg=(\d+(?:\.\d+)?)\]/.exec(raw);
   const note = cliff
-    ? ` Giá nhảy bậc: ${cliff[1]}kg là ${Number(cliff[2]).toLocaleString('vi-VN')} đ, ${cliff[3]}kg là ${Number(cliff[4]).toLocaleString('vi-VN')} đ.`
+    ? ` Giá nhảy bậc: ${cliff[1]}kg là ${formatAmount(Number(cliff[2]), currency)}, ${cliff[3]}kg là ${formatAmount(Number(cliff[4]), currency)}.`
     : '';
   const text = raw
     .replace(/\[[A-Z_]+:[^\]]*\]/g, ' ')
@@ -377,14 +378,14 @@ export function ProvenanceModal({
           <div>
             <div className="text-slate-500">Hệ thống đọc (Cước gốc)</div>
             <div className="font-bold text-blue-700 mt-0.5 tabular-nums">
-              {item.base_rate.toLocaleString('vi-VN')} đ ({item.rate_unit === 'PER_KG' ? 'đ/kg' : item.rate_unit === 'PER_STEP' ? perStepLabel(item.weight_step) : 'Theo mốc'})
+              {formatAmount(item.base_rate, item.currency)} ({item.rate_unit === 'PER_KG' ? `${item.currency === 'VND' ? 'đ' : item.currency || '?'}/kg` : item.rate_unit === 'PER_STEP' ? perStepLabel(item.weight_step) : 'Theo mốc'})
             </div>
           </div>
           <div>
             <div className="text-slate-500">Giá All-In dự kiến (Lần 1)</div>
             <div className="font-bold text-emerald-700 mt-0.5 tabular-nums">
               {item.baseline_allin_rate !== null && item.baseline_allin_rate !== undefined
-                ? `${item.baseline_allin_rate.toLocaleString('vi-VN')} đ`
+                ? formatAmount(item.baseline_allin_rate, item.currency)
                 : 'Chờ bổ sung % PPXD'}
             </div>
           </div>
@@ -399,9 +400,9 @@ export function ProvenanceModal({
           </div>
         )}
 
-        {item.footnote_text && cleanFootnote(item.footnote_text) && (
+        {item.footnote_text && cleanFootnote(item.footnote_text, item.currency) && (
           <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-            <strong>{isImage ? 'Ghi chú:' : 'Ghi chú trích từ Excel:'}</strong> {cleanFootnote(item.footnote_text)}
+            <strong>{isImage ? 'Ghi chú:' : 'Ghi chú trích từ Excel:'}</strong> {cleanFootnote(item.footnote_text, item.currency)}
           </div>
         )}
 
