@@ -1,6 +1,22 @@
+import { createHash } from 'crypto';
 import { FuelStatus } from '@domain/models';
+import { partnerKey } from '@domain/partner-code';
 import { parseVietnameseNumber } from '../money-text';
 import { detectCurrencyToken, isAmbiguousForeignGrouping } from './excel/cells';
+
+const CSV_CODE_MAX = 36;
+
+/**
+ * Mã dịch vụ CSV từ các phần định danh (đại lý, vùng, tên dịch vụ, cột). Engine chọn giá theo mã + mức cân,
+ * nên hai dịch vụ khác nhau không được ra cùng mã. Mã ngắn giữ nguyên như cũ; mã dài thì cắt và thêm 6 ký tự
+ * băm của mã đầy đủ, thay vì cắt mất phần cuối (vùng, cột) như trước.
+ */
+function csvServiceCode(parts: string[]): string {
+  const full = parts.map(partnerKey).filter(Boolean).join('_');
+  if (full.length <= CSV_CODE_MAX) return full;
+  const hash = createHash('sha1').update(full).digest('hex').slice(0, 6).toUpperCase();
+  return `${full.slice(0, CSV_CODE_MAX - 7).replace(/_+$/, '')}_${hash}`;
+}
 
 /** "1.250.000" -> 1250000 · "0,5" -> 0.5 · chữ lẫn số -> NaN */
 function parseCsvNumber(raw: string | undefined): number {
@@ -155,7 +171,8 @@ export class CsvParserStrategy {
         results.push({
           partnerId,
           partnerName,
-          serviceCode: `${partnerId}_${region}_CSV`.substring(0, 30),
+          // Cột dịch vụ có ghi tên thì mỗi dịch vụ một mã; không có cột dịch vụ thì như cũ
+          serviceCode: csvServiceCode(serviceColIdx >= 0 && cols[serviceColIdx]?.trim() ? [partnerId, region, 'CSV', serviceTitle] : [partnerId, region, 'CSV']),
           serviceName: `${partnerName} · ${serviceTitle}`,
           regionCode: region,
           destZone: serviceTitle.substring(0, 40),
@@ -196,7 +213,7 @@ export class CsvParserStrategy {
         results.push({
           partnerId,
           partnerName,
-          serviceCode: `${partnerId}_${region}_CSV_${c + 1}`.substring(0, 30),
+          serviceCode: csvServiceCode([partnerId, region, 'CSV', String(c + 1)]),
           serviceName: `${partnerName} · ${headerLabel}`,
           regionCode: region,
           destZone: headerLabel.substring(0, 40),

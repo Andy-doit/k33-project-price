@@ -1992,3 +1992,32 @@ test('F108: dòng giá, phụ phí và bảng vùng mới nạp cũng ghi giờ 
   assert(items.length >= 2 && rules.length >= 1 && zones.length === 1);
   for (const row of [...items, ...rules, ...zones]) assert.match(String(row.createdAt), stamp);
 });
+
+test('F148 CSV: hai dịch vụ cùng vùng ở bảng phẳng và các cột của tên đại lý dài không bị gộp chung một mã dịch vụ', () => {
+  const parse = (csv, partner) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), partner, partner);
+  // Bảng phẳng: cột dịch vụ khác nhau, cùng vùng, cùng mốc cân (dữ liệu TEST)
+  const flat = parse('service,region,weight,rate\nExpress TEST,USA,1,300000\nEconomy TEST,USA,1,200000\nExpress TEST,USA,2,400000\n', 'TEST_CSV_FLAT');
+  const codeOf = (name) => new Set(flat.filter((r) => r.serviceName.endsWith(name)).map((r) => r.serviceCode));
+  assert.equal(codeOf('Express TEST').size, 1);
+  assert.equal(codeOf('Economy TEST').size, 1);
+  assert.notEqual([...codeOf('Express TEST')][0], [...codeOf('Economy TEST')][0]);
+  // Mỗi (mã, mốc cân) chỉ một giá
+  const keys = flat.map((r) => `${r.serviceCode}|${r.weightFrom}`);
+  assert.equal(new Set(keys).size, keys.length);
+  // Không có cột dịch vụ: mã như cũ
+  assert.deepEqual([...new Set(parse('weight,rate\n1,150000\n', 'TEST').map((r) => r.serviceCode))], ['TEST_MULTI_ZONE_CSV']);
+
+  // Bảng ma trận, mã đại lý 32 ký tự: mỗi cột một mã, không quá 36 ký tự, nạp lại ra cùng mã
+  const longId = 'TEST_CONG_TY_VAN_TAI_QUOC_TE_DAI';
+  const matrix = 'Weight,USA,CANADA\n1,250000,290000\n2,350000,390000\n';
+  const m1 = parse(matrix, longId);
+  const usa = new Set(m1.filter((r) => r.regionCode === 'USA').map((r) => r.serviceCode));
+  const can = new Set(m1.filter((r) => r.regionCode === 'CANADA').map((r) => r.serviceCode));
+  assert.equal(usa.size, 1);
+  assert.equal(can.size, 1);
+  assert.notEqual([...usa][0], [...can][0]);
+  assert(m1.every((r) => r.serviceCode.length <= 36));
+  assert.deepEqual(parse(matrix, longId).map((r) => r.serviceCode), m1.map((r) => r.serviceCode));
+  // Mã ngắn giữ nguyên dạng cũ
+  assert.deepEqual([...new Set(parse(matrix, 'TEST').map((r) => r.serviceCode))], ['TEST_USA_CSV_2', 'TEST_CANADA_CSV_3']);
+});
