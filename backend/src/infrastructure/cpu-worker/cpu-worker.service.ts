@@ -12,6 +12,8 @@ interface Pending {
 
 /** Một file đọc quá lâu (file hỏng, vòng lặp) thì dừng worker, không để hàng đợi kẹt mãi */
 const TASK_TIMEOUT_MS = Number(process.env.K33_CPU_TASK_TIMEOUT_MS) || 180_000;
+/** Mã lỗi khi một việc đọc file chạy quá giờ */
+export const CPU_TASK_TIMEOUT = 'CPU_TASK_TIMEOUT';
 /** Giới hạn bộ nhớ của worker: file quá nặng làm worker dừng chứ không làm sập cả máy chủ */
 const WORKER_HEAP_MB = Number(process.env.K33_CPU_WORKER_HEAP_MB) || 1024;
 
@@ -40,7 +42,10 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
       const timer = setTimeout(() => {
         // Worker đang kẹt: dừng hẳn; các việc đang chờ cùng worker bị báo lỗi, lần sau tạo worker mới
         this.logger.error(`Đọc file quá ${Math.round(TASK_TIMEOUT_MS / 1000)} giây (${task}), dừng worker.`);
-        this.failAll(worker, new Error(`Đọc file quá ${Math.round(TASK_TIMEOUT_MS / 1000)} giây nên đã dừng. File có thể quá lớn hoặc bị hỏng.`));
+        // Gắn mã lỗi để phía nạp file biết là do file (đọc lại cũng quá giờ), không thử lại vô ích
+        const timeout: NodeJS.ErrnoException = new Error(`Đọc file quá ${Math.round(TASK_TIMEOUT_MS / 1000)} giây nên đã dừng. File có thể quá lớn hoặc bị hỏng.`);
+        timeout.code = CPU_TASK_TIMEOUT;
+        this.failAll(worker, timeout);
         void worker.terminate();
       }, TASK_TIMEOUT_MS);
       timer.unref();

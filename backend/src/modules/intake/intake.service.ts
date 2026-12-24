@@ -47,6 +47,22 @@ export function isBrokenZipError(error: unknown): boolean {
 }
 
 /**
+ * Worker đọc file dừng vì file quá nặng: hết bộ nhớ cho phép (file giải nén ra quá nhiều dữ liệu)
+ * hoặc đọc quá giờ. Đọc lại cũng dừng y như vậy, nên báo người dùng sửa file thay vì "nạp lại".
+ */
+export function heavyFileMessage(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  const code = (error as NodeJS.ErrnoException).code ?? '';
+  if (code === 'ERR_WORKER_OUT_OF_MEMORY') {
+    return 'File Excel quá nặng để đọc (giải nén ra quá nhiều dữ liệu nên máy đã dừng đọc). Hãy mở bằng Excel, xóa các sheet, ảnh, vùng trống không cần, lưu lại rồi nạp lại.';
+  }
+  if (code === 'CPU_TASK_TIMEOUT') {
+    return `${error.message} Hãy mở bằng Excel, xóa các sheet, ảnh không cần, lưu lại rồi nạp lại.`;
+  }
+  return null;
+}
+
+/**
  * Excel là file nén: file nhỏ có thể giải nén ra hàng GB ("bom nén") làm bộ đọc hết bộ nhớ.
  * Cộng kích thước khai trong mục lục file nén, quá ngưỡng thì từ chối trước khi đọc.
  */
@@ -567,6 +583,8 @@ export class IntakeService {
             'File Excel bị hỏng (nén lỗi, không giải nén được). Hãy mở bằng Excel, lưu lại thành .xlsx rồi nạp lại.',
           );
         }
+        const heavy = heavyFileMessage(error);
+        if (heavy) throw new BadRequestException(heavy);
         throw error;
       });
     if (usage.calls === 0) return { parseOutput, aiRun: null };
