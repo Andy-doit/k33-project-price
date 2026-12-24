@@ -292,3 +292,4 @@
 - 22:04 — Vòng 10: rà ca biên CSV (file giả). F133 sửa (ô gốc CSV tô sai ô, dòng trống lệch số dòng, tiêu đề nhiều dòng lệch tên vùng); D24 hoãn (cân dạng khoảng/tab/cân >200 kg ở CSV). BE 238/12/124/124 + golden (betest-n25-f133.txt).
 - 22:13 — Vòng 10 nạp lại: 18/18 Excel = vòng 9, idempotency F11 đạt; ô gốc file thật 216/216 (R27).
 - 22:15 — Vòng 11 rà: BE-21 nhật ký (R28), fe-sec (R29), đọc lại đồng thời (R30) — đạt / chấp nhận.
+- 22:21 — Vòng 11: kiểm sâu từ chối rồi nạp lại F20 (DB thử) → F134 sửa (báo rõ bảng đã hủy, nút "Mở xem"); N14 cho chủ dự án. FE 55/199, build OK (febuild-n25h.txt). File >25 MB → 413 "tối đa 25 MB" (đạt); /health, Swagger tắt khi production, nginx 30m (đạt).

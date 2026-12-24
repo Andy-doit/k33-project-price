@@ -106,3 +106,7 @@
 - Đọc file Excel chạy trong worker giới hạn 1 GB (file quá nặng thì worker dừng, máy chủ vẫn chạy — F130).
 - "Tra file gốc" giữ bản đọc của tối đa 3 file gần nhất trên tiến trình chính: file lớn nhất đang có ~110–120 MB mỗi file → tối đa ~360 MB (đo F06/F07/F08/F19).
 - Cộng Node + Next + SQLite: em đề xuất VPS tối thiểu 4 GB RAM cho app này (2 GB dễ hết bộ nhớ khi vừa nạp file lớn vừa tra cứu). Nếu chỉ có 2 GB: (a) hạ K33_CPU_WORKER_HEAP_MB xuống 512 (file rất lớn có thể không đọc được, sẽ báo "quá nặng") hoặc (b) giữ 1 GB và thêm swap 2 GB.
+
+### N14. File đã bị "Từ chối" thì không nạp lại được (F134)
+- Hiện tại: từ chối một bảng rồi nạp lại đúng file đó (cùng nội dung) → app dùng lại bảng đã hủy, không đọc lại. Từ đêm nay app nói rõ "(bảng này đã hủy)" và chỉ cho "Mở xem". Muốn đọc lại phải sửa file (lưu lại để nội dung khác đi).
+- Lựa chọn: (a) giữ như hiện nay (từ chối là loại hẳn file đó); (b) nạp lại file đã từ chối thì tạo bảng mới chờ duyệt (bảng hủy giữ làm lịch sử). Em nghiêng về (b) nếu Ops hay bấm nhầm "Từ chối"; đổi ở intake.service (nhánh file trùng) + test, ~1 giờ.

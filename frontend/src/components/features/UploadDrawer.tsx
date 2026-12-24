@@ -18,20 +18,11 @@ import { RadioGroup } from '@radix-ui/themes';
 import { useAiConfig, useImportModels, usePartners, useBatchClarifications, useBatchSummary, useUploadFileMutation, useUploadJobs } from '@/hooks/usePricingQueries';
 import { AiConfigPanel } from '@/components/blocks/AiConfigPanel';
 import type { ToastNotice, UploadResponse } from '@/types/pricing';
-import { UploadJobList, partnerIgnoredNote } from '@/components/features/UploadJobList';
-
-const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
+import { LIVE_STATUSES, UploadJobList, duplicateState, partnerIgnoredNote } from '@/components/features/UploadJobList';
 
 /** File trùng nội dung một lần nạp trước: dùng lại bảng cũ, đại lý theo lần nạp đó */
 export function duplicateNote(partnerName: string, batchStatus: string): string {
-  const state = LIVE_STATUSES.includes(batchStatus)
-    ? 'bảng này đã duyệt'
-    : batchStatus === 'SUPERSEDED'
-      ? 'bảng này đã được thay bằng bảng khác, không còn dùng để báo giá'
-      : batchStatus === 'REJECTED'
-        ? 'bảng này đã hủy'
-        : 'bảng này đang chờ duyệt';
-  return `Nội dung giống hệt một file đã nạp trước nên hệ thống dùng lại bảng cũ của ${partnerName} (${state}), không tạo bảng mới.`;
+  return `Nội dung giống hệt một file đã nạp trước nên hệ thống dùng lại bảng cũ của ${partnerName} (${duplicateState(batchStatus)}), không tạo bảng mới.`;
 }
 
 /** Câu báo file có gửi AI không. CSV luôn do hệ thống đọc (không qua AI) nên không được hứa gửi AI. */

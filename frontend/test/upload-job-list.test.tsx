@@ -24,6 +24,26 @@ describe('danh sách tiến độ nạp', () => {
     expect(screen.getByText(/Bạn chọn "NCC TEST B" nhưng file này đã nạp trước đó cho NCC TEST A, nên vẫn giữ NCC TEST A/)).toBeTruthy();
   });
 
+  it('F134: file trùng với bảng đã hủy / đã duyệt thì nói rõ trạng thái và chỉ "Mở xem", không mời "duyệt"', () => {
+    render(
+      <UploadJobList
+        now={Date.parse('2026-12-11T00:00:05Z')}
+        onOpen={vi.fn()}
+        jobs={[
+          job({ filename: 'huy.xlsx', status: 'DONE', result: { batchId: 'B1', totalRows: 120, isDuplicate: true, batchStatus: 'REJECTED' } as UploadResponse }),
+          job({ filename: 'dung.xlsx', status: 'DONE', result: { batchId: 'B2', totalRows: 88, isDuplicate: true, batchStatus: 'ACTIVE' } as UploadResponse }),
+          job({ filename: 'cho.xlsx', status: 'DONE', result: { batchId: 'B3', totalRows: 5, isDuplicate: true, batchStatus: 'PENDING_REVIEW' } as UploadResponse }),
+        ]}
+      />,
+    );
+    expect(screen.getByText('File đã có sẵn: 120 dòng cước, dùng lại bảng cũ (bảng này đã hủy)')).toBeTruthy();
+    expect(screen.getByText('File đã có sẵn: 88 dòng cước, dùng lại bảng cũ (bảng này đã duyệt)')).toBeTruthy();
+    expect(screen.getByText('File đã có sẵn: 5 dòng cước, dùng lại bảng cũ (bảng này đang chờ duyệt)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở xem huy.xlsx' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở xem dung.xlsx' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mở để duyệt cho.xlsx' })).toBeTruthy();
+  });
+
   it('nói rõ file nào đang chờ, đang đọc, lỗi và mở được file đã xong', () => {
     const onOpen = vi.fn();
     render(

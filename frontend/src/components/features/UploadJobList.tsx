@@ -3,6 +3,18 @@
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import type { UploadJob, UploadResponse } from '@/types/pricing';
 
+export const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
+/** Bảng còn duyệt được (nút "Mở để duyệt"); bảng đã duyệt, đã thay hay đã hủy thì chỉ mở xem */
+const REVIEWABLE_STATUSES = ['PENDING_REVIEW', 'AI_UNAVAILABLE'];
+
+/** Trạng thái bảng cũ khi file trùng nội dung một lần nạp trước: nói rõ để không tưởng còn duyệt được */
+export function duplicateState(batchStatus: string | undefined): string {
+  if (batchStatus && LIVE_STATUSES.includes(batchStatus)) return 'bảng này đã duyệt';
+  if (batchStatus === 'SUPERSEDED') return 'bảng này đã được thay bằng bảng khác, không còn dùng để báo giá';
+  if (batchStatus === 'REJECTED') return 'bảng này đã hủy';
+  return 'bảng này đang chờ duyệt';
+}
+
 /** Chọn nhà cung cấp khác cho file đã có: nói rõ hệ thống giữ nhà cung cấp cũ */
 export function partnerIgnoredNote(p: NonNullable<UploadResponse['partnerIgnored']>): string {
   return `Bạn chọn "${p.requested}" nhưng file này đã nạp trước đó cho ${p.kept}, nên vẫn giữ ${p.kept}.`;
@@ -19,7 +31,8 @@ function describe(job: UploadJob, now: number): string {
   if (job.status === 'FAILED') return job.error ?? 'Không đọc được file';
   if (waitingAi(job)) return 'Chưa đọc được giá vì AI không chạy được. Mở để cho AI đọc lại.';
   if (job.result?.isDuplicate) {
-    const base = `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ`;
+    const state = job.result.batchStatus ? ` (${duplicateState(job.result.batchStatus)})` : '';
+    const base = `File đã có sẵn: ${(job.result.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước, dùng lại bảng cũ${state}`;
     return job.result.partnerIgnored ? `${base}. ${partnerIgnoredNote(job.result.partnerIgnored)}` : base;
   }
   return `Đã đọc xong: ${(job.result?.totalRows ?? 0).toLocaleString('vi-VN')} dòng cước`;
@@ -53,6 +66,7 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
       <ul aria-live="polite" className="divide-y divide-slate-100">
         {sorted.map((job) => {
           const newest = isCurrent(job);
+          const openLabel = !newest ? 'Mở lại' : job.result?.batchStatus && !REVIEWABLE_STATUSES.includes(job.result.batchStatus) ? 'Mở xem' : 'Mở để duyệt';
           // File cũ không làm mờ: mờ 70% thì chữ xám chỉ còn tương phản ~2,7:1. File mới đã có nền xanh + nhãn "Mới nạp"
           return (
           <li key={job.id} className={newest ? 'flex items-start gap-2 px-3 py-2 bg-blue-50/60' : 'flex items-start gap-2 px-3 py-2'}>
@@ -69,11 +83,11 @@ export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
             {job.status === 'DONE' && job.result && (
               <button
                 type="button"
-                aria-label={`${newest ? 'Mở để duyệt' : 'Mở lại'} ${job.filename}`}
+                aria-label={`${openLabel} ${job.filename}`}
                 className={newest ? 'shrink-0 rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-700' : 'shrink-0 font-semibold text-slate-600 underline'}
                 onClick={() => onOpen(job.result!.batchId)}
               >
-                {newest ? 'Mở để duyệt' : 'Mở lại'}
+                {openLabel}
               </button>
             )}
           </li>
