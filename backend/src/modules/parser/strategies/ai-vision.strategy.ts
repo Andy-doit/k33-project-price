@@ -65,7 +65,9 @@ export function visionItems(
     list.reduce((map, row) => map.set(key(row), [...(map.get(key(row)) ?? []), row]), new Map<string, Row[]>());
   const columns = [...groupBy(rows, (r) => r.column).values()].flatMap((group) => {
     const bands = new Set(group.map((r) => `${r.unit}:${r.from}:${r.to}`));
-    return bands.size === group.length ? [group] : [...groupBy(group, (r) => r.table).values()];
+    return bands.size === group.length
+      ? [{ group, splitByTable: false }]
+      : [...groupBy(group, (r) => r.table).values()].map((part) => ({ group: part, splitByTable: true }));
   });
 
   const items: StandardParsedItem[] = [];
@@ -73,7 +75,7 @@ export function visionItems(
   const vatStatus = notes.vat_status === 'INCLUDED' || notes.vat_status === 'EXCL' ? notes.vat_status : 'UNKNOWN';
   const vatPercent = vatStatus === 'EXCL' && Number(notes.vat_percent) > 0 ? Number(notes.vat_percent) : null;
 
-  for (const group of columns) {
+  for (const { group, splitByTable } of columns) {
     const fixed = group.filter((r) => r.unit === 'PER_SHIPMENT').sort((a, b) => a.to - b.to);
     const perKg = group.filter((r) => r.unit === 'PER_KG').sort((a, b) => a.from - b.from);
     const steps = group.filter((r) => r.unit === 'PER_STEP');
@@ -105,7 +107,8 @@ export function visionItems(
       items.push({
         partnerId,
         partnerName,
-        serviceCode: [partnerId, slug(country || table || 'IMG'), slug(column)].join('_').slice(0, 60),
+        // Cột bị tách vì hai bảng cùng tên cột có giá khác nhau: tên bảng phải vào mã, nếu không hai bảng chung một mã
+        serviceCode: [partnerId, slug(country || table || 'IMG'), splitByTable && country ? slug(table) : '', slug(column)].filter(Boolean).join('_').slice(0, 60),
         serviceName: `${partnerName} · ${service || 'Bảng cước từ ảnh'} (${column})`,
         regionCode: detectRegion(country.toUpperCase(), ''),
         destZone: column,

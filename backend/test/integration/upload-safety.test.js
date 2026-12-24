@@ -2021,3 +2021,21 @@ test('F148 CSV: hai dịch vụ cùng vùng ở bảng phẳng và các cột c�
   // Mã ngắn giữ nguyên dạng cũ
   assert.deepEqual([...new Set(parse(matrix, 'TEST').map((r) => r.serviceCode))], ['TEST_USA_CSV_2', 'TEST_CANADA_CSV_3']);
 });
+
+test('F149 ảnh đọc bằng AI: hai bảng cùng tên cột, cùng nước, giá khác nhau thì mỗi bảng một mã dịch vụ', () => {
+  const { visionItems } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+  const row = (table, from, to, price) => ({ table_title: table, column_header: 'Zone 1', unit: 'PER_SHIPMENT', weight_from: from, weight_to: to, base_rate: price, raw_text: `${from}-${to}` });
+  // Dữ liệu TEST: hai bảng "Express"/"Economy" cùng cột "Zone 1", cùng nước
+  const split = visionItems({ status: 'SUCCESS', destination_country: 'USA', notes: {}, rows: [
+    row('Express TEST', 0, 1, 300000), row('Express TEST', 1, 2, 400000),
+    row('Economy TEST', 0, 1, 200000), row('Economy TEST', 1, 2, 260000),
+  ] }, 'TEST', 'TEST', 'IMAGE_BBOX').items;
+  const keys = split.map((i) => `${i.serviceCode}|${i.weightFrom}|${i.weightTo}`);
+  assert.equal(new Set(keys).size, keys.length, 'mỗi (mã, mốc cân) chỉ một giá');
+  assert.equal(new Set(split.map((i) => i.serviceCode)).size, 2);
+  // Một bảng, tiêu đề mục khác nhau nhưng không chồng mốc cân: vẫn một mã như cũ
+  const one = visionItems({ status: 'SUCCESS', destination_country: 'USA', notes: {}, rows: [
+    row('HÀNG NHẸ TEST', 0, 1, 300000), row('HÀNG NẶNG TEST', 1, 2, 400000),
+  ] }, 'TEST', 'TEST', 'IMAGE_BBOX').items;
+  assert.deepEqual([...new Set(one.map((i) => i.serviceCode))], ['TEST_USA_ZONE_1']);
+});
