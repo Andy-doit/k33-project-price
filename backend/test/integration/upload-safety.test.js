@@ -301,6 +301,34 @@ test('F132 CSV không phải UTF-8 (bảng mã ANSI, UTF-16) bị từ chối k�
   const items = await prisma.candidateItem.findMany({ where: { batchId: ok.batchId } });
   assert.deepEqual(items.map((i) => [i.destZone, i.baseRate]), [['Zone Pháp', 150000]]);
 });
+test('F133 CSV: ô tiêu đề nhiều dòng, "" và dòng trống không làm lệch tên vùng hay số dòng', () => {
+  const { readCsvRecords, CsvParserStrategy } = require('../../src/modules/parser/strategies/csv-parser.strategy');
+  const { records, delimiter } = readCsvRecords('\uFEFFweight,"Zone 1\r\nHà Nội",Zone 2\r\n\r\n1,150000,"160,000"\r\n2,"ghi ""chú""",180000\r\n');
+  assert.equal(delimiter, ',');
+  assert.deepEqual(records.map((r) => r.line), [1, 4, 5]);
+  assert.deepEqual(records[0].cells, ['weight', 'Zone 1\nHà Nội', 'Zone 2']);
+  assert.deepEqual(records[2].cells, ['2', 'ghi "chú"', '180000']);
+  const items = new CsvParserStrategy().parseBuffer(Buffer.from('weight;Zone 1;"Zone\nPháp"\n\n1;150000;160000\n2;170000;180000\n'), 'TEST', 'TEST');
+  assert.deepEqual(items.map((i) => [i.destZone, i.weightFrom, i.baseRate, i.rowIndex, i.cellAddress]), [
+    ['Zone 1', 1, 150000, 4, 'R4C2'], ['Zone\nPháp', 1, 160000, 4, 'R4C3'],
+    ['Zone 1', 2, 170000, 5, 'R5C2'], ['Zone\nPháp', 2, 180000, 5, 'R5C3'],
+  ]);
+});
+test('F133 xem ô gốc của giá đọc từ CSV tô đúng ô chứa giá (bảng phẳng và bảng ma trận dấu ;)', async () => {
+  for (const [name, text] of [
+    ['phang.csv', 'weight,rate\n1,150000\n2,170000\n'],
+    ['ma-tran.csv', 'weight;Zone 1;Zone 2\n\n1;150000;160000\n2;170000;180000\n'],
+  ]) {
+    const up = await intakeService().processUpload(Buffer.from(text), name, 'text/csv', 'CSV TEST O GOC');
+    const items = await prisma.candidateItem.findMany({ where: { batchId: up.batchId } });
+    assert.ok(items.length >= 2, name);
+    for (const it of items) {
+      const p = await intakeService().getSheetPreview(up.batchId, it.sourceSheetName || '', it.sourceCellAddress, it.sourceRowIndex || 0, it.sourceColIndex || 0);
+      const target = p.rows.flatMap((r) => r.cells).find((c) => c.isTarget);
+      assert.equal(target?.value, String(it.baseRate), `${name} ${it.sourceCellAddress}`);
+    }
+  }
+});
 test('upload .xls cũ báo rõ và không lưu gì', async () => {
   const before = await prisma.sourceReceipt.count();
   const xls = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);

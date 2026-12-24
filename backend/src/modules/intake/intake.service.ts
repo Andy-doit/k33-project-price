@@ -13,6 +13,7 @@ import { Injectable, BadRequestException, ConflictException, NotFoundException, 
 import { CpuRunner, INLINE_CPU } from '@infrastructure/cpu-worker/cpu-tasks';
 import { CpuWorkerService } from '@infrastructure/cpu-worker/cpu-worker.service';
 import { searchSheets, type SourceSheet } from './source-workbook';
+import { readCsvRecords } from '@modules/parser/strategies/csv-parser.strategy';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { CrossSheetAuditQuestion, ExcelAiAnalysisOutcome, ExcelSheetAiInsight } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { FileParseOutput, IngestionMode, ParserDispatcher, StandardParsedItem } from '@modules/parser/parser.dispatcher';
@@ -1635,7 +1636,13 @@ export class IntakeService {
       };
     }
 
-    const decoded = cellAddress ? this.decodeCellAddress(cellAddress) : null;
+    // Giá đọc từ CSV ghi ô kiểu "R3C2" (dòng 3, cột 2, đếm từ 1)
+    const csvRef = ext === '.csv' ? /^R(\d+)C(\d+)$/i.exec(cellAddress.trim()) : null;
+    const decoded = csvRef
+      ? { r: Math.max(0, Number(csvRef[1]) - 1), c: Math.max(0, Number(csvRef[2]) - 1) }
+      : cellAddress
+        ? this.decodeCellAddress(cellAddress)
+        : null;
     const targetR = decoded ? decoded.r : Math.max(0, rowIndex);
     const targetC = decoded ? decoded.c : Math.max(0, colIndex);
     const rStart = window ? window.rStart : Math.max(0, targetR - 4);
@@ -1647,12 +1654,11 @@ export class IntakeService {
     let resolvedSheet = sheetName;
 
     if (ext === '.csv') {
-      const lines = fs.readFileSync(fileInfo.storageUri, 'utf8').split(/\r?\n/);
-      for (let r = rStart; r <= Math.min(rEnd, lines.length - 1); r++) {
-        const cols = lines[r].split(',');
-        for (let c = cStart; c <= Math.min(cEnd, cols.length - 1); c++) {
-          cellMap.set(`${r}:${c}`, (cols[c] || '').replace(/^"|"$/g, '').trim());
-        }
+      // Cùng cách đọc với bộ đọc giá (ngoặc kép, dấu ;, ô nhiều dòng), theo số dòng thật trong file
+      for (const record of readCsvRecords(fs.readFileSync(fileInfo.storageUri, 'utf8')).records) {
+        const r = record.line - 1;
+        if (r < rStart || r > rEnd) continue;
+        for (let c = cStart; c <= Math.min(cEnd, record.cells.length - 1); c++) cellMap.set(`${r}:${c}`, record.cells[c] ?? '');
       }
     } else {
       const zip = new AdmZip(fileInfo.storageUri);

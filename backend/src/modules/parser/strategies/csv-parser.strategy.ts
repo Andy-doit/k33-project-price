@@ -30,6 +30,51 @@ function parseCsvMoney(raw: string | undefined, columnCurrency: string): { value
   return { value: parseVietnameseNumber(m[2]), currency };
 }
 
+/**
+ * Đọc CSV thành từng bản ghi, giữ số dòng thật trong file (đếm từ 1) để "xem ô gốc" trỏ đúng chỗ.
+ * Ô trong ngoặc kép được chứa dấu phân cách, xuống dòng (ô tiêu đề nhiều dòng Excel xuất ra) và "" (một dấu ").
+ * Bản ghi trống bị bỏ nhưng không làm lệch số dòng của các bản ghi sau.
+ */
+export function readCsvRecords(text: string): { delimiter: string; records: Array<{ line: number; cells: string[] }> } {
+  const body = text.replace(/^\uFEFF/, '');
+  const firstLine = body.split(/\r?\n/).find((l) => l.trim().length > 0) ?? '';
+  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+  const records: Array<{ line: number; cells: string[] }> = [];
+  let cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  let line = 1;
+  let recordLine = 1;
+  const endRecord = () => {
+    cells.push(current.trim());
+    if (cells.some((c) => c.length > 0)) records.push({ line: recordLine, cells });
+    cells = [];
+    current = '';
+  };
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '"') {
+      if (inQuotes && body[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else inQuotes = !inQuotes;
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && body[i + 1] === '\n') i++;
+      endRecord();
+      line++;
+      recordLine = line;
+    } else {
+      if (ch === '\n') line++;
+      if (!(ch === '\r' && body[i + 1] === '\n')) current += ch;
+    }
+  }
+  if (current.length > 0 || cells.length > 0) endRecord();
+  return { delimiter, records };
+}
+
 export interface ExtractedCsvItem {
   partnerId: string;
   partnerName: string;
@@ -54,18 +99,14 @@ export class CsvParserStrategy {
    * Parse CSV rate tables (supports both flat row format and 2D weight-matrix format).
    */
   public parseBuffer(buffer: Buffer, partnerName: string, partnerId: string): ExtractedCsvItem[] {
-    const rawText = buffer.toString('utf8').replace(/^\uFEFF/, '');
-    const lines = rawText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (lines.length < 2) {
+    const { records } = readCsvRecords(buffer.toString('utf8'));
+    if (records.length < 2) {
       return [];
     }
 
-    const delimiter = this.detectDelimiter(lines[0]);
-    const rows = lines.map((line) => this.splitCsvLine(line, delimiter));
+    const rows = records.map((rec) => rec.cells);
+    // Số dòng thật trong file của từng bản ghi (dòng trống, ô nhiều dòng không làm lệch)
+    const lineOf = records.map((rec) => rec.line);
     const headers = rows[0].map((h) => h.trim());
 
     // Try flat-table detection first: look for Weight column + Rate column
@@ -123,11 +164,11 @@ export class CsvParserStrategy {
           baseRate: rate,
           currency: money.currency,
           fuelStatus,
-          rowIndex: r + 1,
+          rowIndex: lineOf[r],
           colIndex: rateColIdx + 1,
-          cellAddress: `R${r + 1}C${rateColIdx + 1}`,
+          cellAddress: `R${lineOf[r]}C${rateColIdx + 1}`,
           rawValue: cols[rateColIdx] || String(rate),
-          footnote: `Bóc tách từ file CSV (Dòng ${r + 1})`,
+          footnote: `Bóc tách từ file CSV (Dòng ${lineOf[r]})`,
         });
       }
 
@@ -164,42 +205,16 @@ export class CsvParserStrategy {
           baseRate: rate,
           currency: money.currency,
           fuelStatus: isIncluded ? 'INCLUDED' : 'UNKNOWN',
-          rowIndex: r + 1,
+          rowIndex: lineOf[r],
           colIndex: c + 1,
-          cellAddress: `R${r + 1}C${c + 1}`,
+          cellAddress: `R${lineOf[r]}C${c + 1}`,
           rawValue: cols[c],
-          footnote: `Bóc tách ma trận CSV (Dòng ${r + 1}, Cột ${headerLabel})`,
+          footnote: `Bóc tách ma trận CSV (Dòng ${lineOf[r]}, Cột ${headerLabel})`,
         });
       }
     }
 
     return results;
-  }
-
-  private detectDelimiter(headerLine: string): string {
-    const commaCount = (headerLine.match(/,/g) || []).length;
-    const semiCount = (headerLine.match(/;/g) || []).length;
-    return semiCount > commaCount ? ';' : ',';
-  }
-
-  private splitCsvLine(line: string, delimiter: string): string[] {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-      } else if (ch === delimiter && !inQuotes) {
-        result.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
-    result.push(current.trim());
-    return result;
   }
 
   private detectRegion(text: string): string {
