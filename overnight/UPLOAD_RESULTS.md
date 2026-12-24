@@ -318,3 +318,8 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 ## Đêm 24→25/12 — vòng 25 (code sau F152, F153: chỉ đổi FE)
 - Khôi phục snapshot (0 phiếu/0 bảng/0 giá/3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS, nạp qua FE mới. 25 phiếu, 40.549 giá; so vòng 24: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
 - Idempotency F24: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
+
+## Đêm 24→25/12 — vòng 26 (code sau F154: hàng đợi giữ file xong 24 giờ)
+- Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 25: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F25: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
+- F154 ở API thật: 25 CSV TEST không rõ đại lý gửi liền nhau → 25/25 lời hỏi còn trong danh sách (trước: 20). Giao diện: thả 25 file TEST → "25 file cần chọn đại lý".

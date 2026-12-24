@@ -365,3 +365,7 @@
 - Kiểm danh sách dài (bảng 297 câu mở) trên trình duyệt: R62 đạt. Nhãn lúc đang tải "Đang chờ" → F152 sửa (09c4225).
 - Trang chủ gọi lại danh sách đại lý 3 lần → tìm ra F153 (WARN, có từ trước): máy chủ chỉ giữ 20 file xong nên từ file thứ 21 danh sách bảng giá không tự hiện bảng mới. Sửa theo id (9d3b2ff), 2 test đỏ trước; FE vitest 56/202, build OK; trình duyệt: bảng TEST mới hiện sau 2 giây khi máy chủ giữ đủ 20 file.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 24. Idempotency F24 đạt.
+
+## 03:33 — vòng 26
+- Rà tiếp các chỗ hỏi định kỳ / làm mới (fe-data): ngăn nạp theo dõi theo id (đạt). Khung tiến độ chỉ hiện job còn trong danh sách 20 của máy chủ → F154 (WARN, có từ trước): 25 file cần chọn đại lý chỉ còn 20 lời hỏi, 5 file biến mất không báo. Sửa fb2a9ec (giữ 24 giờ, luôn 20 gần nhất, trần 200). Test đỏ trước; BE 242/12/131/130 + golden (betest-f154.txt); API thật 25/25; giao diện 25/25.
+- Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 25. Idempotency F25 đạt.
