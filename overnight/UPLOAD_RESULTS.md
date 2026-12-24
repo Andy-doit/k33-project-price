@@ -263,3 +263,12 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 15: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
 - Idempotency F07: gửi lại → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu / 38.932 giá.
 - Kiểm sâu (file giả TEST, trước khi khôi phục): tên NCC gõ tay toàn chữ Hán → trước đây gán theo tên file "SPT…" (F144), nay 400 nói rõ; tên pha Latin + Hán gần giống NCC TEST đã có → hỏi lại như cũ.
+
+## Đêm 24→25/12 — vòng 17 (AI, code sau F144)
+Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ trong lúc xử lý 2 file được phép, rồi tắt ngay. Bộ nhớ đệm AI đã bị xoá khi khôi phục snapshot, nên đây là lượt gọi thật.
+| File | Đường | Kết quả | Kiểm |
+|---|---|---|---|
+| F22 (AI#1) | nạp mới, Excel + AI rà ghi chú | pass — HYBRID_EXCEL_AI, aiStatus SUCCESS, 0 sheet lỗi, AI rà đủ mọi sheet (không cắt ô), 4 câu rà soát; 240 giây | 1.617/1.617 dòng so từng ô với bộ đọc Excel không AI chạy tại máy: giá, PPXD, VAT, loại tiền giống hệt (0 khác) — AI không tự đổi số. Log backend: 0 lỗi |
+| F03 (AI#2) | "Cho AI đọc lại" ảnh đã lưu ở trạng thái chờ AI (đường chưa thử ở vòng 1) | pass — AI_VISION, aiStatus SUCCESS; 37 giây; 1 lượt gọi | 34/34 giá so từng ô với ảnh (5+5 dòng ≤20 kg, 9+9 dòng từ 21 kg, 6 dòng pallet; ô pallet 1001+ trống và vùng "không áp dụng" không sinh dòng). Ngày hiệu lực đúng ảnh (tự chốt từ file), /6000, theo kg, VND. VAT "không bao gồm" chưa ghi % → câu bắt buộc; PPXD không nhắc → câu bắt buộc; 3 phụ phí vùng xa giữ dạng ghi chú NEED_REVIEW. Giống vòng 1 |
+- Tổng sau vòng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); bộ nhớ đệm AI 14 lượt (13 + 1), khớp số lượt vòng 1.
+- Idempotency F22 (khi AI đã tắt): gửi lại → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không sinh phiếu/giá mới, không gọi AI.

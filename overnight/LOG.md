@@ -321,3 +321,7 @@
 - Kiểm sâu tên NCC: F144 (tên toàn chữ Hán → đoán NCC từ tên file) sửa, commit e704036.
 - BE đầy đủ: 242/12/126/128 pass, 0 ✖, golden đạt (betest-f144.txt).
 - Nạp lại toàn bộ: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE, 0 khác vòng 15. Idempotency F07 đạt.
+
+## 00:57 — vòng 17 (AI)
+- Rà BE-15 cổng khách/link chia sẻ: R50 đạt.
+- AI#1 F22 nạp mới có AI: 1.617/1.617 giống bộ đọc không AI. AI#2 F03 "Cho AI đọc lại": 34/34 đúng ảnh. Tắt AI ngay sau đó. Idempotency F22 đạt. Chi tiết UPLOAD_RESULTS vòng 17.
