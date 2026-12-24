@@ -179,6 +179,9 @@ export function useReviewSurchargeRuleMutation() {
           }),
         },
       ),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
@@ -196,6 +199,9 @@ export function useBulkReviewRulesMutation() {
         `/api/v1/intake/batches/${batchId}/surcharges/bulk`,
         { method: 'PATCH', body: JSON.stringify({ rule_ids, rule_status, reviewer_name: actorName() }) },
       ),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
@@ -232,6 +238,9 @@ export function useApproveBatchMutation() {
           effective_to: effectiveTo || undefined,
         }),
       }),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
@@ -265,6 +274,9 @@ export function useActivateBatchMutation() {
           effective_to: effectiveTo || undefined,
         }),
       }),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
@@ -300,6 +312,9 @@ export function useRejectBatchMutation() {
         method: 'POST',
         body: JSON.stringify({ reviewer_name: reviewerName.trim() }),
       }),
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
