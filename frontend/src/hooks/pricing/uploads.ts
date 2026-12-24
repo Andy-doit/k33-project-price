@@ -18,7 +18,7 @@ export function useUploadJobs() {
     queryFn: () => fetchApi<UploadJob[]>('/api/v1/intake/uploads'),
     refetchInterval: (q) => (q.state.data?.some(isReading) ? 1500 : false),
   });
-  // Theo id, không theo số đếm: máy chủ chỉ giữ 20 file đã xong gần nhất nên số đếm có thể đứng yên khi có file mới xong
+  // Theo id, không theo số đếm: máy chủ bỏ bớt file đã xong cũ (giữ 24 giờ, tối đa 200) nên số đếm có thể đứng yên khi có file mới xong
   const finishedIds = query.data ? query.data.filter((j) => !isReading(j)).map((j) => j.id).join('|') : null;
   // Lần đầu thấy danh sách chỉ ghi nhận mốc: file đã đọc xong từ trước thì dữ liệu đã mới, không tải lại
   const seenFinished = useRef<Set<string> | null>(null);

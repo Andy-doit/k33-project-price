@@ -2092,3 +2092,23 @@ test('D28 duyệt một phụ phí: bảng được Chốt duyệt chen giữa l
   assert.equal(ok.rule_status, 'APPROVED');
   await assert.rejects(candidate.reviewSurchargeRule(randomUUID(), { rule_status: 'APPROVED' }), (err) => err.status === 404);
 });
+
+test('hàng đợi nạp: gửi 25 file cần chọn đại lý một lúc thì máy chủ giữ đủ 25 lời hỏi; file xong quá 24 giờ mới bỏ, vẫn giữ 20 file gần nhất', async () => {
+  const { UploadQueueService } = require('../../src/modules/intake/upload-queue.service');
+  const queue = new UploadQueueService(intakeService());
+  const sent = Array.from({ length: 25 }, (_, i) => queue.submit({
+    buffer: Buffer.from(`weight;rate;service\n1;${100000 + i};Tuyến TEST hỏi đại lý ${i}\n`), filename: `hoi-dai-ly-${i}.csv`, mimeType: 'text/csv' }));
+  await queue.idle();
+  const listed = queue.list();
+  const asks = sent.filter((job) => listed.some((j) => j.id === job.id && j.status === 'FAILED' && /chọn nhà cung cấp/i.test(j.error ?? '')));
+  assert.equal(asks.length, 25, 'không lời hỏi đại lý nào bị bỏ lặng lẽ');
+
+  // Qua 24 giờ: bỏ bớt, chỉ còn 20 file xong gần nhất
+  for (const j of listed) j.finishedAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  queue.submit({ buffer: Buffer.from('weight;rate;service\n1;99000;Tuyến TEST sau 24 giờ\n'), filename: 'sau-24h.csv', mimeType: 'text/csv', partnerId: 'TEST Hàng Chờ' });
+  await queue.idle();
+  const after = queue.list();
+  assert.equal(after.length, 20);
+  assert.ok(after.some((j) => j.filename === 'sau-24h.csv' && j.status === 'DONE'));
+  assert.ok(!after.some((j) => j.id === sent[0].id), 'file cũ nhất đã bỏ');
+});

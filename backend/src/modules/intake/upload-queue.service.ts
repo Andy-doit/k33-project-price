@@ -25,6 +25,10 @@ export interface UploadJob {
 /** Lỗi do máy (database bận, mất mạng tới AI) thử thêm một lần; lỗi do file thì không. */
 const MAX_ATTEMPTS = 2;
 const KEPT_FINISHED_JOBS = 20;
+/** File xong trong 24 giờ luôn còn trong danh sách: gửi nhiều file một lúc thì khung tiến độ vẫn kịp báo kết quả và hỏi đại lý cho từng file */
+const KEPT_FINISHED_MS = 24 * 60 * 60 * 1000;
+/** Trần cứng để danh sách (giao diện hỏi lại mỗi 1,5 giây khi đang đọc) không phình mãi */
+const MAX_FINISHED_JOBS = 200;
 
 /**
  * Nạp file chạy nền, mỗi lúc một file vì SQLite chỉ cho một người ghi.
@@ -132,7 +136,14 @@ export class UploadQueueService implements OnModuleInit {
     job.finishedAt = new Date().toISOString();
     this.discard(job);
     const finished = this.jobs.filter((j) => j.status === 'DONE' || j.status === 'FAILED');
-    const dropped = new Set(finished.slice(0, -KEPT_FINISHED_JOBS));
+    const cutoff = Date.now() - KEPT_FINISHED_MS;
+    const dropped = new Set(
+      finished.filter((j, i) => {
+        const olderThan = finished.length - i; // vị trí tính từ file mới nhất (1 = mới nhất)
+        if (olderThan <= KEPT_FINISHED_JOBS) return false;
+        return olderThan > MAX_FINISHED_JOBS || Date.parse(j.finishedAt ?? j.createdAt) < cutoff;
+      }),
+    );
     this.jobs = this.jobs.filter((j) => !dropped.has(j));
   }
 
