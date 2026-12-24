@@ -234,3 +234,8 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 9: 0/24 file khác; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560.
 - Idempotency F11: 2 lần gửi cùng lúc → cả hai dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
 - Kiểm sâu: "xem ô gốc" qua API trên 216 giá lấy ngẫu nhiên (12/file × 18 file) → 216/216 đúng ô, đúng chữ gốc (R27). Trước đó cùng vòng: 6 file tên lạ nạp đồng thời (R26), CSV ANSI/UTF-16 (F132), CSV ô gốc (F133) — đều bằng file giả.
+
+## Đêm 24→25/12 — vòng 11 (code sau F134–F135)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI; 6 ảnh thật qua được kiểm chữ ký F135). 38.932 giá; so vòng 10: 0/24 file khác ở mọi cột; lệch giá 0, thiếu ô 0, mồ côi 0/0; câu mở 1.560.
+- Idempotency F12: gửi lại cùng lúc → cùng job id, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+- Kiểm sâu (file giả): .jpg là văn bản, .pdf là văn bản, .png là zip → cả 3 FAILED đúng câu hướng dẫn, không tạo phiếu (vẫn 24).
