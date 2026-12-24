@@ -151,3 +151,28 @@ test('giờ báo trong lời nhắn là giờ Việt Nam, đọc được cả h
   assert.equal(vnShortTime('2026-12-16T04:55:53.323Z'), '11:55 16/12');
   assert.equal(vnShortTime('2026-12-16T20:00:00.000Z'), '03:00 17/12');
 });
+test('F143: bảng được duyệt trong lúc đang lưu câu trả lời (vd. chờ AI hiểu câu gõ tay) thì không sửa bảng đã duyệt', async () => {
+  const skill = new SkillService(prisma, { isConfigured: () => false });
+  const b = await seed();
+  await b.item(1);
+  const question = (await skill.syncAndListClarifications(b.id)).questions.find((q) => q.category === 'EFFECTIVE_DATE');
+  await skill.answerClarification(b.id, question.id, { payload: { effective_from: '2026-09-28' }, editor_name: 'An', expected_answered_at: null });
+  const answered = await prisma.clarificationQuestion.findUnique({ where: { id: question.id } });
+  // Người khác bấm Duyệt đúng sau lúc kiểm trạng thái, trước lúc ghi câu trả lời
+  const original = prisma.$transaction;
+  let approve = () => prisma.candidateBatch.update({ where: { id: b.id }, data: { batchStatus: 'APPROVED' } });
+  prisma.$transaction = async (...args) => {
+    if (approve) { const run = approve; approve = null; await run(); }
+    return original.apply(prisma, args);
+  };
+  try {
+    await assert.rejects(
+      skill.answerClarification(b.id, question.id, { payload: { effective_from: '2026-10-05' }, editor_name: 'Bình', expected_answered_at: answered.answeredAt }),
+      (err) => err.status === 409 && /Tải lại/.test(err.message),
+    );
+  } finally {
+    prisma.$transaction = original;
+  }
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: b.id } })).effectiveFrom, '2026-09-28', 'bảng đã duyệt giữ nguyên ngày');
+  assert.equal((await prisma.clarificationQuestion.findUnique({ where: { id: question.id } })).answeredBy, 'An');
+});

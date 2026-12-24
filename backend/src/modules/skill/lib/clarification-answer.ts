@@ -250,6 +250,19 @@ export async function answerClarification(ctx: SkillContext,
   const filledSheets = new Set<string>();
 
   await ctx.prisma.$transaction(async (tx) => {
+    // Trạng thái bảng kiểm ở trên là lúc đọc; trong lúc hiểu câu trả lời (có thể chờ AI vài giây) bảng có thể vừa được duyệt.
+    // Ghi có điều kiện để giữ chỗ: bảng đã đổi trạng thái thì không áp câu trả lời vào giá đã duyệt.
+    const unchanged = await tx.candidateBatch.updateMany({
+      where: { id: batchId, batchStatus: batch.batchStatus },
+      data: { batchStatus: batch.batchStatus },
+    });
+    if (unchanged.count === 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'EDIT_CONFLICT',
+        message: 'Bảng giá vừa được đổi trạng thái (duyệt, hủy hoặc áp dụng) trong lúc lưu câu trả lời. Chưa lưu câu trả lời của bạn. Tải lại để xem trước khi trả lời tiếp.',
+      });
+    }
     // Đổi ý ở câu AI hỏi: trả các số câu trả lời trước đã đổi về như cũ, rồi mới áp câu trả lời mới
     if (aiAudit && question.status === 'ANSWERED' && question.answeredAt) {
       const previous = safeJsonParse<{ action?: string }>(question.answerPayloadJson, {});
