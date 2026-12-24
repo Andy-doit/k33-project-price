@@ -349,3 +349,27 @@ test('F116 chữ "400.000" trong ô chữ vẫn là bốn trăm nghìn đồng',
   const items = read('SEA EU', [[1, { A: 'Weight', B: 'ZONE 1' }], [2, { A: '21-44', B: '400.000' }], [3, { A: '45-99', B: '380.000' }]]);
   assert.deepEqual(items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 400000, 'VND'], ['B3', 380000, 'VND']]);
 });
+
+// F117: chữ "4.125" dưới tiêu đề USD có thể là 4,125 hoặc 4.125 — không tự chọn, đưa ra "ô chưa đọc". Số giả TEST.
+function readAll(sheetName, rows) {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from(`<workbook xmlns:r="r"><sheets><sheet name="${sheetName}" r:id="rId1"/></sheets></workbook>`));
+  const cell = (ref, v) => (typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${String(v)}</t></is></c>`);
+  const xml = rows.map(([n, cells]) => `<row r="${n}">${Object.entries(cells).map(([col, v]) => cell(col + n, v)).join('')}</row>`).join('');
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${xml}</sheetData></worksheet>`));
+  return new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+}
+
+test('F117 cột USD toàn chữ "x.xxx" không bị lưu thành giá nghìn USD, được báo ô chưa đọc', () => {
+  const r = readAll('AIR US', [[1, { A: 'Weight (kg)', B: 'USD/KG' }], [2, { A: '21-44', B: '4.125' }], [3, { A: '45-99', B: '3.875' }], [4, { A: '100-299', B: '3,625' }], [5, { A: '300-499', B: '3.375' }]]);
+  assert.deepEqual(r.items.map((i) => [i.cellAddress, i.baseRate, i.currency]), []);
+  const unread = (r.unreadCells || []).flatMap((u) => u.sample.map((s) => s.cellAddress)).sort();
+  assert.deepEqual(unread, ['B2', 'B3', 'B4', 'B5']);
+});
+
+test('F117 tiền đồng "125.000" và giá USD ghi rõ số lẻ "1,250.50" vẫn đọc như cũ', () => {
+  const vnd = readAll('AIR US', [[1, { A: 'Weight (kg)', B: 'Zone 1' }], [2, { A: '21-44', B: '125.000' }], [3, { A: '45-99', B: '118.500' }]]);
+  assert.deepEqual(vnd.items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 125000, 'VND'], ['B3', 118500, 'VND']]);
+  const usd = readAll('SEA US', [[1, { A: 'Weight (kg)', B: 'USD / shipment' }], [2, { A: '500-999', B: '1,250.50' }], [3, { A: '1000-1999', B: '2,100.75' }]]);
+  assert.deepEqual(usd.items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 1250.5, 'USD'], ['B3', 2100.75, 'USD']]);
+});

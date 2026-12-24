@@ -74,6 +74,19 @@ export function parseCellRateDetailed(
   return { value: num, explicitPerKg, explicitFlat };
 }
 
+/**
+ * Chữ "4.125" / "4,125" (đúng một nhóm 3 chữ số) ở cột ngoại tệ: có thể là 4,125 hoặc bốn nghìn một trăm hai lăm.
+ * Không tự chọn: để ô thành "ô chưa đọc" cho người kiểm. Ô số trong xlsx không rơi vào đây (xem F116).
+ */
+export function isAmbiguousForeignGrouping(raw: string): boolean {
+  const core = (raw || '')
+    .normalize('NFC')
+    .replace(/\/\s*(?:1\s*)?(?:kg|cbm|m3|kiện|kien|bill|lô|lo|shipment)(?![\p{L}])/giu, '')
+    .replace(/[$€£]|USD|EUR|AUD|CAD|NZD|GBP|SGD/gi, '')
+    .replace(/\s+/g, '');
+  return /^\d{1,3}[.,]\d{3}$/.test(core);
+}
+
 export function detectCurrencyToken(upperText: string): string | null {
   if (/\bEUR\b|\bEURO\b|€/.test(upperText)) return 'EUR';
   if (/\bNZD\b/.test(upperText)) return 'NZD';

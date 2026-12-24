@@ -1,5 +1,5 @@
 import { ExtractedSurchargeRule, SpecialCellMarker, ExtractedExcelItem } from './types';
-import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactOrBannerNoise, indexToCol, parseCellRateDetailed, detectRegion } from './cells';
+import { detectCurrencyToken, parseWeightToken, parseCellNumericRate, isContactOrBannerNoise, indexToCol, parseCellRateDetailed, detectRegion, isAmbiguousForeignGrouping } from './cells';
 import { detectCarrierCode, buildVariantToken } from './money-detect';
 import { FuelStatus } from '@domain/models';
 import { continueZoneRun, repairRateItems } from './rate-repair';
@@ -590,6 +590,11 @@ export function extractRateTablesFromSheet(
           if (colCurrency !== 'VND' && colCurrency !== 'UNKNOWN' && !cellCurrency && rateNum >= vndScale) {
             colCurrency = 'VND';
           }
+          // "4.125" ở cột ngoại tệ: 4,125 hay 4125 đều có thể — không đoán, để thành ô chưa đọc
+          if (colCurrency !== 'VND' && colCurrency !== 'UNKNOWN' && isAmbiguousForeignGrouping(rateCell.val)) {
+            diag?.rejectedCells?.push(rateCell.ref);
+            continue;
+          }
 
           if (detailedRate.explicitPerKg) {
             diag?.specialCellMarkers.push({
@@ -893,6 +898,7 @@ export function extractHeavyLotColumns(
         const rateCell = grid[template.rowIndex]?.[col];
         const rate = parseCellNumericRate(rateCell?.val || '', false);
         if (!rateCell || rate === null) continue;
+        if ((template.currency || 'VND') !== 'VND' && isAmbiguousForeignGrouping(rateCell.val)) continue;
         const name = [label, header].filter(Boolean).join(' · ');
         const letter = indexToCol(col);
         out.push({
