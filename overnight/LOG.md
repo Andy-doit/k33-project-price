@@ -302,3 +302,4 @@
 - 23:21 — Vòng 14: R39 kiểm chéo 2.421 phụ phí thật (đạt); F140 sửa (BE-19: biến môi trường số âm lọt qua → dừng khởi động kèm câu rõ). BE 241/12/125/126 + golden (betest-n25-f140.txt).
 - 23:31 — Vòng 14 nạp lại: 18/18 Excel = vòng 13 (0 khác), 6 ảnh nhận, idempotency F19 đạt.
 - 23:37 — Vòng 14 (tiếp): R40 đọc lại 4 file thật = kết quả cũ, không nhân đôi; luồng chính khựng tối đa ~2 giây khi đọc lại F06.
+- 23:38 — Vòng 14 (tiếp): R41 sửa tay giữ qua đọc lại; R42 fe-clean phần FE đêm nay (chỉ NIT).
