@@ -476,10 +476,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                 value={dims[k]}
                 onChange={(e) => setDims((d) => ({ ...d, [k]: e.target.value }))}
                 aria-invalid={(dimsBad || dimsPartial) && !cm(dims[k])}
+                aria-describedby={dimsBad ? 'compare-dims-error' : undefined}
               />
             ))}
           </div>
-          {dimsBad && <p className="mt-1 text-rose-700">{DIMS_ERROR}</p>}
+          {dimsBad && <p id="compare-dims-error" className="mt-1 text-rose-700">{DIMS_ERROR}</p>}
           {dimsPartial && <p className="mt-1 text-rose-700">Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba.</p>}
         </fieldset>
 

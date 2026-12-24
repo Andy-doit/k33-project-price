@@ -88,7 +88,10 @@ describe('cổng khách', () => {
       fireEvent.change(screen.getByLabelText('Rộng (cm)'), { target: { value: w } });
       fireEvent.change(screen.getByLabelText('Cao (cm)'), { target: { value: h } });
       expect(button).toHaveProperty('disabled', true);
-      expect(screen.getByText(/Kích thước gõ số/)).toBeTruthy();
+      const error = screen.getByText(/Kích thước gõ số/);
+      const lengthBox = screen.getByLabelText('Dài (cm)');
+      expect(lengthBox.getAttribute('aria-invalid')).toBe('true');
+      expect(lengthBox.getAttribute('aria-describedby')).toBe(error.id);
     }
     fireEvent.change(screen.getByLabelText('Dài (cm)'), { target: { value: '120,5' } });
     expect(screen.queryByText(/Kích thước gõ số/)).toBeNull();
@@ -204,7 +207,9 @@ describe('hộp yêu cầu của Sales', () => {
     const compare = () => fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
     fireEvent.change(length, { target: { value: '1.200' } });
     compare();
-    expect(await screen.findByText(/Kích thước gõ số cm/)).toBeTruthy();
+    const error = await screen.findByText(/Kích thước gõ số cm/);
+    expect(length.getAttribute('aria-invalid')).toBe('true');
+    expect(length.getAttribute('aria-describedby')).toBe(error.id);
     expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(false);
     fireEvent.change(length, { target: { value: '120,5' } });
     compare();

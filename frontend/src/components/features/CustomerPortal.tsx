@@ -167,11 +167,11 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 font-semibold text-slate-700">Kích thước một kiện (cm)</legend>
             <div className="grid grid-cols-3 gap-2">
-              <Input aria-label="Dài (cm)" placeholder="Dài" inputMode="decimal" value={form.length} onChange={(e) => set('length', e.target.value)} />
-              <Input aria-label="Rộng (cm)" placeholder="Rộng" inputMode="decimal" value={form.width} onChange={(e) => set('width', e.target.value)} />
-              <Input aria-label="Cao (cm)" placeholder="Cao" inputMode="decimal" value={form.height} onChange={(e) => set('height', e.target.value)} />
+              <Input aria-label="Dài (cm)" placeholder="Dài" inputMode="decimal" value={form.length} onChange={(e) => set('length', e.target.value)} aria-invalid={(dimsBad && form.length.trim() !== '' && !dims[0]) || undefined} aria-describedby={dimsBad ? 'req-dims-error' : undefined} />
+              <Input aria-label="Rộng (cm)" placeholder="Rộng" inputMode="decimal" value={form.width} onChange={(e) => set('width', e.target.value)} aria-invalid={(dimsBad && form.width.trim() !== '' && !dims[1]) || undefined} aria-describedby={dimsBad ? 'req-dims-error' : undefined} />
+              <Input aria-label="Cao (cm)" placeholder="Cao" inputMode="decimal" value={form.height} onChange={(e) => set('height', e.target.value)} aria-invalid={(dimsBad && form.height.trim() !== '' && !dims[2]) || undefined} aria-describedby={dimsBad ? 'req-dims-error' : undefined} />
             </div>
-            {dimsBad && <p className="text-[11px] text-rose-700">Kích thước gõ số cm, không kèm chữ. {WEIGHT_HINT}</p>}
+            {dimsBad && <p id="req-dims-error" className="text-[11px] text-rose-700">Kích thước gõ số cm, không kèm chữ. {WEIGHT_HINT}</p>}
             {dimsPartial && <p className="text-[11px] text-rose-700">Nhập đủ dài, rộng, cao hoặc để trống cả ba.</p>}
           </fieldset>
           <PortalField id="req-zip" label="Mã bưu chính nơi nhận">
