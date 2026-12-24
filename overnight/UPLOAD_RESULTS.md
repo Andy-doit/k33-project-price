@@ -281,3 +281,8 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 18: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
 - Idempotency F02: 2 lần gửi cùng lúc → cùng job, dup=true. Script gửi "NCC khác" bằng đúng NCC của F02 nên báo không bỏ qua (đúng); gửi lại với NCC thật sự khác → dup=true, NCC bị bỏ qua. DB 24 phiếu.
 - F146 (luật hoà mức cân) đã so riêng: 24.089 lượt so sánh trước/sau, 0 ô đổi.
+
+## Đêm 24→25/12 — vòng 20 (code sau F147, chỉ đổi FE)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI) + F22 qua đường Excel không AI (SUCCESS, 1.617 giá; các vòng không AI trước bỏ qua F22). 25 phiếu, 40.549 giá = 38.932 + 1.617; so vòng 19: chỉ dòng F22 khác (vì có nạp); 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660 (1.561 + 99 của F22 khi chưa có AI).
+- Idempotency F13: 2 lần gửi cùng lúc → cùng job, dup=true; NCC khác → dup=true, NCC bị bỏ qua. DB vẫn 25 phiếu/25 bảng/40.549 giá.
+- Log backend: 6 dòng ERROR, đều là "Demo đang tắt AI" của 6 ảnh (đúng).

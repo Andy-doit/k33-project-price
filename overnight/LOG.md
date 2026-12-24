@@ -335,3 +335,7 @@
 - Kiểm dữ liệu: mã có dòng khác đơn vị chồng mốc cân → F146 (F05 "COMBO 5KG"/">5KG", chọn theo thứ tự DB) sửa 84f6eca; 0 ô đổi trên 24.089 lượt. F03 "Min 1kg" → R51/D26/N17.
 - BE đầy đủ: 242/12/126/130 pass, 0 ✖, golden đạt (betest-f146.txt).
 - Nạp lại toàn bộ: 18/18 SUCCESS, 6 ảnh AI_UNAVAILABLE, 0 khác vòng 18. Idempotency F02 đạt.
+
+## 01:46 — vòng 20
+- Đi thử F141 trên trình duyệt (dữ liệu TEST, 2 bảng song song): Tính giá nhanh hiện cảnh báo đúng; So sánh giá khoá Copy nhưng không hiện lý do → F147 (FE) sửa bf3c1d8; FE tsc 0 lỗi, vitest 55 file/200 test pass, build đạt; trình duyệt: dòng hiện lý do, console sạch. R52 (BE-16), R53 ghi FINDINGS.
+- Nạp lại toàn bộ sau khôi phục snapshot: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE, F22 Excel không AI SUCCESS; 0 lệch, 0 mồ côi. Idempotency F13 đạt.
