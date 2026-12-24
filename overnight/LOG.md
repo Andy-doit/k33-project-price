@@ -422,3 +422,11 @@
 - Soát log máy chủ phiên cuối (R107): 12 dòng ERROR đều là AI bị chặn tại chỗ khi nạp lại file đang chờ AI / PDF TEST; không gửi gì ra ngoài. Quét bí mật cả overnight/ (gồm log không commit): 0.
 - Rà thêm: cache phiên trên trình duyệt (R108), mẫu phiếu báo giá logo/website (R109) — đạt. Log AI vòng 32/34: 0 lỗi, 0 chuỗi giống key.
 - Rà thêm: chặn số chép từ tài liệu hướng dẫn (R110), CSV chống chèn công thức (R111) — đạt. 06:16: dừng rà, chuẩn bị kiểm cuối.
+
+## 06:20–06:30 — kiểm cuối (không đổi code)
+- Tắt backend/frontend của phiên. BE: tsc 0, `npm test` đạt hết + golden, build OK. FE: tsc 0, vitest 59/217, build OK; đã trả lại next-env.d.ts/tsconfig.json.
+- Test F157–F162 chạy lại riêng: 15/15 đạt.
+- Bảng nạp file trong REPORT khớp UPLOAD_RESULTS vòng 34 (38.932 / 1.617 / 34 / tổng 40.583 / 1.669 câu hỏi mở).
+- Giữ ai-cache vòng 34 (14 mục) ở data/n1225-aicache-it34; khôi phục snapshot: 35/35/42.842/3 → 0/0/0/3, 0 phiên. DB thật không đổi (mtime 21/12).
+- Quét overnight/ (435 file): 0 bí mật; dòng thêm đêm nay: 0 tên đại lý thật.
+- 06:30: không có thay đổi chưa kiểm → không hoàn tác. Điền số liệu cuối vào REPORT_0700.

@@ -31,7 +31,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
   - F154: hàng đợi mất lời hỏi đại lý khi nạp > 20 file.
   - F156/F159: ô tiền/số kiện đọc "4.125"/"1.000" sai.
   - F157: giá gồm PPXD lúc nạp bỏ qua % có sẵn (tiềm ẩn).
-- **Kiểm cuối (code cuối):** {KIEMCUOI}
+- **Kiểm cuối (code cuối):** 06:20–06:25 chạy lại một lần, tất cả đạt. Backend: tsc 0 lỗi, `npm test` đạt hết (0 fail, kèm golden benchmark), build OK. Frontend: tsc 0 lỗi, vitest 59 file / 217 test đạt, build OK. Test của F157–F162 chạy lại riêng: 15/15 đạt.
 
 | File | Đường đọc | Vòng cuối (34) | So sánh |
 |---|---|---|---|
@@ -53,12 +53,12 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
 
 ## 2. Commit và nhánh
 
-- `d48927e..overnight/2026-12-25`: {COMMITS} commit, mỗi lỗi một commit (mã F trong FINDINGS.md).
+- `d48927e..overnight/2026-12-25`: 169 commit, mỗi lỗi một commit (mã F trong FINDINGS.md).
 - Đã push thường (không force) lên origin của dự án; `main` không đụng. Muốn dùng thì mở PR, chờ CI rồi gộp.
 - Hoàn tác:
   - 1 lần thử sửa D29 làm đỏ test cũ F76 → hoàn tác trước khi commit; không có commit nào bị revert.
-  - {REVERT0630}
-- Quét bí mật toàn bộ `overnight/` (429 file, gồm cả log không commit): 0 key/token/cookie phiên. Không mở file `.env`.
+  - 06:30 không còn thay đổi code nào chưa kiểm hay chưa commit → không phải hoàn tác gì.
+- Quét bí mật toàn bộ `overnight/` (435 file, gồm cả log không commit): 0 key/token/cookie phiên. Không mở file `.env`.
 - Che tên:
   - Lần quét cuối thấy 3 dòng thêm đêm nay có mã đại lý. Các mã này vốn có trong danh mục đại lý ở mã nguồn.
   - Đã thay bằng bí danh. Bản cũ vẫn trong lịch sử commit vì không được force-push.
@@ -98,7 +98,7 @@ Nhánh `overnight/2026-12-25` (worktree `D:\work\freelance\k33\mvp-v1-overnight`
 - **Khôi phục dữ liệu thử:**
   - Tắt backend, rồi `rm -rf data/n1225 && cp -r data/n1225-snap data/n1225`.
   - Kết quả mong đợi: 0 phiếu / 0 bảng / 0 giá / 3 tài khoản; phải đăng nhập lại.
-  - {RESTORE}
+  - Đã thử lúc 06:2x: trước 35 phiếu / 35 bảng / 42.842 giá / 3 tài khoản → sau 0/0/0/3, 0 phiên. Bộ nhớ AI vòng 34 giữ riêng ở `data/n1225-aicache-it34`.
   - DB thật `data/k33_pricing.db` không bị đụng.
 - **Tài liệu kèm:**
   - Từng bước: `overnight/RUNBOOK.md`.
