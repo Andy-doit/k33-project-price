@@ -1872,3 +1872,24 @@ test('F107: phiếu nhận, bản lưu file và bảng giá ghi giờ tạo th�
   for (const b of batches) assert.match(b.createdAt, stamp);
   assert.equal(batches[0].receipt.sourceFilename, 'gio-f107-b.csv', 'file nạp sau đứng trước');
 });
+
+test('F108: dòng giá, phụ phí và bảng vùng mới nạp cũng ghi giờ tạo thật (không phải chữ "CURRENT_TIMESTAMP")', async () => {
+  const stamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+  const gateway = { isConfigured: () => false, trackRun: async (_model, work) => ({ result: await work(), usage: { calls: 0 } }) };
+  class WithExtras extends ParserDispatcher {
+    async parseFileWithMetadata(...args) {
+      const out = await super.parseFileWithMetadata(...args);
+      out.surcharges = [{ partnerId: args[4], ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT_CONDITIONAL', targetRegion: 'ALL', commodityNameVi: 'Phí thử F108', surchargeAmount: 10000, surchargeUnit: 'PER_SHIPMENT', sourceSheetName: 'CSV', sourceRowIndex: 9 }];
+      out.countryZones = [{ partnerId: args[4], carrierCode: 'F108', countryName: 'Nước thử', zoneCode: 'Z1', sourceSheetName: 'CSV', sourceRowIndex: 9 }];
+      return out;
+    }
+  }
+  const svc = new IntakeService(prisma, new WithExtras(new AiVisionParserStrategy(gateway), gateway), skill, new (require('../../src/modules/guidance/guidance.service').GuidanceService)(prisma, gateway));
+  const result = await svc.processUpload(Buffer.from('weight;rate;service\n1;101000;Tuyến giờ F108\n2;202000;Tuyến giờ F108\n'), 'gio-f108.csv', 'text/csv', 'Hàng Giờ F108');
+  const batch = await prisma.candidateBatch.findUnique({ where: { id: result.batchId } });
+  const items = await prisma.candidateItem.findMany({ where: { batchId: result.batchId } });
+  const rules = await prisma.surchargeRule.findMany({ where: { receiptId: batch.receiptId } });
+  const zones = await prisma.countryZoneMapping.findMany({ where: { receiptId: batch.receiptId } });
+  assert(items.length >= 2 && rules.length >= 1 && zones.length === 1);
+  for (const row of [...items, ...rules, ...zones]) assert.match(String(row.createdAt), stamp);
+});

@@ -291,6 +291,7 @@ export async function answerClarification(ctx: SkillContext,
             ruleStatus: 'HOLD',
             sourceSheetName: question.targetSheet,
             notes: question.contextVi,
+            createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
           },
         });
       }
@@ -989,6 +990,7 @@ async function addFlatBandItems(tx: Prisma.TransactionClient, batchId: string, s
       data: {
         ...sibling,
         id: `${flatItemPrefix(batchId, sheet)}${band.cellAddress}`,
+        createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
         rowSequence: sequence,
         weightFrom: band.from,
         weightTo: band.to,

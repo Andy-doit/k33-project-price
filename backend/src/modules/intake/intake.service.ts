@@ -736,11 +736,16 @@ export class IntakeService {
   ) {
     // Chia lô vì SQLite giới hạn số tham số mỗi câu lệnh
     const CHUNK_SIZE = 500;
+    // Mặc định trong schema là chuỗi "CURRENT_TIMESTAMP" (cột String), nên phải tự ghi giờ tạo
+    const createdAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
     for (let i = 0; i < candidateRows.length; i += CHUNK_SIZE) {
-      await tx.candidateItem.createMany({ data: candidateRows.slice(i, i + CHUNK_SIZE) });
+      await tx.candidateItem.createMany({ data: candidateRows.slice(i, i + CHUNK_SIZE).map((row) => ({ ...row, createdAt })) });
     }
 
-    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId, sourceFilename);
+    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId, sourceFilename).map((row) => ({
+      ...row,
+      createdAt,
+    }));
     for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
       await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + CHUNK_SIZE) });
     }
@@ -756,6 +761,7 @@ export class IntakeService {
       zoneCode: cz.zoneCode,
       sourceSheetName: cz.sourceSheetName,
       sourceRowIndex: cz.sourceRowIndex,
+      createdAt,
     }));
     for (let i = 0; i < zoneRows.length; i += CHUNK_SIZE) {
       await tx.countryZoneMapping.createMany({ data: zoneRows.slice(i, i + CHUNK_SIZE) });

@@ -257,3 +257,11 @@
 - 05:36–06:02 Vòng 9 trên code cuối: 18/18 Excel đạt, 0 khác vòng 8, 6 ảnh đúng, F107 kiểm trên dữ liệu thật, idempotency F25 đúng, reader-check 19 file 40.549 giá. Viết NOTES N8–N9, cập nhật STATE. Không mở thêm sửa mới (sau 06:00 chỉ chốt).
 
 - 06:05 — Báo cáo REPORT_0730.md xong, quét không có khoá/mật khẩu/tên NCC. Nhánh overnight/2026-12-24 push thường lên origin, main không đụng. Không mở batch mới; tắt backend/frontend thử.
+
+## Đêm 24→25/12/2026 — nhánh overnight/2026-12-25 (từ main d48927e)
+
+- 17:18 — Phase A. Giờ máy = UTC+7 (Bangkok). Làm tới 06:30, không mở batch mới sau 06:20, rà + báo cáo 06:30–07:00.
+- 17:18 — Worktree cũ D:/work/freelance/k33/mvp-v1-overnight, nhánh mới overnight/2026-12-25 từ main d48927e (cây sạch). Dữ liệu thử riêng data/n1225 chép từ snapshot rỗng data/n1224-snap; snapshot đêm nay data/n1225-snap.
+- 17:18 — Báo cáo trước: REPORT_0730.md (24/12) → REPORT_prev.md; REPORT_0700.md (23/12) → REPORT_prev_1223.md. Báo cáo đêm nay sẽ là REPORT_0700.md.
+- 17:18 — Manifest: 25/25 file đúng sha256 như upload-manifest.csv; thư mục còn 1 zip + 2 json (không phải báo giá, không nạp).
+- 17:18 — Backlog từ REPORT_prev + FINDINGS (D1–D15) + NOTES (N1–N9) + §4 "chứng minh yếu". Không có câu trả lời mới của chủ dự án cho N1–N9 → giữ mặc định.
