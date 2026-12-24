@@ -11,6 +11,9 @@ import { QuoteAccessService } from './quote-access.service';
 import { CustomerService } from '@modules/customer/customer.service';
 import { openOptionRef, salesCompareResponse, salesSimulateResult, salesSnapshot } from './sales-view';
 
+/** Số món/chai/cái tối đa một lần tính giá: chặn số gõ nhầm làm phí theo món phình vô lý */
+const MAX_ITEM_COUNT = 100000;
+
 export class SimulateQuoteDto {
   /** Khách nhận báo giá (mã trong danh sách khách); bỏ trống = khách lẻ */
   @ApiProperty({ required: false })
@@ -88,8 +91,9 @@ export class SimulateQuoteDto {
 
   @ApiProperty({ required: false, example: 3 })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(MAX_ITEM_COUNT)
   item_count?: number;
 
   @ApiProperty({ required: false, example: 2, description: 'Số kiện trong lô, dùng cho phụ phí tính theo kiện' })
@@ -229,8 +233,9 @@ export class CompareQuotesDto {
 
   @ApiProperty({ required: false })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(MAX_ITEM_COUNT)
   item_count?: number;
 
   @ApiProperty({ required: false, example: 2, description: 'Số kiện trong lô, dùng cho phụ phí tính theo kiện' })

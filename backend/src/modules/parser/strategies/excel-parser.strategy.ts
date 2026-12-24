@@ -94,6 +94,8 @@ export function readRichInlineStrings(sheetXml: string): Map<string, string> {
 
 /** '400.000', '12.500', '1.200.000': dấu chấm ngăn nghìn kiểu Việt Nam, không phải số thập phân */
 const THOUSANDS_GROUPED = /^\d{1,3}(?:\.\d{3})+$/;
+/** Ô số có đúng 3 số lẻ ("4.125", "12345.678"): xlsx luôn ghi dấu chấm thập phân, không phải dấu nghìn */
+const NUMERIC_THREE_DECIMALS = /^-?\d+\.\d{3}$/;
 const unmarkGrouped = (val: string) => (val.startsWith(' ') && THOUSANDS_GROUPED.test(val.slice(1)) ? val.slice(1) : val);
 
 export class ExcelParserStrategy {
@@ -275,8 +277,8 @@ export class ExcelParserStrategy {
           } else if (t === 'inlineStr' && c.is?.t !== undefined) {
             // Bộ đọc XML tự đổi "<t>6</t>" thành số 6: phải giữ lại, nếu không ô cân nặng thành trống
             val = typeof c.is.t === 'object' ? String(c.is.t['#text'] ?? '') : String(c.is.t);
-          } else if ((t === '' || t === 'n') && THOUSANDS_GROUPED.test(rawV.trim())) {
-            // Ô số: xlsx luôn ghi dấu chấm thập phân, "4.125" là 4,125 (Excel ghi 4125 thành "4125").
+          } else if ((t === '' || t === 'n') && NUMERIC_THREE_DECIMALS.test(rawV.trim())) {
+            // Ô số: xlsx luôn ghi dấu chấm thập phân, "4.125" là 4,125 và "12345.678" là 12345,678 (Excel ghi 4125 thành "4125").
             // Thêm số 0 cuối để các bước sau không đọc nhầm thành 4.125 nghìn; giá trị không đổi.
             val = `${rawV.trim()}0`;
           }

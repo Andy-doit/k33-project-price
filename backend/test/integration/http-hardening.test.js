@@ -197,3 +197,47 @@ test('cookie đăng nhập: có HTTPS thì tên __Host- (không bị trang con g
     else process.env.COOKIE_SECURE = prev;
   }
 });
+
+test('F136: số món phải là số nguyên có giới hạn (tính giá và so sánh), tên trường tiếng Việt', async () => {
+  const { ValidationPipe } = require('@nestjs/common');
+  const { CompareQuotesDto, SimulateQuoteDto } = require('../../src/modules/quote/quote.controller');
+  const pipe = new ValidationPipe({ transform: true, whitelist: true });
+  for (const [metatype, base] of [[CompareQuotesDto, { region: 'USA', weight_kg: 2 }], [SimulateQuoteDto, { weight_kg: 2 }]]) {
+    for (const bad of [1e12, 2.5]) {
+      let error;
+      try { await pipe.transform({ ...base, item_count: bad }, { type: 'body', metatype }); } catch (e) { error = e; }
+      assert.ok(error, `${metatype.name} item_count=${bad} phải bị chặn`);
+      const res = fakeRes();
+      new AllExceptionsFilter().catch(error, hostOf(res));
+      assert.equal(res.code, 400);
+      assert.match(res.body.message.join(' | '), /Số món/);
+    }
+    const ok = await pipe.transform({ ...base, item_count: 12 }, { type: 'body', metatype });
+    assert.equal(ok.item_count, 12);
+  }
+  let error;
+  try { await pipe.transform({ region: 'USA', weight_kg: 2, package_count: 5000 }, { type: 'body', metatype: CompareQuotesDto }); } catch (e) { error = e; }
+  const res = fakeRes();
+  new AllExceptionsFilter().catch(error, hostOf(res));
+  assert.match(res.body.message.join(' | '), /Số kiện không được lớn hơn 1000/);
+});
+
+test('F137: số tiền phụ phí (số đơn, tối thiểu, từng bậc) có trần như giá cước', async () => {
+  const { ValidationPipe } = require('@nestjs/common');
+  const { ReviewSurchargeRuleDto } = require('../../src/modules/candidate/candidate.controller');
+  const { applyTierAmounts } = require('../../src/domain/rule-tiers');
+  const pipe = new ValidationPipe({ transform: true, whitelist: true });
+  for (const field of ['surcharge_amount', 'min_surcharge_amount']) {
+    let error;
+    try { await pipe.transform({ rule_status: 'APPROVED', [field]: 1e300 }, { type: 'body', metatype: ReviewSurchargeRuleDto }); } catch (e) { error = e; }
+    assert.ok(error, `${field}=1e300 phải bị chặn`);
+    const res = fakeRes();
+    new AllExceptionsFilter().catch(error, hostOf(res));
+    assert.match(res.body.message.join(' | '), /Số tiền phụ phí quá lớn/);
+    const ok = await pipe.transform({ rule_status: 'APPROVED', [field]: 150000 }, { type: 'body', metatype: ReviewSurchargeRuleDto });
+    assert.equal(ok[field], 150000);
+  }
+  const tiers = JSON.stringify({ weightTiers: [{ minKg: 0, maxKg: 5, amount: 10 }] });
+  assert.throws(() => applyTierAmounts(tiers, { weight: [1e300] }), /Số tiền của bậc không hợp lệ/);
+  assert.equal(JSON.parse(applyTierAmounts(tiers, { weight: [20] }).tiersJson).weightTiers[0].amount, 20);
+});

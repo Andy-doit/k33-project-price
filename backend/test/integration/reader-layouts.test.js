@@ -457,3 +457,19 @@ test('F129 tên sheet "AIR &#272;&#7912;C" đọc thành "AIR ĐỨC"', () => {
   const r = new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
   assert.deepEqual(r.items.map((i) => i.sheetName), ['AIR ĐỨC']);
 });
+
+// F138: ô SỐ có 4+ chữ số trước dấu chấm và đúng 3 số lẻ (vd. công thức ra 12345.678) không được đọc thành 12.345.678 ở sheet phụ phí. Số giả TEST.
+test('F138 ô số "12345.678" trong sheet phụ phí giữ đúng giá trị, không nhân 1000', () => {
+  const r = readAll('PHU PHI', [
+    [1, { A: 'STT', B: 'Tên phụ phí', C: 'Mức phí', D: 'Ghi chú' }],
+    [2, { A: 1, B: 'Phụ phí vùng sâu TEST', C: 12345.678, D: 'TEST theo bảng' }],
+    [3, { A: 2, B: 'Phụ phí địa chỉ TEST', C: 1234.5, D: 'TEST' }],
+    [4, { A: 3, B: 'Phụ phí pallet TEST', C: '150.000 VND', D: 'TEST' }],
+  ]);
+  const byName = (re) => r.surcharges.find((s) => re.test(s.commodityNameVi || ''));
+  const deep = byName(/vùng sâu TEST/);
+  assert.ok(deep, 'phải có phụ phí vùng sâu');
+  assert.ok(Math.abs(deep.surchargeAmount - 12345.678) < 1, `đọc ${deep.surchargeAmount}`);
+  const pallet = byName(/pallet TEST/);
+  assert.equal(pallet.surchargeAmount, 150000);
+});

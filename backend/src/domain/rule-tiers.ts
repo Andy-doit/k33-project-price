@@ -35,13 +35,16 @@ export function hasPricedTiers(tiersJson: string | null | undefined): boolean {
 }
 
 /** Trả về tiersJson mới và số đại diện; ném Error nếu dữ liệu sửa không khớp cấu trúc đang có. */
+/** Trần số tiền người duyệt nhập tay (giá cước, phụ phí, từng bậc): chặn số gõ nhầm */
+export const MAX_MONEY = 1e10;
+
 export function applyTierAmounts(
   tiersJson: string | null | undefined,
   edits: TierAmountEdits,
 ): { tiersJson: string; representativeAmount: number | null } {
   const tiers = parseTiers(tiersJson);
   const check = (value: unknown): number => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_MONEY) {
       throw new Error('Số tiền của bậc không hợp lệ.');
     }
     return value;

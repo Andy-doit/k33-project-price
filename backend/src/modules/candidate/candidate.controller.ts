@@ -2,7 +2,7 @@ import { REPLACE_MODES, ReplaceMode } from './replace-scope';
 import { Controller, Patch, Put, Post, Get, Param, Body, Query, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsNumber, Min, IsIn, IsString, IsArray, ArrayNotEmpty, ArrayMaxSize, IsObject, IsBoolean, IsPositive, Matches, MaxLength, Max } from 'class-validator';
-import { TierAmountEdits } from '@domain/rule-tiers';
+import { MAX_MONEY, TierAmountEdits } from '@domain/rule-tiers';
 import { CandidateService } from './candidate.service';
 import { ExpectedItemValues } from './expected-values';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS } from '@modules/auth/roles';
@@ -12,7 +12,7 @@ export class EditItemDto {
   @IsOptional()
   @IsNumber()
   @IsPositive({ message: 'Giá cước phải lớn hơn 0.' })
-  @Max(1e10, { message: 'Giá cước quá lớn.' })
+  @Max(MAX_MONEY, { message: 'Giá cước quá lớn.' })
   base_rate?: number;
 
   @ApiProperty({ required: false, enum: ['INCLUDED', 'EXCL', 'UNKNOWN'] })
@@ -161,6 +161,7 @@ export class ReviewSurchargeRuleDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(MAX_MONEY, { message: 'Số tiền phụ phí quá lớn.' })
   surcharge_amount?: number;
 
   @ApiProperty({ required: false, enum: ['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PERCENT', 'NOTE_ONLY'] })
@@ -177,6 +178,7 @@ export class ReviewSurchargeRuleDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(MAX_MONEY, { message: 'Số tiền phụ phí quá lớn.' })
   min_surcharge_amount?: number;
 
   @ApiProperty({ required: false, description: 'Sửa số tiền từng bậc của phụ phí nhiều bậc' })

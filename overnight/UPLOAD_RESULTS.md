@@ -239,3 +239,8 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI; 6 ảnh thật qua được kiểm chữ ký F135). 38.932 giá; so vòng 10: 0/24 file khác ở mọi cột; lệch giá 0, thiếu ô 0, mồ côi 0/0; câu mở 1.560.
 - Idempotency F12: gửi lại cùng lúc → cùng job id, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
 - Kiểm sâu (file giả): .jpg là văn bản, .pdf là văn bản, .png là zip → cả 3 FAILED đúng câu hướng dẫn, không tạo phiếu (vẫn 24).
+
+## Đêm 24→25/12 — vòng 12 (code sau F136–F138)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 11: 0/24 file khác; lệch giá 0, thiếu ô 0, mồ côi 0/0; câu mở 1.560.
+- F138 trên file thật: 9 phụ phí F06 trước gấp 1000 lần giá trị ô → nay bằng đúng giá trị ô (tỷ lệ 1,000), vẫn NEED_REVIEW kèm cảnh báo. Phụ phí lớn nhất toàn DB giảm từ ~5,1 tỷ xuống mức ghi chú hạn mức bảo hiểm (R33).
+- Idempotency F13: cùng job id, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.

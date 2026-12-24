@@ -11,6 +11,8 @@ const FIELD_LABELS: Record<string, string> = {
   country: 'Quốc gia',
   destination_zip: 'Mã bưu chính',
   commodity_code: 'Mã loại hàng',
+  item_count: 'Số món',
+  package_count: 'Số kiện',
   markup_percent: 'Mức lời (%)',
   ship_date: 'Ngày gửi',
   notes: 'Ghi chú',
