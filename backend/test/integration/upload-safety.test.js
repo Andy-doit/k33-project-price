@@ -2112,3 +2112,17 @@ test('hàng đợi nạp: gửi 25 file cần chọn đại lý một lúc thì 
   assert.ok(after.some((j) => j.filename === 'sau-24h.csv' && j.status === 'DONE'));
   assert.ok(!after.some((j) => j.id === sent[0].id), 'file cũ nhất đã bỏ');
 });
+
+test('F157 dòng đọc từ file đã có % PPXD tách riêng: giá gồm PPXD cộng đúng %, giống lúc trả lời PPXD', () => {
+  const base = { serviceCode: 'TEST', serviceName: 'TEST', regionCode: 'US', destZone: 'TEST', weightFrom: 0, weightTo: 1, rateUnit: 'PER_SHIPMENT', vatStatus: 'UNKNOWN', provenanceType: 'FROM_FILE', rawTextValue: 'TEST' };
+  const items = [
+    { ...base, currency: 'VND', baseRate: 100000, fuelStatus: 'EXCL', fuelRatePercent: 20 },
+    { ...base, currency: 'USD', baseRate: 5.5, fuelStatus: 'EXCL', fuelRatePercent: 10 },
+    { ...base, currency: 'VND', baseRate: 100000, fuelStatus: 'EXCL' },
+    { ...base, currency: 'VND', baseRate: 100000, fuelStatus: 'INCLUDED' },
+    { ...base, currency: 'VND', baseRate: 100000, fuelStatus: 'UNKNOWN' },
+  ];
+  const { candidateRows } = intakeService().buildCandidateRows(items, 'b-test', 'TEST', 'test.xlsx');
+  assert.deepEqual(candidateRows.map((r) => r.baselineAllinRate), [120000, 6.05, 100000, 100000, null]);
+  assert.deepEqual(candidateRows.map((r) => r.fuelRatePercent), [20, 10, null, 0, null]);
+});

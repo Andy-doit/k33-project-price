@@ -1,4 +1,5 @@
 import { batchStatusLabel } from '@domain/batch-status-label';
+import { computeBaselineAllin } from '@domain/baseline-allin';
 import { refreshWeightGapFindings } from '@domain/weight-gaps';
 import { captureManualEdits, carryMessage, mergeSnapshots, replayManualEdits, type CarryResult, type ManualEditsSnapshot } from './manual-edits-carry';
 import type { PreviousAnswer } from '@modules/skill/lib/clarification-answer';
@@ -738,7 +739,7 @@ export class IntakeService {
         vatStatus: effectiveVatStatus,
         vatRatePercent: effectiveVatStatus === 'EXCL' ? (item.vatRatePercent ?? null) : null,
         dimDivisor: item.dimDivisor ?? 5000,
-        baselineAllinRate: item.fuelStatus === 'UNKNOWN' ? null : item.baseRate,
+        baselineAllinRate: computeBaselineAllin(item.baseRate, item.fuelStatus, item.fuelRatePercent, item.currency || 'VND'),
         sourceSheetIndex: item.sourceSheetIndex ?? 0,
         sourceSheetName: item.sourceSheetOrPage || 'Sheet 1',
         sourceCellAddress: item.sourceCellAddress || 'A1',
