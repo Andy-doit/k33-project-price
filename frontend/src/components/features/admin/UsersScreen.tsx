@@ -283,14 +283,34 @@ function ResetPasswordDialog({ user, onClose, onNotify }: { user: ManagedUser; o
   );
 }
 
+/** Id của dòng gợi ý/lỗi dưới ô; ô nằm lồng bên trong (vd. chọn file) thì tự gắn id này. */
+export const fieldMessageId = (id: string) => `${id}-msg`;
+
 export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+  const msgId = fieldMessageId(id);
+  // Ô trực tiếp (cùng id với nhãn): gắn dòng gợi ý/lỗi để trình đọc màn hình đọc kèm, báo ô đang lỗi
+  const field =
+    React.isValidElement<{ id?: string }>(children) && children.props.id === id && (error || hint)
+      ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+          'aria-describedby': msgId,
+          ...(error ? { 'aria-invalid': true } : {}),
+        })
+      : children;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-semibold text-slate-700">
         {label}
       </label>
-      {children}
-      {error ? <p className="text-[11px] text-rose-700">{error}</p> : hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+      {field}
+      {error ? (
+        <p id={msgId} className="text-[11px] text-rose-700">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={msgId} className="text-[11px] text-slate-500">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

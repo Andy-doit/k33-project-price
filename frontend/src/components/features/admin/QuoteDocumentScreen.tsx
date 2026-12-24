@@ -6,7 +6,7 @@ import { Button, Input, TextArea } from '@/components/ui';
 import { QuoteLetterhead, QuoteTerms } from '@/components/blocks/QuoteLetterhead';
 import { useQuoteDocument, useSaveQuoteDocument, type QuoteDocumentSettings } from '@/hooks/useWorkspace';
 import type { ToastNotice } from '@/types/pricing';
-import { Field } from './UsersScreen';
+import { Field, fieldMessageId } from './UsersScreen';
 
 const LOGO_MAX_BYTES = 300 * 1024;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -88,6 +88,8 @@ export function QuoteDocumentScreen({ onNotify }: { onNotify: (n: ToastNotice) =
               {form.logo_data_url ? 'Đổi logo' : 'Chọn ảnh logo'}
               <input
                 id="doc-logo"
+                aria-describedby={fieldMessageId('doc-logo')}
+                aria-invalid={logoError ? true : undefined}
                 type="file"
                 accept={LOGO_TYPES.join(',')}
                 className="sr-only"
