@@ -125,3 +125,8 @@
 ### N17. Ảnh ghi "Min 1kg" (D26)
 - Hiện tại: AI đọc dòng "Min 1kg" của ảnh thành mức 1 kg. Hàng dưới 1 kg bị chặn "ngoài phạm vi", hàng 1,5 kg bị chặn "khoảng hở", chờ người trả lời câu hỏi bước cân. Không có giá sai, chỉ thiếu báo giá cho hàng nhẹ.
 - Lựa chọn: (a) giữ, người duyệt trả lời câu hỏi bước cân/cân tối thiểu; (b) làm thêm: khi đọc ảnh mà thấy "Min X kg" thì ghi cân tối thiểu X kg (hàng nhẹ hơn tính X kg) và vẫn hỏi lại để xác nhận. Em đề xuất (b) ở đợt sau.
+
+### N18. Cập nhật cấu trúc DB khi deploy bằng `prisma db push` (R59)
+- Hiện tại: `deploy/remote-deploy.sh` sao lưu DB rồi chạy `prisma db push` không có `--accept-data-loss` — thay đổi nào làm mất dữ liệu thì deploy dừng, bản đang chạy không bị đụng. Các file `backend/prisma/sql/*.sql` chỉ để tham khảo, không có bảng ghi "đã chạy migration nào".
+- Rủi ro: quy tắc BE-1 muốn migration là nguồn duy nhất của cấu trúc DB. Với `db push`, đổi tên cột sẽ thành xoá + tạo (deploy dừng, phải xử lý tay); không có lịch sử cấu trúc theo phiên bản để quay lại.
+- Lựa chọn: (a) giữ `db push` cho giai đoạn dùng thử (một máy, SQLite, có sao lưu trước deploy) — em đề xuất; (b) chuyển sang `prisma migrate` (tạo migration gốc từ cấu trúc hiện tại, deploy chạy `migrate deploy`) trước khi có dữ liệu thật lâu dài. Chi phí (b) ~2–3 giờ + chạy lại toàn bộ test; nên làm cùng đợt chuẩn bị DB chạy thật ở N-mục giờ máy chủ phía trên.
