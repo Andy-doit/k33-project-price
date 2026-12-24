@@ -309,3 +309,4 @@
 - 23:50 — R45: kiểm cân nặng 36.298 giá thật với nhãn dòng/cột gốc → khớp hết (3 ô '+1KG' đúng nghĩa).
 - 23:57 — R45 phủ đủ 38.932 giá (tên sheet chuẩn hoá NFC); ô gốc của 6 sheet tên chưa chuẩn hoá đúng 20/20.
 - 23:58 — R46: thử kiểm vùng bằng so chuỗi — không kết luận được (tên vùng ghép), ghi là chưa chứng minh đủ.
+- 23:58 — R47: kiểm độ lớn theo loại tiền trên 38.932 giá thật — đạt.
