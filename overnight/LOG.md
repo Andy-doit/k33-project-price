@@ -414,3 +414,4 @@
 - Rà thêm (chỉ đọc): sw.js/thanh mất mạng (R80), khách hàng theo Sales (R81), quản lý tài khoản (R82), cookie phiên + kiểm Origin (R83) — đạt. F162 đi thử thêm form Thêm tài khoản (admin demo, DB thử, không gửi). Kiểm sâu 2 file TEST cùng lúc cùng tên đại lý mới viết khác nhau → một mã (R84).
 - Quét overnight/: 0 bí mật; 3 dòng thêm đêm nay có mã đại lý → thay bí danh (8043289). Báo cáo viết gọn còn ~2 trang.
 - Kiểm sâu thêm (file TEST): PDF khi AI tắt (R85), cùng tên file nội dung mới (R86), Excel 150 sheet (R87) — đạt. DB dev thêm các phiếu TEST; 25 phiếu thật không đổi. Sẽ khôi phục snapshot ở bước kiểm cuối.
+- Rà thêm: trang lỗi toàn cục (R88), quyền GET /rates (R89, false-positive: @RequiresCost cấp class). Idempotency cả 25 file lần 2 trên dữ liệu vòng 34 (R90): 75/75 báo trùng, DB không đổi.
