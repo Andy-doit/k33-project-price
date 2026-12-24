@@ -419,3 +419,4 @@
 - Rà thêm: trí nhớ câu trả lời (R96), đi một vòng 15 màn trên bản build cuối (R97: console sạch, request đều 200), gọi danh sách mô hình AI (R98), CSV BOM + CRLF (R99) — đạt.
 - Rà thêm: CSV ô chữ/số âm (R100, xác nhận D19 còn, 0 giá giả), guard default-deny + vai khách (R101), rate limit + trust proxy (R102), health (R103) — đạt. Memory đã ghi overnight-run-20261225.
 - Rà thêm: tải file gốc tên đặc biệt (R104), trang báo giá công khai noindex/no-referrer (R105), bundle không có key và không có source map (R106) — đạt.
+- Soát log máy chủ phiên cuối (R107): 12 dòng ERROR đều là AI bị chặn tại chỗ khi nạp lại file đang chờ AI / PDF TEST; không gửi gì ra ngoài. Quét bí mật cả overnight/ (gồm log không commit): 0.
