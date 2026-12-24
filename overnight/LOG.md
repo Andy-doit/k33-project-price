@@ -287,3 +287,4 @@
 - 21:08 — Vòng 8: R18 (link chia sẻ) đạt, R19 (cổng khách) đạt; ca biên tên sheet: F129 sửa (mã ký tự số), D22 hoãn (xlsx có tiền tố namespace). BE 234/12/121/124 + golden.
 - 21:30 — Vòng 8 nạp: 18/18 Excel = vòng 7, idempotency F09 đạt. Kiểm sâu file giả: F130 sửa (file phình to → câu báo đúng, không thử lại), R20 đạt, R21 false-positive. BE 237/12/121/124 + golden (betest-n25-f130.txt).
 - 21:42 — Vòng 9 rà: fe-a11y 10 màn đạt (R22), ô tick nhỏ chưa rõ (R23); F131 sửa (tra file gốc chặn luồng chính 9 giây → dưới 1 giây). BE 238/12/121/124 + golden (betest-n25-f131.txt).
+- 21:51 — Vòng 9 nạp lại: 18/18 Excel = vòng 8, idempotency F10 đạt. be-auth phiên đạt (R24); trùng tên NCC đạt (R25), gõ sai 1 chữ hoãn (D23). sheet-headers ≤0,8 s/lần, chấp nhận.

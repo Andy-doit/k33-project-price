@@ -224,3 +224,8 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 7: 0/24 file khác ở mọi cột; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560; phụ phí NEED_REVIEW 2.492 / PENDING_REVIEW 527.612 / HOLD 468 như cũ.
 - Idempotency F09: 2 lần gửi cùng lúc → cùng job id, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu như trước.
 - Kiểm sâu (file giả TEST): file hỏng, cắt cụt, sai đuôi, 0 byte, tên NCC quá dài, 3.000 dòng → báo đúng (R20). File nén phình to 100/300 MB → F130 (sau sửa: câu báo "quá nặng", 1 lần thử, máy chủ vẫn chạy).
+
+## Đêm 24→25/12 — vòng 9 (code sau F130–F131)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 8: 0/24 file khác ở mọi cột; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560; phụ phí NEED_REVIEW 2.492 / PENDING_REVIEW 527.612 / HOLD 468.
+- Idempotency F10: 2 lần gửi cùng lúc → 2 job id (việc đầu xong trước), cả hai dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+- Đo thêm (file thật, chỉ đọc): xem tiêu đề cột từng sheet (sheet-headers) chặn luồng chính tối đa 0,8 giây/lần (F07/F08), mỗi sheet mở một lần → chấp nhận, không sửa.
