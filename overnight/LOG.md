@@ -284,3 +284,4 @@
 - 20:48 — F127 chỉnh: theo kiện mà chưa nhập số kiện thì tính 1 kiện + ghi giả định (cùng cách phụ phí vùng xa đã có), không khoá; phí một lần giữ nguyên cách tính. BE 234/12/121/122 + golden.
 - 20:55 — Quét BE chữ "đ" cố định / tên NCC trong câu hiển thị: F128 sửa (TIER_CLIFF + 2 câu báo giá). Phần còn lại đúng (tỷ giá là đ/1 ngoại tệ; nhánh chỉ có VND). BE 234/12/121/123 + golden.
 - 21:03 — Vòng 7 nạp lại: khớp vòng 6 (0/24 khác). Idempotency F13 + file mới gửi đồng thời (1 phiếu/1 bảng). UPLOAD_RESULTS cập nhật.
+- 21:08 — Vòng 8: R18 (link chia sẻ) đạt, R19 (cổng khách) đạt; ca biên tên sheet: F129 sửa (mã ký tự số), D22 hoãn (xlsx có tiền tố namespace). BE 234/12/121/124 + golden.

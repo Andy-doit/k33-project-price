@@ -448,3 +448,12 @@ test('F128 cảnh báo TIER_CLIFF của bảng USD ghi USD và không nhắc tê
   assert.match(cliff.detailVi, /= 120 USD, .*tối thiểu 84 USD, rẻ hơn 36 USD/);
   assert.doesNotMatch(cliff.detailVi, / đ\b|MKLOG/);
 });
+
+// F129: tên sheet ghi bằng mã ký tự số trong workbook.xml phải đọc ra chữ. Số giả TEST.
+test('F129 tên sheet "AIR &#272;&#7912;C" đọc thành "AIR ĐỨC"', () => {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR &#272;&#7912;C" r:id="rId1"/></sheets></workbook>'));
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Weight (kg)</t></is></c><c r="B1" t="inlineStr"><is><t>ZONE 1</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>21-44</t></is></c><c r="B2"><v>100000</v></c></row></sheetData></worksheet>'));
+  const r = new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+  assert.deepEqual(r.items.map((i) => i.sheetName), ['AIR ĐỨC']);
+});

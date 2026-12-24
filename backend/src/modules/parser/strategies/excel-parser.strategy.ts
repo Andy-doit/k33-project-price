@@ -202,7 +202,8 @@ export class ExcelParserStrategy {
     const orderedSheets: Array<{ name: string; entry: AdmZip.IZipEntry }> = [];
     for (let i = 0; i < sheetArr.length; i++) {
       const node = sheetArr[i];
-      const name = String(node?.['@_name'] || `Sheet${i + 1}`);
+      // Tên sheet ghi bằng mã ký tự ("AIR &#272;&#7912;C") phải giải mã như chữ trong ô, kẻo không nhận ra nước / khu vực
+      const name = decodeNumericEntities(String(node?.['@_name'] || `Sheet${i + 1}`));
       const rId = String(node?.['@_r:id'] || '');
       if (['hidden', 'veryHidden'].includes(String(node?.['@_state'] || ''))) hiddenSheetNames.add(name);
       const relTarget = relTargetMap.get(rId);
