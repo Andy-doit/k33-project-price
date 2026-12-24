@@ -421,3 +421,4 @@
 - Rà thêm: tải file gốc tên đặc biệt (R104), trang báo giá công khai noindex/no-referrer (R105), bundle không có key và không có source map (R106) — đạt.
 - Soát log máy chủ phiên cuối (R107): 12 dòng ERROR đều là AI bị chặn tại chỗ khi nạp lại file đang chờ AI / PDF TEST; không gửi gì ra ngoài. Quét bí mật cả overnight/ (gồm log không commit): 0.
 - Rà thêm: cache phiên trên trình duyệt (R108), mẫu phiếu báo giá logo/website (R109) — đạt. Log AI vòng 32/34: 0 lỗi, 0 chuỗi giống key.
+- Rà thêm: chặn số chép từ tài liệu hướng dẫn (R110), CSV chống chèn công thức (R111) — đạt. 06:16: dừng rà, chuẩn bị kiểm cuối.
