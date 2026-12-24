@@ -323,3 +323,7 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 25: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
 - Idempotency F25: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua. DB 25/25/40.549.
 - F154 ở API thật: 25 CSV TEST không rõ đại lý gửi liền nhau → 25/25 lời hỏi còn trong danh sách (trước: 20). Giao diện: thả 25 file TEST → "25 file cần chọn đại lý".
+
+## Đêm 24→25/12 — vòng 27 (code như vòng 26)
+- Khôi phục snapshot (0/0/0, 3 user) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 26: 0/26 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F01: 2 lần cùng lúc → cùng job, dup=true. Lần gửi kèm đại lý trong script trùng đúng đại lý của F01 nên không có gì bị bỏ qua (ign=no là đúng); DB 25/25/40.549.

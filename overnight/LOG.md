@@ -369,3 +369,7 @@
 ## 03:33 — vòng 26
 - Rà tiếp các chỗ hỏi định kỳ / làm mới (fe-data): ngăn nạp theo dõi theo id (đạt). Khung tiến độ chỉ hiện job còn trong danh sách 20 của máy chủ → F154 (WARN, có từ trước): 25 file cần chọn đại lý chỉ còn 20 lời hỏi, 5 file biến mất không báo. Sửa fb2a9ec (giữ 24 giờ, luôn 20 gần nhất, trần 200). Test đỏ trước; BE 242/12/131/130 + golden (betest-f154.txt); API thật 25/25; giao diện 25/25.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 25. Idempotency F25 đạt.
+
+## 03:45 — vòng 27
+- Rà: cửa nạp đồng bộ cũ (R63), tên đại lý gõ tay lạ (R64), xlsx công thức chưa có kết quả + Excel có mật khẩu + BE-20 (R65), quét mạng/console 10 màn (R66, 1 NIT), sheet ẩn trong file thật (R67), cổng gửi khách ở các đường còn lại (R68) — đều đạt.
+- Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 26. Idempotency F01 đạt.
