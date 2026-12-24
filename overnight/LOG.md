@@ -330,3 +330,8 @@
 - BE-20: lỗi bị nuốt trong so sánh/tra nhanh — đo 150 lần so sánh trên 25 bảng thật: 0 lỗi; vẫn thêm log (F145, b8cb9ec).
 - BE đầy đủ: 242/12/126/129 pass, 0 ✖, golden đạt (betest-f145.txt).
 - Nạp lại toàn bộ: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE, 0 khác vòng 16. Idempotency F11 đạt.
+
+## 01:25 — vòng 19
+- Kiểm dữ liệu: mã có dòng khác đơn vị chồng mốc cân → F146 (F05 "COMBO 5KG"/">5KG", chọn theo thứ tự DB) sửa 84f6eca; 0 ô đổi trên 24.089 lượt. F03 "Min 1kg" → R51/D26/N17.
+- BE đầy đủ: 242/12/126/130 pass, 0 ✖, golden đạt (betest-f146.txt).
+- Nạp lại toàn bộ: 18/18 SUCCESS, 6 ảnh AI_UNAVAILABLE, 0 khác vòng 18. Idempotency F02 đạt.

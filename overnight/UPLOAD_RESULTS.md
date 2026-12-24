@@ -276,3 +276,8 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 ## Đêm 24→25/12 — vòng 18 (code sau F145)
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 16: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
 - Idempotency F11: gửi lại → dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+
+## Đêm 24→25/12 — vòng 19 (code sau F146)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 18: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
+- Idempotency F02: 2 lần gửi cùng lúc → cùng job, dup=true. Script gửi "NCC khác" bằng đúng NCC của F02 nên báo không bỏ qua (đúng); gửi lại với NCC thật sự khác → dup=true, NCC bị bỏ qua. DB 24 phiếu.
+- F146 (luật hoà mức cân) đã so riêng: 24.089 lượt so sánh trước/sau, 0 ô đổi.
