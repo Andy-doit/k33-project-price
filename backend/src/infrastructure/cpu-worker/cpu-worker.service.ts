@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { CpuRunner, CpuTaskArgs, CpuTaskName, CpuTaskResult, INLINE_CPU } from './cpu-tasks';
+import { positiveNumberEnv } from '../../common/config/env-number';
 
 interface Pending {
   resolve: (v: unknown) => void;
@@ -11,11 +12,11 @@ interface Pending {
 }
 
 /** Một file đọc quá lâu (file hỏng, vòng lặp) thì dừng worker, không để hàng đợi kẹt mãi */
-const TASK_TIMEOUT_MS = Number(process.env.K33_CPU_TASK_TIMEOUT_MS) || 180_000;
+const TASK_TIMEOUT_MS = positiveNumberEnv('K33_CPU_TASK_TIMEOUT_MS', 180_000);
 /** Mã lỗi khi một việc đọc file chạy quá giờ */
 export const CPU_TASK_TIMEOUT = 'CPU_TASK_TIMEOUT';
 /** Giới hạn bộ nhớ của worker: file quá nặng làm worker dừng chứ không làm sập cả máy chủ */
-const WORKER_HEAP_MB = Number(process.env.K33_CPU_WORKER_HEAP_MB) || 1024;
+const WORKER_HEAP_MB = positiveNumberEnv('K33_CPU_WORKER_HEAP_MB', 1024);
 
 /**
  * Một worker thread dùng chung cho việc đọc Excel. Hàng đợi nạp file đã chạy lần lượt,

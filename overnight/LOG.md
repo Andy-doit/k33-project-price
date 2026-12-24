@@ -299,3 +299,4 @@
 - 23:01 — Vòng 12 (tiếp): rà so sánh/tính giá (be-audit + be-logistics): tải phụ phí ở chế độ xem trước chỉ vài trăm dòng (không nặng); F139 sửa (miễn phụ phí của file khác cùng đại lý bị áp). BE 240/12/125/126 + golden (betest-n25-f139.txt).
 - 23:11 — Vòng 13: nạp đồng thời 23 file = kết quả nạp lần lượt (0 khác), idempotency F14 đạt. Rà FE ô số món → R35 false-positive (trình duyệt chặn "2.5"), hoàn lại bản sửa thử.
 - 23:13 — Vòng 13 (tiếp): R36 so sánh xem trước trên bảng lớn nhất ≤0,6 s, gate "chưa duyệt chưa gửi khách" đạt; R37 BE-6 duyệt/kích hoạt có điều kiện; R38 Lighthouse 100/100/100, LCP 845 ms, CLS 0.
+- 23:21 — Vòng 14: R39 kiểm chéo 2.421 phụ phí thật (đạt); F140 sửa (BE-19: biến môi trường số âm lọt qua → dừng khởi động kèm câu rõ). BE 241/12/125/126 + golden (betest-n25-f140.txt).

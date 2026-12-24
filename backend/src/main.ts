@@ -8,6 +8,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { backupDatabase, backupLiveDatabase } from './infrastructure/backup/db-backup';
 import { PrismaService } from './infrastructure/prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { positiveNumberEnv } from './common/config/env-number';
 import { publicRateLimit, sameOriginWrites, securityHeaders, writeRateLimit } from './common/http/security.middleware';
 
 async function bootstrap() {
@@ -45,9 +46,9 @@ async function bootstrap() {
   // Chặn thao tác ghi do trang khác gửi kèm cookie (CSRF)
   app.use(sameOriginWrites(corsOrigins));
   // Giới hạn thao tác ghi: tránh vòng lặp lỗi hoặc script làm đầy hàng đợi đọc file
-  app.use(writeRateLimit(Number(process.env.WRITE_RATE_LIMIT) || 300, 60_000));
+  app.use(writeRateLimit(positiveNumberEnv('WRITE_RATE_LIMIT', 300), 60_000));
   // Link báo giá cho khách không cần đăng nhập: chặn dò token hàng loạt
-  app.use(publicRateLimit(Number(process.env.PUBLIC_RATE_LIMIT) || 60, 60_000));
+  app.use(publicRateLimit(positiveNumberEnv('PUBLIC_RATE_LIMIT', 60), 60_000));
   app.useGlobalFilters(new AllExceptionsFilter());
 
   // Support raw buffer for stream uploads

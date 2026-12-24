@@ -241,3 +241,14 @@ test('F137: số tiền phụ phí (số đơn, tối thiểu, từng bậc) có
   assert.throws(() => applyTierAmounts(tiers, { weight: [1e300] }), /Số tiền của bậc không hợp lệ/);
   assert.equal(JSON.parse(applyTierAmounts(tiers, { weight: [20] }).tiersJson).weightTiers[0].amount, 20);
 });
+
+test('F140: biến môi trường số phải là số dương; đặt sai thì báo rõ khi khởi động, không lặng lẽ dùng số âm', () => {
+  const { positiveNumberEnv } = require('../../src/common/config/env-number');
+  const env = { A: '', B: '250', C: '-5', D: 'abc', E: '0' };
+  assert.equal(positiveNumberEnv('NOT_SET', 300, env), 300);
+  assert.equal(positiveNumberEnv('A', 300, env), 300);
+  assert.equal(positiveNumberEnv('B', 300, env), 250);
+  for (const bad of ['C', 'D', 'E']) {
+    assert.throws(() => positiveNumberEnv(bad, 300, env), new RegExp(`${bad} phải là số dương`));
+  }
+});
