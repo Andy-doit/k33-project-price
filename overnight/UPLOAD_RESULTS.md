@@ -229,3 +229,8 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 8: 0/24 file khác ở mọi cột; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560; phụ phí NEED_REVIEW 2.492 / PENDING_REVIEW 527.612 / HOLD 468.
 - Idempotency F10: 2 lần gửi cùng lúc → 2 job id (việc đầu xong trước), cả hai dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
 - Đo thêm (file thật, chỉ đọc): xem tiêu đề cột từng sheet (sheet-headers) chặn luồng chính tối đa 0,8 giây/lần (F07/F08), mỗi sheet mở một lần → chấp nhận, không sửa.
+
+## Đêm 24→25/12 — vòng 10 (code sau F132–F133)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 9: 0/24 file khác; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560.
+- Idempotency F11: 2 lần gửi cùng lúc → cả hai dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+- Kiểm sâu: "xem ô gốc" qua API trên 216 giá lấy ngẫu nhiên (12/file × 18 file) → 216/216 đúng ô, đúng chữ gốc (R27). Trước đó cùng vòng: 6 file tên lạ nạp đồng thời (R26), CSV ANSI/UTF-16 (F132), CSV ô gốc (F133) — đều bằng file giả.

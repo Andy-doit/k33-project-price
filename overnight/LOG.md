@@ -290,3 +290,4 @@
 - 21:51 — Vòng 9 nạp lại: 18/18 Excel = vòng 8, idempotency F10 đạt. be-auth phiên đạt (R24); trùng tên NCC đạt (R25), gõ sai 1 chữ hoãn (D23). sheet-headers ≤0,8 s/lần, chấp nhận.
 - 21:57 — Vòng 10: nạp đồng thời 6 file tên lạ đạt (R26); F132 sửa (CSV không phải UTF-8 bị hỏng chữ âm thầm → từ chối kèm cách lưu). BE 238/12/122/124 + golden (betest-n25-f132.txt).
 - 22:04 — Vòng 10: rà ca biên CSV (file giả). F133 sửa (ô gốc CSV tô sai ô, dòng trống lệch số dòng, tiêu đề nhiều dòng lệch tên vùng); D24 hoãn (cân dạng khoảng/tab/cân >200 kg ở CSV). BE 238/12/124/124 + golden (betest-n25-f133.txt).
+- 22:13 — Vòng 10 nạp lại: 18/18 Excel = vòng 9, idempotency F11 đạt; ô gốc file thật 216/216 (R27).
