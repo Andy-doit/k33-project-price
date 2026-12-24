@@ -339,3 +339,9 @@
 ## 01:46 — vòng 20
 - Đi thử F141 trên trình duyệt (dữ liệu TEST, 2 bảng song song): Tính giá nhanh hiện cảnh báo đúng; So sánh giá khoá Copy nhưng không hiện lý do → F147 (FE) sửa bf3c1d8; FE tsc 0 lỗi, vitest 55 file/200 test pass, build đạt; trình duyệt: dòng hiện lý do, console sạch. R52 (BE-16), R53 ghi FINDINGS.
 - Nạp lại toàn bộ sau khôi phục snapshot: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE, F22 Excel không AI SUCCESS; 0 lệch, 0 mồ côi. Idempotency F13 đạt.
+
+## 02:02 — vòng 21
+- Đi thử nạp CSV qua giao diện (dữ liệu TEST): đọc đúng; dòng ghi chú PPXD/VAT trong CSV không được hiểu → D27 (hoãn, hỏi lại là an toàn). Dò thêm: CSV gộp 2 dịch vụ cùng vùng / các cột của tên đại lý dài vào 1 mã → F148 (BLOCKER) sửa 3fd005d.
+- Kiểm cổng gửi khách khi trả lời yêu cầu báo giá: `shareBlockReason` chặn trước `markQuoted` → đạt (R54).
+- BE đầy đủ: 242/12/127/130 pass, 0 ✖, golden đạt (betest-f148.txt). Build đạt.
+- Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 20. Idempotency F19 đạt.

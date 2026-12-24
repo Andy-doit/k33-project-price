@@ -286,3 +286,9 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI) + F22 qua đường Excel không AI (SUCCESS, 1.617 giá; các vòng không AI trước bỏ qua F22). 25 phiếu, 40.549 giá = 38.932 + 1.617; so vòng 19: chỉ dòng F22 khác (vì có nạp); 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660 (1.561 + 99 của F22 khi chưa có AI).
 - Idempotency F13: 2 lần gửi cùng lúc → cùng job, dup=true; NCC khác → dup=true, NCC bị bỏ qua. DB vẫn 25 phiếu/25 bảng/40.549 giá.
 - Log backend: 6 dòng ERROR, đều là "Demo đang tắt AI" của 6 ảnh (đúng).
+
+## Đêm 24→25/12 — vòng 21 (code sau F148, chỉ đổi bộ đọc CSV)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI) + F22 Excel không AI SUCCESS. 25 phiếu, 40.549 giá; so vòng 20: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.660.
+- Idempotency F19 (chạy 2 lượt): gửi cùng lúc → dup=true (lượt 2 là 2 job id vì việc đầu xong trước); NCC khác → dup=true, NCC bị bỏ qua. DB vẫn 25/25/40.549.
+- Log backend: 0 dòng ERROR ngoài 6 dòng "Demo đang tắt AI".
+- Đường CSV (không có trong 25 file thật) kiểm bằng file TEST: nạp qua giao diện (chọn "Nhà cung cấp mới") → 6 giá đúng ô, mốc cân như Excel; 2 file TEST "Đọc lại file" sau F148 → mã riêng cho từng dịch vụ/vùng.
