@@ -292,3 +292,14 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 - Idempotency F19 (chạy 2 lượt): gửi cùng lúc → dup=true (lượt 2 là 2 job id vì việc đầu xong trước); NCC khác → dup=true, NCC bị bỏ qua. DB vẫn 25/25/40.549.
 - Log backend: 0 dòng ERROR ngoài 6 dòng "Demo đang tắt AI".
 - Đường CSV (không có trong 25 file thật) kiểm bằng file TEST: nạp qua giao diện (chọn "Nhà cung cấp mới") → 6 giá đúng ô, mốc cân như Excel; 2 file TEST "Đọc lại file" sau F148 → mã riêng cho từng dịch vụ/vùng.
+
+## Đêm 24→25/12 — vòng 22 (AI, code sau F149)
+- Khôi phục snapshot → AI tắt: 18/18 Excel SUCCESS, 5 ảnh (F04, F15–F18) AI_UNAVAILABLE. Bật AI (app tự đọc key, không mở file key) → nạp mới F22 rồi F03, mỗi file 1 lần gọi → tắt AI ngay. Log lúc bật AI: 0 dòng ERROR; ai-cache 14 mục.
+
+| file | đường | kết quả | so sánh |
+|---|---|---|---|
+| F22 (AI#1) | nạp mới, Excel + AI rà ghi chú | pass — SUCCESS, 230 giây, 1.617 giá, 104 câu mở | 1.617/1.617 ô giống bộ đọc Excel không AI (giá, PPXD, VAT, tiền); 0 lệch ô gốc |
+| F03 (AI#2) | nạp mới, AI đọc ảnh | pass — AI_VISION SUCCESS, 39 giây, 34 giá, 5 câu mở | 34/34 khớp ảnh (xem trong phiên); "Min 1kg" → 1–1 kg (D26); ô trống của cột cuối không đọc; mỗi cột một mã (F149 không đổi mã vì không có cột bị tách) |
+
+- Tổng: 25 phiếu, 40.583 giá (= 38.932 + 1.617 + 34); so vòng 21 chỉ F03/F22 khác (do có AI); 0 lệch giá/0 thiếu ô; mồ côi 0/0.
+- Idempotency F03 (AI đã tắt), gửi đúng đuôi .jpg: 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không gọi AI, DB giữ 25/25/40.583. Script cũ gửi ảnh với tên "dup.xlsx" → FAILED "File Excel bị hỏng hoặc không phải Excel…", không lưu gì (đúng: sai đuôi thì từ chối).

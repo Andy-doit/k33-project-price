@@ -345,3 +345,8 @@
 - Kiểm cổng gửi khách khi trả lời yêu cầu báo giá: `shareBlockReason` chặn trước `markQuoted` → đạt (R54).
 - BE đầy đủ: 242/12/127/130 pass, 0 ✖, golden đạt (betest-f148.txt). Build đạt.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 20. Idempotency F19 đạt.
+
+## 02:25 — vòng 22 (AI)
+- Dò đường ảnh AI: 2 bảng cùng tên cột, cùng nước bị chung mã → F149 sửa dcc0fad. Lighthouse 5 màn: 100 (R55). BE-9 lưu phiếu: NIT chấp nhận (R56).
+- BE đầy đủ: 242/12/128/130 pass, 0 ✖, golden đạt (betest-f149.txt). Build đạt.
+- Vòng AI: F22 1.617/1.617 giống bộ đọc không AI; F03 34/34 khớp ảnh. AI tắt ngay sau đó. Idempotency F03 đạt. Chi tiết UPLOAD_RESULTS vòng 22.
