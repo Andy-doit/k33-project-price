@@ -368,3 +368,4 @@ Trên DB vòng 16 (đủ 18 Excel + 6 ảnh không AI). Backend bật AI chỉ t
 
 - Tổng: 25 phiếu, 40.583 giá; so vòng 32: 0/25 dòng khác; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.669.
 - Idempotency F22 (AI đã tắt): 2 lần cùng lúc → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; không có lần gọi AI nào. DB 25/25/40.583.
+- Sau vòng 34 (06:0x): idempotency cả 25 file lần 2 (R90): 75/75 lần báo trùng, DB không đổi (33/33/42.839 gồm phiếu TEST của các ca kiểm sâu R79–R87; 25 phiếu thật vẫn 40.583 giá).
