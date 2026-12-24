@@ -248,3 +248,7 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 ## Đêm 24→25/12 — vòng 13 (code sau F139; kiểm sâu: nạp đồng thời)
 - Khôi phục snapshot → gửi **cùng lúc** 23 file không AI (17 Excel + 5 ảnh + F14 có chọn NCC) vào hàng đợi, rồi F03 riêng: 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE; tổng 305 giây. So vòng 12 (nạp lần lượt): 0/25 dòng khác ở mọi cột; mồ côi 0/0. Log backend chỉ có 6 dòng "Demo đang tắt AI" (đúng, ảnh không gửi ra ngoài).
 - Idempotency F14 (có chọn NCC): cùng job id, dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+
+## Đêm 24→25/12 — vòng 14 (code sau F140)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 13: 0/25 dòng khác; mồ côi 0/0; câu mở 1.560.
+- Idempotency F19 (file lớn nhất): gửi lại → dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
