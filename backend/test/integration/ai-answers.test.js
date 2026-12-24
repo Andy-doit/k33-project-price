@@ -443,3 +443,21 @@ test('đọc lại file: chỉ đổi % PPXD hàng loạt (không đổi trạng
   const item = await prisma.candidateItem.findUnique({ where: { id } });
   assert.deepEqual([item.fuelStatus, item.fuelRatePercent, item.baselineAllinRate], ['EXCL', 15, 115000]);
 });
+
+test('F109: Ops sửa PPXD (từng dòng, hàng loạt) trên bảng USD giữ 2 số lẻ; cộng % không thiếu 1 đ', async () => {
+  const { CandidateService } = dist('modules/candidate/candidate.service');
+  const { addPercent } = dist('domain/percent');
+  const candidate = new CandidateService(prisma);
+  const b = await seed();
+  const usd = `${b.id}-i1`;
+  const vnd = `${b.id}-i2`;
+  await prisma.candidateItem.update({ where: { id: usd }, data: { currency: 'USD', baseRate: 5.5 } });
+  await prisma.candidateItem.update({ where: { id: vnd }, data: { baseRate: 1666650 } });
+  await candidate.updateItem(usd, { fuel_status: 'EXCL', fuel_rate_percent: 10, editor_name: 'Em' });
+  assert.equal((await prisma.candidateItem.findUnique({ where: { id: usd } })).baselineAllinRate, 6.05, 'sửa từng dòng: 5,5 USD + 10% = 6,05');
+  await candidate.bulkUpdateItems(b.id, [usd, vnd], 'EXCL', 'Em', undefined, undefined, 15);
+  assert.equal((await prisma.candidateItem.findUnique({ where: { id: usd } })).baselineAllinRate, 6.33, 'hàng loạt: 5,5 USD + 15% = 6,325 → 6,33');
+  assert.equal((await prisma.candidateItem.findUnique({ where: { id: vnd } })).baselineAllinRate, 1916648, '1.666.650 + 15% = 1.916.647,5 → 1.916.648');
+  assert.equal(addPercent(1666650, 15), 1916648);
+  assert.equal(addPercent(5.5, 15, 2), 6.33);
+});

@@ -25,6 +25,7 @@ import { AI_AUDIT_PREFIX, holdsQuote } from '@modules/skill/lib/ai-audit-options
 import { safeJsonParse } from '@modules/skill/lib/shared';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { compareOptions, topPerCurrency } from './option-order';
+import { addPercent } from '@domain/percent';
 import {
   QuoteRequestModel,
   CandidateItemModel,
@@ -546,8 +547,8 @@ export class QuoteService {
     const sellPrice =
       result.isQuotable && result.level3FinalAllin !== undefined
         ? result.currency === 'VND'
-          ? Math.round(result.level3FinalAllin * (1 + markupPct / 100))
-          : Math.round(result.level3FinalAllin * (1 + markupPct / 100) * 100) / 100
+          ? addPercent(result.level3FinalAllin, markupPct)
+          : addPercent(result.level3FinalAllin, markupPct, 2)
         : null;
 
     // 6. Persist immutable QuoteSnapshot
@@ -1471,8 +1472,8 @@ export class QuoteService {
         const sellPrice =
           res.isQuotable && costFinal !== null
             ? res.currency === 'VND'
-              ? Math.round(costFinal * (1 + optionPct / 100))
-              : Math.round(costFinal * (1 + optionPct / 100) * 100) / 100
+              ? addPercent(costFinal, optionPct)
+              : addPercent(costFinal, optionPct, 2)
             : null;
         comparisons.push({
           partner_id: res.partnerId,
@@ -1829,8 +1830,8 @@ export class QuoteService {
         const sellPrice =
           res.isQuotable && costFinal !== null
             ? res.currency === 'VND'
-              ? Math.round(costFinal * (1 + markupPct / 100))
-              : Math.round(costFinal * (1 + markupPct / 100) * 100) / 100
+              ? addPercent(costFinal, markupPct)
+              : addPercent(costFinal, markupPct, 2)
             : null;
         const sheetName = res.provenance.sheetName || '';
         const scopedNotes = (notesByPartner.get(res.partnerId) || [])

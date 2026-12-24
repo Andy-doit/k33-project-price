@@ -1,4 +1,5 @@
 import { reducedVatExpired } from './vat-policy';
+import { addPercent } from './percent';
 
 /**
  * Đơn giá trọn gói của một dòng giá: giá gốc + PPXD + VAT.
@@ -28,5 +29,5 @@ export function unitAllin(r: UnitAllinInput, onDate?: string): { value: number |
   if (reducedVatExpired(r.vatRatePercent, onDate)) return { value: null, lockReason: 'VAT 8% hết hạn 31/12/2026, cần xác nhận mức mới' };
   const decimals = r.currency === 'VND' ? 0 : 2;
   const f = 10 ** decimals;
-  return { value: Math.round(r.baselineAllinRate * (1 + r.vatRatePercent / 100) * f) / f, lockReason: null };
+  return { value: addPercent(r.baselineAllinRate, r.vatRatePercent, decimals), lockReason: null };
 }

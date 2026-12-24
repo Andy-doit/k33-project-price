@@ -11,6 +11,7 @@ import { formatFuelRate, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
 import { csvCell } from '@/lib/csv';
+import { addPercent, moneyDecimals } from '@/lib/money';
 
 const PAGE_SIZE = 100;
 
@@ -86,7 +87,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
     const lines = [header.map(csvCell).join(',')];
     for (const r of filteredRates) {
       const allin = r.unit_allin ?? null;
-      const sell = allin === null ? '' : String(Math.round(allin * (1 + exportMarkup / 100) * 100) / 100);
+      const sell = allin === null ? '' : String(addPercent(allin, exportMarkup, moneyDecimals(r.currency)));
       const cells = [
         r.partner_name,
         formatRegionName(r.region),

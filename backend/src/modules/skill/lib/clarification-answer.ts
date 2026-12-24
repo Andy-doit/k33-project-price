@@ -17,6 +17,7 @@ import { applyPricingRuleAnswer, RULE_ACTIONS, RULE_CATEGORY } from './pricing-r
 import { AI_AUDIT_PREFIX, optionFromText } from './ai-audit-options';
 import { parseFxText } from './fx-text';
 import { AI_NUMERIC_ACTIONS, revertAiAnswer } from './ai-audit-revert';
+import { addPercent, moneyDecimals } from '@domain/percent';
 
 export function putPreview(ctx: SkillContext, batchId: string, questionId: string, text: string, interpreted: AnswerInterpretation): string {
   const now = Date.now();
@@ -511,11 +512,7 @@ export async function answerClarification(ctx: SkillContext,
             if (nextFuel === 'INCLUDED') {
               nextBaseline = item.baseRate;
             } else if (nextFuel === 'EXCL' && nextFuelPct !== null) {
-              const raw = item.baseRate * (1 + nextFuelPct / 100);
-              nextBaseline =
-                item.currency && item.currency !== 'VND'
-                  ? Number(raw.toFixed(2))
-                  : Math.round(raw);
+              nextBaseline = addPercent(item.baseRate, nextFuelPct, moneyDecimals(item.currency));
             }
             editLogs.push({
               id: uuidv4(),

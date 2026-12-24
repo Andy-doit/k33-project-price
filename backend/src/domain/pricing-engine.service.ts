@@ -38,8 +38,10 @@ function mapCountryToPeakRegion(countryHint?: string, regionCode?: string): stri
   return null;
 }
 
+/** Làm tròn tiền sau khi khử sai số dấu phẩy động (1,005 × 100 = 100,4999… vẫn phải lên 1,01), cùng cách addPercent. */
 function roundMoney(amount: number, currency: string): number {
-  return currency === 'VND' ? Math.round(amount) : Math.round(amount * 100) / 100;
+  const f = currency === 'VND' ? 1 : 100;
+  return Math.round(Number((amount * f).toPrecision(15))) / f;
 }
 
 function formatMoney(amount: number, currency: string): string {

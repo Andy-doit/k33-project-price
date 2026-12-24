@@ -268,6 +268,7 @@ export class CandidateService {
         effectiveBaseRate,
         effectiveFuelStatus,
         effectiveFuelPercent,
+        (dataToUpdate.currency as string | undefined) ?? item.currency,
       );
 
       if (dto.notes !== undefined && dto.notes !== item.footnoteText) {
@@ -520,7 +521,7 @@ export class CandidateService {
         if (nextVat === 'UNKNOWN') reasons.push('UNKNOWN_VAT');
         const ruleStatus = reasons.length > 0 ? 'WARNING' : 'VALID';
         const effectivePct = fuelRatePercent !== undefined ? fuelRatePercent : item.fuelRatePercent;
-        const baseline = computeBaselineAllin(item.baseRate, nextFuel, effectivePct);
+        const baseline = computeBaselineAllin(item.baseRate, nextFuel, effectivePct, item.currency);
 
         let nextVatPct = item.vatRatePercent;
         if (vatRatePercent !== undefined) {

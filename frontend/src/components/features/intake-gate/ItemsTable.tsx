@@ -3,6 +3,7 @@ import { Table } from '@radix-ui/themes';
 import { Checkbox, Button } from '@/components/ui';
 import { QueryErrorRow, TableSkeletonRows } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName, formatFuelStatus, formatVatStatus, formatRuleStatus, perStepLabel } from '@/lib/labels';
+import { addPercent, moneyDecimals } from '@/lib/money';
 import { Sparkles, AlertTriangle, Eye, Edit2, History } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
 
@@ -165,7 +166,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                               : item.fuel_status === 'EXCL' &&
                                   item.fuel_rate_percent !== null &&
                                   item.fuel_rate_percent !== undefined
-                                ? Math.round(item.base_rate * (1 + item.fuel_rate_percent / 100))
+                                ? addPercent(item.base_rate, item.fuel_rate_percent, moneyDecimals(item.currency))
                                 : null;
                         return effectiveAllin !== null ? (
                           <div>

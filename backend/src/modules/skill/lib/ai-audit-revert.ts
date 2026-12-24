@@ -6,6 +6,7 @@
 import type { Prisma } from '@prisma/client';
 import { randomUUID as uuidv4 } from 'crypto';
 import { computeViolationReasons } from './clarification-sync';
+import { addPercent } from '@domain/percent';
 
 export const REVERT_PREFIX = 'Hoàn tác câu AI:';
 /** Hành động của câu AI có đổi số trong dòng giá */
@@ -81,8 +82,8 @@ export async function revertAiAnswer(
                   ? item.baseRate
                   : old.status === 'EXCL' && old.pct !== null
                     ? item.currency && item.currency !== 'VND'
-                      ? Number((item.baseRate * (1 + old.pct / 100)).toFixed(2))
-                      : Math.round(item.baseRate * (1 + old.pct / 100))
+                      ? addPercent(item.baseRate, old.pct, 2)
+                      : addPercent(item.baseRate, old.pct)
                     : null,
               ruleViolationReasons: JSON.stringify(reasons),
               ruleCheckStatus,

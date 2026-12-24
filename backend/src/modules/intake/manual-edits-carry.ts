@@ -34,6 +34,7 @@ interface ItemRow {
   baseRate: number;
   fuelStatus: string;
   fuelRatePercent: number | null;
+  currency: string | null;
   vatStatus: string | null;
   vatRatePercent: number | null;
   footnoteText: string | null;
@@ -129,6 +130,7 @@ function countKeys<T>(rows: T[], key: (r: T) => string) {
 
 const ITEM_SELECT = {
   id: true,
+  currency: true,
   sourceSheetName: true,
   sourceCellAddress: true,
   sourceRowIndex: true,
@@ -271,6 +273,7 @@ export async function replayManualEdits(
         (data.baseRate as number | undefined) ?? target.baseRate,
         fuelStatus,
         data.fuelRatePercent !== undefined ? (data.fuelRatePercent as number | null) : target.fuelRatePercent,
+        (data.currency as string | undefined) ?? target.currency,
       );
 
       await prisma.$transaction([
