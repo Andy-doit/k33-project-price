@@ -28,12 +28,13 @@ export function cellSpecificReasons(raw: string[] | string | null | undefined): 
   return reasonCodes(raw).filter((c) => !SHEET_LEVEL_REASONS.has(c));
 }
 
-/** Lý do cảnh báo của một dòng giá, viết bằng lời người dùng hiểu. */
-export function reasonTexts(raw: string[] | string | null | undefined): string[] {
+/** Lý do cảnh báo của một dòng giá, viết bằng lời người dùng hiểu. Mức sàn tính theo loại tiền của dòng đó. */
+export function reasonTexts(raw: string[] | string | null | undefined, currency?: string | null): string[] {
+  const unit = currency && currency !== 'VND' ? currency : 'đ';
   return reasonCodes(raw).map((r) => {
     const drop = /^PRICE_DROP_FLOOR_(\d+(?:\.\d+)?)$/.exec(r);
     if (drop) {
-      return `Nặng hơn nhưng rẻ hơn mốc nhẹ trước đó — báo giá tạm áp sàn ${Number(drop[1]).toLocaleString('vi-VN')} đ, chờ xác nhận với nhà cung cấp`;
+      return `Nặng hơn nhưng rẻ hơn mốc nhẹ trước đó — báo giá tạm áp sàn ${Number(drop[1]).toLocaleString('vi-VN')} ${unit}, chờ xác nhận với nhà cung cấp`;
     }
     if (r === 'UNKNOWN_FUEL_SURCHARGE') return 'Chưa rõ phụ phí xăng dầu (PPXD)';
     if (r === 'UNKNOWN_VAT') return 'Chưa rõ VAT';
@@ -473,7 +474,7 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
                       const tip = [
                         `Ô ${item.source_sheet_name}!${item.source_cell_address}`,
                         item.raw_text_value ? `Gốc: ${item.raw_text_value}` : '',
-                        ...reasonTexts(item.rule_violation_reasons),
+                        ...reasonTexts(item.rule_violation_reasons, item.currency),
                       ]
                         .filter(Boolean)
                         .join('\n');

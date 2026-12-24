@@ -356,11 +356,11 @@ export function ProvenanceModal({
         </div>
         )}
 
-        {reasonTexts(item.rule_violation_reasons).length > 0 && (
+        {reasonTexts(item.rule_violation_reasons, item.currency).length > 0 && (
           <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-950">
             <div className="font-bold">Vì sao ô này cần kiểm</div>
             <ul className="mt-1 list-disc pl-4 space-y-0.5">
-              {reasonTexts(item.rule_violation_reasons).map((t) => (
+              {reasonTexts(item.rule_violation_reasons, item.currency).map((t) => (
                 <li key={t}>{t}</li>
               ))}
             </ul>

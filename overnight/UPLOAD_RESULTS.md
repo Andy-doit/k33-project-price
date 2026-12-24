@@ -209,3 +209,8 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 - Phụ phí: NEED_REVIEW 2.485 → 2.492 (+7: các dòng ghi chú trước bị dính nay tách đúng, thêm mục cần duyệt; không mục nào mất khỏi danh sách duyệt), PENDING_REVIEW 527.612 và HOLD 468 như cũ.
 - Idempotency F05 (file đã có trong DB): 2 lần gửi cùng lúc → 2 job id khác nhau (file nhỏ, việc đầu xong trước khi việc sau tới), cả hai dup=true; gửi với NCC khác → dup=true, NCC bị bỏ qua. DB 24 receipt / 24 batch như trước khi thử — không sinh bản trùng.
 - Lưu ý cách kiểm: lần chạy verify đầu tiên quên đặt DATA nên đọc nhầm DB cũ n1224; đã chạy lại đúng n1225, số trên là từ lần đúng.
+
+## Đêm 24→25/12 — vòng 6 (code sau F122–F124)
+- Khôi phục snapshot (0 bảng) → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá, = vòng 5 ở mọi cột; lệch ô gốc 0, thiếu 0, mồ côi 0/0; câu mở 1.560 (1.554 Excel như vòng 5 + 6 ảnh × 1).
+- Phụ phí: NEED_REVIEW 2.492, PENDING_REVIEW 527.612, HOLD 468 = vòng 5.
+- Idempotency F25: 2 lần gửi cùng lúc → cùng job id, dup=true; gửi với NCC khác → dup=true, NCC bị bỏ qua. DB 24 receipt / 24 batch như trước khi thử.

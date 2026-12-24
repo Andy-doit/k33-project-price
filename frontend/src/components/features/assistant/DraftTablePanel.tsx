@@ -217,7 +217,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
                           {it.raw_text_value && <span>Chữ trong file: “{it.raw_text_value}”</span>}
                           {it.rule_check_status !== 'VALID' && (
                             <span className="text-rose-700">
-                              {reasonTexts(it.rule_violation_reasons).join('; ') || 'Cần kiểm tra'}
+                              {reasonTexts(it.rule_violation_reasons, it.currency).join('; ') || 'Cần kiểm tra'}
                             </span>
                           )}
                         </div>

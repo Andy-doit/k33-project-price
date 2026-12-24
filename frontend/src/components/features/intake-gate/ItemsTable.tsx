@@ -272,9 +272,9 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
                             <AlertTriangle className="w-3 h-3" /> {formatRuleStatus(item.rule_check_status)}
                           </span>
-                          {reasonTexts(item.rule_violation_reasons).length > 0 && (
+                          {reasonTexts(item.rule_violation_reasons, item.currency).length > 0 && (
                             <div className="mt-0.5 max-w-[14rem] whitespace-normal text-left text-[11px] leading-snug text-amber-800">
-                              {reasonTexts(item.rule_violation_reasons).join('; ')}
+                              {reasonTexts(item.rule_violation_reasons, item.currency).join('; ')}
                             </div>
                           )}
                         </div>
