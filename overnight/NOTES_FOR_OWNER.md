@@ -110,3 +110,8 @@
 ### N14. File đã bị "Từ chối" thì không nạp lại được (F134)
 - Hiện tại: từ chối một bảng rồi nạp lại đúng file đó (cùng nội dung) → app dùng lại bảng đã hủy, không đọc lại. Từ đêm nay app nói rõ "(bảng này đã hủy)" và chỉ cho "Mở xem". Muốn đọc lại phải sửa file (lưu lại để nội dung khác đi).
 - Lựa chọn: (a) giữ như hiện nay (từ chối là loại hẳn file đó); (b) nạp lại file đã từ chối thì tạo bảng mới chờ duyệt (bảng hủy giữ làm lịch sử). Em nghiêng về (b) nếu Ops hay bấm nhầm "Từ chối"; đổi ở intake.service (nhánh file trùng) + test, ~1 giờ.
+
+## N15 — Số rất nhỏ trong cột giá bị bỏ qua không báo (D25)
+- Hiện tại: ô số trong cột giá nhỏ hơn 0,5 (ngoại tệ) hoặc 1.000 (VND) bị coi là không phải giá và bỏ qua, không hiện ở "ô chưa đọc".
+- Lý do có ngưỡng: tránh nhận nhầm số vùng, số cân, số thứ tự thành giá.
+- Lựa chọn: (a) giữ như cũ; (b) vẫn bỏ khỏi bảng giá nhưng liệt kê vào "ô chưa đọc" để người duyệt thấy. Em nghiêng về (b) nhưng cần thử trên file thật trước vì có thể sinh nhiều ô báo thừa.
