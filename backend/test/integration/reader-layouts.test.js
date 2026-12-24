@@ -435,3 +435,16 @@ test('F124 ô inlineStr nhiều đoạn chữ đọc đủ, giá không mất', 
     ['B3', 118500, 45, 99, 'ZONE 1'],
   ]);
 });
+
+// F128: cảnh báo "nặng hơn nhưng rẻ hơn" ghi theo loại tiền của bảng, không ghi tên một nhà cung cấp cụ thể. Số giả TEST.
+test('F128 cảnh báo TIER_CLIFF của bảng USD ghi USD và không nhắc tên nhà cung cấp', () => {
+  const { RateTableValidator } = require('../../dist/modules/parser/validators/rate-table.validator');
+  const row = (cellAddress, weightFrom, weightTo, baseRate, rateUnit) => ({
+    sheetName: 'AIR X', cellAddress, serviceCode: 'SVC', destZone: 'ZONE 1', weightFrom, weightTo, baseRate, rateUnit, currency: 'USD',
+  });
+  const wb = { items: [row('B2', 20, 20, 120, 'PER_SHIPMENT'), row('B3', 21, 44, 4, 'PER_KG')], surcharges: [], sheetCatalog: [], countryZones: [], fixedFxHints: [], specialCellMarkers: [] };
+  const cliff = new RateTableValidator().validateWorkbook(wb, '2026-12-25').findings.find((f) => f.code === 'TIER_CLIFF');
+  assert.ok(cliff, 'phải có cảnh báo TIER_CLIFF');
+  assert.match(cliff.detailVi, /= 120 USD, .*tối thiểu 84 USD, rẻ hơn 36 USD/);
+  assert.doesNotMatch(cliff.detailVi, / đ\b|MKLOG/);
+});

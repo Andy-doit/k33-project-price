@@ -72,7 +72,7 @@ function storedUnquotableReason(requestPayload: string | null): string | null {
 /** Cảnh báo khi ZIP Bắc California được tính theo kênh Ngoài Cali */
 const northCaliAssumption = (zip: string): QuoteAssumption => ({
   code: 'CA_ZIP_NORTH_OUTSIDE_CALI',
-  messageVi: `ZIP ${zip.trim()} thuộc Bắc California (936–961); bảng giá chỉ nêu Cali vs Ngoài Cali → tạm áp kênh Ngoài Cali (giá có thể thấp hơn nếu MKLOG tính toàn bang CA là Cali).`,
+  messageVi: `ZIP ${zip.trim()} thuộc Bắc California (936–961); bảng giá chỉ nêu Cali vs Ngoài Cali → tạm áp kênh Ngoài Cali (giá có thể thấp hơn nếu nhà cung cấp tính toàn bang CA là Cali).`,
   priceImpact: 'RAISES',
   sourceRef: 'Sheet AIR US (C4/D4)',
 });
@@ -770,7 +770,7 @@ export class QuoteService {
             }
           }
         } else {
-          blockReason = `Postcode "${zip4}" chưa có trong danh mục ${mapSheetSub} của MKLOG (cần kiểm tra ngoại tuyến / Check Case với hãng).`;
+          blockReason = `Postcode "${zip4}" chưa có trong danh mục ${mapSheetSub} của nhà cung cấp (cần kiểm tra ngoại tuyến / Check Case với hãng).`;
         }
       }
     }

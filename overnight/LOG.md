@@ -282,3 +282,4 @@
 - 20:38 — Vòng 6: quét FE chỗ ghi "đ" cố định → F125 (mức sàn), F126 (màn từng khoản, giống F122). Test đỏ trước; FE 55/198, build OK. Nạp lại toàn bộ (vòng 6) khớp vòng 5; idempotency F25 đạt.
 - 20:44 — Vòng 7 audit bộ tính giá (phí bắt buộc theo đơn vị/loại tiền): F127 sửa, D21 hoãn. 3 test đỏ trước; BE 233/12/121/122 + golden. Đã đẩy nhánh overnight/2026-12-25 (không force) lúc trước khi bắt đầu vòng này.
 - 20:48 — F127 chỉnh: theo kiện mà chưa nhập số kiện thì tính 1 kiện + ghi giả định (cùng cách phụ phí vùng xa đã có), không khoá; phí một lần giữ nguyên cách tính. BE 234/12/121/122 + golden.
+- 20:55 — Quét BE chữ "đ" cố định / tên NCC trong câu hiển thị: F128 sửa (TIER_CLIFF + 2 câu báo giá). Phần còn lại đúng (tỷ giá là đ/1 ngoại tệ; nhánh chỉ có VND). BE 234/12/121/123 + golden.

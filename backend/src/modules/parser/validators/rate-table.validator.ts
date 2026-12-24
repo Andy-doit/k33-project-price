@@ -168,6 +168,8 @@ export class RateTableValidator {
                 minCliffTotal,
               });
               const cliffDedup = `${curr.sheetName}::${curr.destZone}::${prev.weightTo}->${curr.weightFrom}`;
+              // Tiền theo loại tiền của dòng giá; tên dịch vụ dùng chung mọi nhà cung cấp, không ghi tên riêng
+              const cliffUnit = curr.currency && curr.currency !== 'VND' ? curr.currency : 'đ';
               if (!seenCliffs.has(cliffDedup)) {
                 seenCliffs.add(cliffDedup);
                 findings.push({
@@ -178,7 +180,7 @@ export class RateTableValidator {
                   serviceCode: curr.serviceCode,
                   destZone: curr.destZone,
                   titleVi: `Nặng hơn nhưng rẻ hơn (${prev.weightTo}kg → ${curr.weightFrom}kg+)`,
-                  detailVi: `Cước ${prev.weightTo}kg = ${prev.baseRate.toLocaleString('vi-VN')} đ, nhưng mốc ${curr.weightFrom}kg tính ${curr.baseRate.toLocaleString('vi-VN')}/kg (tối thiểu ${minCliffTotal.toLocaleString('vi-VN')} đ, rẻ hơn ${(prev.baseRate - minCliffTotal).toLocaleString('vi-VN')} đ). Hiện báo đúng bảng (LITERAL); Ops có thể chuyển FLOOR nếu MKLOG yêu cầu.`,
+                  detailVi: `Cước ${prev.weightTo}kg = ${prev.baseRate.toLocaleString('vi-VN')} ${cliffUnit}, nhưng mốc ${curr.weightFrom}kg tính ${curr.baseRate.toLocaleString('vi-VN')}/kg (tối thiểu ${minCliffTotal.toLocaleString('vi-VN')} ${cliffUnit}, rẻ hơn ${(prev.baseRate - minCliffTotal).toLocaleString('vi-VN')} ${cliffUnit}). Hiện báo đúng bảng (LITERAL); Ops có thể chuyển FLOOR nếu nhà cung cấp yêu cầu.`,
                   meta: { prevRate: prev.baseRate, minCliffTotal },
                 });
               }
