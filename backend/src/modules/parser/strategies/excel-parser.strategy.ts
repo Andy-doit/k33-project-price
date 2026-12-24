@@ -53,6 +53,30 @@ const decodeNumericEntities = (text: string): string =>
     return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
   });
 
+const XML_ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+const decodeXmlText = (text: string): string =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .replace(/&(#x[0-9a-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (whole, code: string) => {
+      if (code[0] !== '#') return XML_ENTITIES[code.toLowerCase()] ?? whole;
+      const point = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+    });
+
+/**
+ * Chữ trong sharedStrings.xml, giữ đúng như file (mỗi <si> một chuỗi, nối các đoạn <t>, bỏ phiên âm <rPh>).
+ * Bộ đọc XML cắt dấu cách và đổi từng đoạn rich-text thành số, nên "125." + "000" thành "1250".
+ */
+export function readSharedStrings(xml: string): string[] {
+  const out: string[] = [];
+  for (const si of xml.matchAll(/<(?:\w+:)?si\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g)) {
+    const body = (si[1] ?? '').replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '');
+    const parts = [...body.matchAll(/<(?:\w+:)?t\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?t>)/g)].map((t) => t[1] ?? '');
+    out.push(decodeXmlText(parts.join('')));
+  }
+  return out;
+}
+
 /** '400.000', '12.500', '1.200.000': dấu chấm ngăn nghìn kiểu Việt Nam, không phải số thập phân */
 const THOUSANDS_GROUPED = /^\d{1,3}(?:\.\d{3})+$/;
 const unmarkGrouped = (val: string) => (val.startsWith(' ') && THOUSANDS_GROUPED.test(val.slice(1)) ? val.slice(1) : val);
@@ -68,6 +92,8 @@ export class ExcelParserStrategy {
       // trừ số tiền phân nhóm nghìn: "400.000" mà thành 400 thì giá sai mà không ai biết.
       // Trả chuỗi khác đi (thêm dấu cách đầu) thì bộ đọc để nguyên; dấu cách bỏ đi khi đặt vào lưới ô.
       tagValueProcessor: (_tag: string, value: string) => (THOUSANDS_GROUPED.test(value.trim()) ? ` ${value.trim()}` : value),
+      // "0x1A", "2E10" là mã hàng / ghi chú, không phải số 26 hay 20 tỷ
+      numberParseOptions: { hex: false, leadingZeros: true, eNotation: false },
     });
   }
 
@@ -93,13 +119,21 @@ export class ExcelParserStrategy {
       const parsedSs = this.xmlParser.parse(ssXml);
       const siList = parsedSs.sst?.si || [];
       const normalizedSi = Array.isArray(siList) ? siList : [siList];
+      // Chữ nhiều đoạn (rich-text) lấy thẳng từ XML: bộ đọc XML đổi từng đoạn thành số và cắt dấu cách,
+      // nên "125." + "000" thành "1250". Chỉ dùng khi đếm khớp với bộ đọc, nếu không giữ cách cũ.
+      const rawTexts = readSharedStrings(ssXml);
+      const rawAligned = rawTexts.length === normalizedSi.length;
 
-      for (const si of normalizedSi) {
+      normalizedSi.forEach((si, index) => {
         if (typeof si.t === 'string' || typeof si.t === 'number') {
           sharedStrings.push(String(si.t));
         } else if (si.t && (typeof si.t['#text'] === 'string' || typeof si.t['#text'] === 'number')) {
           sharedStrings.push(String(si.t['#text']));
         } else if (si.r) {
+          if (rawAligned) {
+            sharedStrings.push(rawTexts[index]);
+            return;
+          }
           const runs = (Array.isArray(si.r) ? si.r : [si.r]) as Array<{ t?: string | number | { '#text'?: string | number } }>;
           const text = runs
             .map((r) => (typeof r.t === 'object' ? String(r.t?.['#text'] ?? '') : String(r.t ?? '')))
@@ -108,7 +142,7 @@ export class ExcelParserStrategy {
         } else {
           sharedStrings.push('');
         }
-      }
+      });
     }
 
     // 2. Parse Workbook for Sheet Names

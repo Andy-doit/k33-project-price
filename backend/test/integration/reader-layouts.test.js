@@ -373,3 +373,46 @@ test('F117 tiền đồng "125.000" và giá USD ghi rõ số lẻ "1,250.50" v�
   const usd = readAll('SEA US', [[1, { A: 'Weight (kg)', B: 'USD / shipment' }], [2, { A: '500-999', B: '1,250.50' }], [3, { A: '1000-1999', B: '2,100.75' }]]);
   assert.deepEqual(usd.items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 1250.5, 'USD'], ['B3', 2100.75, 'USD']]);
 });
+
+// F121: chữ trong sharedStrings phải giữ đúng như file (rich-text nhiều đoạn, số 0 đầu, "0x1A", "2E10"). Số giả TEST.
+function readShared(sheetName, strings, rows) {
+  const zip = new AdmZip();
+  zip.addFile('xl/workbook.xml', Buffer.from(`<workbook xmlns:r="r"><sheets><sheet name="${sheetName}" r:id="rId1"/></sheets></workbook>`));
+  const si = (s) => (Array.isArray(s) ? `<si>${s.map((r) => `<r><rPr><b/></rPr><t xml:space="preserve">${r}</t></r>`).join('')}</si>` : `<si><t>${s}</t></si>`);
+  zip.addFile('xl/sharedStrings.xml', Buffer.from(`<sst count="${strings.length}">${strings.map(si).join('')}</sst>`));
+  const xml = rows.map(([n, cells]) => `<row r="${n}">${Object.entries(cells).map(([col, i]) => `<c r="${col}${n}" t="s"><v>${i}</v></c>`).join('')}</row>`).join('');
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${xml}</sheetData></worksheet>`));
+  return new ExcelParserStrategy().parseWorkbook(zip.toBuffer(), 'TEST', 'TEST');
+}
+
+test('F121 giá viết bằng nhiều đoạn chữ (rich-text) đọc đúng, không thành 1250 hay 1181', () => {
+  const r = readShared('SEA EU', ['Weight', 'ZONE 1', '21-44', ['125.', '000'], '45-99', ['118', '.500']], [[1, { A: 0, B: 1 }], [2, { A: 2, B: 3 }], [3, { A: 4, B: 5 }]]);
+  assert.deepEqual(r.items.map((i) => [i.cellAddress, i.baseRate, i.currency]), [['B2', 125000, 'VND'], ['B3', 118500, 'VND']]);
+});
+
+// Số 0 đầu ("06" → 6, "0800" → 800) giữ như cũ: các bước sau dựa vào đó và mã ZIP được bù 0 khi lưu (D20).
+test('F121 chữ "0x1A", "2E10" và dấu cách giữa các đoạn rich-text giữ nguyên', () => {
+  const r = readShared('TEST', ['0x1A', '2E10', ['Từ ', '21', ' tới 30 kg'], ['Phí ', '50.000', ' đ/kiện']], [[1, { A: 0, B: 1, C: 2, D: 3 }]]);
+  assert.equal(r.sheetDigests[0].sampleRowsText[0], 'R1 | A1:0x1A | B1:2E10 | C1:Từ 21 tới 30 kg | D1:Phí 50.000 đ/kiện');
+});
+
+// F121b: chữ rich-text tách dòng đúng thì ô ghi chú "100-299Kg / Min 100kg" cạnh bảng không được thành tối thiểu cả sheet
+// (tính dư lô 21-99 kg); câu này được đưa ra cho người duyệt như quy tắc chưa hỗ trợ
+test('F121 ghi chú "Min 100kg" gắn mốc 100-299 kg không áp tối thiểu cho mốc 21-44 kg', () => {
+  const r = readShared('SEA CA', ['Weight', 'ZONE 1', '21-44', '92.000', ['100-299Kg', '\nMin 100kg, Vd: Pallet 80kg vẫn tính 100kg'], '100-299', '82.000'],
+    [[1, { A: 0, B: 1, D: 4 }], [2, { A: 2, B: 3 }], [3, { A: 5, B: 6 }]]);
+  assert.deepEqual(r.items.map((i) => [i.cellAddress, i.minBillableWeight ?? null]), [['B2', null], ['B3', null]]);
+  assert.ok(r.surcharges.some((s) => s.ruleCategory === 'UNSUPPORTED_RULE' && /Pallet 80kg/.test(s.notes || '')));
+  const sheetNote = readShared('SEA CA', ['Weight', 'ZONE 1', '21-44', '92.000', 'Min 100kg cho mọi lô'], [[1, { A: 0, B: 1 }], [2, { A: 2, B: 3 }], [3, { A: 4 }]]);
+  assert.deepEqual(sheetNote.items.map((i) => [i.cellAddress, i.minBillableWeight]), [['B2', 100]]);
+});
+
+// F121c: "Dim/5500" ở dòng riêng trong tiêu đề nhiều dòng của một cột chỉ áp cho cột đó; ghi chú dưới bảng áp cho cả khối
+test('F121 Dim ghi trong tiêu đề nhiều dòng của một cột chỉ áp cho cột đó', () => {
+  const r = readShared('AIR US', ['Weight (Kg)', 'Hàng thường', ['Cây Kiểng\nDoor - Door\n', 'Dim/5500', '\nBao cước'], '21-44', '92.000', '45-99', '87.000'],
+    [[1, { B: 0, C: 1, D: 2 }], [2, { B: 3, C: 4, D: 4 }], [3, { B: 5, C: 6, D: 6 }]]);
+  assert.deepEqual(r.items.map((i) => [i.cellAddress, i.dimDivisor ?? null]), [['C2', null], ['D2', 5500], ['C3', null], ['D3', 5500]]);
+  const note = readShared('AIR US', ['Weight (Kg)', 'Hàng thường', 'Hàng khó', '21-44', '92.000', 'GHI CHÚ', 'Miễn phí KDC\nDIM CHIA 5000\nCó VSVX'],
+    [[1, { B: 0, C: 1, D: 2 }], [2, { B: 3, C: 4, D: 4 }], [4, { B: 5, C: 6 }]]);
+  assert.deepEqual(note.items.map((i) => [i.cellAddress, i.dimDivisor ?? null]), [['C2', 5000], ['D2', 5000]]);
+});

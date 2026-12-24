@@ -283,10 +283,11 @@ export function extractRateTablesFromSheet(
         ...lookupCols.filter((c) => c > wCol),
       );
       // Khối có nhắc DIM nhưng không nêu hệ số cước thì không mượn hệ số của khối khác
-      const blockDim = findDimDivisor(grid, wCol, nextWCol);
+      const dimHeader = { mergeSpanGrid, fromRow: prevSegmentEndRow + 1, toRow: weightRows[0].rowNum - 1 };
+      const blockDim = findDimDivisor(grid, wCol, nextWCol, dimHeader);
       // DIM dính liền chữ trong tiêu đề của một cột giá (vd. "Door - DoorDim/5500") chỉ áp cho đúng cột đó, không suy ra cả sheet
       const dimDivisor =
-        blockDim.value ?? (blockDim.mentioned ? undefined : findDimDivisor(grid, 1, maxColIdx + 1).value);
+        blockDim.value ?? (blockDim.mentioned ? undefined : findDimDivisor(grid, 1, maxColIdx + 1, dimHeader).value);
 
       // Determine rate columns between wCol+1 and nextWCol-1 for this segment
       const rateColsSet = new Set<number>();
@@ -828,6 +829,8 @@ export function findDimDivisor(
   grid: Record<number, Record<number, { val: string; ref: string }>>,
   fromCol: number,
   toCol: number,
+  /** Vùng tiêu đề của khối (các dòng trên mốc cân đầu tiên) để nhận DIM ghi riêng trong tiêu đề một cột */
+  header?: { mergeSpanGrid: Record<number, Record<number, number>>; fromRow: number; toRow: number },
 ): { value?: number; mentioned: boolean; columnOnly: Map<number, number> } {
   const found = new Set<number>();
   const columnSets = new Map<number, Set<number>>();
@@ -836,10 +839,13 @@ export function findDimDivisor(
   let mentioned = false;
   // Công thức viết bằng chữ: "(dài x rộng x cao / 6000)". Chỉ dùng khi không có câu "DIM …".
   const formula = new Set<number>();
-  for (const row of Object.values(grid)) {
+  for (const [rowKey, row] of Object.entries(grid)) {
     for (const [col, cell] of Object.entries(row)) {
       if (Number(col) < fromCol || Number(col) >= toCol) continue;
       const text = (cell.val || '').normalize('NFC');
+      const rowNum = Number(rowKey);
+      const singleColumnHeader =
+        !!header && rowNum >= header.fromRow && rowNum <= header.toRow && (header.mergeSpanGrid[rowNum]?.[Number(col)] ?? 1) <= 1;
       // Câu giới hạn kiện hay điều kiện quá khổ cũng có công thức, nhưng không phải hệ số cước
       if (!/tối\s*đa|quá\s*khổ|OML|không\s*nhận|kgs?\s*\/\s*kiện/i.test(text)) {
         const side = '\\s*(?:\\(\\s*cm\\s*\\))?\\s*[x*×]\\s*';
@@ -850,7 +856,10 @@ export function findDimDivisor(
         const before = text.slice(0, m.index);
         const after = text.slice((m.index ?? 0) + m[0].length);
         // "DoorDim/5500": DIM dính liền chữ trước = ghi trong tiêu đề riêng của cột đó, không phải câu chung của khối
-        const glued = /\p{L}$/u.test(before);
+        // Tiêu đề nhiều dòng của đúng một cột ("USA Cây Kiểng\nDoor - Door\nDim/5500") cũng vậy;
+        // tiêu đề gộp ngang nhiều cột và dòng ghi chú dưới bảng là câu chung của khối
+        const ownLine = singleColumnHeader && /\n[ \t]*$/.test(before) && /\p{L}/u.test(before) && !/(?:ghi\s*chú|lưu\s*ý|note)\s*:?\s*\n[ \t]*$/i.test(before);
+        const glued = /\p{L}$/u.test(before) || ownLine;
         if (!glued) mentioned = true;
         if (/hoặc\s*$/i.test(before) || /^\s*>/.test(after)) continue;
         const divisor = Number(m[1].replace(/[.,]/g, ''));
@@ -1007,7 +1016,9 @@ export function readSheetNotes(
       const minWMatch = rawTxt.match(
         /\b(?:MIN|TỐI\s*THIỂU)\s*(\d+(?:[.,]\d+)?)\s*KG\b/i,
       );
-      if (minWMatch && rNum <= 15) {
+      // Ô nhãn mốc cân ("100-299Kg\nMin 100kg ...") là ghi chú riêng của mốc đó, không phải tối thiểu cả sheet
+      const isBandLabel = minWMatch !== null && /\d+(?:[.,]\d+)?\s*(?:-|–|~)\s*\d+(?:[.,]\d+)?\s*KG/i.test(rawTxt.slice(0, minWMatch.index));
+      if (minWMatch && rNum <= 15 && !isBandLabel) {
         const parsedMin = parseFloat(minWMatch[1].replace(',', '.'));
         if (parsedMin > 0 && parsedMin <= 10000) {
           sheetMinBillableWeight = parsedMin;
