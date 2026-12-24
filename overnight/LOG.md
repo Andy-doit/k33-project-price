@@ -385,3 +385,6 @@
 ## 04:30 — vòng 30
 - Rà: quản lý tài khoản, kích hoạt bảng, làm tròn tiền (R74, đạt). Giá gồm PPXD lúc nạp bỏ qua % PPXD có sẵn → F157 (c87cc06, NIT tiềm ẩn). Test đỏ trước; BE 242/12/132/130, build OK.
 - Nạp lại toàn bộ sau khôi phục snapshot: 0 khác vòng 29. Idempotency F05 đạt.
+
+## 04:35 — vòng 31
+- Rà: xử lý 409 ở giao diện. Sửa giá/trả lời câu đã tải lại; duyệt phụ phí/duyệt/áp dụng/từ chối thì chưa → F158 (5395ab2, NIT). Test đỏ trước; FE 58/212, build OK; đi thử trên trình duyệt với bảng TEST.
