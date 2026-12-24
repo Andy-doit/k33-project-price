@@ -310,3 +310,8 @@
 - 23:57 — R45 phủ đủ 38.932 giá (tên sheet chuẩn hoá NFC); ô gốc của 6 sheet tên chưa chuẩn hoá đúng 20/20.
 - 23:58 — R46: thử kiểm vùng bằng so chuỗi — không kết luận được (tên vùng ghép), ghi là chưa chứng minh đủ.
 - 23:58 — R47: kiểm độ lớn theo loại tiền trên 38.932 giá thật — đạt.
+
+## 00:26 — vòng 15
+- Quét trùng mã dịch vụ (từ kiểm đơn điệu F14) → F141 (giữ song song 2 bảng cùng dịch vụ: báo giá chi tiết lấy giá bất kỳ không cảnh báo; so sánh/tra nhanh trộn 2 bảng) và F142 (thứ tự sheet luôn 0). Sửa + test đỏ→xanh, commit 471ec56. N16 cho chủ dự án.
+- BE đầy đủ: 241/12/125/128 pass, 0 ✖, golden đạt (betest-f142.txt).
+- Nạp lại toàn bộ (snapshot sạch): 18/18 Excel SUCCESS, 6 ảnh AI_UNAVAILABLE; khác vòng 14 đúng 1 câu hỏi F12 do qua ngày (A/B xác nhận). Idempotency F20 đạt.

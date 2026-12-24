@@ -252,3 +252,9 @@ Dữ liệu thử data/n1225 (từ snapshot rỗng). Nạp qua POST /api/v1/inta
 ## Đêm 24→25/12 — vòng 14 (code sau F140)
 - Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; so vòng 13: 0/25 dòng khác; mồ côi 0/0; câu mở 1.560.
 - Idempotency F19 (file lớn nhất): gửi lại → dup=true; NCC khác → dup, NCC bị bỏ qua; DB 24 phiếu.
+
+## Đêm 24→25/12 — vòng 15 (code sau F141–F142)
+- Khôi phục snapshot → 18/18 Excel SUCCESS + 6 ảnh AI_UNAVAILABLE (không gọi AI). 38.932 giá; 0 lệch giá/0 thiếu ô; mồ côi 0/0; câu mở 1.561.
+- So vòng 14: 1/25 dòng khác — F12 thêm 1 câu "ngày hiệu lực cũ" (STALE_EFFECTIVE_DATE). File ghi hiệu lực 25/10/2026; ngưỡng là quá 60 ngày, vòng 14 chạy ngày 24/12 (60 ngày) còn vòng 15 chạy sau 0 giờ ngày 25/12 (61 ngày). Kiểm A/B: tắt tạm F142 rồi đọc lại F12 vẫn ra 22 câu → không do code mới. Đúng hành vi.
+- F142: `source_sheet_index` trên DB thử từ 1 giá trị lên 37 giá trị (đúng thứ tự sheet).
+- Idempotency F20: gửi lại → cùng job, dup=true; NCC khác → dup, NCC bị bỏ qua; DB vẫn 24 phiếu / 38.932 giá.
