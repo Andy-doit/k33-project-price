@@ -395,3 +395,4 @@
 
 ## 05:03 — vòng 33
 - Rà: cổng khách tạo yêu cầu (R75). Kiểm sâu tắt máy chủ giữa lúc đọc file TEST lớn rồi nạp lại (R76) — đạt.
+- Rà ô nhập cổng khách: số kiện/kích thước đọc sai hoặc bỏ im lặng → F159 (026f9b8, WARN). Test đỏ trước; FE 58/213, build OK; đi thử với khách TEST.
