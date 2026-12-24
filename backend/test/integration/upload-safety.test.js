@@ -260,6 +260,19 @@ test('CSV kiểu số Việt Nam và vùng không rõ', () => {
   assert.deepEqual(rows.map((r) => [r.weightFrom, r.baseRate]), [[0.5, 1250000], [1, 1400000]]);
   assert(rows.every((r) => r.regionCode === 'MULTI_ZONE'));
 });
+// F118: CSV ghi tiền ngoại tệ không được lưu thành tiền đồng. Số giả TEST.
+test('F118 CSV đọc loại tiền ở ô và ở tiêu đề cột; "4.125 USD" mơ hồ không thành 4125', () => {
+  const read = (csv) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), 'T', 'T').map((r) => [r.weightFrom, r.baseRate, r.currency]);
+  assert.deepEqual(read('weight,rate\n1,12.5 USD\n2,$15.25\n3,EUR 9\n4,4.125 USD\n'), [[1, 12.5, 'USD'], [2, 15.25, 'USD'], [3, 9, 'EUR']]);
+  assert.deepEqual(read('weight,rate_usd\n1,12.5\n2,"1,250.50"\n'), [[1, 12.5, 'USD'], [2, 1250.5, 'USD']]);
+  assert.deepEqual(read('weight;rate\n0,5;1.250.000\n1;125.000 đ\n'), [[0.5, 1250000, 'VND'], [1, 125000, 'VND']]);
+  assert.deepEqual(read('weight,Zone 1 (USD),Zone 2\n1,12.5,250000\n'), [[1, 12.5, 'USD'], [1, 250000, 'VND']]);
+});
+test('F118 nạp CSV giá USD thì dòng giá lưu USD', async () => {
+  const created = await intakeService().processUpload(Buffer.from('weight,rate\n2,12.5 USD\n5,11.75 USD\n'), 'gia-usd.csv', 'text/csv', 'CSV TEST USD');
+  const items = await prisma.candidateItem.findMany({ where: { batchId: created.batchId }, orderBy: { weightFrom: 'asc' } });
+  assert.deepEqual(items.map((i) => [i.baseRate, i.currency]), [[12.5, 'USD'], [11.75, 'USD']]);
+});
 test('upload .xls cũ báo rõ và không lưu gì', async () => {
   const before = await prisma.sourceReceipt.count();
   const xls = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);

@@ -613,6 +613,7 @@ export class ParserDispatcher {
         weightTo: item.weightTo,
         rateUnit: item.weightFrom !== item.weightTo ? 'PER_KG' : 'PER_SHIPMENT',
         baseRate: item.baseRate,
+        currency: item.currency,
         fuelStatus: item.fuelStatus,
         provenanceType: 'CSV_ROW',
         sourceSheetOrPage: 'CSV',

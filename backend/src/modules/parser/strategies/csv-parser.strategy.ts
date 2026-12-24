@@ -1,10 +1,33 @@
 import { FuelStatus } from '@domain/models';
 import { parseVietnameseNumber } from '../money-text';
+import { detectCurrencyToken, isAmbiguousForeignGrouping } from './excel/cells';
 
 /** "1.250.000" -> 1250000 · "0,5" -> 0.5 · chữ lẫn số -> NaN */
 function parseCsvNumber(raw: string | undefined): number {
   const cleaned = (raw || '').replace(/\s+/g, '').replace(/(?:vnđ|vnd|đ|usd|\$)$/i, '');
   return /^\d+(?:[.,]\d+)*$/.test(cleaned) ? parseVietnameseNumber(cleaned) : Number.NaN;
+}
+
+const MONEY_TOKEN = '(?:US\\$|C\\$|A\\$|\\$|€|£|USD|EUR|EURO|AUD|CAD|GBP|NZD|SGD|VNĐ|VND|Đ)';
+const CSV_MONEY = new RegExp(`^(${MONEY_TOKEN})?(\\d+(?:[.,]\\d+)*)(${MONEY_TOKEN})?$`, 'iu');
+
+/** Loại tiền ghi ở tiêu đề cột ("rate_usd", "Zone 1 (USD)"); không ghi thì là VND như trước. */
+function headerCurrency(header: string | undefined): string {
+  return detectCurrencyToken((header || '').normalize('NFC').toUpperCase().replace(/_/g, ' ')) ?? 'VND';
+}
+
+/**
+ * Giá trong một ô CSV kèm loại tiền: "12.5 USD", "$15.25", "EUR 9", "125.000 đ".
+ * Ô không ghi tiền thì theo tiêu đề cột. "4.125" ở cột ngoại tệ mơ hồ (4,125 hay 4125) nên không đọc.
+ */
+function parseCsvMoney(raw: string | undefined, columnCurrency: string): { value: number; currency: string } {
+  const m = (raw || '').normalize('NFC').replace(/\s+/g, '').match(CSV_MONEY);
+  if (!m || (m[1] && m[3])) return { value: Number.NaN, currency: columnCurrency };
+  const token = (m[1] || m[3] || '').toUpperCase();
+  const byToken: Record<string, string> = { 'US$': 'USD', 'C$': 'CAD', 'A$': 'AUD', VNĐ: 'VND', VND: 'VND', Đ: 'VND' };
+  const currency = token ? byToken[token] ?? detectCurrencyToken(token) ?? columnCurrency : columnCurrency;
+  if (currency !== 'VND' && isAmbiguousForeignGrouping(m[2])) return { value: Number.NaN, currency };
+  return { value: parseVietnameseNumber(m[2]), currency };
 }
 
 export interface ExtractedCsvItem {
@@ -17,6 +40,7 @@ export interface ExtractedCsvItem {
   weightFrom: number;
   weightTo: number;
   baseRate: number;
+  currency: string;
   fuelStatus: FuelStatus;
   rowIndex: number;
   colIndex: number;
@@ -66,7 +90,8 @@ export class CsvParserStrategy {
       for (let r = 1; r < rows.length; r++) {
         const cols = rows[r];
         const weight = parseCsvNumber(cols[weightColIdx]);
-        const rate = parseCsvNumber(cols[rateColIdx]);
+        const money = parseCsvMoney(cols[rateColIdx], headerCurrency(headers[rateColIdx]));
+        const rate = money.value;
 
         if (isNaN(weight) || isNaN(rate) || weight <= 0 || rate <= 0) continue;
 
@@ -96,6 +121,7 @@ export class CsvParserStrategy {
           weightFrom: weight,
           weightTo: weight,
           baseRate: rate,
+          currency: money.currency,
           fuelStatus,
           rowIndex: r + 1,
           colIndex: rateColIdx + 1,
@@ -117,8 +143,10 @@ export class CsvParserStrategy {
 
       for (let c = 0; c < cols.length; c++) {
         if (c === fallbackWeightIdx) continue;
-        const rate = parseCsvNumber(cols[c]);
-        if (isNaN(rate) || rate < 1000) continue;
+        const money = parseCsvMoney(cols[c], headerCurrency(headers[c]));
+        const rate = money.value;
+        // Ngưỡng 1.000 chỉ để bỏ số không phải giá ở bảng tiền đồng; giá ngoại tệ thật chỉ vài chục
+        if (isNaN(rate) || rate < (money.currency === 'VND' ? 1000 : 0.5)) continue;
 
         const headerLabel = headers[c] || `Cột ${c + 1}`;
         const region = this.detectRegion(headerLabel);
@@ -134,6 +162,7 @@ export class CsvParserStrategy {
           weightFrom: weight,
           weightTo: weight,
           baseRate: rate,
+          currency: money.currency,
           fuelStatus: isIncluded ? 'INCLUDED' : 'UNKNOWN',
           rowIndex: r + 1,
           colIndex: c + 1,
