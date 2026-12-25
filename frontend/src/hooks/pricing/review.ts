@@ -52,6 +52,7 @@ export function useEditItemMutation() {
       vat_rate_percent,
       notes,
       expected,
+      confirm_unusual,
     }: {
       id: string;
       base_rate: number;
@@ -62,6 +63,8 @@ export function useEditItemMutation() {
       notes: string;
       /** Giá trị đang thấy trên màn hình; máy chủ từ chối (409) nếu người khác vừa đổi */
       expected?: ItemExpectedValues;
+      /** Đã xác nhận giá lệch xa giá đang có; không gửi thì máy chủ trả "Giá bất thường" để hỏi lại */
+      confirm_unusual?: boolean;
     }) =>
       fetchApi<{ status: string }>(`/api/v1/intake/items/${id}`, {
         method: 'PATCH',
@@ -74,6 +77,7 @@ export function useEditItemMutation() {
           notes,
           editor_name: actorName(),
           expected,
+          confirm_unusual,
         }),
       }),
     onError: (err) => {

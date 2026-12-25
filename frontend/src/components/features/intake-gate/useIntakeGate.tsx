@@ -10,6 +10,7 @@ import { PAGE_LIMIT } from './constants';
 import { rememberReviewer } from '@/lib/assistant';
 import { buildInterview } from '@/lib/interview';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
+import { saveWithUnusualConfirm } from '@/lib/unusual-confirm';
 import { vnTodayIso } from '@/lib/datetime';
 
 export interface IntakeGateTabProps {
@@ -441,8 +442,8 @@ export function useIntakeGate({
       return;
     }
     setEditError(null);
-    try {
-      await editMutation.mutateAsync({
+    const save = (confirmUnusual: boolean) =>
+      editMutation.mutateAsync({
         id: editingItem.id,
         base_rate: parsedRate,
         fuel_status: editFuel,
@@ -458,7 +459,15 @@ export function useIntakeGate({
           vat_status: editingItem.vat_status ?? null,
           vat_rate_percent: editingItem.vat_rate_percent ?? null,
         },
+        confirm_unusual: confirmUnusual || undefined,
       });
+    try {
+      // Giá lệch xa giá đang có (thừa/thiếu số 0): máy chủ báo bất thường, hỏi lại rồi mới lưu
+      const result = await saveWithUnusualConfirm(save, (message) => confirm(`${message}\n\nVẫn lưu số này?`, { confirmLabel: 'Vẫn lưu' }));
+      if (!result.saved) {
+        setEditError(result.message);
+        return;
+      }
       closeModals();
       onNotify({ type: 'success', message: 'Đã lưu chỉnh sửa và ghi nhận lịch sử.' });
     } catch (err) {

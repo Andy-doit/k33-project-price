@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { floorReasons, markFilePrice } from '@domain/price-floor';
+import { assertPlausibleEdit } from '@domain/price-edit-sanity';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { assertIsoDate } from '@domain/iso-date';
 import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, scheduledSiblings, type ReplaceCandidate } from './replace-scope';
@@ -63,6 +64,8 @@ export interface EditCandidateItemInput {
   reason?: string;
   /** Giá trị người sửa đang thấy; khác trên máy chủ thì không lưu (409) */
   expected?: ExpectedItemValues;
+  /** Người sửa đã xác nhận giá lệch xa giá đang có (≥ ×10) là đúng */
+  confirm_unusual?: boolean;
 }
 
 export interface ReviewSurchargeRuleInput {
@@ -171,6 +174,7 @@ export class CandidateService {
       const dataToUpdate: Record<string, unknown> = {};
 
       if (dto.base_rate !== undefined && dto.base_rate !== item.baseRate) {
+        assertPlausibleEdit(item.baseRate, dto.base_rate, item.currency, dto.confirm_unusual === true);
         dataToUpdate.baseRate = dto.base_rate;
         logs.push({
           id: uuidv4(),

@@ -145,6 +145,33 @@ test('qua lớp kiểm tra đầu vào: giá trị đang thấy không bị cắ
   assert.equal(noKey.expected_answered_at, undefined);
 });
 
+test('N19: giá sửa tay lệch từ ×10 trở lên so với giá đang có thì máy chủ hỏi lại; xác nhận rồi mới lưu', async () => {
+  const b = await seed();
+  const id = await b.item(1);
+  // Gõ thừa một số 0: 45.000 → 450.000
+  await assert.rejects(
+    service.updateItem(id, { base_rate: 450000, editor_name: 'An' }),
+    (err) => err.status === 400 && /bất thường/.test(err.message) && /450\.000/.test(err.message) && /45\.000/.test(err.message),
+  );
+  assert.equal(await baseRateOf(id), 45000, 'chưa xác nhận thì không đổi gì');
+  // Thiếu một số 0: 45.000 → 4.500
+  await assert.rejects(service.updateItem(id, { base_rate: 4500 }), (err) => err.status === 400 && /bất thường/.test(err.message));
+  assert.equal(await baseRateOf(id), 45000);
+  // Lệch dưới ×10 thì lưu như thường
+  await service.updateItem(id, { base_rate: 400000 });
+  assert.equal(await baseRateOf(id), 400000);
+  await service.updateItem(id, { base_rate: 45000 });
+  // Xác nhận thì lưu, có lịch sử
+  await service.updateItem(id, { base_rate: 450000, editor_name: 'An', confirm_unusual: true });
+  assert.equal(await baseRateOf(id), 450000);
+  const logs = await prisma.candidateEditLog.findMany({ where: { itemId: id, fieldName: 'base_rate' } });
+  assert.ok(logs.some((l) => l.newValue === '450000'));
+  // Qua lớp kiểm tra đầu vào: cờ xác nhận không bị cắt
+  const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: false });
+  const dto = await pipe.transform({ base_rate: 5, confirm_unusual: true }, { type: 'body', metatype: EditItemDto });
+  assert.equal(dto.confirm_unusual, true);
+});
+
 test('giờ báo trong lời nhắn là giờ Việt Nam, đọc được cả hai kiểu lưu giờ', () => {
   const { vnShortTime } = dist('modules/candidate/expected-values');
   assert.equal(vnShortTime('2026-12-16 04:05:00'), '11:05 16/12');

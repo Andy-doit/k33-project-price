@@ -62,6 +62,11 @@ export class EditItemDto {
   @IsOptional()
   @IsObject()
   expected?: ExpectedItemValues;
+  /** Đã xác nhận giá lệch xa giá đang có (≥ ×10) là đúng; không gửi thì máy chủ hỏi lại (400 "Giá bất thường") */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsBoolean()
+  confirm_unusual?: boolean;
 }
 
 export class ApproveBatchDto {
