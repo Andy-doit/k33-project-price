@@ -23,7 +23,8 @@ shift || true
 APP_UID=1000 # người dùng "node" trong image
 DOCKER_FRESH=0
 
-log() { printf '\n[k33 %s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+# Giờ VN (UTC+7, không đổi theo mùa): VPS thường chạy giờ UTC, không cần gói tzdata
+log() { printf '\n[k33 %s] %s\n' "$(date -u -d '+7 hours' '+%H:%M:%S')" "$*"; }
 warn() { printf '[k33] CHÚ Ý: %s\n' "$*" >&2; }
 die() { printf '\n[k33] LỖI: %s\n' "$*" >&2; exit 1; }
 need_root() { [ "$(id -u)" -eq 0 ] || die "cần quyền root: sudo bash deploy/docker/k33.sh $CMD"; }
