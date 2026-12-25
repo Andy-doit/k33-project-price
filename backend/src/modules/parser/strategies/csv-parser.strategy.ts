@@ -49,13 +49,15 @@ function parseCsvMoney(raw: string | undefined, columnCurrency: string): { value
 
 /**
  * Đọc CSV thành từng bản ghi, giữ số dòng thật trong file (đếm từ 1) để "xem ô gốc" trỏ đúng chỗ.
- * Ô trong ngoặc kép được chứa dấu phân cách, xuống dòng (ô tiêu đề nhiều dòng Excel xuất ra) và "" (một dấu ").
+ * Phân cách bằng dấu phẩy, chấm phẩy hoặc tab. Ô trong ngoặc kép được chứa dấu phân cách, xuống dòng (ô tiêu đề nhiều dòng Excel xuất ra) và "" (một dấu ").
  * Bản ghi trống bị bỏ nhưng không làm lệch số dòng của các bản ghi sau.
  */
 export function readCsvRecords(text: string): { delimiter: string; records: Array<{ line: number; cells: string[] }> } {
   const body = text.replace(/^\uFEFF/, '');
   const firstLine = body.split(/\r?\n/).find((l) => l.trim().length > 0) ?? '';
-  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+  // Dấu phân cách xuất hiện nhiều nhất ở dòng đầu (Excel "lưu dạng tab" ra file .csv/.txt phân cách bằng tab); hoà thì dấu phẩy như cũ
+  const count = (ch: string) => firstLine.split(ch).length - 1;
+  const delimiter = [';', '\t'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
   const records: Array<{ line: number; cells: string[] }> = [];
   let cells: string[] = [];
   let current = '';

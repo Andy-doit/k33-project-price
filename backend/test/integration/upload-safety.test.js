@@ -318,6 +318,7 @@ test('F133 xem ô gốc của giá đọc từ CSV tô đúng ô chứa giá (b�
   for (const [name, text] of [
     ['phang.csv', 'weight,rate\n1,150000\n2,170000\n'],
     ['ma-tran.csv', 'weight;Zone 1;Zone 2\n\n1;150000;160000\n2;170000;180000\n'],
+    ['tab.csv', 'weight\tZone 1\tZone 2\n1\t150000\t160000\n2\t170000\t180000\n'],
   ]) {
     const up = await intakeService().processUpload(Buffer.from(text), name, 'text/csv', 'CSV TEST O GOC');
     const items = await prisma.candidateItem.findMany({ where: { batchId: up.batchId } });
@@ -328,6 +329,16 @@ test('F133 xem ô gốc của giá đọc từ CSV tô đúng ô chứa giá (b�
       assert.equal(target?.value, String(it.baseRate), `${name} ${it.sourceCellAddress}`);
     }
   }
+});
+// D24 (phần tab): CSV lưu kiểu "phân cách bằng tab" đọc được như dấu phẩy/chấm phẩy. Số giả TEST.
+test('D24 CSV phân cách bằng tab đọc đủ giá; dấu phẩy trong ô chữ không làm đổi dấu phân cách', () => {
+  const { readCsvRecords } = require('../../src/modules/parser/strategies/csv-parser.strategy');
+  const read = (csv) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), 'TEST', 'TEST').map((r) => [r.destZone, r.weightFrom, r.baseRate]);
+  assert.deepEqual(read('weight\trate\tservice\n1\t150000\tTEST Úc\n2\t170000\tTEST Úc\n'), [['TEST Úc', 1, 150000], ['TEST Úc', 2, 170000]]);
+  assert.deepEqual(read('weight\tZone 1\tZone 2\n1\t150.000\t160.000\n'), [['Zone 1', 1, 150000], ['Zone 2', 1, 160000]]);
+  assert.equal(readCsvRecords('weight\trate\tghi chú, phụ\n1\t150000\ta, b\n').delimiter, '\t');
+  assert.equal(readCsvRecords('weight,rate\n1,150000\n').delimiter, ',');
+  assert.equal(readCsvRecords('weight;rate\n1;150000\n').delimiter, ';');
 });
 // D27: dòng ghi chú PPXD/VAT trong CSV được đọc như ở Excel; chỉ đọc dòng ghi chú đứng riêng (một ô chữ). Số giả TEST.
 test('D27 CSV đọc dòng ghi chú PPXD/VAT đứng riêng; không đè cột PPXD của từng dòng; ghi chú một cột không áp cả bảng', () => {
