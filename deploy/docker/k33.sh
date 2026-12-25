@@ -21,6 +21,7 @@ cd "$ROOT"
 CMD="${1:-help}"
 shift || true
 APP_UID=1000 # người dùng "node" trong image
+DOCKER_FRESH=0
 
 log() { printf '\n[k33 %s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 warn() { printf '[k33] CHÚ Ý: %s\n' "$*" >&2; }
@@ -60,7 +61,54 @@ install_docker() {
   apt-get update -qq
   apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   systemctl enable --now docker
+  DOCKER_FRESH=1
   log "Đã cài: $(docker --version)"
+}
+
+setup_docker_daemon() {
+  # live-restore: cập nhật hoặc khởi động lại Docker không tắt app. Log mặc định có giới hạn.
+  # Chỉ làm khi script vừa cài Docker: máy đã có Docker (có thể đang chạy app khác) thì không khởi động lại Docker.
+  if [ "$DOCKER_FRESH" = 1 ] && [ ! -f /etc/docker/daemon.json ]; then
+    mkdir -p /etc/docker
+    cat >/etc/docker/daemon.json <<'JSON'
+{
+  "live-restore": true,
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "20m", "max-file": "5" }
+}
+JSON
+    systemctl restart docker
+    log "Cấu hình Docker: live-restore, giới hạn log"
+  fi
+}
+
+setup_security_updates() {
+  # Tự cài bản vá bảo mật của Ubuntu mỗi ngày (chỉ kho security; Docker không tự nâng bản)
+  apt-get install -y -qq unattended-upgrades >/dev/null
+  cat >/etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+CONF
+  log "Bật tự cài bản vá bảo mật của Ubuntu"
+}
+
+setup_fail2ban() {
+  # Chặn IP dò mật khẩu SSH: sai 6 lần trong 10 phút thì khoá 30 phút
+  apt-get install -y -qq fail2ban python3-systemd >/dev/null
+  cat >/etc/fail2ban/jail.d/k33-sshd.local <<'CONF'
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 6
+findtime = 10m
+bantime = 30m
+CONF
+  systemctl enable fail2ban >/dev/null 2>&1 || true
+  if systemctl restart fail2ban; then
+    log "fail2ban: chặn IP dò mật khẩu SSH (sai 6 lần / 10 phút → khoá 30 phút)"
+  else
+    warn "fail2ban chưa chạy được (xem: systemctl status fail2ban); app vẫn cài tiếp"
+  fi
 }
 
 check_ports() {
@@ -89,8 +137,19 @@ setup_swap() {
 }
 
 setup_firewall() {
+  if [ "${K33_SKIP_UFW:-}" = 1 ]; then
+    warn "bỏ qua tường lửa (K33_SKIP_UFW=1). Nhớ chỉ mở SSH, 80, 443 ở tường lửa của nhà cung cấp VPS."
+    return
+  fi
   command -v ufw >/dev/null 2>&1 || apt-get install -y -qq ufw
-  local p
+  local p others
+  # Máy đang có chương trình khác nghe ở cổng công khai: bật ufw sẽ chặn chúng, báo trước
+  others="$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Ev '^(127\.|\[::1\]|\[?::ffff:127\.)' |
+    awk -F: '{print $NF}' | grep -Evx '22|80|443' | sort -un | tr '\n' ' ' || true)"
+  if [ -n "$others" ] && ! ufw status 2>/dev/null | grep -q "Status: active"; then
+    warn "máy đang có chương trình nghe ở cổng: $others. Bật tường lửa sẽ chặn các cổng này từ ngoài."
+    warn "Cần giữ cổng nào thì sau đó chạy: ufw allow <cổng>/tcp. Không muốn bật tường lửa: K33_SKIP_UFW=1 sudo -E bash deploy/docker/k33.sh setup"
+  fi
   # Giữ mọi cổng SSH đang mở, để không tự khoá mình ngoài máy
   # (Ubuntu 24.04 mở SSH qua systemd nên đọc thêm cổng trong cấu hình sshd)
   for p in 22 $(ss -ltnpH 2>/dev/null | awk '/sshd/ {n = split($4, a, ":"); print a[n]}') \
@@ -134,6 +193,8 @@ setup_config() {
   s="$(storage_dir)"
   mkdir -p "$d/backups" "$s"
   chown -R "$APP_UID:$APP_UID" "$d" "$s"
+  # DB, sao lưu và file gốc chỉ app (và root) đọc được
+  chmod 750 "$d" "$d/backups" "$s"
 }
 
 site_host() {
@@ -205,10 +266,13 @@ case "$CMD" in
 setup)
   need_root
   install_docker
+  setup_docker_daemon
   apt-get install -y -qq sqlite3 openssl >/dev/null 2>&1 || true
   check_ports
   setup_swap
   setup_firewall
+  setup_security_updates
+  setup_fail2ban
   setup_config
   log "Build image (lần đầu khoảng 5–10 phút)"
   dc build

@@ -10,6 +10,8 @@ trình duyệt ──80/443──> caddy ──> frontend (Next, 3000) ──> b
 
 Chỉ Caddy mở cổng ra ngoài. Frontend và backend chỉ nghe trong mạng nội bộ của Docker.
 
+Không cần cài nginx: Caddy làm đúng việc của nginx ở cách cài pm2 (đứng trước app, giới hạn file 30 MB, chờ tối đa 10 phút khi AI đọc file), và tự lấy, tự gia hạn chứng chỉ HTTPS nên không cần certbot.
+
 ## 1. Cần có
 
 | Cần | Ghi chú |
@@ -33,15 +35,16 @@ sudo bash deploy/docker/k33.sh admin   # tạo tài khoản Quản trị, gõ m�
 
 `setup` làm lần lượt:
 
-1. Cài Docker và Docker Compose từ kho chính thức của Docker (bỏ qua nếu đã có).
+1. Cài Docker và Docker Compose từ kho chính thức của Docker (bỏ qua nếu đã có). Vừa cài thì đặt luôn cấu hình Docker: `live-restore` (cập nhật Docker không tắt app) và giới hạn log.
 2. Kiểm tra cổng 80/443 còn trống.
 3. Tạo swap 2 GB nếu máy chưa có swap (để build không hết bộ nhớ).
-4. Bật tường lửa `ufw`: chỉ mở SSH (giữ cả cổng SSH đang dùng), 80, 443.
-5. Tạo hai file cấu hình, không lên git, quyền 600:
+4. Bật tường lửa `ufw`: chỉ mở SSH (giữ cả cổng SSH đang dùng), 80, 443. Máy đang có chương trình khác mở cổng công khai thì script báo tên cổng trước (mở lại bằng `ufw allow <cổng>/tcp`). Không muốn script đụng tới tường lửa: `K33_SKIP_UFW=1 sudo -E bash deploy/docker/k33.sh setup`.
+5. Bật tự cài bản vá bảo mật của Ubuntu mỗi ngày, và fail2ban: IP gõ sai mật khẩu SSH 6 lần trong 10 phút bị chặn 30 phút.
+6. Tạo hai file cấu hình, không lên git, quyền 600:
    - `.env`: địa chỉ trang. `PUBLIC_URL` lấy IP đầu tiên của máy. Sai IP thì sửa tay, rồi chạy `k33.sh restart`.
    - `.env.backend`: mã bí mật `K33_REF_SECRET` sinh ngẫu nhiên. Khoá AI để trống, nhập sau trên giao diện.
-6. Tạo `data/` (DB, sao lưu) và `storage/` (file gốc đã nạp).
-7. Build image, sao lưu và cập nhật cấu trúc DB, chạy app, chờ tới khi trang trả lời.
+7. Tạo `data/` (DB, sao lưu) và `storage/` (file gốc đã nạp), chỉ app và root đọc được.
+8. Build image, sao lưu và cập nhật cấu trúc DB, chạy app, chờ tới khi trang trả lời.
 
 Máy có IP công khai khác IP trong máy (NAT): chạy `PUBLIC_IP=<IP công khai> sudo -E bash deploy/docker/k33.sh setup`.
 
@@ -137,9 +140,28 @@ Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
 | Build bị dừng giữa chừng, log có "Killed" | Hết RAM. Kiểm tra swap (`swapon --show`), tắt bớt chương trình khác, chạy lại |
 | Nạp file lớn thì backend khởi động lại | Vượt `BACKEND_MEM_LIMIT` (mặc định 2560m) trong `.env`. Máy dư RAM thì tăng lên, rồi `restart` |
 | `migrate` dừng khi `update` | Xem mục 5. Không tự thêm `--accept-data-loss` |
+| Gõ sai mật khẩu SSH nhiều lần, giờ không SSH vào được | fail2ban đang chặn IP của mình 30 phút. Chờ, hoặc vào bằng console trên panel của nhà cung cấp rồi chạy `fail2ban-client unban <IP của mình>` |
 | Lỗi `.env.backend đang là thư mục` | Docker tự tạo thư mục khi thiếu file. `rm -r .env.backend`, rồi chạy lại `setup` |
 
-## 9. Ghi chú kỹ thuật
+## 9. Bảo mật
+
+Đã có sẵn sau `setup`:
+
+- Chỉ mở SSH, 80, 443 (ufw). Docker chỉ khai báo cổng của Caddy, nên frontend và backend không lộ ra ngoài dù Docker không đi qua ufw.
+- fail2ban chặn dò mật khẩu SSH. Ubuntu tự cài bản vá bảo mật mỗi ngày.
+- Container chạy bằng user thường (backend, frontend), bỏ hết quyền đặc biệt của Linux, không được tự nâng quyền. Caddy chỉ giữ quyền mở cổng 80/443.
+- `.env`, `.env.backend` quyền 600; `data/`, `storage/` quyền 750. Image không chứa khoá hay dữ liệu.
+- HTTPS tự động khi có tên miền, kèm HSTS. Caddy bỏ header `Server`, app bỏ `X-Powered-By`. Trang có header chống nhúng (`X-Frame-Options`, `frame-ancestors`), `nosniff`, `Referrer-Policy`.
+- Trong app: mọi dữ liệu phải đăng nhập (mặc định từ chối), cookie HttpOnly + SameSite (Secure khi có HTTPS), chặn thao tác ghi từ trang khác, khoá tạm khi đăng nhập sai nhiều lần, giới hạn số lần ghi và số lần mở link báo giá mỗi phút theo IP thật.
+- Không gửi gì ra ngoài khi AI tắt (Prisma, Next tắt số liệu dùng thử).
+
+Nên làm thêm trong tuần đầu:
+
+1. **Đăng nhập SSH bằng key, tắt đăng nhập bằng mật khẩu.** Trên máy mình: `ssh-copy-id root@<IP>`, thử `ssh root@<IP>` vào được không hỏi mật khẩu. Sau đó trên VPS tạo `/etc/ssh/sshd_config.d/00-k33.conf` gồm `PasswordAuthentication no` và `KbdInteractiveAuthentication no`, chạy `sshd -t && systemctl reload ssh`. Giữ cửa sổ SSH cũ cho tới khi mở được cửa sổ mới.
+2. **Có tên miền thì chuyển HTTPS** (mục 4). Khi còn chạy http, mật khẩu đi qua mạng không mã hoá.
+3. **Sao lưu ra ngoài VPS** (mục 6).
+
+## 10. Ghi chú kỹ thuật
 
 - Cấu hình: `.env` (cho docker compose) và `.env.backend` (gắn vào backend tại `/app/backend/.env`). Cả hai nằm trong `.gitignore`. Mẫu: `deploy/docker/compose.env.example` và `backend/.env.example`.
 - Dữ liệu: `data/` và `storage/` gắn từ máy chủ vào container, thuộc user uid 1000 (user `node` trong image). Đổi nơi để bằng `K33_DATA_PATH`, `K33_STORAGE_PATH` trong `.env`.

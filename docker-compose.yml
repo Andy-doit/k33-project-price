@@ -17,6 +17,13 @@ x-logging: &logging
 x-backend-build: &backend-build
   context: ./backend
 
+# Container không cần quyền đặc biệt nào của Linux, và không được tự nâng quyền
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 # Giờ trong log và trên trang theo giờ Việt Nam (mã phiếu, ngày hiệu lực đã tự tính theo giờ VN)
 x-tz: &tz Asia/Ho_Chi_Minh
 
@@ -26,6 +33,7 @@ services:
   # k33.sh chạy bước này riêng trước (docker compose run), để lỗi ở đây không làm tắt bản đang chạy.
   migrate:
     build: *backend-build
+    <<: *hardening
     image: k33-backend:local
     command:
       - sh
@@ -40,6 +48,7 @@ services:
 
   backend:
     build: *backend-build
+    <<: *hardening
     image: k33-backend:local
     depends_on:
       migrate:
@@ -66,6 +75,7 @@ services:
     logging: *logging
 
   frontend:
+    <<: *hardening
     build:
       context: ./frontend
       args:
@@ -85,6 +95,12 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE # mở cổng 80/443
     depends_on:
       frontend:
         condition: service_healthy

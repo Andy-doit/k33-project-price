@@ -13,6 +13,8 @@
 
 	header {
 		-Server
+		# Đã vào bằng HTTPS thì trình duyệt luôn dùng HTTPS cho tên miền này (khi chạy http theo IP, trình duyệt bỏ qua dòng này)
+		Strict-Transport-Security "max-age=31536000"
 	}
 
 	# AI đọc file có thể mất vài phút
