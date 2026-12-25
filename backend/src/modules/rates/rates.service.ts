@@ -1,6 +1,6 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { CandidateItem } from '@prisma/client';
+import type { CandidateItem, Prisma } from '@prisma/client';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { unitAllin } from '@domain/unit-allin';
@@ -10,6 +10,45 @@ import { isLocalDelivery } from '@modules/quote/customer-view';
 /** Mức cân lớn nhất màn "Bảng giá đang dùng" lấy (nấc "1001+" lưu tới 99999 vẫn hiện vì lọc theo cân bắt đầu) */
 export const RATES_PAGE_MAX_WEIGHT = 10000;
 export const RATES_PAGE_MAX_LIMIT = 500;
+
+/** Thứ tự hiển thị: cân tăng dần, đại lý, rồi id để chia trang không lệch giữa các lần gọi */
+const RATES_ORDER: Prisma.CandidateItemOrderByWithRelationInput[] = [{ weightFrom: 'asc' }, { partnerId: 'asc' }, { id: 'asc' }];
+
+/** Cùng cách lọc màn cũ làm ở trình duyệt: tách phí giao nội địa, tìm không phân biệt hoa thường trong 4 cột */
+function rateMatcher(query: RatesListQuery) {
+  const wantLocal = query.local === true;
+  const q = (query.q || '').trim().toLowerCase();
+  return (r: { destZone: string; serviceName: string; sourceSheetName: string }, partnerName: string): boolean => {
+    if (isLocalDelivery(r.destZone) !== wantLocal) return false;
+    if (!q) return true;
+    return (
+      r.serviceName.toLowerCase().includes(q) ||
+      partnerName.toLowerCase().includes(q) ||
+      (r.destZone || '').toLowerCase().includes(q) ||
+      (r.sourceSheetName || '').toLowerCase().includes(q)
+    );
+  };
+}
+
+export interface RateExportRow {
+  id: string;
+  partner_name: string;
+  service_name: string;
+  region: string;
+  dest_zone: string;
+  weight_kg: number;
+  weight_step: number | null;
+  rate_unit: string;
+  currency: string;
+  base_rate: number;
+  fuel_status: string;
+  fuel_rate_percent: number | null;
+  vat_status: string;
+  vat_rate_percent: number | null;
+  unit_allin: number | null;
+  allin_lock_reason: string | null;
+  provenance: { sheet_name: string; cell_address: string };
+}
 
 export interface RatesListQuery {
   region?: string;
@@ -73,43 +112,55 @@ export class RatesService {
   }
 
   /** Nút "Xuất Excel (.csv)": mọi dòng đã lọc, chỉ các cột file CSV cần (gọn hơn nhiều so với dòng đầy đủ) */
-  async exportRates(query: RatesListQuery = {}) {
-    const { ids, total } = await this.filterRateIds(query);
-    const items: Array<Record<string, unknown>> = [];
-    const CHUNK = 900; // dưới giới hạn số tham số của SQLite
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const part = ids.slice(i, i + CHUNK);
-      const rows = await this.prisma.candidateItem.findMany({
-        where: { id: { in: part } },
-        include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
+  async exportRates(query: RatesListQuery = {}): Promise<{ items: RateExportRow[]; total: number }> {
+    const rows = await this.prisma.candidateItem.findMany({
+      where: this.ratesWhere(RATES_PAGE_MAX_WEIGHT, query.region?.trim() || 'ALL'),
+      select: {
+        id: true, batchId: true, partnerId: true, serviceName: true, regionCode: true, destZone: true, weightTo: true, weightStep: true,
+        rateUnit: true, currency: true, baseRate: true, baselineAllinRate: true, fuelStatus: true, fuelRatePercent: true,
+        vatStatus: true, vatRatePercent: true, sourceSheetName: true, sourceCellAddress: true,
+      },
+      orderBy: RATES_ORDER,
+    });
+    const names = await this.receiptNames(rows.map((r) => r.batchId));
+    const match = rateMatcher(query);
+    const today = vnToday();
+    const items: RateExportRow[] = [];
+    for (const r of rows) {
+      const partnerName = this.resolvePartnerDisplayName(r.partnerId, names.get(r.batchId));
+      if (!match(r, partnerName)) continue;
+      const u = unitAllin(r, today);
+      items.push({
+        id: r.id,
+        partner_name: partnerName,
+        service_name: r.serviceName,
+        region: r.regionCode,
+        dest_zone: r.destZone,
+        weight_kg: r.weightTo,
+        weight_step: r.weightStep ?? null,
+        rate_unit: r.rateUnit || 'PER_SHIPMENT',
+        currency: r.currency || 'VND',
+        base_rate: r.baseRate,
+        fuel_status: r.fuelStatus,
+        fuel_rate_percent: r.fuelRatePercent ?? null,
+        vat_status: r.vatStatus || 'UNKNOWN',
+        vat_rate_percent: r.vatRatePercent,
+        unit_allin: u.value,
+        allin_lock_reason: u.lockReason,
+        provenance: { sheet_name: r.sourceSheetName, cell_address: r.sourceCellAddress },
       });
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      for (const id of part) {
-        const r = byId.get(id);
-        if (!r) continue;
-        const u = unitAllin(r, vnToday());
-        items.push({
-          id: r.id,
-          partner_name: this.resolvePartnerDisplayName(r.partnerId, r.batch?.receipt?.partnerName),
-          service_name: r.serviceName,
-          region: r.regionCode,
-          dest_zone: r.destZone,
-          weight_kg: r.weightTo,
-          weight_step: r.weightStep ?? null,
-          rate_unit: r.rateUnit || 'PER_SHIPMENT',
-          currency: r.currency || 'VND',
-          base_rate: r.baseRate,
-          fuel_status: r.fuelStatus,
-          fuel_rate_percent: r.fuelRatePercent ?? null,
-          vat_status: r.vatStatus || 'UNKNOWN',
-          vat_rate_percent: r.vatRatePercent,
-          unit_allin: u.value,
-          allin_lock_reason: u.lockReason,
-          provenance: { sheet_name: r.sourceSheetName, cell_address: r.sourceCellAddress },
-        });
-      }
     }
-    return { items, total };
+    return { items, total: items.length };
+  }
+
+  private async receiptNames(batchIds: string[]): Promise<Map<string, string | null>> {
+    const ids = [...new Set(batchIds)];
+    if (!ids.length) return new Map();
+    const batches = await this.prisma.candidateBatch.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, receipt: { select: { partnerName: true } } },
+    });
+    return new Map(batches.map((b) => [b.id, b.receipt?.partnerName ?? null]));
   }
 
   private ratesWhere(maxWeight: number, region?: string, partnerId?: string): Record<string, unknown> {
@@ -127,41 +178,21 @@ export class RatesService {
   /** Lọc trên các cột nhẹ, trả id theo đúng thứ tự hiển thị (cân, đại lý, id) */
   private async filterRateIds(query: RatesListQuery) {
     const region = query.region?.trim() || 'ALL';
-    const where = this.ratesWhere(RATES_PAGE_MAX_WEIGHT, region);
     const [slim, regionGroups] = await Promise.all([
       this.prisma.candidateItem.findMany({
-        where,
+        where: this.ratesWhere(RATES_PAGE_MAX_WEIGHT, region),
         select: { id: true, batchId: true, partnerId: true, regionCode: true, destZone: true, serviceName: true, sourceSheetName: true },
-        orderBy: [{ weightFrom: 'asc' }, { partnerId: 'asc' }, { id: 'asc' }],
+        orderBy: RATES_ORDER,
       }),
       this.prisma.candidateItem.groupBy({ by: ['regionCode'], where: this.ratesWhere(RATES_PAGE_MAX_WEIGHT) }),
     ]);
-    const batchIds = [...new Set(slim.map((r) => r.batchId))];
-    const batches = batchIds.length
-      ? await this.prisma.candidateBatch.findMany({
-          where: { id: { in: batchIds } },
-          select: { id: true, receipt: { select: { partnerName: true } } },
-        })
-      : [];
-    const receiptName = new Map(batches.map((b) => [b.id, b.receipt?.partnerName ?? null]));
-    const wantLocal = query.local === true;
-    const q = (query.q || '').trim().toLowerCase();
+    const names = await this.receiptNames(slim.map((r) => r.batchId));
+    const match = rateMatcher(query);
     let localCount = 0;
     const ids: string[] = [];
     for (const r of slim) {
-      const local = isLocalDelivery(r.destZone);
-      if (local) localCount++;
-      if (local !== wantLocal) continue;
-      if (q) {
-        const partnerName = this.resolvePartnerDisplayName(r.partnerId, receiptName.get(r.batchId));
-        const hit =
-          r.serviceName.toLowerCase().includes(q) ||
-          partnerName.toLowerCase().includes(q) ||
-          (r.destZone || '').toLowerCase().includes(q) ||
-          (r.sourceSheetName || '').toLowerCase().includes(q);
-        if (!hit) continue;
-      }
-      ids.push(r.id);
+      if (isLocalDelivery(r.destZone)) localCount++;
+      if (match(r, this.resolvePartnerDisplayName(r.partnerId, names.get(r.batchId)))) ids.push(r.id);
     }
     return { ids, total: ids.length, localCount, regions: regionGroups.map((g) => g.regionCode) };
   }

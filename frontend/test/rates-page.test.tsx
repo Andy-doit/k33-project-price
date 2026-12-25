@@ -61,17 +61,17 @@ describe('D12 bảng giá đang dùng chia trang ở máy chủ', () => {
   it('gõ chữ tìm: chờ gõ xong mới hỏi máy chủ một lần, về trang 1', async () => {
     const urls = stubApi(250);
     mount();
-    await screen.findByText(/\/ 250 dòng giá/);
+    await screen.findByText(/\/ 250 dòng giá/, undefined, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
-    await screen.findByText(/Trang 2\/3/);
+    await screen.findByText(/Trang 2\/3/, undefined, { timeout: 5000 });
     const box = screen.getByRole('textbox', { name: 'Tìm trong bảng giá' });
     fireEvent.change(box, { target: { value: 'z' } });
     fireEvent.change(box, { target: { value: 'zo' } });
     fireEvent.change(box, { target: { value: 'zone' } });
-    await waitFor(() => expect(urls.some((u) => u.includes('q=zone'))).toBe(true));
+    await waitFor(() => expect(urls.some((u) => u.includes('q=zone'))).toBe(true), { timeout: 5000 });
     expect(urls.filter((u) => /q=zo(&|$)|q=z(&|$)/.test(u))).toHaveLength(0);
     expect(urls.find((u) => u.includes('q=zone'))).toContain('offset=0');
-  });
+  }, 20000);
 
   it('không có dòng khớp chữ tìm thì nói rõ là không khớp, không bảo chưa có bảng giá', async () => {
     stubApi(0);

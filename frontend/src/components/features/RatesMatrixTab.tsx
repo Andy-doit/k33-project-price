@@ -58,7 +58,9 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
   }, [searchText]);
 
   const filter = { region: selectedRegion, q: query, local: showLocal };
-  const { data, isLoading, isFetching, isError, error, refetch } = useRatesPage(filter, page * PAGE_SIZE, PAGE_SIZE);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useRatesPage(filter, page * PAGE_SIZE, PAGE_SIZE);
+  // Đang chờ trang/bộ lọc mới: làm mờ dòng cũ để không tưởng là kết quả mới
+  const stale = isFetching && isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity';
   const visibleRates: RateItem[] = data?.items ?? [];
   const total = data?.total ?? 0;
   const localCount = data?.local_count ?? 0;
@@ -209,7 +211,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
       )}
       {/* Điện thoại: mỗi dòng giá là một thẻ để luôn thấy giá */}
       {!isError && !isLoading && visibleRates.length > 0 && (
-        <ul className="divide-y divide-slate-100 sm:hidden">
+        <ul className={`divide-y divide-slate-100 sm:hidden ${stale}`} aria-busy={isFetching}>
           {visibleRates.map((r) => (
             <li key={r.id} className="flex items-start justify-between gap-3 px-4 py-3 text-xs">
               <div className="min-w-0">
@@ -241,7 +243,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
           ))}
         </ul>
       )}
-      <div className={`overflow-x-auto max-h-[540px] ${!isError && !isLoading && visibleRates.length > 0 ? 'hidden sm:block' : ''}`} aria-busy={isFetching}>
+      <div className={`overflow-x-auto max-h-[540px] ${stale} ${!isError && !isLoading && visibleRates.length > 0 ? 'hidden sm:block' : ''}`} aria-busy={isFetching}>
         <Table.Root size="1" variant="surface">
           <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
             <Table.Row>
