@@ -222,6 +222,12 @@ function sharedTexts(fileBuffer: Buffer): string[] {
 
 // File có danh sách ZIP vùng xa ghi hơn 50k dòng, SQLite cần hơn 30s
 const WRITE_TX = { timeout: 180000, maxWait: 10000 };
+// Ghi / xoá hàng loạt ngoài giao dịch chính: mỗi lệnh tối đa WRITE_CHUNK dòng (SQLite giới hạn số tham số),
+// mỗi giao dịch tối đa SLICE_ROWS dòng: giữ khoá ghi dưới khoảng 1 giây mỗi lần, không tốn một lần ghi đĩa cho mỗi lệnh
+const WRITE_CHUNK = 500;
+const SLICE_ROWS = 5000;
+// Nhường khoá giữa hai đợt: lệnh ghi đang chờ chỉ thử lại khoảng 100 ms một lần, hai giao dịch sát nhau thì nó không bao giờ chen vào được
+const yieldWriteLock = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 @Injectable()
 export class IntakeService {
@@ -536,6 +542,8 @@ export class IntakeService {
         );
       }
 
+      // Dựng dòng phụ phí trước khi tạo bảng: lỗi ở bước này không để lại bảng nạp dở
+      const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, detectedPid, filename);
       await this.prisma.$transaction(async (tx) => {
         const latest = await tx.candidateBatch.findFirst({
           where: { receipt: { partnerId: detectedPid } },
@@ -558,9 +566,10 @@ export class IntakeService {
             warningRowsCount: warningRows,
           },
         });
-        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid, filename);
+        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid);
       }, WRITE_TX);
 
+      await this.writeSurcharges(receiptId, surchargeRows);
       await this.writeSheetRows(fileBuffer, filename, receiptId);
       batch = await this.finishIngest(batchId, finalStatus, skillApply);
     }
@@ -797,7 +806,6 @@ export class IntakeService {
     candidateRows: ReturnType<IntakeService['buildCandidateRows']>['candidateRows'],
     receiptId: string,
     partnerId: string,
-    sourceFilename: string,
   ) {
     // Chia lô vì SQLite giới hạn số tham số mỗi câu lệnh
     const CHUNK_SIZE = 500;
@@ -805,14 +813,6 @@ export class IntakeService {
     const createdAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
     for (let i = 0; i < candidateRows.length; i += CHUNK_SIZE) {
       await tx.candidateItem.createMany({ data: candidateRows.slice(i, i + CHUNK_SIZE).map((row) => ({ ...row, createdAt })) });
-    }
-
-    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, partnerId, sourceFilename).map((row) => ({
-      ...row,
-      createdAt,
-    }));
-    for (let i = 0; i < surchargeRows.length; i += CHUNK_SIZE) {
-      await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + CHUNK_SIZE) });
     }
 
     const zoneRows = (parseOutput.countryZones ?? []).map((cz) => ({
@@ -843,17 +843,45 @@ export class IntakeService {
     }
   }
 
-  /** Bảng còn INGESTING nên lỗi giữa chừng thì đọc lại sẽ ghi lại từ đầu. */
+  /**
+   * Phụ phí ghi sau giao dịch chính, từng đợt ngắn: file có danh sách mã ZIP (hơn 100.000 dòng) ghi một lần
+   * giữ khoá ghi gần 20 giây, mọi lệnh ghi khác (đăng nhập, trả lời câu hỏi) phải chờ rồi nhận "đang bận".
+   * Bảng còn INGESTING (không duyệt, không kích hoạt được) nên lỗi giữa chừng thì đọc lại sẽ xoá và ghi lại từ đầu.
+   */
+  private async writeSurcharges(receiptId: string, rows: ReturnType<IntakeService['buildSurchargeRows']>) {
+    // Phụ phí của lần đọc trước (đọc lại, hoặc lần nạp bị đứt giữa chừng): xoá từng đợt (một lệnh theo chỉ mục receipt_id mỗi đợt)
+    while ((await this.prisma.$executeRaw`DELETE FROM surcharge_rules WHERE rowid IN (SELECT rowid FROM surcharge_rules WHERE receipt_id = ${receiptId} LIMIT ${SLICE_ROWS})`) > 0) {
+      await yieldWriteLock();
+    }
+    const createdAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    for (let i = 0; i < rows.length; i += SLICE_ROWS) {
+      const slice = rows.slice(i, i + SLICE_ROWS);
+      await this.prisma.$transaction(async (tx) => {
+        for (let j = 0; j < slice.length; j += WRITE_CHUNK) {
+          await tx.surchargeRule.createMany({ data: slice.slice(j, j + WRITE_CHUNK).map((row) => ({ ...row, createdAt })) });
+        }
+      }, WRITE_TX);
+      await yieldWriteLock();
+    }
+  }
+
+  /** Như phụ phí: từng đợt ngắn, không giữ khoá suốt lúc ghi; bảng còn INGESTING nên lỗi giữa chừng thì đọc lại sẽ ghi lại từ đầu. */
   private async writeSheetRows(fileBuffer: Buffer, filename: string, receiptId: string) {
     if (path.extname(filename).toLowerCase() !== '.xlsx') return;
     const rows = await (this.cpu ?? INLINE_CPU).run('rowRecords', fileBuffer, receiptId);
     const CHUNK_SIZE = 2000;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.sheetRow.deleteMany({ where: { receiptId } });
-      for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-        await tx.sheetRow.createMany({ data: rows.slice(i, i + CHUNK_SIZE) });
-      }
-    }, WRITE_TX);
+    while ((await this.prisma.$executeRaw`DELETE FROM sheet_rows WHERE rowid IN (SELECT rowid FROM sheet_rows WHERE receipt_id = ${receiptId} LIMIT ${SLICE_ROWS * 4})`) > 0) {
+      await yieldWriteLock();
+    }
+    for (let i = 0; i < rows.length; i += SLICE_ROWS * 4) {
+      const slice = rows.slice(i, i + SLICE_ROWS * 4);
+      await this.prisma.$transaction(async (tx) => {
+        for (let j = 0; j < slice.length; j += CHUNK_SIZE) {
+          await tx.sheetRow.createMany({ data: slice.slice(j, j + CHUNK_SIZE) });
+        }
+      }, WRITE_TX);
+      await yieldWriteLock();
+    }
   }
 
   /**
@@ -970,6 +998,7 @@ export class IntakeService {
 
     const receiptIdForTx = batch.receipt.id;
     const partnerIdForTx = batch.receipt.partnerId;
+    const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptIdForTx, partnerIdForTx, batch.receipt.sourceFilename);
     // Câu đã trả lời: giữ lại để trả lời lại sau khi đọc (câu hỏi bị tạo lại từ đầu)
     // Chỗ sửa tay giá và phụ phí đã duyệt: áp lại khi dòng mới khớp đúng số cũ
     // Ghi ra đĩa trước khi xoá: lỡ đứt giữa chừng thì lần đọc lại sau vẫn áp lại được
@@ -1002,10 +1031,10 @@ export class IntakeService {
         await tx.candidateEditLog.deleteMany({ where: { batchId: batch.id } });
         await tx.findingReview.deleteMany({ where: { batchId: batch.id } });
         await tx.candidateItem.deleteMany({ where: { batchId: batch.id } });
-        await tx.surchargeRule.deleteMany({ where: { receiptId: receiptIdForTx } });
+        // Phụ phí cũ xoá ngoài giao dịch này, từng đợt (writeSurcharges): bảng đã ở INGESTING nên không dùng được giữa chừng
         await tx.countryZoneMapping.deleteMany({ where: { receiptId: receiptIdForTx } });
 
-        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx, batch.receipt.sourceFilename);
+        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptIdForTx, partnerIdForTx);
 
         await tx.candidateBatch.update({
           where: { id: batch.id },
@@ -1026,6 +1055,7 @@ export class IntakeService {
       throw err;
     }
 
+    await this.writeSurcharges(receiptIdForTx, surchargeRows);
     await this.writeSheetRows(fileBuffer, batch.receipt.sourceFilename, receiptIdForTx);
     const updated = await this.finishIngest(batch.id, nextStatus, skillApply);
     let carry: CarryResult = { kept: 0, skipped: [] };
