@@ -2,6 +2,28 @@ import { Sparkles, ChevronUp, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { IntakeGateModel } from './useIntakeGate';
 import { formatSurcharge } from '@/lib/money';
+import type { BatchSummaryResponse } from '@/types/pricing';
+
+type ZipGroup = NonNullable<BatchSummaryResponse['remote_zip_groups']>[number];
+
+/**
+ * Nhãn danh sách vùng xa của một sheet: cộng mọi nhóm của sheet (một sheet có thể có nhiều mức phí),
+ * không chỉ lấy nhóm đầu tiên.
+ */
+export function zipSummary(groups: ZipGroup[] | undefined, sheetName: string): string | null {
+  const mine = (groups ?? []).filter((z) => z.source_sheet_name === sheetName);
+  if (mine.length === 0) return null;
+  const total = mine.reduce((n, z) => n + z.zip_count, 0).toLocaleString('vi-VN');
+  const fees = new Map<string, ZipGroup>();
+  for (const z of mine) if (z.surcharge_amount > 0) fees.set(`${z.surcharge_amount}|${z.surcharge_unit}|${z.currency ?? ''}`, z);
+  const missing = mine.some((z) => !(z.surcharge_amount > 0));
+  if (fees.size === 0) return `${total} mã ZIP · Chưa gắn phí`;
+  if (fees.size === 1 && !missing) {
+    const z = Array.from(fees.values())[0];
+    return `${total} mã ZIP · ${formatSurcharge(z.surcharge_amount, z.surcharge_unit, z.currency)}`;
+  }
+  return `${total} mã ZIP · ${fees.size} mức phí${missing ? ', có mã chưa gắn phí' : ''}`;
+}
 
 export function SheetInspector({ model }: { model: IntakeGateModel }) {
   const {
@@ -84,9 +106,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                       const roleLabel = resolveRoleLabel(catalog?.category, insight?.sheet_role);
                       const isRateSheet =
                         catalog ? catalog.category === 'RATE_TABLE' : insight?.sheet_role === 'RATE_TABLE';
-                      const zipGroup = batchSummary.remote_zip_groups?.find(
-                        (z) => z.source_sheet_name === sheetName,
-                      );
+                      const zipLabel = zipSummary(batchSummary.remote_zip_groups, sheetName);
                       const matchedPolicyCount = (batchSummary.mandatory_surcharges || []).filter(
                         (r) => r.source_sheet_name === sheetName,
                       ).length;
@@ -222,15 +242,12 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                           ) : (
                             <div className="space-y-2">
                               <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                                {zipGroup && (
+                                {zipLabel && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 tabular-nums">
-                                    {zipGroup.zip_count.toLocaleString('vi-VN')} mã ZIP ·{' '}
-                                    {zipGroup.surcharge_amount > 0
-                                      ? formatSurcharge(zipGroup.surcharge_amount, zipGroup.surcharge_unit, zipGroup.currency)
-                                      : 'Chưa gắn phí'}
+                                    {zipLabel}
                                   </span>
                                 )}
-                                {!zipGroup && (catalog?.extractedRules || matchedPolicyCount) > 0 && (
+                                {!zipLabel && (catalog?.extractedRules || matchedPolicyCount) > 0 && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 tabular-nums">
                                     {(matchedPolicyCount || catalog?.extractedRules || 0).toLocaleString('vi-VN')}{' '}
                                     quy tắc đã bóc
@@ -249,7 +266,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                                     ? 'Bảng phụ phí có cấu trúc chuẩn nên Code đã bóc trực tiếp toàn bộ dòng mặt hàng/phụ phí — không cần gửi lại cho AI.'
                                     : 'Sheet đã đủ 100% thông số chuẩn nên Code đọc trực tiếp không cần gọi AI.'}
                               </p>
-                              {(matchedPolicyCount > 0 || Boolean(zipGroup)) && (
+                              {(matchedPolicyCount > 0 || Boolean(zipLabel)) && (
                                 <Button variant="link" size="1"
                                   type="button"
                                   onClick={() => jumpToPolicySheet(sheetName)}
