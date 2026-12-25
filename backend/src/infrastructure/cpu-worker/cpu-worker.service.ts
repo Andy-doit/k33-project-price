@@ -69,6 +69,12 @@ export class CpuWorkerService implements CpuRunner, OnModuleDestroy {
         if (msg.error.code) err.code = msg.error.code;
         p.reject(err);
       } else p.resolve(msg.result);
+      // Hết việc thì bỏ worker: bộ nhớ đọc file lớn (gần 1 GB) được trả lại ngay, không dồn qua nhiều file
+      // làm pm2 (max_memory_restart) khởi động lại máy chủ giữa lúc đang đọc file sau (F173).
+      if (this.pending.size === 0 && this.worker === worker) {
+        this.worker = null;
+        void worker.terminate();
+      }
     });
     const fail = (err: Error) => {
       this.logger.error(`Worker đọc file dừng: ${err.message}`);

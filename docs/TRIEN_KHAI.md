@@ -9,7 +9,7 @@ Tài liệu này dành cho người cài đặt server. Kết quả cuối cùng
 | Cần | Ghi chú |
 |---|---|
 | VPS Linux (Ubuntu 22.04 trở lên) có quyền SSH | Hosting chỉ chạy PHP thì **không chạy được** app này |
-| RAM 2 GB trở lên, ổ trống 10 GB | Bản build của frontend tốn RAM |
+| RAM 4 GB trở lên, ổ trống 10 GB | Đọc file Excel lớn, backend dùng tới khoảng 1,4 GB một lúc; bản build frontend cũng tốn RAM |
 | Node.js 24 LTS (đúng bản 24, ghi trong `.nvmrc`), `git`, `nginx`, `pm2` | Cài Node qua `nvm install` trong thư mục repo; `npm i -g pm2` |
 | Một tên miền con trỏ về IP của server | Ví dụ `gia.k33.com.vn` |
 

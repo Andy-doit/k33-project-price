@@ -185,3 +185,19 @@ test('F131 tra cứu file gốc: đọc chữ từng dòng qua worker ra đúng 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('F173: hết việc thì bỏ worker (trả bộ nhớ đọc file lớn), đang còn việc thì giữ; lần sau tạo worker mới vẫn đọc đúng', async () => {
+  const svc = new CpuWorkerService();
+  const file = workbook(50);
+  const both = Promise.all([svc.run('parseWorkbook', file, 'TEST', 'TEST'), svc.run('unreadObjects', file)]);
+  const first = svc.worker;
+  assert.ok(first);
+  const [parsed] = await both;
+  assert.ok(parsed.items.length > 0);
+  // Hai việc của cùng một file dùng chung một worker; xong cả hai mới bỏ
+  assert.equal(svc.worker, null);
+  const again = await svc.run('parseWorkbook', file, 'TEST', 'TEST');
+  assert.deepEqual(again, parsed);
+  assert.equal(svc.worker, null);
+  await svc.onModuleDestroy();
+});
