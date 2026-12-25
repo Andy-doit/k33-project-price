@@ -125,7 +125,7 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
                       <span className="text-xs text-slate-500">{u.role === 'CUSTOMER' ? 'Không' : 'Luôn thấy'}</span>
                     )}
                   </Table.Cell>
-                  <Table.Cell className="text-xs tabular-nums text-slate-600">{u.last_seen_at ? formatDateTime(u.last_seen_at) : 'Chưa đăng nhập'}</Table.Cell>
+                  <Table.Cell className="text-xs tabular-nums text-slate-600">{u.last_seen_at ? formatDateTime(u.last_seen_at) : 'Đã đăng xuất hoặc chưa đăng nhập'}</Table.Cell>
                   <Table.Cell className="text-right">
                     <div className="inline-flex gap-2">
                       <Button variant="secondary" size="1" type="button" onClick={() => setResetFor(u)}>
@@ -208,7 +208,11 @@ function CreateUserDialog({ onClose, onNotify }: { onClose: () => void; onNotify
           </Select>
         </Field>
         {form.role === 'CUSTOMER' && (
-          <Field id="new-customer" label="Thuộc khách" hint="Người này chỉ thấy yêu cầu và báo giá của khách này.">
+          <Field
+            id="new-customer"
+            label="Thuộc khách"
+            hint={customers.length ? 'Người này chỉ thấy yêu cầu và báo giá của khách này.' : 'Chưa có khách nào. Tạo khách ở mục "Khách hàng" trước rồi quay lại đây.'}
+          >
             <Select id="new-customer" value={form.customer_id} onChange={(e) => set('customer_id', e.target.value)}>
               <option value="">Chọn khách…</option>
               {customers.map((c) => (
