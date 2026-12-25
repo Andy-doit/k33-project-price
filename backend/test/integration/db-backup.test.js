@@ -107,3 +107,35 @@ test('chế độ WAL: thay đổi còn ở file -wal vẫn được sao lưu, k
   await prisma.$disconnect();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// F185: mỗi bản sao lưu bằng cỡ cả DB; ổ đĩa đầy thì chính DB không ghi được. Thiếu chỗ thì không sao lưu, báo lý do.
+test('F185: ổ đĩa không đủ chỗ thì không sao lưu, báo lý do, không tạo file', async () => {
+  const { spawnSync } = require('node:child_process');
+  const root = path.resolve(__dirname, '../..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-full-'));
+  const db = path.join(dir, 'k33_pricing.db');
+  fs.writeFileSync(db, 'bản TEST');
+  const out = path.join(dir, 'backups');
+  const old = process.env.K33_BACKUP_RESERVE_MB;
+  process.env.K33_BACKUP_RESERVE_MB = String(1024 ** 3); // chừa 1 PB: ổ nào cũng thiếu
+  try {
+    assert.equal(backupDatabase(db, out), null);
+    await assert.rejects(
+      backupLiveDatabase(async () => { throw new Error('không được gọi tới SQLite'); }, db, out),
+      /Ổ đĩa còn .* GB, cần .* GB/,
+    );
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts/db-snapshot.js'), 'k33_tay', '5'], {
+      env: { ...process.env, K33_DATA_DIR: dir },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Ổ đĩa còn .* GB/);
+    assert.deepEqual(fs.readdirSync(out), [], 'không để lại bản sao dở');
+  } finally {
+    if (old === undefined) delete process.env.K33_BACKUP_RESERVE_MB;
+    else process.env.K33_BACKUP_RESERVE_MB = old;
+  }
+  // Đủ chỗ (mặc định chừa 1 GB) thì sao lưu như cũ
+  assert.ok(backupDatabase(db, out));
+  fs.rmSync(dir, { recursive: true, force: true });
+});

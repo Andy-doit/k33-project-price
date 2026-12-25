@@ -301,6 +301,7 @@ status)
   echo
   df -h / | sed -n '1,2p'
   echo
+  echo "Bản sao lưu: $(ls -1 "$(data_dir)/backups" 2>/dev/null | wc -l) file, $(du -sh "$(data_dir)/backups" 2>/dev/null | cut -f1) (mỗi bản bằng cỡ cả DB)"
   echo "Bản sao lưu gần nhất ($(data_dir)/backups):"
   ls -1t "$(data_dir)/backups" 2>/dev/null | head -5 | sed 's/^/  /'
   echo

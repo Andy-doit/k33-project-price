@@ -99,6 +99,8 @@ Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
 | `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 20 bản |
 | `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
 
+**Dung lượng ổ đĩa.** Mỗi bản sao lưu bằng cỡ cả DB. DB lúc đầu nhỏ; nạp đủ khoảng 25 file mẫu thì DB cỡ 700 MB, và nếu đủ 50 bản như bảng trên thì riêng phần sao lưu tới khoảng 35 GB. Xem dòng "Bản sao lưu: … file, …" trong `k33.sh status`. Khi ổ không còn đủ chỗ cho một bản sao cộng 1 GB chừa cho DB ghi tiếp, hệ thống không sao lưu nữa: `update`, `restart`, `domain` dừng trước khi thay app (bản đang chạy giữ nguyên) và in câu "Ổ đĩa còn … GB, cần … GB"; sao lưu tự động bỏ qua và ghi lý do vào `k33.sh logs backend`. Cách dọn: chép bản cũ ra ngoài VPS (đoạn dưới), rồi xoá bớt các file `k33_truoc_cap_nhat_…`, `k33_tay_…` cũ trong `data/backups/`.
+
 **Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>`. Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại. Lúc chạy lại, bước cập nhật cấu trúc DB cũng chạy, nên khôi phục một bản sao lưu cũ vẫn khớp code hiện tại.
 
 Không chép tay file `data/k33_pricing.db` khi app đang chạy: dữ liệu mới có thể còn ở file `-wal` bên cạnh. Các bản trong `data/backups/` luôn đầy đủ.

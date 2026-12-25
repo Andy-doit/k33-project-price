@@ -18,12 +18,35 @@ export function backupDatabase(dbFile: string, backupDir: string, keep = 10, now
 
   const latest = existing().pop();
   if (latest && fs.readFileSync(path.join(backupDir, latest)).equals(fs.readFileSync(dbFile))) return null;
+  // Thiếu chỗ: bỏ qua ở đây, bước sao lưu bằng SQLite ngay sau khởi động sẽ ghi lý do vào log
+  if (backupSpaceProblem(dbFile, backupDir)) return null;
 
   const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const target = path.join(backupDir, `k33_auto_${stamp}.db`);
   fs.copyFileSync(dbFile, target);
   for (const old of existing().slice(0, -keep)) fs.unlinkSync(path.join(backupDir, old));
   return target;
+}
+
+/**
+ * Ổ đĩa không đủ chỗ cho một bản sao (bằng cỡ DB) mà vẫn chừa phần cho DB ghi tiếp thì không sao lưu:
+ * sao lưu làm đầy ổ thì chính DB không ghi được và app ngừng. Chừa mặc định 1 GB, đổi bằng K33_BACKUP_RESERVE_MB.
+ * Trả câu báo lỗi, hoặc null khi đủ chỗ (hay không đọc được dung lượng ổ).
+ */
+export function backupSpaceProblem(dbFile: string, backupDir: string): string | null {
+  const raw = process.env.K33_BACKUP_RESERVE_MB;
+  const reserve = (raw && /^\d+$/.test(raw) ? Number(raw) : 1024) * 1024 * 1024;
+  let free: number;
+  try {
+    const st = fs.statfsSync(backupDir);
+    free = st.bavail * st.bsize;
+  } catch {
+    return null;
+  }
+  const need = fs.statSync(dbFile).size + reserve;
+  if (free >= need) return null;
+  const gb = (n: number) => (n / 1024 ** 3).toFixed(1);
+  return `Ổ đĩa còn ${gb(free)} GB, cần ${gb(need)} GB để sao lưu an toàn (bản sao bằng cỡ DB, chừa ${gb(reserve)} GB cho DB ghi tiếp). Chép bớt bản cũ trong data/backups ra ngoài hoặc xoá bớt.`;
 }
 
 /** Chế độ WAL: thay đổi mới nằm ở file -wal, file .db chỉ đổi khi SQLite dồn vào */
@@ -56,6 +79,8 @@ export async function backupLiveDatabase(
 
   const latest = existing().pop();
   if (latest && fs.statSync(path.join(backupDir, latest)).mtimeMs >= lastWriteMs(dbFile)) return null;
+  const problem = backupSpaceProblem(dbFile, backupDir);
+  if (problem) throw new Error(problem);
 
   const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const target = path.join(backupDir, `k33_auto_${stamp}.db`);

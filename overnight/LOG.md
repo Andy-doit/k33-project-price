@@ -573,3 +573,12 @@
 - `docker compose up -d --wait` (lệnh CI dùng) thoát 0 khi dịch vụ migrate chạy một lần rồi thoát 0 (Compose v5.6.1 trên máy này).
 - BE npm test sau F181: 251/12/136/131 + golden.
 - Sau F182: BE npm test 251/12/136/132 + golden; FE vitest 62/228; BE tsc 0.
+
+### 21:00–21:35 — diễn tập đúng các bước deploy, thử tải nặng, khởi động lại máy
+- Máy Ubuntu 24.04 sạch (container lồng Docker): clone từ GitHub, `git checkout release/2026-12-26` (6dbf7d5), `sudo bash deploy/docker/k33.sh setup`: đạt trong 214 s (cài Docker, ufw, bản vá tự động, fail2ban, build, trang 200). `k33.sh admin` gõ mật khẩu ẩn qua terminal: đạt.
+- Nạp 25 file mẫu (19 Excel + 6 ảnh, không AI) qua cổng của máy thử bằng đúng API giao diện dùng: 25/25 DONE, lâu nhất 53 s. RAM cao nhất: backend 1.559 MB / giới hạn 2,5 GB, frontend 68 MB, Caddy 17 MB; không bị kill, không khởi động lại.
+- DB thử có 25 bảng đang dùng (700 MB): "Bảng giá đang dùng" 40.549 dòng, 39 MB (gzip), 5–6 s; so giá USA 5/30/150 kg ra 149 phương án < 1,1 s; backend cao nhất 1.128 MB. `k33.sh backup` 9 s, `status` đạt.
+- Ổ C: của máy phát triển chỉ còn 1,6 GB nên máy thử bị tắt giữa chừng. Theo yêu cầu chủ dự án đã chuyển dữ liệu Docker Desktop (docker_data.vhdx 17 GB) sang D:\DockerDesktop\wsl (chép, kiểm, đổi CustomWslDistroDir, bật lại, rồi mới xoá bản trên C:); C: còn 18,8 GB. Cấu hình cũ sao lưu ở settings-store.json.bak-20261225.
+- Giả lập VPS khởi động lại (xoá /run như lúc boot): backend, frontend, Caddy tự lên, trang 200.
+- **F183** (Nhỏ): log k33.sh in giờ VN (VPS chạy UTC). **F184** (Vừa): `update/restart/domain` chạy migrate hai lần → hai bản sao lưu cả DB mỗi lần; sửa còn một lần (restart 24 s, update 18 s khi không đổi image). `k33.sh update` kéo commit mới từ GitHub, build, thay bản, giữ image :prev: đạt.
+- Thấy rủi ro ổ đĩa: 15 bản sao lưu của DB 700 MB = 8,6 GB; giữ tối đa 10 auto + 20 trước cập nhật + 20 tay ≈ 35 GB. Không đổi số bản giữ (chủ dự án quyết). **F185** (Vừa): thiếu chỗ cho một bản sao + 1 GB chừa thì không sao lưu — script migrate/backup dừng kèm câu báo (update dừng trước khi thay app), sao lưu tự động bỏ qua và ghi log; `status` hiện số file và dung lượng thư mục sao lưu; tài liệu mục 6 thêm đoạn dung lượng.

@@ -24,6 +24,28 @@ if (!fs.existsSync(dbFile)) {
 }
 
 fs.mkdirSync(backupDir, { recursive: true });
+
+// Không đủ chỗ cho bản sao (bằng cỡ DB) + phần chừa cho DB ghi tiếp thì dừng, không làm đầy ổ.
+// Cùng quy tắc với sao lưu tự động của backend (src/infrastructure/backup/db-backup.ts).
+const raw = process.env.K33_BACKUP_RESERVE_MB;
+const reserve = (raw && /^\d+$/.test(raw) ? Number(raw) : 1024) * 1024 * 1024;
+let free = Infinity;
+try {
+  const st = fs.statfsSync(backupDir);
+  free = st.bavail * st.bsize;
+} catch {
+  /* không đọc được dung lượng ổ: vẫn sao lưu như trước */
+}
+const need = fs.statSync(dbFile).size + reserve;
+if (free < need) {
+  const gb = (n) => (n / 1024 ** 3).toFixed(1);
+  console.error(
+    `Ổ đĩa còn ${gb(free)} GB, cần ${gb(need)} GB để sao lưu an toàn (bản sao bằng cỡ DB, chừa ${gb(reserve)} GB cho DB ghi tiếp). ` +
+      'Chép bớt bản cũ trong data/backups ra ngoài hoặc xoá bớt rồi chạy lại.',
+  );
+  process.exit(1);
+}
+
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 const target = path.join(backupDir, `${prefix}_${stamp}.db`);
 
