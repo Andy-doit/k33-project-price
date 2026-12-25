@@ -446,3 +446,18 @@
 ## 13:25– — làm trước việc ca tối: thử đóng gói như deploy (Windows)
 - Build FE như CI (`npm run build`, .next mặc định); đóng gói đúng danh sách tệp của deploy.yml → 4,0 MB, không có .env/DB/khoá; giải nén vào thư mục trống.
 - WSL không có node/pm2/sqlite3, Docker Desktop đang tắt → chưa chạy được remote-deploy.sh (symlink, pm2, rollback); không tự cài/bật, hỏi chủ dự án lúc 18h.
+- Gói chạy từ thư mục trống: `npm ci` + `prisma generate` + `npm ci --omit=dev` OK; `prisma db push` trên DB trống: 23 bảng, 67 index, đủ 9 index của prisma/sql. `create-user.js` tạo admin/ops/sale (mật khẩu ngẫu nhiên, không in). Backend :3001 + FE :3000 từ gói: readiness 200, đăng nhập quản trị OK, nạp CSV TEST → mã BAT- đúng giờ VN.
+- **F167 (BLOCKER, 3cdf378)**: script deploy/rollback kiểm `/api/v1/health` → 404 (chỉ có /health/readiness, /health/liveness) → mọi lần deploy sẽ tự quay về. Sửa sang readiness + test đối chiếu URL trong deploy/*.sh với route thật (đỏ trước).
+- Sao lưu nóng (node:sqlite backup) → tắt backend → thay DB → bật lại: readiness 200, đăng nhập 200, dữ liệu còn đủ. Từ e5ba3bb không đổi schema → quay về bản trước an toàn.
+- server-setup.sh có cài sqlite3 (dùng cho sao lưu trong remote-deploy.sh); rclone cài tay theo docs/CICD.md khi bật sao lưu ngoài.
+
+## 13:31–13:45 — chạy lại 25 file trên code cuối (không AI, DB sạch data/n1226)
+- 18 Excel DONE; 25 phiếu / 25 bảng / 40.549 giá; lệch giá 0, thiếu ô 0, không mồ côi.
+- So với vòng it34 (có AI): chỉ khác F22 (giá y hệt 1.617, câu hỏi 104 → 99: 5 câu do AI thêm) và F03 (ảnh, không AI → AI_UNAVAILABLE, 0 giá giả). Đúng mong đợi; vòng có AI chạy ở ca tối.
+- Idempotency F09: cùng job id, nạp lại báo trùng, đại lý khác cũng báo trùng; DB không đổi.
+- FE tsc 0; vitest 61 file / 224 test đạt (code cuối).
+- BE tsc 0; `npm test` đầy đủ trên code cuối: 245/12/134/130 + golden đạt, 0 lỗi (F131 lần này đạt).
+
+## 13:47 — tạm dừng theo yêu cầu chủ dự án
+- Đang dở F3 (tắt máy chủ giữa lúc đọc file): script thử đăng nhập bị 403 (sai origin), chưa nạp file nào → chưa có kết quả; DB thử data/n26kill bỏ đi được. Làm lại khi tiếp tục.
+- Đã tắt hết máy chủ em bật (3014/3015/3016).
