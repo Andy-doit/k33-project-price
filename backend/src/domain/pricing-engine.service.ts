@@ -1004,7 +1004,7 @@ export class DomainPricingEngine {
           // Vẫn ra giá để nội bộ tham khảo; cửa xuất báo giá chặn gửi khách theo dòng UNKNOWN bên dưới
           assumptions.push({
             code: 'REMOTE_AREA_UNCHECKED',
-            messageVi: `Chưa kiểm được vùng xa cho "${zipInput}" vì đại lý chưa gửi danh sách ZIP/Postcode vùng xa. Giá có thể tăng; chưa gửi khách được.`,
+            messageVi: `Chưa kiểm được vùng xa cho "${zipInput}" vì chưa có danh sách ZIP/Postcode vùng xa đã duyệt của đại lý (chưa gửi, hoặc đang giữ chờ duyệt). Giá có thể tăng; chưa gửi khách được.`,
             priceImpact: 'RAISES',
           });
           breakdown.push({

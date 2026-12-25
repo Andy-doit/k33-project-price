@@ -981,7 +981,7 @@ test('phụ phí đang giữ và số tiền đọc sót phải hiện thành c�
   assert.equal(result.quote_status, 'QUOTABLE_WITH_ASSUMPTIONS');
 });
 
-test('F177: danh sách ZIP vùng xa đang giữ nêu một dòng mỗi danh sách, đúng nước, không đếm từng mã', async () => {
+test('F177/F178: danh sách ZIP vùng xa đang giữ nêu một dòng mỗi danh sách, đúng nước, không đếm từng mã', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const zip = (sheet, region, code) => addRule(id, { ruleStatus: 'HOLD', ruleCategory: 'REMOTE_ZIPCODE', sourceSheetName: sheet,
     targetRegion: region, zipcodePattern: code, zoneType: 'REMOTE_NEEDS_FEE', surchargeAmount: 0, commodityCode: null, commodityNameVi: null });
@@ -992,6 +992,10 @@ test('F177: danh sách ZIP vùng xa đang giữ nêu một dòng mỗi danh sác
   assert.equal(held.length, 1, JSON.stringify(held));
   assert.match(held[0], /Danh sách vùng xa "VSVX US" \(3 mã\)/);
   assert.ok(!held.some((m) => /ZONE CA|phụ phí\/quy tắc/.test(m)), 'danh sách của nước khác không được nêu, mã ZIP không đếm là phụ phí');
+  // F178: có ZIP mà danh sách vùng xa chỉ đang giữ: không nói là đại lý chưa gửi danh sách
+  const withZip = await simulate(id, { batchId: id, destinationZip: '10009' });
+  const unchecked = withZip.assumptions.find((a) => a.code === 'REMOTE_AREA_UNCHECKED');
+  assert.match(unchecked?.message_vi ?? '', /đang giữ chờ duyệt/, JSON.stringify(withZip.assumptions.map((a) => a.code)));
 });
 
 test('chưa rõ hệ số DIM: kiện cồng kềnh bị khóa, kiện đặc vẫn báo, chọn hệ số xong thì mở', async () => {
