@@ -46,6 +46,7 @@ const GUIDE: Record<string, { title: string; todo: string }> = {
   TEXT_RATE_NUMBER: { title: 'Giá viết bằng chữ "/kg"', todo: 'Chỉ để biết. Hệ thống đã đọc thành giá theo kg.' },
   UNREAD_OBJECTS: { title: 'Ảnh hoặc khung chữ hệ thống không đọc', todo: 'Tải file gốc, mở sheet này xem có phụ phí hay mã vùng cần nhớ không.' },
   UNCALCULATED_FORMULA: { title: 'Ô công thức chưa có kết quả', todo: 'Mở file bằng Excel, lưu lại rồi nạp lại để hệ thống đọc được số trong các ô này.' },
+  CSV_ROWS_SKIPPED: { title: 'Ô trong file CSV không đọc thành giá', todo: 'Tải file gốc xem các dòng được nêu. Nếu là giá thật (vd. "Liên hệ"), hỏi hãng, sửa file rồi nạp lại; nếu không phải giá thì bấm "Đúng rồi".' },
   MERGED_EMPTY: { title: 'Ô gộp để trống', todo: 'Chỉ để biết. Hệ thống không tự điền giá.' },
 };
 

@@ -2005,6 +2005,32 @@ test('N8: mã phiếu nhận RCP- và mã bảng BAT- ghi giờ Việt Nam (cùn
   assert.ok(bat >= vn(t0).slice(0, 12) && bat <= vn(t1).slice(0, 12), `BAT ${bat} phải theo giờ VN`);
 });
 
+test('D19 CSV: dòng/ô có chữ hoặc số không thành giá thì báo "phải xử lý trước khi chốt duyệt", không bỏ âm thầm', async () => {
+  const gateway = { isConfigured: () => false, trackRun: async (_m, work) => ({ result: await work(), usage: { calls: 0 } }) };
+  const dispatcher = new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway);
+  const parse = (csv) => dispatcher.parseFileWithMetadata(Buffer.from(csv), 'test-d19.csv', 'text/csv', 'TEST D19', 'TEST_D19');
+  const skippedOf = (out) => out.validatorFindings.filter((f) => f.code === 'CSV_ROWS_SKIPPED');
+  // Bảng cột (dữ liệu TEST): "Liên hệ", số âm bị bỏ; dòng trống và "-" không tính
+  const flat = await parse('weight;rate;service\n1;150000;Tuyến TEST\n2;Liên hệ;Tuyến TEST\n3;-5;Tuyến TEST\n\n4;-;Tuyến TEST\n5;190000;Tuyến TEST\n');
+  assert.equal(flat.items.length, 2, 'giá đọc được vẫn giữ');
+  const f = skippedOf(flat);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].severity, 'BLOCKER');
+  assert.match(f[0].titleVi, /2 /);
+  assert.match(f[0].detailVi, /dòng 3/);
+  assert.match(f[0].detailVi, /Liên hệ/);
+  assert.match(f[0].detailVi, /dòng 4/);
+  assert.doesNotMatch(f[0].detailVi, /dòng 6\b/);
+  // Bảng ma trận: ô chữ ở dòng cân hợp lệ bị bỏ thì cũng báo
+  const matrix = await parse('kg,ZONE 1,ZONE 2\n0.5,120000,Call\n1,130000,140000\n');
+  assert.equal(matrix.items.length, 3);
+  const m = skippedOf(matrix);
+  assert.equal(m.length, 1);
+  assert.match(m[0].detailVi, /Call/);
+  // File sạch: không có cảnh báo này
+  assert.equal(skippedOf(await parse('weight;rate\n1;150000\n2;160000\n')).length, 0);
+});
+
 test('F148 CSV: hai dịch vụ cùng vùng ở bảng phẳng và các cột của tên đại lý dài không bị gộp chung một mã dịch vụ', () => {
   const parse = (csv, partner) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), partner, partner);
   // Bảng phẳng: cột dịch vụ khác nhau, cùng vùng, cùng mốc cân (dữ liệu TEST)

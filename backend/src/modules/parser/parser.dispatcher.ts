@@ -19,7 +19,7 @@ import {
   WorkbookParseResult,
 } from './strategies/excel-parser.strategy';
 import { moneyLineRules } from './review-candidates';
-import { CsvParserStrategy } from './strategies/csv-parser.strategy';
+import { CsvParserStrategy, type SkippedCsvCell } from './strategies/csv-parser.strategy';
 import { AiVisionParserStrategy } from './strategies/ai-vision.strategy';
 import { RateTableValidator, ValidatorFinding } from './validators/rate-table.validator';
 
@@ -109,6 +109,22 @@ function unreadObjectFindings(found: ReturnType<typeof findUnreadObjects>): Vali
       pictures.length ? `Ảnh chèn (có thể chứa bảng phụ phí, mã vùng) ở sheet: ${names(pictures)}.` : '',
       notes.length ? `Khung chữ ở sheet: ${names(notes)}. Ví dụ: "${notes[0].texts[0].slice(0, 200)}"` : '',
     ].filter(Boolean).join(' '),
+  }];
+}
+
+/** CSV: ô có chữ/số mà không đọc thành giá bị bỏ, phải xác nhận trước khi chốt duyệt. Một cảnh báo cho cả file. */
+function csvSkippedFindings(skipped: SkippedCsvCell[]): ValidatorFinding[] {
+  if (!skipped.length) return [];
+  const examples = skipped.slice(0, 8).map((cell) => `dòng ${cell.line} ("${cell.raw.slice(0, 40)}")`).join(', ');
+  return [{
+    code: 'CSV_ROWS_SKIPPED',
+    severity: 'BLOCKER',
+    sheetName: 'CSV',
+    cellAddress: `R${skipped[0].line}`,
+    titleVi: `${skipped.length} ô trong file CSV không đọc thành giá`,
+    detailVi:
+      `Hệ thống chưa nhận các ô sau vì không phải số giá hợp lệ: ${examples}${skipped.length > 8 ? ` và ${skipped.length - 8} ô khác` : ''}. ` +
+      'Nếu đó là giá thật (ví dụ "Liên hệ" cần hỏi hãng), sửa file rồi nạp lại; nếu không phải giá thì xác nhận đã kiểm.',
   }];
 }
 
@@ -604,7 +620,7 @@ export class ParserDispatcher {
 
     // 2. CSV files
     if (ext === 'csv' || mimeType === 'text/csv' || mimeType === 'application/csv') {
-      const csvItems = this.csvStrategy.parseBuffer(buffer, partnerName, partnerId);
+      const { items: csvItems, skipped } = this.csvStrategy.parseWithSkipped(buffer, partnerName, partnerId);
       const items: StandardParsedItem[] = csvItems.map((item) => ({
         partnerId: item.partnerId,
         partnerName: item.partnerName,
@@ -628,7 +644,7 @@ export class ParserDispatcher {
       }));
       return {
         items,
-        validatorFindings: this.gapFindings(items),
+        validatorFindings: [...csvSkippedFindings(skipped), ...this.gapFindings(items)],
         surcharges: [],
         countryZones: [],
         sheetCatalog: [],

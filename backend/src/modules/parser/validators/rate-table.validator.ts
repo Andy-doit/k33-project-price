@@ -8,6 +8,7 @@ import { vnToday } from '@domain/vn-date';
 export type ValidatorCode =
   | 'UNREAD_OBJECTS'
   | 'UNCALCULATED_FORMULA'
+  | 'CSV_ROWS_SKIPPED'
   | 'PRICE_DROP'
   | 'TIER_CLIFF'
   | 'TEXT_RATE_NUMBER'

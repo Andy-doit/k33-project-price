@@ -110,14 +110,29 @@ export interface ExtractedCsvItem {
   footnote: string;
 }
 
+/** Ô có chữ/số mà không đọc thành giá: phải báo ra, không bỏ âm thầm */
+export interface SkippedCsvCell {
+  line: number;
+  raw: string;
+}
+
+/** Ô trống hoặc chỉ là dấu gạch/"x" (không có dịch vụ) thì không tính là ô bị bỏ */
+const isBlankCell = (raw: string | undefined): boolean => /^[\s\-–—x/]*$/i.test(raw ?? '') || /^n\/?a$/i.test((raw ?? '').trim());
+
 export class CsvParserStrategy {
   /**
    * Parse CSV rate tables (supports both flat row format and 2D weight-matrix format).
    */
   public parseBuffer(buffer: Buffer, partnerName: string, partnerId: string): ExtractedCsvItem[] {
+    return this.parseWithSkipped(buffer, partnerName, partnerId).items;
+  }
+
+  /** Như parseBuffer, kèm các ô có nội dung mà không đọc thành giá */
+  public parseWithSkipped(buffer: Buffer, partnerName: string, partnerId: string): { items: ExtractedCsvItem[]; skipped: SkippedCsvCell[] } {
+    const skipped: SkippedCsvCell[] = [];
     const { records } = readCsvRecords(buffer.toString('utf8'));
     if (records.length < 2) {
-      return [];
+      return { items: [], skipped };
     }
 
     const rows = records.map((rec) => rec.cells);
@@ -150,7 +165,15 @@ export class CsvParserStrategy {
         const money = parseCsvMoney(cols[rateColIdx], headerCurrency(headers[rateColIdx]));
         const rate = money.value;
 
-        if (isNaN(weight) || isNaN(rate) || weight <= 0 || rate <= 0) continue;
+        if (isNaN(weight) || isNaN(rate) || weight <= 0 || rate <= 0) {
+          // Ô giá có nội dung mà dòng không thành giá (giá là chữ/âm, hay cân không đọc được) thì báo; ô giá trống hay "-" thì thôi
+          const rawRate = cols[rateColIdx];
+          if (!isBlankCell(rawRate)) {
+            const badRate = isNaN(rate) || rate <= 0;
+            skipped.push({ line: lineOf[r], raw: (badRate ? rawRate : cols[weightColIdx] ?? '').trim() });
+          }
+          continue;
+        }
 
         const serviceTitle =
           serviceColIdx >= 0 && cols[serviceColIdx]
@@ -189,7 +212,7 @@ export class CsvParserStrategy {
         });
       }
 
-      return results;
+      return { items: results, skipped };
     }
 
     // Fallback: 2D Matrix CSV (first numeric-weight column + rate columns)
@@ -197,14 +220,22 @@ export class CsvParserStrategy {
     for (let r = 1; r < rows.length; r++) {
       const cols = rows[r];
       const weight = parseCsvNumber(cols[fallbackWeightIdx]);
-      if (isNaN(weight) || weight <= 0 || weight > 200) continue;
+      if (isNaN(weight) || weight <= 0 || weight > 200) {
+        // Dòng có giá mà cân không đọc được (hay quá 200 kg) thì giá đó bị bỏ: báo ra. Dòng ghi chú (không có giá) thì thôi.
+        const priced = cols.find((c, i) => i !== fallbackWeightIdx && parseCsvMoney(c, headerCurrency(headers[i])).value >= 1000);
+        if (priced) skipped.push({ line: lineOf[r], raw: (cols[fallbackWeightIdx] ?? '').trim() || priced.trim() });
+        continue;
+      }
 
       for (let c = 0; c < cols.length; c++) {
         if (c === fallbackWeightIdx) continue;
         const money = parseCsvMoney(cols[c], headerCurrency(headers[c]));
         const rate = money.value;
         // Ngưỡng 1.000 chỉ để bỏ số không phải giá ở bảng tiền đồng; giá ngoại tệ thật chỉ vài chục
-        if (isNaN(rate) || rate < (money.currency === 'VND' ? 1000 : 0.5)) continue;
+        if (isNaN(rate) || rate < (money.currency === 'VND' ? 1000 : 0.5)) {
+          if (!isBlankCell(cols[c])) skipped.push({ line: lineOf[r], raw: cols[c].trim() });
+          continue;
+        }
 
         const headerLabel = headers[c] || `Cột ${c + 1}`;
         const region = this.detectRegion(headerLabel);
@@ -231,7 +262,7 @@ export class CsvParserStrategy {
       }
     }
 
-    return results;
+    return { items: results, skipped };
   }
 
   private detectRegion(text: string): string {
