@@ -1,6 +1,14 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 sáng (chạy đêm 24–25/12, đọc mục này trước rồi làm tiếp)
+## MỚI NHẤT — 25/12/2026 chiều (ca chiều trước deploy 26/12, đọc mục này trước)
+- Nhánh `release/2026-12-26` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` e5ba3bb, đã push (không force). Chưa gộp main, chưa deploy. Nhật ký: LOG.md mục "Ca chiều 25/12"; kịch bản: NGHIEM_THU.md.
+- Đã sửa F163 (N8 mã RCP/BAT giờ VN), F164 (N19 hỏi lại giá lệch ×10), F165 (D19 ô CSV không đọc được → câu chặn duyệt), F166 (D30 tên file dài), **F167 (BLOCKER: script deploy/rollback kiểm sai URL health)**, F168 (nhãn màn Người dùng). Mỗi lỗi có test.
+- Đã kiểm trên code cuối: BE tsc 0, npm test 245/12/134/130 + golden; FE tsc 0, vitest 61/224, build OK. 25 file không AI: 40.549 giá, lệch 0; F22+F03 có AI thật: = vòng it34, F03 đối chiếu tay đủ. Đóng gói như deploy.yml chạy từ thư mục trống, sao lưu/khôi phục, tắt máy chủ giữa lúc đọc rồi đọc tiếp: đạt.
+- NGHIEM_THU đã đi trên bản build production: A2–A5, B11, C1–C3, C5–C7, D1–D3, E3–E5, F1–F3, F5 đạt. Chưa đi: B1–B10, B12–B14 (phần lớn có test sẵn), C4, C8–C9, E1 từng màn còn lại, F4 (không đổi schema nên quay về an toàn).
+- Chưa thử: `deploy/remote-deploy.sh` trên Linux (symlink, pm2, flock, tự quay về) — WSL thiếu node/pm2, Docker tắt; chờ chủ dự án cho phép SSH VPS hoặc cài công cụ.
+- Chờ chủ dự án: N20/D29 (giá VND nhỏ trong CSV), D16 (xoá tài liệu hướng dẫn → lưu trữ?), tên miền, quyền SSH/Docker/WSL.
+
+## Trước đó — 25/12/2026 sáng (chạy đêm 24–25/12)
 - Nhánh `overnight/2026-12-25` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` d48927e, đã push (không force). Chưa merge vào main. Báo cáo: `overnight/REPORT_0700.md`.
 - Đã sửa F108–F162 (mỗi lỗi một commit, có test). Kiểm thêm R11–R111 (đạt). Hoãn D16–D31 (D28 đã sửa thành F151); cần chủ dự án quyết N1–N20 (NOTES_FOR_OWNER.md).
 - Vòng cuối 34 chạy trên code sau F161: 18 Excel + F22 (AI#1) + F03 (AI#2, ảnh) + 6 ảnh không AI, 25 phiếu, 40.583 giá, khớp vòng 32 từng dòng; idempotency đạt.
