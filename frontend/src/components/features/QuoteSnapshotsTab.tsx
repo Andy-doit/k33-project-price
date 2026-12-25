@@ -17,6 +17,12 @@ import type { QuoteSnapshotItem } from '@/types/pricing';
 import { estimateNote, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
 import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 
+/** Nút "Xem & In PDF" của một phiếu trong danh sách; phiếu bị lọc mất thì về ô tìm kiếm. */
+function findSnapshotButton(code: string): HTMLElement | null {
+  const row = Array.from(document.querySelectorAll<HTMLElement>('button[data-snapshot-code]')).find((b) => b.dataset.snapshotCode === code);
+  return row ?? document.querySelector<HTMLElement>('input[data-snapshot-search]');
+}
+
 interface QuoteSnapshotsTabProps {
   initialSnapshotCode?: string;
   onConsumedInitialCode?: () => void;
@@ -98,6 +104,7 @@ export function QuoteSnapshotsTab({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Tìm phiếu báo giá"
+              data-snapshot-search
               placeholder="Tìm mã QT-..., tên khách, tuyến..."
               className="pl-8 w-64"
             />
@@ -193,6 +200,7 @@ export function QuoteSnapshotsTab({
                     <Table.Cell className="text-right whitespace-nowrap">
                       <Button variant="secondary" size="1"
                         type="button"
+                        data-snapshot-code={s.snapshot_code}
                         onClick={() => setActiveSnap(s)}
                       >
                         <Eye className="w-3.5 h-3.5" /> Xem &amp; In PDF
@@ -208,7 +216,12 @@ export function QuoteSnapshotsTab({
 
       {/* Printable Snapshot Modal */}
       {activeSnap && (
-        <Modal onClose={() => setActiveSnap(null)} className="print-sheet max-w-2xl space-y-5 overflow-x-hidden">
+        <Modal
+          onClose={() => setActiveSnap(null)}
+          // Phiếu vừa tạo tự mở ở đây (nút "Tạo phiếu" ở màn So sánh đã mất): đóng thì về dòng của phiếu đó
+          returnFocus={() => findSnapshotButton(activeSnap.snapshot_code)}
+          className="print-sheet max-w-2xl space-y-5 overflow-x-hidden"
+        >
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <QuoteLetterhead doc={doc} />

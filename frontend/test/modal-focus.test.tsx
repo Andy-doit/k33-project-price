@@ -41,6 +41,40 @@ describe('hộp thoại', () => {
   });
 });
 
+/** Hộp tự mở khi vào trang (vd. phiếu vừa tạo mở sẵn ở Lịch sử báo giá): không có nút nào mở nó. */
+function AutoOpened({ withFallback }: { withFallback: boolean }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <Theme>
+      <button type="button" data-row="QT-TEST">Xem phiếu QT-TEST</button>
+      {open && (
+        <Modal
+          onClose={() => setOpen(false)}
+          returnFocus={withFallback ? () => document.querySelector<HTMLElement>('button[data-row="QT-TEST"]') : undefined}
+        >
+          <ModalTitle>Phiếu TEST</ModalTitle>
+          <button type="button" onClick={() => setOpen(false)}>Đóng phiếu</button>
+        </Modal>
+      )}
+    </Theme>
+  );
+}
+
+describe('hộp thoại tự mở (FOCUS-4: nút mở đã không còn)', () => {
+  it('đóng xong thì tiêu điểm về chỗ dự phòng, không rơi về body', async () => {
+    render(<AutoOpened withFallback />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đóng phiếu' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xem phiếu QT-TEST' })));
+  });
+
+  it('không khai chỗ dự phòng thì như cũ (không tự chọn phần tử nào)', async () => {
+    render(<AutoOpened withFallback={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đóng phiếu' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 // Đặt id riêng cho tiêu đề làm hộp thoại mất tên (Radix nối aria-labelledby bằng id tự sinh): không cho phép
 // @ts-expect-error ModalTitle không nhận id
 export const titleWithId = <ModalTitle id="x">x</ModalTitle>;

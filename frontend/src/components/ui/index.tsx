@@ -209,18 +209,30 @@ interface ModalProps {
   className?: string;
   /** drawer: ngăn trượt sát cạnh phải. */
   side?: 'center' | 'drawer';
+  /**
+   * Chỗ đưa tiêu điểm về khi đóng mà nút mở hộp không còn (hộp tự mở sau khi đổi màn):
+   * vd. dòng của phiếu vừa xem. Không khai thì như cũ.
+   */
+  returnFocus?: () => HTMLElement | null;
   children: React.ReactNode;
 }
 
 /** Hộp thoại: giữ tiêu điểm bên trong, đóng bằng Esc hoặc bấm ra ngoài. Tiêu đề phải bọc trong ModalTitle. */
-export function Modal({ onClose, dismissable = true, closeOnOutside = true, className = '', side = 'center', children }: ModalProps) {
+export function Modal({ onClose, dismissable = true, closeOnOutside = true, className = '', side = 'center', returnFocus, children }: ModalProps) {
   // Hộp bị gỡ khỏi trang khi đóng nên Radix không trả tiêu điểm được: tự trả về nút đã mở hộp
   const [opener] = React.useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  const fallback = React.useRef(returnFocus);
+  React.useEffect(() => {
+    fallback.current = returnFocus;
+  });
   React.useEffect(
     () => () => {
       setTimeout(() => {
         const lost = !document.activeElement || document.activeElement === document.body;
-        if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+        if (!lost) return;
+        // Nút mở còn trên trang thì về đó; hộp tự mở (lúc mở tiêu điểm ở body) thì về chỗ dự phòng
+        if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) opener.focus();
+        else fallback.current?.()?.focus();
       }, 0);
     },
     [opener],
