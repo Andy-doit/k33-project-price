@@ -179,7 +179,7 @@ function readTabFromUrl(allowed: readonly NavKey[]): NavKey {
 }
 
 export default function Home() {
-  const { data: me, isLoading, isError, refetch } = useMe();
+  const { data: me, isLoading, isError, failureCount, refetch } = useMe();
   const logout = useLogout();
   // Đã từng vào được rồi mới mất phiên thì nói rõ là phiên hết, không chỉ hiện màn đăng nhập trống
   const wasSignedIn = useRef(false);
@@ -190,7 +190,12 @@ export default function Home() {
     if (me && logout.isSuccess) logout.reset();
   }, [me, logout]);
 
-  if (isLoading) {
+  // Đã hỏi hỏng một lần thì giữ câu báo trong lúc tự thử lại (lượt thử mới của truy vấn chưa có dữ liệu về lại "đang tải")
+  const unreachable = useRef(false);
+  if (isError || failureCount > 0) unreachable.current = true;
+  if (me !== undefined) unreachable.current = false;
+
+  if (isLoading && !unreachable.current) {
     return (
       <main className="flex min-h-dvh items-center justify-center gap-2 text-sm text-slate-500" role="status">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -198,13 +203,13 @@ export default function Home() {
       </main>
     );
   }
-  if (isError) {
+  if (isError || (isLoading && unreachable.current)) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600" role="alert">
         <AlertTriangle className="h-5 w-5 text-rose-600" aria-hidden="true" />
-        <p>Chưa kết nối được máy chủ. Kiểm tra máy chủ đã chạy chưa rồi thử lại.</p>
+        <p>Chưa kết nối được máy chủ. Có thể máy chủ đang khởi động lại sau khi cập nhật; trang tự thử lại vài giây một lần.</p>
         <Button variant="secondary" type="button" onClick={() => void refetch()}>
-          Thử lại
+          Thử lại ngay
         </Button>
       </main>
     );
