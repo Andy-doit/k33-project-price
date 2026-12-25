@@ -1,3 +1,5 @@
+// Nạp backend/.env trước mọi module khác (xem load-env-file.ts)
+import './load-env-file';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';

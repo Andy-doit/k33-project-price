@@ -275,3 +275,34 @@ test('script deploy/quay về kiểm sức khoẻ bằng đường có thật (k
   assert.ok(used.length >= 2, 'remote-deploy.sh và rollback.sh đều có kiểm sức khoẻ');
   for (const [file, url] of used) assert.ok(routes.has(url), `${file} gọi ${url} không có trong HealthController (${[...routes].join(', ')})`);
 });
+
+test('F169: backend/.env (shared/backend.env trên VPS) có hiệu lực: COOKIE_SECURE, K33_REF_SECRET được nạp trước mọi module; không ghi đè biến có sẵn; không nạp key/công tắc AI', () => {
+  const { loadBackendEnv } = require('../../src/load-env-file');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-envload-'));
+  const file = path.join(dir, '.env');
+  fs.writeFileSync(file, [
+    '# cấu hình thử',
+    'COOKIE_SECURE=off',
+    'K33_REF_SECRET="chuoi-thu"',
+    'CORS_ORIGIN=https://thu.example',
+    'PORT=9999',
+    'OPENAI_API_KEY=sk-thu-khong-dung',
+    'AI_ENABLED=on',
+    'GEMINI_MODEL=thu',
+  ].join('\n'));
+  const env = { PORT: '3001' };
+  const loaded = loadBackendEnv(file, env);
+  assert.equal(env.COOKIE_SECURE, 'off');
+  assert.equal(env.K33_REF_SECRET, 'chuoi-thu', 'bỏ ngoặc kép');
+  assert.equal(env.CORS_ORIGIN, 'https://thu.example');
+  assert.equal(env.PORT, '3001', 'biến pm2 đặt sẵn không bị file ghi đè');
+  for (const k of ['OPENAI_API_KEY', 'AI_ENABLED', 'GEMINI_MODEL']) assert.equal(env[k], undefined, `${k} do phần AI tự đọc file`);
+  assert.deepEqual(loaded.sort(), ['COOKIE_SECURE', 'CORS_ORIGIN', 'K33_REF_SECRET']);
+  assert.deepEqual(loadBackendEnv(path.join(dir, 'khong-co.env'), {}), [], 'thiếu file thì bỏ qua, không làm sập máy chủ');
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  // Phải nạp trước app.module: sales-view đọc K33_REF_SECRET ngay lúc nạp module
+  const imports = [...fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8').matchAll(/^import .*?['"](.+?)['"];?$/gm)].map((m) => m[1]);
+  assert.equal(imports[0], './load-env-file', 'main.ts nạp load-env-file đầu tiên');
+});
