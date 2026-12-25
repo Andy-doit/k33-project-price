@@ -52,10 +52,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 }
 
-/** Lỗi do DB đang bận chứ không phải dữ liệu sai: Prisma P2034 (xung đột ghi), P2028 (hết giờ giao dịch), SQLite BUSY/locked. */
+/**
+ * Lỗi do DB đang bận chứ không phải dữ liệu sai: Prisma P2034 (xung đột ghi), P2028 (hết giờ giao dịch),
+ * P1008 (lệnh ghi qua model chờ khoá quá busy_timeout — đo thật: nạp file lớn giữ khoá ghi tới ~21 s), SQLite BUSY/locked.
+ */
 export function isDbBusy(exception: unknown): boolean {
   if (!(exception instanceof Error)) return false;
   const code = (exception as { code?: unknown }).code;
-  if (code === 'P2034' || code === 'P2028') return true;
-  return /SQLITE_BUSY|database is locked|Socket timeout|Timed out fetching a new connection/i.test(exception.message);
+  if (code === 'P2034' || code === 'P2028' || code === 'P1008') return true;
+  return /SQLITE_BUSY|database is locked|Socket timeout|Timed out fetching a new connection|failed to respond to a query within the configured timeout/i.test(exception.message);
 }

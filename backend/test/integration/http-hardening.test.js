@@ -177,6 +177,8 @@ test('chặn thao tác ghi do trang khác gửi kèm cookie (CSRF), không chặ
 test('DB đang bận thì báo 503 thử lại, không báo lỗi hệ thống', () => {
   assert.ok(isDbBusy(Object.assign(new Error('Transaction failed due to a write conflict'), { code: 'P2034' })));
   assert.ok(isDbBusy(new Error('SqliteFailure: database is locked')));
+  // Lệnh ghi qua model (đăng nhập ghi phiên, ghi nhật ký) chờ khoá quá busy_timeout: Prisma trả P1008, không phải "locked"
+  assert.ok(isDbBusy(Object.assign(new Error('Operations timed out after `N/A`. Context: The database failed to respond to a query within the configured timeout'), { code: 'P1008' })));
   assert.equal(isDbBusy(new Error('Unique constraint failed')), false);
   const res = fakeRes();
   new AllExceptionsFilter().catch(new Error('Error code 5: database is locked'), hostOf(res));
