@@ -34,8 +34,9 @@ jobs:
           fi
           url="${UPTIME_URL%/}/api/v1/health/readiness"
           for i in 1 2 3; do
-            # 200: chạy bình thường; 401: đang khoá cả trang bằng SITE_PASSWORD nhưng app vẫn chạy
-            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" 2>/dev/null || true)"
+            # 200: chạy bình thường; 401: đang khoá cả trang bằng SITE_PASSWORD nhưng app vẫn chạy.
+            # -L: sau khi bật tên miền, http://IP và http://tên-miền trả 308 sang https; theo tới trang cuối.
+            code="$(curl -sL --max-redirs 3 -o /dev/null -w '%{http_code}' --max-time 20 "$url" 2>/dev/null || true)"
             case "$code" in
               200|401) echo "Trang trả lời (HTTP $code)."; exit 0 ;;
             esac
