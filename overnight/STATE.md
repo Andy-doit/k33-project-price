@@ -1,6 +1,12 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 21:45 (trước giờ deploy Docker 23:00, đọc mục này trước)
+## MỚI NHẤT — 25/12/2026 23:10 (đã deploy VPS, thêm deploy tự động)
+- 22:44 đã deploy lên VPS thật (AZDIGI 4 vCPU / 4 GB / 35 GB, cài lại sang Ubuntu vì máy giao đang là AlmaLinux 8), chạy http theo IP, chưa có tên miền. Đăng nhập được, trang và API 200 từ ngoài.
+- Deploy tự động (chủ dự án yêu cầu, code chỉ cập nhật buổi đêm): workflow Deploy viết lại cho Docker. Sau khi CI và Docker của commit mới nhất trên main xanh, GitHub SSH vào VPS bằng khoá chỉ chạy được `k33.sh deploy <sha>`; commit chỉ sửa tài liệu thì không build lại; bản mới không lên thì tự quay về bản trước; mất SSH giữa chừng VPS vẫn chạy tới cuối. Bật: trên VPS `k33.sh update` rồi `k33.sh cicd-key`, dán giá trị vào GitHub → Environments → production, đặt DEPLOY_ENABLED=true (docs/TRIEN_KHAI_DOCKER.md mục 5).
+- Số bản sao lưu giữ lại đổi thành 7 tự động / 5 trước cập nhật / 5 tay (tối đa ~12 GB với DB 700 MB).
+- Đã thử trong máy Ubuntu 24.04 (Docker giả, SSH thật): 35/35 trường hợp đạt (khoá chỉ chạy deploy, chặn chèn lệnh, commit cũ bỏ qua, commit tài liệu không build, code đủ bước theo thứ tự, tự quay về khi bản mới không lên, build lỗi không thay app, ngắt SSH vẫn xong, hai lượt cùng lúc thì chờ, update/rollback tay như cũ). BE tsc 0, build, db-backup.test.js 5/5. Chưa chạy thật trên GitHub + VPS (chờ chủ dự án dán secret).
+
+## Trước đó — 25/12/2026 21:45
 - **21:55: đã gộp `release/2026-12-26` vào main** (fast-forward e5ba3bb..0a65971, chủ dự án đồng ý). Trước khi gộp chạy lại đủ bước CI trên code cuối: BE tsc 0, test 252/12/136/132 + golden; FE typecheck 0, vitest 62/228, build đạt. Trên GitHub: CI, Docker (build + chạy thử) xanh; Deploy (pm2) tự bỏ qua vì chưa bật DEPLOY_ENABLED — **không bật** khi deploy bằng Docker.
 - Trên VPS: clone vào /opt/k33 (nhánh main) → `sudo bash deploy/docker/k33.sh setup` → `sudo bash deploy/docker/k33.sh admin <tên>` → mở `http://<IP>`.
 - Thêm sau 21:00: F183 (log k33.sh theo giờ VN), F184 (update/restart chỉ chạy migrate một lần → một bản sao lưu mỗi lần), F185 (ổ đĩa không đủ chỗ thì không sao lưu; migrate/update dừng trước khi thay app, kèm câu báo; `status` hiện số file và dung lượng sao lưu).
