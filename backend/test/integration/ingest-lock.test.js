@@ -135,3 +135,25 @@ test('đứt giữa lúc ghi phụ phí: bảng ở "Nạp dở"; nạp lại c�
   assert.equal(saved, N, 'ghi lại đủ, phần dở lần trước đã được xoá');
   assert.equal(await prisma.candidateBatch.count({ where: { receiptId: batch.receiptId } }), 1);
 });
+
+test('đang lưu file vừa nạp (bảng hiện "nạp dở"): bấm đọc lại bị từ chối, không ghi chồng nhân đôi phụ phí', async () => {
+  const N = 12000;
+  const intake = intakeWith(() => Array.from({ length: N }, (_, i) => zipRule(i)));
+  const saving = intake.processUpload(CSV(3), 'TEST-zip-dang-luu.csv', 'text/csv', 'NCC TEST ZIP DANG LUU');
+  let batch = null;
+  const t0 = Date.now();
+  while (!batch && Date.now() - t0 < 20000) {
+    batch = await prisma.candidateBatch.findFirst({ where: { receipt: { sourceFilename: 'TEST-zip-dang-luu.csv' } } });
+    if (!batch) await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.ok(batch, 'bảng đã có trong lúc còn đang lưu phụ phí');
+  assert.equal(batch.batchStatus, 'INGESTING');
+  await assert.rejects(() => intake.reparseBatch(batch.id), /đang được lưu sau khi nạp file/);
+  const res = await saving;
+  assert.equal(res.batchStatus, 'PENDING_REVIEW');
+  assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } }), N, 'không nhân đôi');
+  // Lưu xong thì đọc lại được như thường
+  const again = await intake.reparseBatch(batch.id);
+  assert.equal(again.batchStatus, 'PENDING_REVIEW');
+  assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } }), N);
+});

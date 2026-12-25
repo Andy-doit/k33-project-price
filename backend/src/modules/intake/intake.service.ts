@@ -544,34 +544,40 @@ export class IntakeService {
 
       // Dựng dòng phụ phí trước khi tạo bảng: lỗi ở bước này không để lại bảng nạp dở
       const surchargeRows = this.buildSurchargeRows(parseOutput.surcharges, receiptId, detectedPid, filename);
-      await this.prisma.$transaction(async (tx) => {
-        const latest = await tx.candidateBatch.findFirst({
-          where: { receipt: { partnerId: detectedPid } },
-          orderBy: { versionNumber: 'desc' },
-        });
-        const versionNumber = (latest?.versionNumber || 0) + 1;
-        await tx.candidateBatch.create({
-          data: {
-            id: batchId,
-            receiptId,
-            batchCode: `BAT-${detectedPid}-V${versionNumber}-${vnStamp(now).slice(0, 12)}`,
-            versionNumber,
-            parserVersion: encodeParserMeta(parserMeta),
-            batchStatus: 'INGESTING',
-            // Danh sách bảng sắp theo giờ tạo (mới trước); giờ đọc xong file
-            createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-            effectiveFrom: parseOutput.effectiveFromHint ?? null,
-            totalRowsExtracted: totalRows,
-            validRowsCount: validRows,
-            warningRowsCount: warningRows,
-          },
-        });
-        await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid);
-      }, WRITE_TX);
+      // Từ lúc có bảng tới khi ghi xong, bảng hiện "nạp dở" (INGESTING) kèm nút đọc lại: đọc lại lúc này sẽ ghi chồng
+      this.ingesting.add(batchId);
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const latest = await tx.candidateBatch.findFirst({
+            where: { receipt: { partnerId: detectedPid } },
+            orderBy: { versionNumber: 'desc' },
+          });
+          const versionNumber = (latest?.versionNumber || 0) + 1;
+          await tx.candidateBatch.create({
+            data: {
+              id: batchId,
+              receiptId,
+              batchCode: `BAT-${detectedPid}-V${versionNumber}-${vnStamp(now).slice(0, 12)}`,
+              versionNumber,
+              parserVersion: encodeParserMeta(parserMeta),
+              batchStatus: 'INGESTING',
+              // Danh sách bảng sắp theo giờ tạo (mới trước); giờ đọc xong file
+              createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+              effectiveFrom: parseOutput.effectiveFromHint ?? null,
+              totalRowsExtracted: totalRows,
+              validRowsCount: validRows,
+              warningRowsCount: warningRows,
+            },
+          });
+          await this.writeParsed(tx, parseOutput, built.candidateRows, receiptId, detectedPid);
+        }, WRITE_TX);
 
-      await this.writeSurcharges(receiptId, surchargeRows);
-      await this.writeSheetRows(fileBuffer, filename, receiptId);
-      batch = await this.finishIngest(batchId, finalStatus, skillApply);
+        await this.writeSurcharges(receiptId, surchargeRows);
+        await this.writeSheetRows(fileBuffer, filename, receiptId);
+        batch = await this.finishIngest(batchId, finalStatus, skillApply);
+      } finally {
+        this.ingesting.delete(batchId);
+      }
     }
 
     const message = this.buildUploadMessage({
@@ -905,8 +911,13 @@ export class IntakeService {
 
   /** Bảng đang đọc lại: lần thứ hai cùng lúc sẽ ghi nhớ trên dữ liệu đã bị xoá và làm mất câu trả lời / chỗ sửa tay */
   private readonly reparsing = new Set<string>();
+  /** Bảng của file vừa nạp, đang ghi (phụ phí, dòng sheet, câu hỏi): đọc lại cùng lúc sẽ ghi chồng, nhân đôi dòng */
+  private readonly ingesting = new Set<string>();
 
   public async reparseBatch(batchId: string, isDuplicate = false, model?: string) {
+    if (this.ingesting.has(batchId)) {
+      throw new ConflictException('Bảng này đang được lưu sau khi nạp file. Đợi lưu xong (khoảng một phút với file lớn) rồi tải lại trang.');
+    }
     if (this.reparsing.has(batchId)) {
       throw new ConflictException('Bảng này đang được đọc lại. Đợi lần đọc đang chạy xong rồi tải lại trang.');
     }
