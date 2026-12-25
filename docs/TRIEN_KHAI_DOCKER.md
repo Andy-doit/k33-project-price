@@ -158,7 +158,7 @@ Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
 Nên làm thêm trong tuần đầu:
 
 1. **Đăng nhập SSH bằng key, tắt đăng nhập bằng mật khẩu.** Trên máy mình: `ssh-copy-id root@<IP>`, thử `ssh root@<IP>` vào được không hỏi mật khẩu. Sau đó trên VPS tạo `/etc/ssh/sshd_config.d/00-k33.conf` gồm `PasswordAuthentication no` và `KbdInteractiveAuthentication no`, chạy `sshd -t && systemctl reload ssh`. Giữ cửa sổ SSH cũ cho tới khi mở được cửa sổ mới.
-2. **Có tên miền thì chuyển HTTPS** (mục 4). Khi còn chạy http, mật khẩu đi qua mạng không mã hoá.
+2. **Có tên miền thì chuyển HTTPS** (mục 4). Khi còn chạy http, mật khẩu đi qua mạng không mã hoá. Trong lúc chờ, có thể khoá thêm cả trang bằng một mật khẩu chung: đặt `SITE_PASSWORD=<mật khẩu>` trong `.env`, chạy `k33.sh restart`. Trình duyệt hỏi tên và mật khẩu (tên gõ gì cũng được), rồi mới tới màn đăng nhập. Link báo giá gửi khách (`/q/…`) vẫn mở được không cần mật khẩu chung. Bỏ khoá: để trống rồi `restart`.
 3. **Sao lưu ra ngoài VPS** (mục 6).
 
 ## 10. Ghi chú kỹ thuật
