@@ -90,6 +90,14 @@ test('chỉ nhận đuôi file mà bộ đọc hỗ trợ', () => {
   for (const bad of ['a.exe', 'a.html', 'a', 'a.xlsx.js', '.xlsx.svg']) assert.throws(() => assertUploadAllowed(bad), BadRequestException, bad);
 });
 
+test('D30: tên file quá 255 ký tự (chỉ gặp khi gọi thẳng API) bị từ chối, báo rõ; 255 ký tự kể cả dấu và emoji vẫn nhận', () => {
+  const name = (n) => `${'ả'.repeat(n - 5)}.xlsx`;
+  assert.doesNotThrow(() => assertUploadAllowed(name(255)));
+  assert.doesNotThrow(() => assertUploadAllowed(`${'😀'.repeat(250)}.xlsx`), 'emoji đếm là một ký tự');
+  assert.throws(() => assertUploadAllowed(name(256)), (err) => err instanceof BadRequestException && /255 ký tự/.test(err.message));
+  assert.throws(() => assertUploadAllowed(name(2004)), BadRequestException);
+});
+
 test('file rỗng 0 byte báo "rỗng", không bảo "chọn file"', () => {
   const { IntakeController } = require('../../src/modules/intake/intake.controller');
   const ctrl = Object.create(IntakeController.prototype);

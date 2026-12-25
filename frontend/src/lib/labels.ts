@@ -182,3 +182,11 @@ export function formatConfidence(confidence?: string | null): string {
       return confidence ?? '';
   }
 }
+
+/** Tên file dài (gọi API, tên liền không khoảng trắng) thì giữ đầu và đuôi, bỏ phần giữa, để menu không tràn khung */
+export function shortFileName(name: string, max = 60): string {
+  const chars = Array.from(name);
+  if (chars.length <= max) return name;
+  const tail = Math.min(16, Math.floor(max / 3));
+  return `${chars.slice(0, max - tail - 1).join('')}…${chars.slice(-tail).join('')}`;
+}

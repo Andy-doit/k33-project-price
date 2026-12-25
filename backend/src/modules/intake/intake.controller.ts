@@ -26,9 +26,15 @@ export function uploadedName(raw: string): string {
 
 const ALLOWED_UPLOAD_EXT = ['.xlsx', '.xls', '.csv', '.pdf', '.png', '.jpg', '.jpeg'];
 
+/** Hệ điều hành chỉ cho tên file tới 255 ký tự; dài hơn chỉ có thể do gọi thẳng API */
+export const MAX_UPLOAD_NAME = 255;
+
 /** Chỉ nhận các đuôi file mà bộ đọc hỗ trợ; tên file chứa đường dẫn bị loại. */
 export function assertUploadAllowed(filename: string): void {
   const base = filename.split(/[\\/]/).pop() ?? '';
+  if ([...base].length > MAX_UPLOAD_NAME) {
+    throw new BadRequestException(`Tên file quá dài (tối đa ${MAX_UPLOAD_NAME} ký tự). Đổi tên file ngắn hơn rồi nạp lại.`);
+  }
   const ext = base.includes('.') ? base.slice(base.lastIndexOf('.')).toLowerCase() : '';
   if (!ALLOWED_UPLOAD_EXT.includes(ext)) {
     throw new BadRequestException('Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg.');
