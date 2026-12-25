@@ -40,6 +40,7 @@ import { LoginScreen } from '@/components/features/LoginScreen';
 import { NotificationBell } from '@/components/blocks/NotificationBell';
 import { useQuoteRequests, type QuoteRequest } from '@/hooks/useQuoteRequests';
 import { useMe, useLogout, type CurrentUser, type Role } from '@/hooks/useAuth';
+import { useStickyHeaderVar } from '@/hooks/useStickyHeaderVar';
 import type { ToastNotice } from '@/types/pricing';
 
 // Mỗi màn chỉ tải khi được mở: lần đầu vào nhẹ hơn, Sales không phải tải các màn quản trị
@@ -249,6 +250,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [notice, setNotice] = useState<ToastNotice | null>(null);
   const [passwordOpen, setPasswordOpen] = useState<boolean>(false);
+  const headerRef = useStickyHeaderVar();
 
   useEffect(() => {
     setActiveNav(readTabFromUrl(allowedNavs));
@@ -411,7 +413,7 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Workspace Header: trên điện thoại cao ~200 px (các nút xuống dòng) nên cuộn đi theo trang, từ sm mới dính trên cùng */}
-        <header className="bg-white border-b border-slate-200 px-4 py-2.5 sm:sticky sm:top-0 z-20 print:hidden">
+        <header ref={headerRef} className="bg-white border-b border-slate-200 px-4 py-2.5 sm:sticky sm:top-0 z-20 print:hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Button variant="secondary"

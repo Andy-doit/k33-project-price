@@ -314,7 +314,8 @@ function ChatHeader({
     title.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/95 px-2 py-3 backdrop-blur">
+    // Dính ngay dưới thanh đầu trang (biến do useStickyHeaderVar đo), không dính top-0 rồi bị thanh đó che
+    <div className="sticky top-[var(--app-header-h,0px)] z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/95 px-2 py-3 backdrop-blur">
       <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
         <Button variant="icon" type="button" aria-label="Về danh sách" title="Về danh sách" onClick={onBack}>
           <ArrowLeft className="size-4" />
