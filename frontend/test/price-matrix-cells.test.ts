@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellColumn } from '@/components/blocks/PriceMatrix';
+import { cellColumn, money } from '@/components/blocks/PriceMatrix';
 
 describe('địa chỉ ô trong khung bảng giá', () => {
   it('kiểu Excel A1: tách chữ cột, số cột, số hàng', () => {
@@ -12,5 +12,23 @@ describe('địa chỉ ô trong khung bảng giá', () => {
   });
   it('địa chỉ lạ: không đoán', () => {
     expect(cellColumn('')).toEqual({ letters: '', number: 0, row: 0 });
+  });
+});
+
+describe('định dạng giá trong ô (PERF: không dựng Intl.NumberFormat mỗi ô)', () => {
+  const values = [0, 1, 999, 1234567.891, -25000.5, 12.345, 0.005, 1e9];
+  it('kết quả giống hệt toLocaleString vi-VN: đồng không số lẻ, ngoại tệ tối đa 2 số lẻ', () => {
+    for (const v of values) {
+      expect(money(v, 'VND')).toBe(v.toLocaleString('vi-VN', { maximumFractionDigits: 0 }));
+      expect(money(v)).toBe(v.toLocaleString('vi-VN', { maximumFractionDigits: 0 }));
+      expect(money(v, 'USD')).toBe(v.toLocaleString('vi-VN', { maximumFractionDigits: 2 }));
+    }
+    expect(money(1234567.891, 'VND')).toBe('1.234.568');
+    expect(money(12.345, 'USD')).toBe('12,35');
+  });
+  it('20.000 ô định dạng xong dưới 200 ms (mỗi ô dựng formatter mới thì cỡ 600 ms)', () => {
+    const t0 = performance.now();
+    for (let i = 0; i < 20000; i++) money(i * 137.5, i % 2 ? 'USD' : 'VND');
+    expect(performance.now() - t0).toBeLessThan(200);
   });
 });

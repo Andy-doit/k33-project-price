@@ -57,9 +57,13 @@ export function cellColumn(address: string): { letters: string; number: number; 
 const colLetters = (address: string): string => cellColumn(address).letters;
 const colNumber = (address: string): number => cellColumn(address).number;
 
-function money(value: number, currency?: string): string {
-  const foreign = currency && currency !== 'VND';
-  return value.toLocaleString('vi-VN', foreign ? { maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+// Dựng một lần rồi dùng lại: toLocaleString có options dựng Intl.NumberFormat mới mỗi lần gọi (MDN),
+// sheet 1.500 ô mất cả trăm ms chỉ để định dạng số khi mở "Xem giá". Kết quả giống hệt toLocaleString.
+const MONEY_VND = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+const MONEY_FOREIGN = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+
+export function money(value: number, currency?: string): string {
+  return (currency && currency !== 'VND' ? MONEY_FOREIGN : MONEY_VND).format(value);
 }
 
 /** Tên mốc cân. Giá theo kg mà file chỉ ghi một điểm thì nói thẳng là chưa rõ áp đến đâu. */
