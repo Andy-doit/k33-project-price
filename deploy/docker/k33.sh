@@ -406,19 +406,20 @@ ssh-hook)
   { [ "$#" -eq 2 ] && [ "$1" = deploy ]; } || die "khoá này chỉ được chạy: deploy <sha>"
   logf="/var/log/k33-deploy-$(date -u '+%Y%m%d-%H%M%S').log"
   rcf="$(mktemp)"
-  setsid nohup bash -c 'bash "$0" deploy "$1"; echo "$?" >"$2"' "$ROOT/deploy/docker/k33.sh" "$2" "$rcf" >"$logf" 2>&1 </dev/null &
-  tail -n +1 -F "$logf" 2>/dev/null &
-  tailpid=$!
-  for _ in $(seq 1 1800); do
-    [ -s "$rcf" ] && break
-    sleep 2
+  pidf="$(mktemp)"
+  setsid nohup bash -c 'echo "$$" >"$3"; bash "$0" deploy "$1"; echo "$?" >"$2"' \
+    "$ROOT/deploy/docker/k33.sh" "$2" "$rcf" "$pidf" >"$logf" 2>&1 </dev/null &
+  for _ in $(seq 1 50); do
+    [ -s "$pidf" ] && break
+    sleep 0.1
   done
-  sleep 1
-  kill "$tailpid" 2>/dev/null || true
+  [ -s "$pidf" ] || die "không chạy được deploy. Xem log: $logf"
+  # In log tới khi lượt deploy kết thúc (tail đọc nốt phần cuối rồi mới thoát)
+  tail -n +1 -F --pid="$(cat "$pidf")" "$logf" 2>/dev/null || true
   rc="$(cat "$rcf" 2>/dev/null || true)"
-  rm -f "$rcf"
+  rm -f "$rcf" "$pidf"
   ls -1t /var/log/k33-deploy-*.log 2>/dev/null | tail -n +21 | xargs -r rm -f
-  [ -n "$rc" ] || die "sau 60 phút chưa thấy kết quả deploy. Xem log: $logf"
+  [ -n "$rc" ] || die "không thấy kết quả deploy. Xem log: $logf"
   exit "$rc"
   ;;
 
