@@ -67,6 +67,8 @@ export interface BatchItem {
   effective_to?: string | null;
   effective_note?: string | null;
   total_rows_extracted: number;
+  /** Câu bắt buộc còn mở, máy chủ đếm (cùng cách đếm với màn hội thoại và cổng chặn duyệt) */
+  open_question_count?: number;
   valid_rows_count: number;
   warning_rows_count: number;
   reviewed_by?: string | null;

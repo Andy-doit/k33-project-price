@@ -1,3 +1,4 @@
+import { OPEN_REQUIRED_QUESTIONS } from '@domain/required-question';
 import { batchStatusLabel } from '@domain/batch-status-label';
 import { computeBaselineAllin } from '@domain/baseline-allin';
 import { refreshWeightGapFindings } from '@domain/weight-gaps';
@@ -1088,6 +1089,19 @@ export class IntakeService {
         createdAt: 'desc',
       },
     });
+  }
+
+  /**
+   * Số câu bắt buộc còn mở của mọi bảng, một câu SQL (màn Trợ lý hiện "Còn N câu hỏi" cho từng bảng chờ duyệt).
+   * Cùng định nghĩa với cổng chặn duyệt và số trên màn hội thoại (OPEN_REQUIRED_QUESTIONS).
+   */
+  public async openQuestionCounts(): Promise<Map<string, number>> {
+    const rows = await this.prisma.clarificationQuestion.groupBy({
+      by: ['batchId'],
+      where: OPEN_REQUIRED_QUESTIONS,
+      _count: { _all: true },
+    });
+    return new Map(rows.map((r) => [r.batchId, r._count._all]));
   }
 
   public async getBatchSheets(batchId: string) {

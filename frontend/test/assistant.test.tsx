@@ -390,3 +390,24 @@ describe('F35: thông báo sau khi chọn ghi ngày kiểu Việt Nam', () => {
     expect(notices[0]).toBe('Đã ghi: Áp dụng từ hôm nay (23/12/2026)');
   });
 });
+
+describe('D3/D10 danh sách bảng chờ duyệt', () => {
+  it('số câu còn mở lấy từ danh sách bảng, không gọi câu hỏi của từng bảng', async () => {
+    const { AssistantTab } = await import('@/components/features/assistant/AssistantTab');
+    const urls: string[] = [];
+    const batch = (id: string, open: number) => ({
+      id, batch_code: `BAT-${id}`, batch_status: 'PENDING_REVIEW', partner_name: `Đại lý TEST ${id}`, partner_id: 'TEST',
+      source_filename: `${id}.xlsx`, total_rows_extracted: 10, valid_rows_count: 10, warning_rows_count: 0, open_question_count: open,
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url);
+      if (url.endsWith('/api/v1/intake/batches')) return new Response(JSON.stringify([batch('b1', 3), batch('b2', 0), batch('b3', 1)]));
+      return new Response(JSON.stringify([]));
+    });
+    wrap(<AssistantTab selectedBatchId="" onSelectBatch={() => undefined} onOpenDetail={() => undefined} onOpenRates={() => undefined} onNotify={() => undefined} />);
+    expect(await screen.findByText(/Còn 3 câu hỏi/)).toBeTruthy();
+    expect(screen.getByText(/Còn 1 câu hỏi/)).toBeTruthy();
+    expect(screen.getByText(/Đang chờ duyệt/)).toBeTruthy();
+    expect(urls.filter((u) => u.includes('/clarifications'))).toEqual([]);
+  });
+});

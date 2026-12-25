@@ -148,7 +148,7 @@ export class IntakeController {
   @Get('batches')
   @ApiOperation({ summary: 'Lấy danh sách các đợt bóc tách Candidate Batches' })
   async listBatches() {
-    const batches = await this.intakeService.getBatches();
+    const [batches, openCounts] = await Promise.all([this.intakeService.getBatches(), this.intakeService.openQuestionCounts()]);
     return batches.map((b) => {
       const parserMeta = decodeParserMeta(b.parserVersion);
       return {
@@ -177,6 +177,8 @@ export class IntakeController {
         source_filename: b.receipt?.sourceFilename,
         file_sha256: b.receipt?.fileSha256,
         received_at: b.receipt?.receivedAt,
+        /** Câu bắt buộc còn mở (cùng cách đếm với màn hội thoại và cổng chặn duyệt) */
+        open_question_count: openCounts.get(b.id) ?? 0,
       };
     });
   }

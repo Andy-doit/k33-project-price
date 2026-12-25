@@ -57,13 +57,13 @@ const ACCEPT = '.xlsx,.csv,.pdf,.png,.jpg,.jpeg';
 /** Bảng chưa có giá nào vì chưa đọc được file (ảnh/PDF cần AI, hoặc lần nạp bị đứt) */
 const NOT_READ = ['AI_UNAVAILABLE', 'INGESTING'];
 
-/** Bảng đang chờ: nói rõ còn bao nhiêu câu (cùng cách đếm với màn hội thoại) */
-function WaitingLabel({ batchId }: { batchId: string }) {
-  const { data } = useBatchClarifications(batchId);
-  // Chưa tải xong thì nói đang đếm, không ghi "Đang chờ" (dễ hiểu nhầm là trạng thái của bảng)
-  if (!data) return <>Đang đếm câu hỏi…</>;
-  const open = buildInterview(data.questions ?? []).openCount;
-  return <>{open > 0 ? `Còn ${open} câu hỏi` : 'Đang chờ duyệt'}</>;
+/**
+ * Bảng đang chờ: nói rõ còn bao nhiêu câu. Số do máy chủ đếm trong danh sách bảng (cùng cách đếm với màn hội thoại),
+ * không gọi danh sách câu hỏi của từng bảng (25 bảng = 25 lần đồng bộ câu hỏi mỗi lần mở màn).
+ */
+function waitingLabel(openCount: number | undefined): string {
+  if (openCount === undefined) return 'Đang chờ duyệt';
+  return openCount > 0 ? `Còn ${openCount} câu hỏi` : 'Đang chờ duyệt';
 }
 
 function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
@@ -188,7 +188,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
                     ) : NOT_READ.includes(b.batch_status) ? (
                       'Chưa đọc được'
                     ) : (
-                      <WaitingLabel batchId={b.id} />
+                      waitingLabel(b.open_question_count)
                     )}{' '}
                     →
                   </span>

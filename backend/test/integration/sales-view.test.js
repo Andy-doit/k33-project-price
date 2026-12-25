@@ -244,3 +244,23 @@ test('so sánh/tính giá: cân, kích thước, tên vùng quá lớn bị từ
   // Mức thật lớn nhất vẫn nhận
   assert.notEqual((await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, weight_kg: 100000 })).status, 400);
 });
+
+test('D3/D10: danh sách bảng trả số câu bắt buộc còn mở, cùng cách đếm với cổng chặn duyệt', async () => {
+  const question = (id, extra) => ({
+    id, batchId: 'b1', questionKey: id, category: 'OTHER', severity: 'BLOCKER', targetSheet: 'ZETA AIR', questionVi: 'Câu TEST?',
+    suggestedOptionsJson: '[]', status: 'OPEN', createdAt: '2026-12-26 00:00:00', ...extra,
+  });
+  await prisma.clarificationQuestion.createMany({ data: [
+    question('Q_BLOCKER_OPEN'),
+    question('Q_BLOCKER_NO_SHEET', { targetSheet: null }),
+    question('RULE_ROUNDING:ZETA AIR', { severity: 'RECOMMENDED' }),
+    question('RULE_ROUNDING:', { severity: 'RECOMMENDED', targetSheet: '' }),
+    question('Q_RECOMMENDED', { severity: 'RECOMMENDED' }),
+    question('Q_BLOCKER_ANSWERED', { status: 'ANSWERED' }),
+  ] });
+  const res = await call('ops1', 'GET', '/api/v1/intake/batches');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.find((b) => b.id === 'b1').open_question_count, 3);
+  await prisma.clarificationQuestion.deleteMany({ where: { batchId: 'b1' } });
+  assert.equal((await call('ops1', 'GET', '/api/v1/intake/batches')).body.find((b) => b.id === 'b1').open_question_count, 0);
+});

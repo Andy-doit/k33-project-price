@@ -209,6 +209,7 @@ export function useBulkReviewRulesMutation() {
     onSuccess: (_d, vars) => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchSummary(vars.batchId) });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.batchClarifications(vars.batchId) });
+      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
       void queryClient.invalidateQueries({ queryKey: ['excel-notes'] });
       void queryClient.invalidateQueries({ queryKey: ['commodities'] });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
