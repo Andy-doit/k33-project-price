@@ -476,3 +476,9 @@
   - Ghi chú (không sửa): lỗi logo sai vẫn hiện sau khi lưu ô khác (đúng sự thật, vô hại); thẻ bảng lớn hiện "Đang đếm câu hỏi…" khoảng nửa giây.
   - Console: chỉ lỗi do em gây ra (FE trỏ nhầm cổng lúc đầu, 1 lần gọi thử API sai đường); còn lại sạch.
 - FE tsc 0; vitest 61 file / 224 test đạt sau F168; build OK.
+
+## 16:05–16:12 — nghiệm thu thêm
+- C9: tài khoản xem giá vốn (Quản trị) thấy giá mua → vốn → bán, số khớp tính tay; biểu đồ tỷ trọng tách VAT trên tiền lãi khỏi biên lãi (đúng thiết kế, có chú thích trong code). C4 cần AI ("AI lọc") → bỏ qua vì bản thử tắt AI.
+- B12: CSV TEST đại lý TEST_B12 bản 1 → trả lời → duyệt; bản 2 (giá khác) → màn trợ lý so với bản đang dùng, liệt kê từng ô cũ → mới, bắt "Khớp file, xác nhận"; câu đã trả lời được gợi ý lại (phải bấm xác nhận); khi duyệt báo trước "Sẽ ngừng dùng: bản 1". Sau duyệt: bản 1 SUPERSEDED (hết hiệu lực hôm nay), bản 2 ACTIVE. Đạt.
+- B7: nút "Duyệt & áp dụng" chỉ hiện/bấm được khi hết câu chặn (thấy ở F03 và TEST_B12). Đạt.
+- E1: đi 10 màn bằng tài khoản Quản trị (thêm 5 màn quản trị đã đi tay ở trên): 0 lỗi console, 0 request 4xx/5xx. Đạt.
