@@ -416,3 +416,17 @@ test('F171: tra nước → zone chỉ lấy zone của bảng đang áp dụng 
   assert.deepEqual(rows.map((r) => [r.zoneCode, r.partnerName]), [['Zone 1', 'P']]);
   assert.equal(rows[0].receipt, undefined);
 });
+
+test('F172: đáp án gửi bằng ô nhập PPXD/VAT/tỷ giá ghi bằng chữ, không JSON, không trùng nhãn lựa chọn', () => {
+  const { payloadAnswerText } = dist('modules/skill/lib/clarification-answer');
+  assert.equal(payloadAnswerText({ fuel_status: 'INCLUDED', fuel_rate_percent: 0 }), 'Đã nhập: giá đã gồm PPXD');
+  assert.equal(payloadAnswerText({ vat_status: 'EXCL', vat_rate_percent: 8 }), 'Đã nhập: cộng VAT 8%');
+  assert.equal(payloadAnswerText({ fuel_status: 'EXCL', fuel_rate_percent: 12.5 }), 'Đã nhập: cộng PPXD 12,5%');
+  assert.equal(payloadAnswerText({ vat_status: 'UNKNOWN' }), 'Đã nhập: chưa biết VAT, giữ khóa');
+  assert.equal(payloadAnswerText({ rates: { USD: 25400 } }), 'Đã nhập tỷ giá: 1 USD = 25.400 VND');
+  assert.equal(payloadAnswerText({ other: 1 }), '{"other":1}');
+  // Nhãn lựa chọn có sẵn ("Chưa gồm VAT — cộng 8%"...) dùng để nhận câu đã nhớ; chữ ô nhập không được trùng
+  for (const label of ['Đã bao gồm PPXD (INCLUDED)', 'Miễn PPXD (0%)', 'Chưa gồm VAT — cộng 8%', 'Đã bao gồm VAT (INCLUDED)']) {
+    assert.ok(!payloadAnswerText({ vat_status: 'EXCL', vat_rate_percent: 8 }).includes(label));
+  }
+});

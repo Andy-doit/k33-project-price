@@ -45,6 +45,26 @@ function assertPercent(status: string, rate: number | null) {
   }
 }
 
+/**
+ * Đáp án gửi bằng ô nhập (PPXD / VAT / tỷ giá): ghi bằng chữ thay vì JSON (F172).
+ * Cố ý không trùng nhãn lựa chọn có sẵn, để không bị coi là "đã chọn lựa chọn đó" và tự ghi nhớ cho file sau.
+ */
+export function payloadAnswerText(payload: Record<string, unknown>): string {
+  for (const [key, name] of [['fuel', 'PPXD'], ['vat', 'VAT']] as const) {
+    const status = payload[`${key}_status`];
+    const rate = payload[`${key}_rate_percent`];
+    if (status === 'INCLUDED') return `Đã nhập: giá đã gồm ${name}`;
+    if (status === 'EXCL' && typeof rate === 'number') return `Đã nhập: cộng ${name} ${rate.toLocaleString('vi-VN')}%`;
+    if (status === 'UNKNOWN') return `Đã nhập: chưa biết ${name}, giữ khóa`;
+  }
+  const rates = payload.rates;
+  if (rates && typeof rates === 'object' && Object.values(rates).every((r) => typeof r === 'number')) {
+    const list = Object.entries(rates as Record<string, number>).map(([c, r]) => `1 ${c} = ${r.toLocaleString('vi-VN')} VND`);
+    if (list.length) return `Đã nhập tỷ giá: ${list.join(', ')}`;
+  }
+  return JSON.stringify(payload);
+}
+
 export async function answerClarification(ctx: SkillContext, 
   batchId: string,
   questionId: string,
@@ -138,7 +158,7 @@ export async function answerClarification(ctx: SkillContext,
     payload = dto.payload;
     actionType =
       question.questionKey === 'BATCH_FOREIGN_CURRENCY' ? 'SET_FX_RATES' : inferActionFromCategory(ctx, question.category);
-    if (!answerDisplay) answerDisplay = JSON.stringify(payload);
+    if (!answerDisplay) answerDisplay = payloadAnswerText(payload);
   } else if (dto.free_text_answer && dto.free_text_answer.trim()) {
     const text = dto.free_text_answer.trim();
     const fxRates = question.questionKey === 'BATCH_FOREIGN_CURRENCY' ? parseFxText(text, question.targetCellOrRef || '') : null;
