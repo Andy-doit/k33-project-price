@@ -3,7 +3,7 @@
 /** Nạp file và theo dõi hàng đợi đọc file */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { fetchApi } from '@/lib/api-client';
+import { ApiError, fetchApi } from '@/lib/api-client';
 import { trackUpload } from '@/lib/upload-tray';
 import type { UploadJob } from '@/types/pricing';
 import { pricingKeys } from './keys';
@@ -35,10 +35,15 @@ export function useUploadJobs() {
   return query;
 }
 
+/** Giống giới hạn máy chủ (intake.controller): file lớn hơn bị từ chối, nên chặn trước khi tải lên. */
+export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
 export function useUploadFileMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ file, partnerId, model }: { file: File; partnerId: string; model?: string }) => {
+      // Báo ngay thay vì tải hết file rồi mới nhận lỗi (file trên 30 MB còn bị chặn ở cổng với câu chung chung)
+      if (file.size > UPLOAD_MAX_BYTES) return Promise.reject(new ApiError('File quá lớn: tối đa 25 MB mỗi file.', 413));
       const formData = new FormData();
       formData.append('file', file);
       return fetchApi<UploadJob>(
