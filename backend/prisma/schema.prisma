@@ -1,6 +1,8 @@
+// socket_timeout = busy_timeout (giây) cho MỌI kết nối trong pool: hai thao tác ghi cùng lúc thì chờ
+// tới 10 giây thay vì báo "database is locked". PRAGMA trong PrismaService chỉ đặt được một kết nối.
 datasource db {
   provider = "sqlite"
-  url      = "file:../../data/k33_pricing.db"
+  url      = "file:../../data/k33_pricing.db?socket_timeout=10"
 }
 
 generator client {

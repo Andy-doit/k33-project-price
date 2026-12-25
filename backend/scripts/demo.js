@@ -19,10 +19,11 @@ fs.mkdirSync(demo, { recursive: true });
 process.env.K33_STORAGE_DIR = path.join(demo, 'raw');
 const useAi = process.argv.includes('--ai');
 process.env.K33_AI_CACHE_DIR = path.join(demo, 'ai-cache');
-const dbUrl = `file:${path.join(demo, 'demo.db').replace(/\\/g, '/')}`;
-
 const schemaFile = path.join(demo, 'schema.prisma');
 const schema = fs.readFileSync(path.join(backend, 'prisma/schema.prisma'), 'utf8');
+// Giữ tham số kết nối của bản chạy thật (socket_timeout…) để demo khoá DB giống hệt
+const dbQuery = schema.match(/url\s*=\s*"[^"?]*(\?[^"]*)"/)?.[1] ?? '';
+const dbUrl = `file:${path.join(demo, 'demo.db').replace(/\\/g, '/')}${dbQuery}`;
 fs.writeFileSync(schemaFile, schema.replace(/url\s*=\s*"[^"]*"/, 'url = "file:./demo.db"'));
 execFileSync(process.execPath, [path.join(backend, 'node_modules/prisma/build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaFile], { stdio: 'pipe' });
 
