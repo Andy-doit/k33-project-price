@@ -582,3 +582,9 @@
 - Giả lập VPS khởi động lại (xoá /run như lúc boot): backend, frontend, Caddy tự lên, trang 200.
 - **F183** (Nhỏ): log k33.sh in giờ VN (VPS chạy UTC). **F184** (Vừa): `update/restart/domain` chạy migrate hai lần → hai bản sao lưu cả DB mỗi lần; sửa còn một lần (restart 24 s, update 18 s khi không đổi image). `k33.sh update` kéo commit mới từ GitHub, build, thay bản, giữ image :prev: đạt.
 - Thấy rủi ro ổ đĩa: 15 bản sao lưu của DB 700 MB = 8,6 GB; giữ tối đa 10 auto + 20 trước cập nhật + 20 tay ≈ 35 GB. Không đổi số bản giữ (chủ dự án quyết). **F185** (Vừa): thiếu chỗ cho một bản sao + 1 GB chừa thì không sao lưu — script migrate/backup dừng kèm câu báo (update dừng trước khi thay app), sao lưu tự động bỏ qua và ghi log; `status` hiện số file và dung lượng thư mục sao lưu; tài liệu mục 6 thêm đoạn dung lượng.
+
+### 21:35–21:45 — kiểm lại F185 trên máy thử, mở bảng đang dùng bằng trình duyệt, dọn
+- Sau F185: BE tsc 0; npm test 252/12/136/132 + golden; db-backup.test.js 5/5.
+- `k33.sh update` lên d803e3e: 108 s, đúng 1 bản sao lưu trước cập nhật. Thử thiếu chỗ (đặt mức chừa rất lớn cho riêng một lần chạy migrate): thoát 1 kèm câu báo, app vẫn chạy, trang 200. `status` hiện "Bản sao lưu: 16 file, 9.2G".
+- Trình duyệt trên máy thử (25 bảng đang dùng, tài khoản TEST): "Bảng giá đang dùng" chia trang 100 dòng; lần đầu hiện bảng ~9,5 s (chủ yếu chờ API), tác vụ dài nhất 359 ms, không treo tab; lọc USA 3.714 dòng / 38 trang ~1,4 s. Console không lỗi/cảnh báo, network toàn 200. Backend không khởi động lại, không bị kill vì RAM.
+- Dọn: xoá máy thử và volume của nó, các bản DB thử và dữ liệu thử trong thư mục tạm.

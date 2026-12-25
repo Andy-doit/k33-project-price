@@ -1,6 +1,15 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 21:00 (trước giờ deploy Docker 23:00, đọc mục này trước)
+## MỚI NHẤT — 25/12/2026 21:45 (trước giờ deploy Docker 23:00, đọc mục này trước)
+- Nhánh `release/2026-12-26` đã push tới d803e3e. **Chưa gộp main** (chờ chủ dự án đồng ý). Trên VPS: clone vào /opt/k33 → `git checkout release/2026-12-26` (nếu chưa gộp) → `sudo bash deploy/docker/k33.sh setup` → `k33.sh admin`.
+- Thêm sau 21:00: F183 (log k33.sh theo giờ VN), F184 (update/restart chỉ chạy migrate một lần → một bản sao lưu mỗi lần), F185 (ổ đĩa không đủ chỗ thì không sao lưu; migrate/update dừng trước khi thay app, kèm câu báo; `status` hiện số file và dung lượng sao lưu).
+- Diễn tập trên Ubuntu 24.04 sạch, clone từ GitHub: setup 214 s; nạp 25 file mẫu (không AI) đạt, backend cao nhất 1,56 GB / giới hạn 2,5 GB; với 25 bảng đang dùng: so giá < 1,1 s, "Bảng giá đang dùng" chia trang 100 dòng, lần đầu hiện ~9,5 s, không treo tab, console sạch; giả lập khởi động lại máy: tự lên; update/restart/backup/status đạt; thử thiếu ổ đĩa: dừng có câu báo, app vẫn chạy.
+- Máy phát triển: dữ liệu Docker Desktop đã chuyển sang D:\DockerDesktop\wsl (C: còn 18,8 GB). Máy thử và DB thử đã xoá.
+- Cần chủ dự án quyết thêm: dung lượng ổ VPS và số bản sao lưu giữ lại (mỗi bản bằng cả DB; DB 700 MB thì tối đa ≈ 35 GB). Vẫn chờ: N20/D29, D16, quy tắc mật khẩu, tên miền, RAM VPS.
+- Hoãn có lý do: D12 (bảng đang dùng tải một lần 39–41 MB, 5–6 s), D3/D10.
+- Chưa kiểm được: HTTPS thật (chưa có tên miền), VPS thật, CI trên GitHub.
+
+## Trước đó — 25/12/2026 21:00
 - Nhánh `release/2026-12-26`: thêm commit gia cố Docker (020acbe), F180, F181, F182, ghi chú SITE_PASSWORD. **Chưa gộp main** (chờ chủ dự án đồng ý). Trên VPS chưa gộp thì `git checkout release/2026-12-26` sau khi clone.
 - Gia cố: container bỏ hết quyền Linux, no-new-privileges, giới hạn RAM; Caddy (thay nginx) HSTS, bỏ header Server, giới hạn 30 MB; k33.sh setup thêm ufw 22/80/443, fail2ban SSH, cập nhật bảo mật tự động, Docker live-restore, swap khi RAM thấp, quyền thư mục 750. Tuỳ chọn SITE_PASSWORD khoá cả trang khi còn http (link khách /q/ vẫn mở).
 - F181: chứng cứ VAT theo khoảng cân trỏ đúng ô (giá/VAT không đổi). F182: giờ trong biên bản .md theo giờ VN.
