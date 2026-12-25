@@ -148,9 +148,11 @@ test('đang lưu file vừa nạp (bảng hiện "nạp dở"): bấm đọc l�
   }
   assert.ok(batch, 'bảng đã có trong lúc còn đang lưu phụ phí');
   assert.equal(batch.batchStatus, 'INGESTING');
+  assert.equal(intake.isSaving(batch.id), true, 'danh sách bảng báo "đang lưu", không phải "bị đứt"');
   await assert.rejects(() => intake.reparseBatch(batch.id), /đang được lưu sau khi nạp file/);
   const res = await saving;
   assert.equal(res.batchStatus, 'PENDING_REVIEW');
+  assert.equal(intake.isSaving(batch.id), false);
   assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } }), N, 'không nhân đôi');
   // Lưu xong thì đọc lại được như thường
   const again = await intake.reparseBatch(batch.id);

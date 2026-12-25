@@ -914,6 +914,11 @@ export class IntakeService {
   /** Bảng của file vừa nạp, đang ghi (phụ phí, dòng sheet, câu hỏi): đọc lại cùng lúc sẽ ghi chồng, nhân đôi dòng */
   private readonly ingesting = new Set<string>();
 
+  /** Bảng đang được ghi (nạp lần đầu hoặc đọc lại): trạng thái INGESTING lúc này là "đang lưu", không phải "bị đứt" */
+  public isSaving(batchId: string): boolean {
+    return this.ingesting.has(batchId) || this.reparsing.has(batchId);
+  }
+
   public async reparseBatch(batchId: string, isDuplicate = false, model?: string) {
     if (this.ingesting.has(batchId)) {
       throw new ConflictException('Bảng này đang được lưu sau khi nạp file. Đợi lưu xong (khoảng một phút với file lớn) rồi tải lại trang.');

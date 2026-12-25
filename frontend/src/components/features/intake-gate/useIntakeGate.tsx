@@ -3,6 +3,7 @@ import { ambiguousForeignAmount, parseMoney, parsePercent } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation, type ItemExpectedValues } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 import { type RuleEdits } from '../PolicyRuleActions';
@@ -137,6 +138,18 @@ export function useIntakeGate({
 
   const currentBatch = batches.find((b) => b.id === selectedBatchId);
   const isBatchLocked = currentBatch ? currentBatch.batch_status !== 'PENDING_REVIEW' : false;
+
+  // Bảng vừa lưu xong (hết INGESTING): giá, sheet, câu hỏi đã tải lúc đang lưu là bản dở, tải lại
+  const queryClient = useQueryClient();
+  const currentStatus = currentBatch?.batch_status;
+  const prevStatus = useRef(currentStatus);
+  useEffect(() => {
+    const before = prevStatus.current;
+    prevStatus.current = currentStatus;
+    if (before === 'INGESTING' && currentStatus && currentStatus !== 'INGESTING' && selectedBatchId) {
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(selectedBatchId) });
+    }
+  }, [currentStatus, selectedBatchId, queryClient]);
 
   useEffect(() => {
     if (currentBatch?.effective_from) {

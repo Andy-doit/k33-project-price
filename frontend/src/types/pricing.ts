@@ -57,6 +57,8 @@ export interface BatchItem {
   version_number?: number;
   superseded_by_batch_id?: string | null;
   batch_status: BatchStatus | string;
+  /** Máy chủ đang ghi bảng này (vừa nạp / đang đọc lại): INGESTING lúc này là "đang lưu", không phải "bị đứt" */
+  saving?: boolean;
   ingestion_mode?: IngestionMode | string;
   ai_used?: boolean;
   ai_status?: string;

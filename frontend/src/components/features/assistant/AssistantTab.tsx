@@ -206,11 +206,19 @@ function AssistantHome({
                   </span>
                   <span
                     className={`shrink-0 text-xs font-semibold ${
-                      b.batch_status === 'APPROVED' ? 'text-emerald-700' : NOT_READ.includes(b.batch_status) ? 'text-rose-700' : 'text-amber-700'
+                      b.batch_status === 'APPROVED'
+                        ? 'text-emerald-700'
+                        : b.saving
+                        ? 'text-slate-600'
+                        : NOT_READ.includes(b.batch_status)
+                        ? 'text-rose-700'
+                        : 'text-amber-700'
                     }`}
                   >
                     {b.batch_status === 'APPROVED' ? (
                       'Đã duyệt, chờ áp dụng'
+                    ) : b.saving ? (
+                      'Đang lưu…'
                     ) : NOT_READ.includes(b.batch_status) ? (
                       'Chưa đọc được'
                     ) : (
@@ -687,7 +695,16 @@ function NotReadChat({
   const { data: aiConfig } = useAiConfig();
   const aiOff = aiConfig?.enabled === false;
   const { data: batches = [] } = useBatches();
-  const warning = batches.find((b) => b.id === batchId)?.ai_warning ?? null;
+  const listed = batches.find((b) => b.id === batchId);
+  const warning = listed?.ai_warning ?? null;
+  // Máy chủ đang lưu file vừa nạp: chưa phải "bị đứt", đọc lại lúc này bị từ chối
+  const saving = interrupted && Boolean(listed?.saving);
+  const { refetch: refetchSummary } = useAssistantSummary(batchId);
+  const listedStatus = listed?.batch_status;
+  // Danh sách thấy bảng đã lưu xong: mở lại màn theo trạng thái mới
+  useEffect(() => {
+    if (interrupted && listedStatus && listedStatus !== 'INGESTING') void refetchSummary();
+  }, [interrupted, listedStatus, refetchSummary]);
   const readAgain = async () => {
     try {
       const res = await reparse.mutateAsync(batchId);
@@ -711,6 +728,12 @@ function NotReadChat({
           </Button>
         </ChatHeader>
         <Bubble from="bot">
+          {saving ? (
+            <div role="status" className="space-y-2">
+              <p className="font-semibold text-slate-900">Đang lưu file vừa nạp…</p>
+              <p className="text-sm text-slate-700">File lớn mất tới khoảng một phút. Lưu xong màn này tự mở bảng, không cần đọc lại.</p>
+            </div>
+          ) : (
           <div role="alert" className="space-y-2">
             <p className="font-semibold text-rose-800">
               {interrupted ? 'Lần đọc trước bị đứt giữa chừng, bảng này chưa có giá nào.' : 'Em chưa đọc được giá nào từ file này.'}
@@ -726,6 +749,7 @@ function NotReadChat({
               {reparse.isPending ? 'Đang đọc lại… (15–30 giây)' : interrupted ? 'Đọc lại' : 'Cho AI đọc lại'}
             </Button>
           </div>
+          )}
         </Bubble>
       </div>
     </div>

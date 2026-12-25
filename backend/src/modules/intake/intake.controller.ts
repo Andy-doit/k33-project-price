@@ -157,6 +157,7 @@ export class IntakeController {
         version_number: b.versionNumber,
         superseded_by_batch_id: b.supersededByBatchId,
         batch_status: b.batchStatus,
+        saving: this.intakeService.isSaving(b.id),
         ingestion_mode: parserMeta.ingestionMode,
         ai_used: parserMeta.aiUsed,
         ai_status: parserMeta.aiStatus,

@@ -34,6 +34,8 @@ export function useBatches(enabled = true) {
     queryKey: pricingKeys.batches,
     queryFn: ({ signal }) => fetchApi<BatchItem[]>('/api/v1/intake/batches', { signal }),
     enabled,
+    // Có bảng đang lưu (file lớn tới khoảng một phút): hỏi lại để màn tự mở khi lưu xong
+    refetchInterval: (q) => (q.state.data?.some((b) => b.saving) ? 2000 : false),
   });
 }
 

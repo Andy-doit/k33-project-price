@@ -142,13 +142,17 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               <div className="font-bold flex items-center gap-1.5 text-rose-800">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>
-                  {currentBatch.batch_status === 'INGESTING'
+                  {currentBatch.batch_status === 'INGESTING' && currentBatch.saving
+                    ? 'Đang lưu file vừa nạp, bảng chưa dùng được'
+                    : currentBatch.batch_status === 'INGESTING'
                     ? 'Lần nạp trước bị đứt giữa chừng, bảng này chưa dùng được'
                     : 'Chưa đọc được file ảnh/PDF vì thiếu hoặc lỗi AI'}
                 </span>
               </div>
               <p className="text-[11px] text-rose-900">
-                {currentBatch.batch_status === 'INGESTING'
+                {currentBatch.batch_status === 'INGESTING' && currentBatch.saving
+                  ? 'File lớn mất tới khoảng một phút. Lưu xong màn này tự cập nhật, không cần đọc lại.'
+                  : currentBatch.batch_status === 'INGESTING'
                   ? 'File gốc vẫn còn. Bấm đọc lại bên cạnh để làm lại từ đầu.'
                   : currentBatch.ai_warning ||
                     'File gốc đã được lưu bất biến an toàn (0 dòng giả được sinh). Hãy cấp AI Key rồi bấm "Cho AI đọc lại".'}
@@ -164,7 +168,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
               </Button>
               <Button variant="danger"
                 type="button"
-                disabled={reparseMutation.isPending}
+                disabled={reparseMutation.isPending || Boolean(currentBatch.saving)}
                 onClick={() => void handleReparseBatch()}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${reparseMutation.isPending ? 'animate-spin' : ''}`} />
