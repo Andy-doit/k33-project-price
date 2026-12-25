@@ -12,6 +12,8 @@
 #   restore <file>     Khôi phục DB từ một file trong data/backups (tạm dừng app vài giây)
 #   domain <tên-miền>  Chuyển sang tên miền + HTTPS (tên miền phải trỏ về IP máy này trước)
 #   domain off         Quay về chạy http theo IP
+#   deploy <sha>       Cập nhật tới đúng commit <sha> (40 ký tự) của nhánh đang dùng; GitHub Actions gọi lệnh này
+#   cicd-key           Tạo khoá SSH cho GitHub Actions tự deploy, in ra các giá trị cần dán vào GitHub
 #
 # Hướng dẫn đầy đủ: docs/TRIEN_KHAI_DOCKER.md
 set -Eeuo pipefail
@@ -258,6 +260,41 @@ tag_previous() {
   done
 }
 
+# Image của lần trước (:prev) thành bản chạy.
+# Không chạy migrate: DB chỉ được thêm phần mới nên bản trước vẫn đọc được.
+rollback_images() {
+  docker image inspect k33-backend:prev >/dev/null 2>&1 || die "không có image của lần trước"
+  docker image inspect k33-frontend:prev >/dev/null 2>&1 || die "không có image của lần trước"
+  log "Quay về image của lần cập nhật trước"
+  docker tag k33-backend:prev k33-backend:local
+  docker tag k33-frontend:prev k33-frontend:local
+  dc up -d --no-build --no-deps backend frontend || return 1
+  wait_healthy
+}
+
+# Mã nguồn trên máy đã là bản mới: build, sao lưu + cập nhật DB, thay app, chờ trang trả lời.
+# "auto": bản mới không lên thì tự quay về bản trước (dùng khi deploy tự động, không có người ngồi xem).
+switch_to_checkout() {
+  log "Commit: $(git log -1 --format='%h %s')"
+  tag_previous
+  log "Build image mới (app cũ vẫn chạy trong lúc build)"
+  dc build
+  start_all
+  if ! wait_healthy; then
+    if [ "${1:-}" = auto ]; then
+      warn "bản mới chưa sẵn sàng sau 3 phút, tự quay về bản trước. Log của bản mới:"
+      dc logs --tail=60 backend frontend || true
+      if rollback_images; then
+        die "đã quay về bản trước, app vẫn chạy (bản cũ). Sửa lỗi rồi push lại; lần deploy sau sẽ build lại bản mới"
+      fi
+      die "bản trước cũng chưa sẵn sàng. Xem: sudo bash deploy/docker/k33.sh logs backend"
+    fi
+    die "bản mới chưa sẵn sàng. Quay về bản trước: sudo bash deploy/docker/k33.sh rollback"
+  fi
+  docker image prune -f >/dev/null
+  show_url
+}
+
 show_url() {
   local host
   host="$(site_host)"
@@ -317,29 +354,124 @@ update)
   check_config
   log "Lấy bản mới: $(git rev-parse --abbrev-ref HEAD)"
   git pull --ff-only
-  log "Commit: $(git log -1 --format='%h %s')"
-  tag_previous
-  log "Build image mới (app cũ vẫn chạy trong lúc build)"
-  dc build
-  start_all
-  if ! wait_healthy; then
-    die "bản mới chưa sẵn sàng. Quay về bản trước: sudo bash deploy/docker/k33.sh rollback"
+  switch_to_checkout
+  ;;
+
+deploy)
+  # GitHub Actions gọi qua SSH (khoá chỉ chạy được lệnh này, xem cicd-key) sau khi commit đã qua CI và Docker.
+  # Chỉ cập nhật khi <sha> vẫn là commit mới nhất của nhánh. Commit chỉ sửa tài liệu: lấy mã nguồn, không build, app không khởi động lại.
+  need_root
+  check_config
+  want="${1:-}"
+  printf '%s' "$want" | grep -qxE '[0-9a-f]{40}' || die "cần mã commit đủ 40 ký tự: sudo bash deploy/docker/k33.sh deploy <sha>"
+  exec 9>/var/lock/k33-deploy.lock
+  flock -w 1800 9 || die "đang có một lượt cập nhật khác chạy quá 30 phút"
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  git fetch -q origin "$branch"
+  latest="$(git rev-parse "origin/$branch")"
+  if [ "$want" != "$latest" ]; then
+    log "Bỏ qua ${want:0:7}: nhánh $branch đã có commit mới hơn (${latest:0:7}), lượt deploy của commit đó sẽ cập nhật"
+    exit 0
   fi
-  docker image prune -f >/dev/null
-  show_url
+  if [ "$(git rev-parse HEAD)" = "$want" ]; then
+    log "Máy đang chạy đúng commit ${want:0:7}, không cần cập nhật"
+    exit 0
+  fi
+  git merge-base --is-ancestor HEAD "$want" ||
+    die "mã nguồn trên máy không nằm trên nhánh $branch (có commit sửa tay?), không tự cập nhật được"
+  changed="$(git diff --name-only HEAD "$want" | grep -vE '^(docs/|overnight/|\.github/|[^/]+\.md$)' || true)"
+  log "Lấy commit ${want:0:7} của nhánh $branch"
+  git merge -q --ff-only "$want"
+  if [ -z "$changed" ]; then
+    log "Commit này chỉ đổi tài liệu: không build lại, app không khởi động lại"
+    exit 0
+  fi
+  # Chạy tiếp bằng k33.sh vừa lấy về, để thay đổi của chính script có hiệu lực ngay lần này (khoá ở fd 9 được giữ)
+  exec bash "$ROOT/deploy/docker/k33.sh" _apply
+  ;;
+
+_apply)
+  need_root
+  check_config
+  switch_to_checkout auto
+  ;;
+
+ssh-hook)
+  # Lệnh bắt buộc của khoá GitHub trong /root/.ssh/authorized_keys (do cicd-key thêm): chỉ nhận "deploy <sha>".
+  # Deploy chạy tách khỏi phiên SSH: mất kết nối giữa chừng thì việc cập nhật vẫn chạy tới cuối (log ở /var/log/k33-deploy-*.log).
+  set -f
+  # shellcheck disable=SC2086
+  set -- ${SSH_ORIGINAL_COMMAND:-}
+  set +f
+  { [ "$#" -eq 2 ] && [ "$1" = deploy ]; } || die "khoá này chỉ được chạy: deploy <sha>"
+  logf="/var/log/k33-deploy-$(date -u '+%Y%m%d-%H%M%S').log"
+  rcf="$(mktemp)"
+  setsid nohup bash -c 'bash "$0" deploy "$1"; echo "$?" >"$2"' "$ROOT/deploy/docker/k33.sh" "$2" "$rcf" >"$logf" 2>&1 </dev/null &
+  tail -n +1 -F "$logf" 2>/dev/null &
+  tailpid=$!
+  for _ in $(seq 1 1800); do
+    [ -s "$rcf" ] && break
+    sleep 2
+  done
+  sleep 1
+  kill "$tailpid" 2>/dev/null || true
+  rc="$(cat "$rcf" 2>/dev/null || true)"
+  rm -f "$rcf"
+  ls -1t /var/log/k33-deploy-*.log 2>/dev/null | tail -n +21 | xargs -r rm -f
+  [ -n "$rc" ] || die "sau 60 phút chưa thấy kết quả deploy. Xem log: $logf"
+  exit "$rc"
+  ;;
+
+cicd-key)
+  # Một lần: tạo khoá SSH cho GitHub Actions. Khoá chỉ chạy được "deploy <sha>" (ssh-hook), không mở được shell.
+  need_root
+  check_config
+  ak=/root/.ssh/authorized_keys
+  install -d -m 700 /root/.ssh
+  touch "$ak"
+  chmod 600 "$ak"
+  if grep -q 'k33-github-deploy' "$ak"; then
+    sed -i '/k33-github-deploy/d' "$ak"
+    warn "đã xoá khoá GitHub cũ trên máy này; thay secret DEPLOY_SSH_KEY trên GitHub bằng khoá mới dưới đây"
+  fi
+  case "$(sshd -T 2>/dev/null | awk '$1 == "permitrootlogin" {print $2}')" in
+  no) warn "sshd đang chặn root đăng nhập (PermitRootLogin no): GitHub sẽ không vào được. Đổi thành prohibit-password rồi: systemctl reload ssh" ;;
+  esac
+  tmp="$(mktemp -d)"
+  ssh-keygen -q -t ed25519 -N '' -C k33-github-deploy -f "$tmp/key"
+  printf 'restrict,command="bash %s/deploy/docker/k33.sh ssh-hook" %s\n' "$ROOT" "$(cat "$tmp/key.pub")" >>"$ak"
+  host="${1:-$(env_get PUBLIC_URL | sed -E 's#^https?://##; s#[:/].*$##')}"
+  printf '%s' "$host" | grep -qE '^[0-9]+(\.[0-9]+){3}$' || host="$(hostname -I | awk '{print $1}')"
+  port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+  port="${port:-22}"
+  hostfield="$host"
+  [ "$port" = 22 ] || hostfield="[$host]:$port"
+  echo
+  echo "=== Dán vào GitHub: repo → Settings → Environments → production ==="
+  echo "(Chưa có môi trường production: bấm New environment, đặt tên production)"
+  echo
+  echo "Environment secrets:"
+  echo "  DEPLOY_HOST = $host"
+  echo "  DEPLOY_KNOWN_HOSTS = các dòng sau:"
+  for f in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /etc/ssh/ssh_host_rsa_key.pub; do
+    [ -f "$f" ] && echo "$hostfield $(cut -d' ' -f1,2 "$f")"
+  done
+  echo "  DEPLOY_SSH_KEY = cả khối sau (từ dòng BEGIN tới dòng END):"
+  cat "$tmp/key"
+  rm -rf "$tmp"
+  echo
+  echo "Environment variables:"
+  echo "  DEPLOY_ENABLED = true"
+  [ "$port" = 22 ] || echo "  DEPLOY_PORT = $port"
+  echo
+  echo "Khoá riêng ở trên chỉ hiện lần này, máy không giữ lại. Không gửi nó cho ai. Lỡ lộ: chạy lại cicd-key để thay khoá."
+  echo "IP ở trên lấy từ PUBLIC_URL; khác IP nhà cung cấp cấp thì chạy: sudo bash deploy/docker/k33.sh cicd-key <IP>"
   ;;
 
 rollback)
   need_root
   check_config
-  docker image inspect k33-backend:prev >/dev/null 2>&1 || die "không có image của lần trước"
-  docker image inspect k33-frontend:prev >/dev/null 2>&1 || die "không có image của lần trước"
-  log "Quay về image của lần cập nhật trước"
-  docker tag k33-backend:prev k33-backend:local
-  docker tag k33-frontend:prev k33-frontend:local
-  # Không chạy migrate: DB chỉ được thêm phần mới nên bản trước vẫn đọc được.
-  dc up -d --no-build --no-deps backend frontend
-  wait_healthy || die "bản trước cũng chưa sẵn sàng. Xem: sudo bash deploy/docker/k33.sh logs backend"
+  rollback_images || die "bản trước cũng chưa sẵn sàng. Xem: sudo bash deploy/docker/k33.sh logs backend"
   warn "mã nguồn trên máy vẫn là bản mới. Lần update sau sẽ build lại bản mới; sửa xong rồi hãy update."
   warn "trong lúc chạy bản trước, không chạy restart hay domain (hai lệnh này cập nhật DB theo image bản trước)."
   ;;
@@ -411,6 +543,6 @@ domain)
   ;;
 
 help | -h | --help | *)
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
   ;;
 esac

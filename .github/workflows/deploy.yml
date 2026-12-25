@@ -1,17 +1,19 @@
-# Đưa bản mới lên VPS sau khi CI trên main xanh (hoặc bấm tay "Run workflow").
-# Build ở GitHub, VPS chỉ nhận bản đã build rồi chạy deploy/remote-deploy.sh:
-# sao lưu DB → cập nhật DB → chuyển bản → kiểm tra sức khoẻ → lỗi thì tự quay về bản trước.
+# Tự đưa bản mới lên VPS chạy Docker sau khi commit trên main qua cả CI và Docker (hoặc bấm tay "Run workflow").
+# GitHub SSH vào VPS bằng một khoá chỉ chạy được "deploy <sha>" (deploy/docker/k33.sh ssh-hook):
+# lấy đúng commit đó → build → sao lưu DB → cập nhật DB → thay app → chờ trang trả lời → lỗi thì tự quay về bản trước.
+# Commit chỉ sửa tài liệu (docs/, overnight/, .github/, *.md ở gốc): VPS chỉ lấy mã nguồn, app không khởi động lại.
 #
-# Chưa cấu hình thì workflow tự bỏ qua. Cần (Settings → Environments → production):
-#   vars:    DEPLOY_ENABLED=true, APP_URL=https://<tên-miền>
-#   secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
-#   tuỳ chọn: secret SITE_PASSWORD, var DEPLOY_PORT (mặc định 22), var APP_DIR (mặc định /srv/k33)
-# Chi tiết: docs/CICD.md
+# Chưa cấu hình thì workflow tự bỏ qua. Bật một lần (docs/TRIEN_KHAI_DOCKER.md mục 5):
+#   trên VPS: sudo bash deploy/docker/k33.sh cicd-key   → in ra các giá trị dưới đây
+#   GitHub → Settings → Environments → production:
+#     secrets: DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#     vars:    DEPLOY_ENABLED=true; tuỳ chọn DEPLOY_PORT (mặc định 22), APP_URL (mặc định http://<DEPLOY_HOST>)
+# Cách cài cũ bằng pm2 (deploy/remote-deploy.sh, docs/CICD.md) không còn workflow tự chạy.
 name: Deploy
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Docker]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -22,96 +24,93 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deploy:
-    name: Production
+    name: Production (Docker)
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     environment:
       name: production
       url: ${{ vars.APP_URL }}
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-      APP_DIR: ${{ vars.APP_DIR || '/srv/k33' }}
     steps:
-      - name: Kiểm cấu hình
+      - name: Kiểm cấu hình và commit
         id: cfg
-        run: |
-          if [ "${{ vars.DEPLOY_ENABLED }}" != "true" ]; then
-            echo "::notice::Chưa bật deploy (biến DEPLOY_ENABLED của môi trường production). Bỏ qua."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: actions/checkout@v5
-        if: steps.cfg.outputs.enabled == 'true'
-        with:
-          ref: ${{ env.SHA }}
-      - uses: actions/setup-node@v5
-        if: steps.cfg.outputs.enabled == 'true'
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-
-      - name: Build backend
-        if: steps.cfg.outputs.enabled == 'true'
-        working-directory: backend
-        run: |
-          npm ci --no-audit --no-fund
-          npx prisma generate
-          npm run build
-
-      - name: Build frontend
-        if: steps.cfg.outputs.enabled == 'true'
-        working-directory: frontend
         env:
-          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.DEPLOY_ENABLED }}
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
-
-      - name: Đóng gói
-        if: steps.cfg.outputs.enabled == 'true'
-        run: |
-          tar -czf release.tgz \
-            --exclude='frontend/.next/cache' \
-            .nvmrc ecosystem.config.js deploy \
-            backend/dist backend/prisma backend/scripts backend/package.json backend/package-lock.json \
-            frontend/.next frontend/public frontend/next.config.mjs frontend/package.json frontend/package-lock.json
-          ls -lh release.tgz
+          skip() { echo "::notice::$1"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$ENABLED" = "true" ] || skip "Chưa bật deploy (biến DEPLOY_ENABLED của môi trường production). Bỏ qua."
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [ "$latest" = "$SHA" ] || skip "main đã có commit mới hơn (${latest:0:7}), lượt deploy của commit đó sẽ chạy. Bỏ qua ${SHA:0:7}."
+          # Cần cả Docker và CI của đúng commit này xanh. CI có thể xong sau Docker: chờ tối đa 30 phút.
+          for wf in docker.yml ci.yml; do
+            status=none; conclusion=-
+            for _ in $(seq 1 60); do
+              read -r status conclusion <<<"$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$SHA&per_page=1" \
+                --jq '.workflow_runs[0] | "\(.status // "none") \(.conclusion // "-")"' 2>/dev/null || echo "none -")"
+              [ "$status" = completed ] && break
+              sleep 30
+            done
+            case "$status $conclusion" in
+              "completed success") echo "$wf: xanh" ;;
+              "completed cancelled") skip "$wf của ${SHA:0:7} bị huỷ (thường do có commit mới hơn). Bỏ qua." ;;
+              *) echo "::error::$wf của ${SHA:0:7} không xanh ($status $conclusion). Không deploy."; exit 1 ;;
+            esac
+          done
+          echo "go=true" >> "$GITHUB_OUTPUT"
 
       - name: Chuẩn bị SSH
-        if: steps.cfg.outputs.enabled == 'true'
+        if: steps.cfg.outputs.go == 'true'
         env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
+          if [ -z "$KEY" ] || [ -z "$KNOWN" ] || [ -z "$HOST" ]; then
+            echo "::error::Thiếu secret DEPLOY_HOST, DEPLOY_SSH_KEY hoặc DEPLOY_KNOWN_HOSTS (chạy k33.sh cicd-key trên VPS để lấy)"
+            exit 1
+          fi
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/k33_deploy
+          chmod 600 ~/.ssh/k33_deploy
+          printf '%s\n' "$KNOWN" | tr -d '\r' > ~/.ssh/known_hosts
 
-      - name: Gửi lên VPS và chuyển bản
-        if: steps.cfg.outputs.enabled == 'true'
+      - name: Deploy trên VPS
+        if: steps.cfg.outputs.go == 'true'
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           PORT: ${{ vars.DEPLOY_PORT || '22' }}
         run: |
-          SSH="ssh -i ~/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          # Mỗi lần deploy một thư mục riêng (giờ + commit): chạy lại cùng commit không đụng bản đang chạy
-          NAME="$(date -u +%Y%m%d-%H%M%S)-${SHA:0:7}"
-          REL="$APP_DIR/releases/$NAME"
-          scp -i ~/.ssh/deploy_key -P "$PORT" -o StrictHostKeyChecking=yes -o BatchMode=yes release.tgz "$DEPLOY_USER@$HOST:$REL.tgz"
-          $SSH "$DEPLOY_USER@$HOST" "set -e; mkdir -p '$REL'; tar -xzf '$REL.tgz' -C '$REL'; rm -f '$REL.tgz'; APP_DIR='$APP_DIR' bash '$REL/deploy/remote-deploy.sh' '$NAME'"
+          # Mất kết nối giữa chừng thì VPS vẫn chạy tiếp tới cuối (log: /var/log/k33-deploy-*.log trên VPS)
+          ssh -i ~/.ssh/k33_deploy -p "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "root@$HOST" "deploy $SHA"
+
+      - name: Kiểm trang từ ngoài
+        if: steps.cfg.outputs.go == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          url="${APP_URL:-http://$HOST}"
+          url="${url%/}/api/v1/health/readiness"
+          code=""
+          for _ in $(seq 1 20); do
+            code="$(curl -sL -o /dev/null -m 10 -w '%{http_code}' "$url" || true)"
+            # 401: đang bật SITE_PASSWORD (khoá cả trang), app vẫn chạy
+            case "$code" in 200 | 401) echo "Trang trả lời $code"; exit 0 ;; esac
+            sleep 6
+          done
+          echo "::error::Trang không trả lời (mã ${code:-không có}). Xem log trên VPS: /var/log/k33-deploy-*.log"
+          exit 1
 
       - name: Dọn khoá
         if: always()
-        run: rm -f ~/.ssh/deploy_key
+        run: rm -f ~/.ssh/k33_deploy

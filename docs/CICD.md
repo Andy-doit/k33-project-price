@@ -1,5 +1,7 @@
 # CI/CD: kiểm tra tự động và đưa bản mới lên VPS
 
+> **Đã đổi (25/12/2026):** máy chủ chạy bằng Docker. Deploy tự động giờ là `.github/workflows/deploy.yml` bản Docker, hướng dẫn ở `docs/TRIEN_KHAI_DOCKER.md` mục 5 ("Tự cập nhật khi push lên main"). Phần còn lại của tài liệu này mô tả cách cũ (pm2, `deploy/remote-deploy.sh`), chỉ để tham khảo; workflow của cách cũ đã bỏ, còn trong lịch sử git.
+
 Tài liệu cho người cài server và quản trị repo. Cách cài tay từng bước vẫn ở `docs/TRIEN_KHAI.md`. Tài liệu này thay mục 2 và mục 7 ở đó bằng cách tự động.
 
 ## Tổng quan

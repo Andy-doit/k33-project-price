@@ -88,6 +88,33 @@ Lệnh làm lần lượt: `git pull` nhánh đang dùng, giữ image hiện t�
 - **Cập nhật DB bị dừng** (log của `migrate` báo thay đổi có thể làm mất dữ liệu): lệnh dừng trước khi thay app, nên bản cũ vẫn chạy bình thường. Không tự thêm `--accept-data-loss`. Hỏi người phát triển.
 - **Bản mới lỗi**: `sudo bash deploy/docker/k33.sh rollback` chạy lại image của lần trước, không đổi DB. DB chỉ được thêm phần mới nên bản trước vẫn đọc được. Mã nguồn trên máy vẫn là bản mới, nên sửa xong mới `update` lại. Trong lúc đang chạy bản trước, không chạy `restart` hay `domain`: hai lệnh này cập nhật cấu trúc DB theo image bản trước, có thể bị dừng ở bước đó (app vẫn chạy, nhưng không áp được cấu hình mới).
 
+### Tự cập nhật khi push lên main
+
+Bật một lần thì mỗi commit mới trên `main` tự lên VPS, không cần SSH vào chạy `update`. Workflow `.github/workflows/deploy.yml` chạy sau khi cả CI và Docker của commit đó xanh, rồi SSH vào VPS chạy `k33.sh deploy <commit>`:
+
+- Chỉ lên VPS khi commit vẫn là commit mới nhất của `main`. Push liền nhiều commit thì chỉ commit cuối lên.
+- Commit chỉ sửa tài liệu (`docs/`, `overnight/`, `.github/`, file `.md` ở gốc): VPS lấy mã nguồn, không build, app không khởi động lại.
+- Commit có code: các bước như `update`. Bản mới không lên sau 3 phút thì tự quay về bản trước, app vẫn chạy bản cũ, GitHub báo đỏ.
+- Khoá SSH của GitHub chỉ chạy được đúng lệnh này, không mở được shell. Mất kết nối giữa chừng thì VPS vẫn chạy tiếp tới cuối. Log mỗi lần: `/var/log/k33-deploy-*.log` (giữ 20 lần gần nhất).
+
+Bật (khoảng 10 phút):
+
+1. Trên VPS, lấy bản có lệnh mới rồi tạo khoá:
+   ```bash
+   cd /opt/k33
+   sudo bash deploy/docker/k33.sh update
+   sudo bash deploy/docker/k33.sh cicd-key
+   ```
+   `cicd-key` in ra các giá trị cần dán. Khoá riêng chỉ hiện lần này, máy không giữ lại; không gửi nó cho ai.
+2. Trên GitHub: repo → **Settings** → **Environments** → **New environment**, đặt tên `production` (có rồi thì mở ra). Thêm:
+   - **Environment secrets:** `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_SSH_KEY`, dán đúng như `cicd-key` in ra.
+   - **Environment variables:** `DEPLOY_ENABLED` = `true`. Cổng SSH khác 22 thì thêm `DEPLOY_PORT`. Có tên miền thì thêm `APP_URL` = `https://<tên-miền>`.
+3. Thử: tab **Actions** → **Deploy** → **Run workflow** (nhánh `main`). Máy đang chạy đúng commit mới nhất thì log ghi "Máy đang chạy đúng commit …" và bước "Kiểm trang từ ngoài" xanh.
+
+Tắt: đổi `DEPLOY_ENABLED` thành giá trị khác `true`. Thu hồi khoá: xoá dòng có `k33-github-deploy` trong `/root/.ssh/authorized_keys`, hoặc chạy lại `cicd-key` để thay khoá mới.
+
+Mỗi lần deploy có code, app gián đoạn khoảng 20–40 giây và thêm một bản sao lưu `k33_truoc_cap_nhat_…`. Nên gộp code vào `main` lúc ít người dùng, ví dụ buổi đêm.
+
 ## 6. Sao lưu và khôi phục
 
 Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
@@ -95,7 +122,7 @@ Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
 | Tên file | Khi nào | Giữ |
 |---|---|---|
 | `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 10 bản |
-| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, `restart`, `domain`, sau `restore`) | 20 bản |
+| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, deploy tự động, `restart`, `domain`, sau `restore`) | 20 bản |
 | `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 20 bản |
 | `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
 
@@ -126,6 +153,8 @@ Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
 | `logs` / `logs backend` | Xem log (Ctrl+C để thoát). Dịch vụ: `backend`, `frontend`, `caddy`, `migrate` |
 | `admin [tên]` | Tạo thêm tài khoản Quản trị (mặc định `admin`) |
 | `update` | Lấy bản mới và chạy |
+| `deploy <sha>` | Cập nhật tới đúng một commit của `main` (GitHub Actions gọi; chạy tay cũng được) |
+| `cicd-key` | Tạo khoá SSH cho deploy tự động, in ra giá trị cần dán vào GitHub (mục 5) |
 | `rollback` | Quay về image của lần cập nhật trước |
 | `restart` | Áp lại cấu hình sau khi sửa `.env` hoặc `.env.backend` |
 | `backup` | Sao lưu DB ngay |
@@ -172,5 +201,5 @@ Nên làm thêm trong tuần đầu:
 - Backend tin máy trung gian trong mạng Docker (`TRUST_PROXY=loopback,uniquelocal`), nên giới hạn đăng nhập sai tính theo IP thật của từng người. Caddy không nhận `X-Forwarded-For` do trình duyệt gửi lên, nên người dùng không giả được IP.
 - Docker tự mở cổng đã khai báo mà không qua `ufw`. Vì vậy chỉ Caddy khai báo cổng (80, 443).
 - Log của mỗi dịch vụ tối đa 5 file × 20 MB.
-- Workflow Deploy trên GitHub (`.github/workflows/deploy.yml`, cách pm2) để nguyên, chưa cấu hình nên tự bỏ qua. Không bật nó cho VPS chạy Docker.
+- Workflow Deploy trên GitHub (`.github/workflows/deploy.yml`) là bản cho Docker: chạy `k33.sh deploy` qua SSH (mục 5). Chưa đặt `DEPLOY_ENABLED=true` thì tự bỏ qua. Workflow của cách cài pm2 cũ đã bỏ.
 - Prisma và Next.js không gửi số liệu dùng thử ra ngoài (`CHECKPOINT_DISABLE`, `NEXT_TELEMETRY_DISABLED`).
