@@ -8,7 +8,7 @@ const AUTO_NAME = /^k33_auto_\d{8}-\d{6}\.db$/;
  * Không đổi gì so với bản trước thì không chép thêm. Chỉ xoá file do chính hàm này đặt tên,
  * bản sao lưu đặt tay không bị đụng tới.
  */
-export function backupDatabase(dbFile: string, backupDir: string, keep = 10, now = new Date()): string | null {
+export function backupDatabase(dbFile: string, backupDir: string, keep = 7, now = new Date()): string | null {
   if (!fs.existsSync(dbFile)) return null;
   // Còn ghi chưa dồn vào .db (lần trước tắt đột ngột): chép riêng file .db sẽ thiếu dữ liệu.
   // Để bản sao lưu lúc chạy (VACUUM INTO) làm ngay sau khi kết nối.
@@ -70,7 +70,7 @@ export async function backupLiveDatabase(
   runSql: (sql: string) => Promise<unknown>,
   dbFile: string,
   backupDir: string,
-  keep = 10,
+  keep = 7,
   now = new Date(),
 ): Promise<string | null> {
   if (!fs.existsSync(dbFile)) return null;

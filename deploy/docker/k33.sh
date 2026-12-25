@@ -487,7 +487,7 @@ restart)
 
 backup)
   check_config
-  dc exec backend node scripts/db-snapshot.js k33_tay 20
+  dc exec backend node scripts/db-snapshot.js k33_tay 5
   ;;
 
 restore)

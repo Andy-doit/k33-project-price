@@ -17,7 +17,7 @@ Không cần cài nginx: Caddy làm đúng việc của nginx ở cách cài pm2
 | Cần | Ghi chú |
 |---|---|
 | VPS Ubuntu 22.04 hoặc 24.04, đăng nhập SSH bằng root (hoặc user có sudo) | Script tự cài Docker |
-| RAM từ 4 GB, ổ trống từ 15 GB (nên từ 40 GB khi dữ liệu lớn dần) | Đọc file Excel lớn cần tới ~1,5 GB RAM. Máy 2 GB chạy được nhưng dễ hết bộ nhớ. Image chiếm ~2–3 GB. Mỗi bản sao lưu bằng cỡ cả DB (xem mục 6, đoạn "Dung lượng ổ đĩa") |
+| RAM từ 4 GB, ổ trống từ 15 GB (nên từ 30 GB khi dữ liệu lớn dần) | Đọc file Excel lớn cần tới ~1,5 GB RAM. Máy 2 GB chạy được nhưng dễ hết bộ nhớ. Image chiếm ~2–3 GB. Mỗi bản sao lưu bằng cỡ cả DB (xem mục 6, đoạn "Dung lượng ổ đĩa") |
 | Cổng 80 và 443 mở ở tường lửa của nhà cung cấp VPS (nếu panel có mục firewall) | Tường lửa trong máy do script lo |
 | Không có nginx hoặc apache đang chạy ở cổng 80 | Script kiểm tra và báo |
 
@@ -121,12 +121,12 @@ Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
 
 | Tên file | Khi nào | Giữ |
 |---|---|---|
-| `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 10 bản |
-| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, deploy tự động, `restart`, `domain`, sau `restore`) | 20 bản |
-| `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 20 bản |
+| `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 7 bản |
+| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, deploy tự động, `restart`, `domain`, sau `restore`) | 5 bản |
+| `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 5 bản |
 | `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
 
-**Dung lượng ổ đĩa.** Mỗi bản sao lưu bằng cỡ cả DB. DB lúc đầu nhỏ; nạp đủ khoảng 25 file mẫu thì DB cỡ 700 MB, và nếu đủ 50 bản như bảng trên thì riêng phần sao lưu tới khoảng 35 GB. Xem dòng "Bản sao lưu: … file, …" trong `k33.sh status`. Khi ổ không còn đủ chỗ cho một bản sao cộng 1 GB chừa cho DB ghi tiếp, hệ thống không sao lưu nữa: `update`, `restart`, `domain` dừng trước khi thay app (bản đang chạy giữ nguyên) và in câu "Ổ đĩa còn … GB, cần … GB"; sao lưu tự động bỏ qua và ghi lý do vào `k33.sh logs backend`. Cách dọn: chép bản cũ ra ngoài VPS (đoạn dưới), rồi xoá bớt các file `k33_truoc_cap_nhat_…`, `k33_tay_…` cũ trong `data/backups/`.
+**Dung lượng ổ đĩa.** Mỗi bản sao lưu bằng cỡ cả DB. DB lúc đầu nhỏ; nạp đủ khoảng 25 file mẫu thì DB cỡ 700 MB, và nếu đủ 17 bản như bảng trên thì riêng phần sao lưu khoảng 12 GB. Bản lâu hơn thì giữ ở ngoài VPS (đoạn "Sao lưu ra ngoài VPS" dưới đây). Xem dòng "Bản sao lưu: … file, …" trong `k33.sh status`. Khi ổ không còn đủ chỗ cho một bản sao cộng 1 GB chừa cho DB ghi tiếp, hệ thống không sao lưu nữa: `update`, `restart`, `domain` dừng trước khi thay app (bản đang chạy giữ nguyên) và in câu "Ổ đĩa còn … GB, cần … GB"; sao lưu tự động bỏ qua và ghi lý do vào `k33.sh logs backend`. Cách dọn: chép bản cũ ra ngoài VPS (đoạn dưới), rồi xoá bớt các file `k33_truoc_cap_nhat_…`, `k33_tay_…` cũ trong `data/backups/`.
 
 **Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>`. Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại. Lúc chạy lại, bước cập nhật cấu trúc DB cũng chạy, nên khôi phục một bản sao lưu cũ vẫn khớp code hiện tại.
 
