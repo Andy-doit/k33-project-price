@@ -486,3 +486,6 @@
 ## 16:12–16:30 — rà lại script deploy (đọc kỹ, không chạy được trên Linux)
 - Đọc remote-deploy.sh, rollback.sh, deploy.yml, ecosystem.config.js, server-setup.sh (nginx, ufw, pm2 startup): đường dẫn data/storage/ai-runs/DB đều về shared qua link (dist/.. và prisma ../../data); dọn bản cũ giữ đúng KEEP_RELEASES; pm2 xoá rồi bật lại từ current; nginx là server duy nhất cổng 80 nên vào bằng IP trước khi có DNS vẫn được.
 - **F169 (Vừa, eec3ec4)**: backend không nạp backend/.env (= shared/backend.env) vào biến môi trường → COOKIE_SECURE=off, K33_REF_SECRET, CORS_ORIGIN trong file bị bỏ qua. Thử thật trên gói deploy chạy production: cookie vẫn Secure dù file ghi off → chạy tạm http là không đăng nhập được. Sửa: main.ts nạp load-env-file trước mọi module (không ghi đè biến có sẵn, không nạp key/công tắc AI). Thử lại gói: cookie không Secure đúng cấu hình. BE npm test 246/12/134/130 + golden đạt.
+
+## 16:14–16:18 — khoá đăng nhập sai qua proxy Next
+- 5 lần sai mật khẩu một tài khoản Sales thử qua cổng FE (giả IP khách A bằng X-Forwarded-For) → 401×5 rồi 429. Cùng tài khoản, IP khách B → 401 (không bị khoá). Tức là khoá theo tài khoản + IP thật của khách, không khoá chung mọi người sau proxy. Trên VPS nginx thêm IP thật vào X-Forwarded-For. Đạt, không cần sửa.
