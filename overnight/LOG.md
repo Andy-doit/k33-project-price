@@ -503,7 +503,7 @@
 ## 16:35–16:45 — chạy lại 25 file trên code mới nhất (sau F170–F172, không AI, DB sạch data/n1226b)
 - 18 Excel DONE + 7 file ảnh/PDF/AI; 25 phiếu / 25 bảng / 40.549 giá; lệch giá 0, thiếu ô 0, không mồ côi. So với vòng 13:31: giống hệt từng file (không khác dòng nào). Idempotency F09 đạt. Log máy chủ 0 ERROR.
 
-## 16:45–17:15 — rủi ro ngày deploy: nginx, bộ nhớ → F173 (Chặn)
+## 16:45–17:09 — rủi ro ngày deploy: nginx, bộ nhớ → F173 (Chặn)
 - nginx (server-setup.sh): client_max_body_size 30m > giới hạn app 25 MB; timeout 600 giây; không có SSE/websocket; pm2-logrotate có. X-Forwarded-For nối thêm, backend trust loopback → khoá đăng nhập theo IP thật (đã thử 16:14). Đạt.
 - Đo bộ nhớ backend khi đọc 4 file Excel lớn nhất (F19, F08, F07, F06): 1 file đỉnh ~990 MB rồi nhả; nhiều file liền nhau thì dồn lên ~1,4–1,6 GB và nằm yên vẫn giữ ~1,55 GB vì worker đọc file không được bỏ. pm2 đặt max_memory_restart 1G → trên VPS sẽ khởi động lại giữa lúc đọc. **F173**: bỏ worker khi hết việc + nâng ngưỡng 2G + tài liệu RAM 4 GB. Đo lại: ~40 giây trên 1 GB, đỉnh ~1,38 GB, nằm yên ~610 MB.
 - Sau F173: cpu-worker test 10/10 (F173 đỏ khi bỏ sửa); BE npm test 249/12/134/130 + golden; 25 file DB sạch n1226c: giống hệt vòng trước (40.549 giá, lệch 0, idempotency đạt). Log: chỉ 6 dòng ERROR "Demo đang tắt AI" của 6 file ảnh/PDF (đúng mong đợi vì tắt AI).
