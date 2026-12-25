@@ -92,7 +92,9 @@ setup_firewall() {
   command -v ufw >/dev/null 2>&1 || apt-get install -y -qq ufw
   local p
   # Giữ mọi cổng SSH đang mở, để không tự khoá mình ngoài máy
-  for p in 22 $(ss -ltnpH 2>/dev/null | awk '/sshd/ {n = split($4, a, ":"); print a[n]}' | sort -u); do
+  # (Ubuntu 24.04 mở SSH qua systemd nên đọc thêm cổng trong cấu hình sshd)
+  for p in 22 $(ss -ltnpH 2>/dev/null | awk '/sshd/ {n = split($4, a, ":"); print a[n]}') \
+    $(sshd -T 2>/dev/null | awk '$1 == "port" {print $2}'); do
     ufw allow "$p/tcp" >/dev/null
   done
   ufw allow 80/tcp >/dev/null
@@ -171,8 +173,15 @@ svc_health() {
 
 start_all() {
   if ! dc up -d "$@"; then
-    dc logs --tail=60 migrate || true
-    die "không khởi động được. Xem log ở trên (bước migrate dừng nghĩa là cập nhật DB có thể làm mất dữ liệu: hỏi người phát triển)"
+    local id code
+    id="$(dc ps -aq migrate 2>/dev/null || true)"
+    code="$([ -n "$id" ] && docker inspect -f '{{.State.ExitCode}}' "$id" 2>/dev/null || echo 0)"
+    if [ "$code" != 0 ]; then
+      dc logs --tail=60 migrate || true
+      die "bước cập nhật DB (migrate) dừng, app mới không chạy. Nếu log báo có thể mất dữ liệu: không tự thêm --accept-data-loss, hỏi người phát triển"
+    fi
+    dc ps -a
+    die "không khởi động được. Xem lỗi ở trên và: sudo bash deploy/docker/k33.sh logs"
   fi
 }
 
