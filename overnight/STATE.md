@@ -1,7 +1,8 @@
 # STATE
 
 ## MỚI NHẤT — 25/12/2026 21:45 (trước giờ deploy Docker 23:00, đọc mục này trước)
-- Nhánh `release/2026-12-26` đã push tới d803e3e. **Chưa gộp main** (chờ chủ dự án đồng ý). Trên VPS: clone vào /opt/k33 → `git checkout release/2026-12-26` (nếu chưa gộp) → `sudo bash deploy/docker/k33.sh setup` → `k33.sh admin`.
+- **21:55: đã gộp `release/2026-12-26` vào main** (fast-forward e5ba3bb..0a65971, chủ dự án đồng ý). Trước khi gộp chạy lại đủ bước CI trên code cuối: BE tsc 0, test 252/12/136/132 + golden; FE typecheck 0, vitest 62/228, build đạt. Trên GitHub: CI, Docker (build + chạy thử) xanh; Deploy (pm2) tự bỏ qua vì chưa bật DEPLOY_ENABLED — **không bật** khi deploy bằng Docker.
+- Trên VPS: clone vào /opt/k33 (nhánh main) → `sudo bash deploy/docker/k33.sh setup` → `sudo bash deploy/docker/k33.sh admin <tên>` → mở `http://<IP>`.
 - Thêm sau 21:00: F183 (log k33.sh theo giờ VN), F184 (update/restart chỉ chạy migrate một lần → một bản sao lưu mỗi lần), F185 (ổ đĩa không đủ chỗ thì không sao lưu; migrate/update dừng trước khi thay app, kèm câu báo; `status` hiện số file và dung lượng sao lưu).
 - Diễn tập trên Ubuntu 24.04 sạch, clone từ GitHub: setup 214 s; nạp 25 file mẫu (không AI) đạt, backend cao nhất 1,56 GB / giới hạn 2,5 GB; với 25 bảng đang dùng: so giá < 1,1 s, "Bảng giá đang dùng" chia trang 100 dòng, lần đầu hiện ~9,5 s, không treo tab, console sạch; giả lập khởi động lại máy: tự lên; update/restart/backup/status đạt; thử thiếu ổ đĩa: dừng có câu báo, app vẫn chạy.
 - Máy phát triển: dữ liệu Docker Desktop đã chuyển sang D:\DockerDesktop\wsl (C: còn 18,8 GB). Máy thử và DB thử đã xoá.
