@@ -244,7 +244,8 @@ run_migrate() {
 
 start_all() {
   run_migrate
-  if ! dc up -d "$@"; then
+  # migrate vừa chạy ở trên: --no-deps để compose không chạy lại (thêm một bản sao lưu cả DB, chờ thêm)
+  if ! dc up -d --no-deps "$@" backend frontend caddy; then
     dc ps -a
     die "không khởi động được. Xem lỗi ở trên và: sudo bash deploy/docker/k33.sh logs"
   fi
