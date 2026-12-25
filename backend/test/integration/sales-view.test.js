@@ -166,6 +166,8 @@ test('lưu phiếu từ lựa chọn so sánh: giá bán đúng chính sách, ph
 test('màn có giá vốn bị chặn với Sales chưa được cấp quyền; Sales được cấp quyền thì vào được', async () => {
   for (const [method, url, body] of [
     ['GET', '/api/v1/rates?region=ALL'],
+    ['GET', '/api/v1/rates/page?region=ALL'],
+    ['GET', '/api/v1/rates/export?region=ALL'],
     ['GET', '/api/v1/rates/mandatory-fees'],
     ['GET', '/api/v1/intake/batches'],
     ['GET', '/api/v1/intake/active-tables/expiring?days=7'],

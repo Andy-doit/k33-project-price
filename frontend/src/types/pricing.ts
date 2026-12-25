@@ -234,6 +234,26 @@ export interface RateItem {
   };
 }
 
+/** GET /api/v1/rates/page: một trang của "Bảng giá đang dùng", lọc ở máy chủ */
+export interface RatesPageResponse {
+  items: RateItem[];
+  /** Số dòng sau khi lọc (tuyến, phí giao nội địa, chữ tìm) */
+  total: number;
+  offset: number;
+  limit: number;
+  /** Số dòng phí giao nội địa của tuyến đang chọn (trước khi tìm) */
+  local_count: number;
+  /** Các tuyến đang có giá */
+  regions: string[];
+}
+
+/** GET /api/v1/rates/export: mọi dòng đã lọc, chỉ các cột file CSV dùng */
+export type RateExportItem = Pick<
+  RateItem,
+  | 'id' | 'partner_name' | 'service_name' | 'region' | 'dest_zone' | 'weight_kg' | 'weight_step' | 'rate_unit' | 'currency'
+  | 'base_rate' | 'fuel_status' | 'fuel_rate_percent' | 'vat_status' | 'vat_rate_percent' | 'unit_allin' | 'allin_lock_reason' | 'provenance'
+>;
+
 export interface ActiveMandatoryFeeItem {
   id: string;
   partner_id: string;

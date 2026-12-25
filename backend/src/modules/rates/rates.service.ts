@@ -1,9 +1,23 @@
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { CandidateItem } from '@prisma/client';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { unitAllin } from '@domain/unit-allin';
 import { vnToday } from '@domain/vn-date';
+import { isLocalDelivery } from '@modules/quote/customer-view';
+
+/** Mức cân lớn nhất màn "Bảng giá đang dùng" lấy (nấc "1001+" lưu tới 99999 vẫn hiện vì lọc theo cân bắt đầu) */
+export const RATES_PAGE_MAX_WEIGHT = 10000;
+export const RATES_PAGE_MAX_LIMIT = 500;
+
+export interface RatesListQuery {
+  region?: string;
+  q?: string;
+  local?: boolean;
+  offset?: number;
+  limit?: number;
+}
 
 @Injectable()
 export class RatesService {
@@ -25,28 +39,137 @@ export class RatesService {
   }
 
   async getRates(region = 'ALL', maxWeight = 50, partnerId?: string) {
+    const whereClause = this.ratesWhere(maxWeight, region, partnerId);
+    const items = await this.prisma.candidateItem.findMany({
+      where: whereClause,
+      orderBy: [{ weightFrom: 'asc' }, { partnerId: 'asc' }],
+      include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
+    });
+    return items.map((r) => this.toRateItem(r));
+  }
+
+  /**
+   * Màn "Bảng giá đang dùng": lọc tuyến / phí giao nội địa / chữ tìm và chia trang ở máy chủ.
+   * Trước đây màn tải mọi giá một lần (25 bảng ≈ 40 nghìn dòng, 41 MB). Cách lọc giữ đúng như màn cũ:
+   * tìm không phân biệt hoa thường trong tên dịch vụ, tên đại lý, vùng, tên sheet.
+   */
+  async listRates(query: RatesListQuery = {}) {
+    const limit = Math.min(Math.max(Math.trunc(query.limit ?? 100), 1), RATES_PAGE_MAX_LIMIT);
+    const offset = Math.max(Math.trunc(query.offset ?? 0), 0);
+    const { ids, total, localCount, regions } = await this.filterRateIds(query);
+    const pageIds = ids.slice(offset, offset + limit);
+    const rows = pageIds.length
+      ? await this.prisma.candidateItem.findMany({
+          where: { id: { in: pageIds } },
+          include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
+        })
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = pageIds.flatMap((id) => {
+      const r = byId.get(id);
+      return r ? [this.toRateItem(r)] : [];
+    });
+    return { items, total, offset, limit, local_count: localCount, regions };
+  }
+
+  /** Nút "Xuất Excel (.csv)": mọi dòng đã lọc, chỉ các cột file CSV cần (gọn hơn nhiều so với dòng đầy đủ) */
+  async exportRates(query: RatesListQuery = {}) {
+    const { ids, total } = await this.filterRateIds(query);
+    const items: Array<Record<string, unknown>> = [];
+    const CHUNK = 900; // dưới giới hạn số tham số của SQLite
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const part = ids.slice(i, i + CHUNK);
+      const rows = await this.prisma.candidateItem.findMany({
+        where: { id: { in: part } },
+        include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
+      });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      for (const id of part) {
+        const r = byId.get(id);
+        if (!r) continue;
+        const u = unitAllin(r, vnToday());
+        items.push({
+          id: r.id,
+          partner_name: this.resolvePartnerDisplayName(r.partnerId, r.batch?.receipt?.partnerName),
+          service_name: r.serviceName,
+          region: r.regionCode,
+          dest_zone: r.destZone,
+          weight_kg: r.weightTo,
+          weight_step: r.weightStep ?? null,
+          rate_unit: r.rateUnit || 'PER_SHIPMENT',
+          currency: r.currency || 'VND',
+          base_rate: r.baseRate,
+          fuel_status: r.fuelStatus,
+          fuel_rate_percent: r.fuelRatePercent ?? null,
+          vat_status: r.vatStatus || 'UNKNOWN',
+          vat_rate_percent: r.vatRatePercent,
+          unit_allin: u.value,
+          allin_lock_reason: u.lockReason,
+          provenance: { sheet_name: r.sourceSheetName, cell_address: r.sourceCellAddress },
+        });
+      }
+    }
+    return { items, total };
+  }
+
+  private ratesWhere(maxWeight: number, region?: string, partnerId?: string): Record<string, unknown> {
     const whereClause: Record<string, unknown> = {
       // Lọc theo cân bắt đầu của nấc: nấc "1001+" (lưu tới 99999) vẫn phải hiện
       weightFrom: { lte: maxWeight },
       ruleCheckStatus: { not: 'ERROR' },
       batch: this.buildActiveBatchFilter(),
     };
+    if (region && region !== 'ALL') whereClause.regionCode = region;
+    if (partnerId) whereClause.partnerId = partnerId;
+    return whereClause;
+  }
 
-    if (region && region !== 'ALL') {
-      whereClause.regionCode = region;
+  /** Lọc trên các cột nhẹ, trả id theo đúng thứ tự hiển thị (cân, đại lý, id) */
+  private async filterRateIds(query: RatesListQuery) {
+    const region = query.region?.trim() || 'ALL';
+    const where = this.ratesWhere(RATES_PAGE_MAX_WEIGHT, region);
+    const [slim, regionGroups] = await Promise.all([
+      this.prisma.candidateItem.findMany({
+        where,
+        select: { id: true, batchId: true, partnerId: true, regionCode: true, destZone: true, serviceName: true, sourceSheetName: true },
+        orderBy: [{ weightFrom: 'asc' }, { partnerId: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.candidateItem.groupBy({ by: ['regionCode'], where: this.ratesWhere(RATES_PAGE_MAX_WEIGHT) }),
+    ]);
+    const batchIds = [...new Set(slim.map((r) => r.batchId))];
+    const batches = batchIds.length
+      ? await this.prisma.candidateBatch.findMany({
+          where: { id: { in: batchIds } },
+          select: { id: true, receipt: { select: { partnerName: true } } },
+        })
+      : [];
+    const receiptName = new Map(batches.map((b) => [b.id, b.receipt?.partnerName ?? null]));
+    const wantLocal = query.local === true;
+    const q = (query.q || '').trim().toLowerCase();
+    let localCount = 0;
+    const ids: string[] = [];
+    for (const r of slim) {
+      const local = isLocalDelivery(r.destZone);
+      if (local) localCount++;
+      if (local !== wantLocal) continue;
+      if (q) {
+        const partnerName = this.resolvePartnerDisplayName(r.partnerId, receiptName.get(r.batchId));
+        const hit =
+          r.serviceName.toLowerCase().includes(q) ||
+          partnerName.toLowerCase().includes(q) ||
+          (r.destZone || '').toLowerCase().includes(q) ||
+          (r.sourceSheetName || '').toLowerCase().includes(q);
+        if (!hit) continue;
+      }
+      ids.push(r.id);
     }
+    return { ids, total: ids.length, localCount, regions: regionGroups.map((g) => g.regionCode) };
+  }
 
-    if (partnerId) {
-      whereClause.partnerId = partnerId;
-    }
-
-    const items = await this.prisma.candidateItem.findMany({
-      where: whereClause,
-      orderBy: [{ weightFrom: 'asc' }, { partnerId: 'asc' }],
-      include: { batch: { select: { receipt: { select: { partnerName: true } } } } },
-    });
-
-    return items.map(({ batch, ...r }) => ({
+  private toRateItem(r: CandidateItem & { batch?: { receipt?: { partnerName: string | null } | null } | null }) {
+    const { batch } = r;
+    const u = unitAllin(r, vnToday());
+    return {
       id: r.id,
       partner_id: r.partnerId,
       partner_name: this.resolvePartnerDisplayName(r.partnerId, batch?.receipt?.partnerName),
@@ -66,10 +189,8 @@ export class RatesService {
       vat_status: r.vatStatus || 'UNKNOWN',
       vat_rate_percent: r.vatRatePercent,
       baseline_allin: r.baselineAllinRate,
-      ...(() => {
-        const u = unitAllin(r, vnToday());
-        return { unit_allin: u.value, allin_lock_reason: u.lockReason };
-      })(),
+      unit_allin: u.value,
+      allin_lock_reason: u.lockReason,
       provenance: {
         type: r.provenanceType || 'EXCEL_CELL',
         sheet_name: r.sourceSheetName,
@@ -82,7 +203,7 @@ export class RatesService {
       },
       rule_check_status: r.ruleCheckStatus,
       rule_violation_reasons: parseViolationReasons(r.ruleViolationReasons),
-    }));
+    };
   }
 
   async getActiveMandatoryFees(partnerId?: string) {

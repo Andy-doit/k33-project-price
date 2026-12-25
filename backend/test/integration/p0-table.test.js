@@ -131,3 +131,44 @@ test('F105: bảng giá đang dùng trả mức % PPXD để màn hiện "PPXD +
   assert.equal(rows.find((r) => r.id === 'i3').fuel_rate_percent, 10);
   assert.equal(rows.find((r) => r.id === 'i1').fuel_rate_percent, null);
 });
+
+test('D12: bảng giá đang dùng lọc, tìm, chia trang ở máy chủ giống cách màn cũ lọc ở trình duyệt', async () => {
+  const { RatesController } = dist('modules/rates/rates.controller');
+  await prisma.candidateItem.create({ data: item('i4', { rowSequence: 4, weightFrom: 0.5, weightTo: 0.5, regionCode: 'USA', serviceName: 'Hàng Mỹ', destZone: 'ZONE 2' }) });
+  await prisma.candidateItem.create({ data: item('i5', { rowSequence: 5, weightFrom: 1, weightTo: 1, destZone: 'GIAO NỘI ĐỊA HCM' }) });
+  await prisma.candidateItem.create({ data: item('i6', { rowSequence: 6, weightFrom: 2, weightTo: 2, ruleCheckStatus: 'ERROR' }) });
+  const svc = new RatesService(prisma);
+  const old = (await svc.getRates('ALL', 10000)).filter((r) => !/GIAO\s*NỘI\s*ĐỊA/i.test(r.dest_zone));
+  const page = await svc.listRates({ region: 'ALL', offset: 0, limit: 2 });
+  assert.equal(page.total, old.length);
+  assert.equal(page.local_count, 1, 'dòng giao nội địa được đếm riêng');
+  assert.deepEqual(page.items.map((r) => r.id), ['i4', 'i2'], 'đúng thứ tự cân tăng dần, cắt đúng 2 dòng');
+  assert.deepEqual(page.items[1], old.find((r) => r.id === 'i2'), 'dòng trả về giống hệt API cũ');
+  assert.deepEqual((await svc.listRates({ offset: 2, limit: 2 })).items.map((r) => r.id), ['i3', 'i1']);
+  assert.deepEqual([...page.regions].sort(), ['MULTI_ZONE', 'USA']);
+  assert.deepEqual((await svc.listRates({ local: true })).items.map((r) => r.id), ['i5']);
+  assert.deepEqual((await svc.listRates({ region: 'USA' })).items.map((r) => r.id), ['i4']);
+  assert.equal((await svc.listRates({ region: 'USA' })).local_count, 0);
+  // tìm không phân biệt hoa thường, cả chữ có dấu; trong tên đại lý, dịch vụ, vùng, sheet
+  assert.equal((await svc.listRates({ q: 'ĐỐI TÁC x' })).total, old.length);
+  assert.deepEqual((await svc.listRates({ q: 'hàng mỹ' })).items.map((r) => r.id), ['i4']);
+  assert.deepEqual((await svc.listRates({ q: 'zone 2' })).items.map((r) => r.id), ['i4']);
+  assert.equal((await svc.listRates({ q: 'ảnh · china' })).total, old.length);
+  assert.equal((await svc.listRates({ q: 'không có' })).total, 0);
+  // giới hạn số dòng một trang
+  assert.equal((await svc.listRates({ limit: 100000 })).limit, 500);
+  // CSV: đủ mọi dòng đã lọc, chỉ cột cần, giá trọn gói giống API cũ
+  const exp = await svc.exportRates({ region: 'ALL' });
+  assert.equal(exp.total, old.length);
+  assert.deepEqual(exp.items.map((r) => r.id), (await svc.listRates({ limit: 500 })).items.map((r) => r.id));
+  const e2 = exp.items.find((r) => r.id === 'i1');
+  assert.equal(e2.unit_allin, old.find((r) => r.id === 'i1').unit_allin);
+  assert.deepEqual(e2.provenance, { sheet_name: 'Ảnh · CHINA', cell_address: 'C9' });
+  assert.equal(e2.rule_violation_reasons, undefined, 'không gửi cột nặng không dùng');
+  // tham số sai bị từ chối rõ ràng, tham số lặp không làm lỗi 500
+  const ctl = new RatesController(svc);
+  await assert.rejects(() => ctl.getRatesPage('ALL', '', '0', 'abc', '100'), /offset phải là số nguyên/);
+  await assert.rejects(() => ctl.getRatesPage('ALL', '', '0', '0', '-1'), /limit phải là số nguyên/);
+  await assert.rejects(() => ctl.getRatesPage('ALL', 'x'.repeat(201)), /dài quá 200/);
+  assert.equal((await ctl.getRatesPage(['USA', 'ALL'], ['a', 'b'])).total, old.length + 0, 'region/q dạng mảng coi như không lọc');
+});

@@ -1,0 +1,101 @@
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Theme } from '@radix-ui/themes';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RatesMatrixTab } from '@/components/features/RatesMatrixTab';
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const rate = (i: number) => ({
+  id: `r${i}`, partner_id: 'TEST', partner_name: 'Đại lý TEST', service_code: 'S', service_name: 'Dịch vụ TEST', region: 'USA',
+  dest_zone: `ZONE ${i}`, weight_kg: i, rate_unit: 'PER_SHIPMENT', currency: 'VND', base_rate: 1000 * i, fuel_status: 'INCLUDED',
+  vat_status: 'INCLUDED', unit_allin: 1000 * i, allin_lock_reason: null, provenance: { sheet_name: 'TEST', cell_address: `B${i}` },
+});
+
+function stubApi(total: number) {
+  const urls: string[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input);
+    urls.push(url);
+    const params = new URL(url, 'http://x').searchParams;
+    const body = url.includes('/rates/export')
+      ? { items: Array.from({ length: total }, (_, i) => rate(i + 1)), total }
+      : {
+          items: Array.from({ length: Math.max(0, Math.min(100, total - Number(params.get('offset')))) }, (_, i) => rate(Number(params.get('offset')) + i + 1)),
+          total, offset: Number(params.get('offset')), limit: 100, local_count: 3, regions: ['USA', 'EUROPE'],
+        };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  return urls;
+}
+
+const mount = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Theme>
+        <RatesMatrixTab />
+      </Theme>
+    </QueryClientProvider>,
+  );
+
+describe('D12 bảng giá đang dùng chia trang ở máy chủ', () => {
+  it('chỉ tải một trang 100 dòng, không tải mọi giá; số dòng, tuyến, phí nội địa lấy từ máy chủ', async () => {
+    const urls = stubApi(250);
+    mount();
+    expect(await screen.findByText(/\/ 250 dòng giá/)).toBeTruthy();
+    expect(urls.every((u) => u.includes('/api/v1/rates/page?'))).toBe(true);
+    expect(urls.some((u) => /max_weight=10000/.test(u))).toBe(false);
+    expect(screen.getByText(/3 dòng phí giao nội địa/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Mỹ|USA/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => expect(urls.some((u) => u.includes('offset=100'))).toBe(true));
+    expect(await screen.findByText(/Trang 2\/3/)).toBeTruthy();
+  });
+
+  it('gõ chữ tìm: chờ gõ xong mới hỏi máy chủ một lần, về trang 1', async () => {
+    const urls = stubApi(250);
+    mount();
+    await screen.findByText(/\/ 250 dòng giá/);
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByText(/Trang 2\/3/);
+    const box = screen.getByRole('textbox', { name: 'Tìm trong bảng giá' });
+    fireEvent.change(box, { target: { value: 'z' } });
+    fireEvent.change(box, { target: { value: 'zo' } });
+    fireEvent.change(box, { target: { value: 'zone' } });
+    await waitFor(() => expect(urls.some((u) => u.includes('q=zone'))).toBe(true));
+    expect(urls.filter((u) => /q=zo(&|$)|q=z(&|$)/.test(u))).toHaveLength(0);
+    expect(urls.find((u) => u.includes('q=zone'))).toContain('offset=0');
+  });
+
+  it('không có dòng khớp chữ tìm thì nói rõ là không khớp, không bảo chưa có bảng giá', async () => {
+    stubApi(0);
+    mount();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm trong bảng giá' }), { target: { value: 'không có' } });
+    expect(await screen.findByText(/Không có dòng giá nào khớp "không có"/)).toBeTruthy();
+  });
+
+  it('Xuất CSV lấy đủ mọi dòng đã lọc qua API xuất, không chỉ trang đang xem', async () => {
+    const urls = stubApi(250);
+    let csv = '';
+    const OrigBlob = Blob;
+    vi.stubGlobal('Blob', class extends OrigBlob {
+      constructor(parts: BlobPart[], opts?: BlobPropertyBag) {
+        super(parts, opts);
+        csv = parts.map(String).join('');
+      }
+    });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
+    mount();
+    await screen.findByText(/\/ 250 dòng giá/);
+    fireEvent.click(screen.getByRole('button', { name: /Xuất Excel/ }));
+    await waitFor(() => expect(csv).not.toBe(''));
+    expect(urls.some((u) => u.includes('/api/v1/rates/export?'))).toBe(true);
+    expect(csv.trim().split('\n')).toHaveLength(251);
+  });
+});

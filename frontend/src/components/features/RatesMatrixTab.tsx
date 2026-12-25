@@ -2,27 +2,28 @@
 
 import { Button, Input, Select } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
-import React, { useState } from 'react';
-import { isLocalDelivery } from '@/lib/public-quote';
+import React, { useEffect, useState } from 'react';
 import { Search, Download, Calculator } from 'lucide-react';
-import { useRates } from '@/hooks/usePricingQueries';
+import { fetchRatesExport, useRatesPage } from '@/hooks/usePricingQueries';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatFuelRate, formatRegionName, perStepLabel } from '@/lib/labels';
-import type { RateItem } from '@/types/pricing';
+import type { RateExportItem, RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
 import { csvCell } from '@/lib/csv';
 import { addPercent, moneyDecimals } from '@/lib/money';
 
 const PAGE_SIZE = 100;
+/** Chờ người dùng gõ xong rồi mới hỏi máy chủ */
+const SEARCH_DELAY_MS = 300;
 
-function unitLabel(r: RateItem): string {
+function unitLabel(r: RateExportItem): string {
   const cur = r.currency && r.currency !== 'VND' ? r.currency : 'đ';
   if (r.rate_unit === 'PER_KG') return `${cur}/kg`;
   if (r.rate_unit === 'PER_STEP') return perStepLabel(r.weight_step);
   return 'Theo mốc';
 }
 
-function vatLabel(r: RateItem): string {
+function vatLabel(r: RateExportItem): string {
   if (r.vat_status === 'INCLUDED') return 'Đã gồm VAT';
   if (r.vat_status === 'EXCL') return r.vat_rate_percent === null || r.vat_rate_percent === undefined ? 'Thiếu % VAT' : `VAT +${r.vat_rate_percent}%`;
   return 'Chưa rõ VAT';
@@ -41,34 +42,48 @@ interface RatesMatrixTabProps {
 export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
   const [selectedRegion, setSelectedRegion] = useState<string>('ALL');
   const [searchText, setSearchText] = useState<string>('');
+  const [query, setQuery] = useState<string>('');
   const [exportMarkup, setExportMarkup] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
-  const { data: ratesList = [], isLoading, isError, error, refetch } = useRates(selectedRegion, true);
-  // Tab chỉ gồm các tuyến đang có giá, để không bấm vào tab trống
-  const { data: allRates = [] } = useRates('ALL', true);
-  const regions = ['ALL', ...Array.from(new Set(allRates.map((r) => r.region))).sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
-
   const [showLocal, setShowLocal] = useState<boolean>(false);
-  const localCount = ratesList.filter((r) => isLocalDelivery(r.dest_zone)).length;
-  const listed = ratesList.filter((r) => isLocalDelivery(r.dest_zone) === showLocal);
+  const [exporting, setExporting] = useState<boolean>(false);
+  const [exportError, setExportError] = useState<string>('');
 
-  const filteredRates = searchText.trim()
-    ? listed.filter((r) => {
-        const q = searchText.trim().toLowerCase();
-        return (
-          r.service_name.toLowerCase().includes(q) ||
-          r.partner_name.toLowerCase().includes(q) ||
-          (r.dest_zone || '').toLowerCase().includes(q) ||
-          (r.provenance?.sheet_name || '').toLowerCase().includes(q)
-        );
-      })
-    : listed;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(searchText);
+      setPage(0);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [searchText]);
 
-  const pageCount = Math.max(1, Math.ceil(filteredRates.length / PAGE_SIZE));
+  const filter = { region: selectedRegion, q: query, local: showLocal };
+  const { data, isLoading, isFetching, isError, error, refetch } = useRatesPage(filter, page * PAGE_SIZE, PAGE_SIZE);
+  const visibleRates: RateItem[] = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const localCount = data?.local_count ?? 0;
+  // Tab chỉ gồm các tuyến đang có giá, để không bấm vào tab trống
+  const regions = ['ALL', ...[...(data?.regions ?? [])].sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const visibleRates = filteredRates.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  const handleExportCsv = () => {
+  // Bảng vừa đổi (vd. hết hiệu lực) làm trang đang xem không còn dòng: về trang cuối còn dòng
+  useEffect(() => {
+    if (data && data.items.length === 0 && data.total > 0 && page > 0) setPage(Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1));
+  }, [data, page]);
+
+  const handleExportCsv = async () => {
+    setExportError('');
+    setExporting(true);
+    let rows: RateExportItem[];
+    try {
+      rows = (await fetchRatesExport(filter)).items;
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Không tải được dữ liệu để xuất. Thử lại.');
+      return;
+    } finally {
+      setExporting(false);
+    }
     const header = [
       'Đối tác',
       'Tuyến',
@@ -85,7 +100,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
       'Vị trí trong file',
     ];
     const lines = [header.map(csvCell).join(',')];
-    for (const r of filteredRates) {
+    for (const r of rows) {
       const allin = r.unit_allin ?? null;
       const sell = allin === null ? '' : String(addPercent(allin, exportMarkup, moneyDecimals(r.currency)));
       const cells = [
@@ -144,10 +159,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
             <Input
               type="text"
               value={searchText}
-              onChange={(e) => {
-                setSearchText(e.target.value);
-                setPage(0);
-              }}
+              onChange={(e) => setSearchText(e.target.value)}
               aria-label="Tìm trong bảng giá"
               placeholder="Tìm đối tác, dịch vụ, vùng..."
               className="pl-8 w-full sm:w-56"
@@ -166,11 +178,16 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
 
           <Button variant="dark"
             type="button"
-            disabled={filteredRates.length === 0}
-            onClick={handleExportCsv}
+            disabled={total === 0 || exporting}
+            onClick={() => void handleExportCsv()}
           >
-            <Download className="w-3.5 h-3.5" /> Xuất Excel (.csv)
+            <Download className="w-3.5 h-3.5" /> {exporting ? 'Đang xuất…' : 'Xuất Excel (.csv)'}
           </Button>
+          {exportError && (
+            <p role="alert" className="w-full text-xs font-medium text-red-700 lg:w-auto">
+              {exportError}
+            </p>
+          )}
         </div>
       </div>
 
@@ -224,7 +241,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
           ))}
         </ul>
       )}
-      <div className={`overflow-x-auto max-h-[540px] ${!isError && !isLoading && visibleRates.length > 0 ? 'hidden sm:block' : ''}`} aria-busy={isLoading}>
+      <div className={`overflow-x-auto max-h-[540px] ${!isError && !isLoading && visibleRates.length > 0 ? 'hidden sm:block' : ''}`} aria-busy={isFetching}>
         <Table.Root size="1" variant="surface">
           <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
             <Table.Row>
@@ -251,10 +268,12 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
               />
             ) : isLoading ? (
               <TableSkeletonRows columns={10} rows={6} />
-            ) : filteredRates.length === 0 ? (
+            ) : total === 0 ? (
               <Table.Row>
                 <Table.Cell colSpan={10} className="text-center text-slate-500 italic">
-                  Chưa có bảng giá đang áp dụng cho {formatRegionName(selectedRegion)}. Hãy nạp và duyệt bảng giá ở mục Kiểm duyệt.
+                  {query.trim()
+                    ? `Không có dòng giá nào khớp "${query.trim()}".`
+                    : `Chưa có bảng giá đang áp dụng cho ${formatRegionName(selectedRegion)}. Hãy nạp và duyệt bảng giá ở mục Kiểm duyệt.`}
                 </Table.Cell>
               </Table.Row>
             ) : (
@@ -338,19 +357,19 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
           </Table.Body>
         </Table.Root>
       </div>
-      {filteredRates.length > 0 && (
+      {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
           <span className="tabular-nums">
             Dòng {(safePage * PAGE_SIZE + 1).toLocaleString('vi-VN')}–
-            {Math.min((safePage + 1) * PAGE_SIZE, filteredRates.length).toLocaleString('vi-VN')} /{' '}
-            {filteredRates.length.toLocaleString('vi-VN')} dòng giá. Nút Xuất CSV lấy đủ {filteredRates.length.toLocaleString('vi-VN')} dòng.
+            {Math.min((safePage + 1) * PAGE_SIZE, total).toLocaleString('vi-VN')} /{' '}
+            {total.toLocaleString('vi-VN')} dòng giá. Nút Xuất CSV lấy đủ {total.toLocaleString('vi-VN')} dòng.
           </span>
           <span className="flex items-center gap-2">
-            <Button variant="secondary" size="1" type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+            <Button variant="secondary" size="1" type="button" disabled={safePage === 0 || isFetching} onClick={() => setPage(safePage - 1)}>
               Trang trước
             </Button>
             <span className="tabular-nums">Trang {safePage + 1}/{pageCount}</span>
-            <Button variant="secondary" size="1" type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
+            <Button variant="secondary" size="1" type="button" disabled={safePage >= pageCount - 1 || isFetching} onClick={() => setPage(safePage + 1)}>
               Trang sau
             </Button>
           </span>

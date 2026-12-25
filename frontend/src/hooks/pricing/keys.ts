@@ -16,7 +16,8 @@ export const pricingKeys = {
   batchItems: (batchId: string, filter: string, search: string, sheetName: string, offset: number, limit: number) =>
     ['batch-items', batchId, filter, search, sheetName, offset, limit] as const,
   itemLogs: (itemId: string) => ['item-logs', itemId] as const,
-  rates: (region: string) => ['rates', region] as const,
+  ratesPage: (region: string, q: string, local: boolean, offset: number, limit: number) =>
+    ['rates', 'page', region, q, local, offset, limit] as const,
   mandatoryFees: ['mandatory-fees'] as const,
   regionServices: ['region-services'] as const,
   zones: (country: string, carrier: string) => ['zones', country, carrier] as const,

@@ -3,7 +3,7 @@
 /** Tìm trong file gốc, bảng giá đang dùng, danh mục, tỷ giá, vùng */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api-client';
-import type { ImportModelOption, RateItem, ActiveMandatoryFeeItem, RegionsServicesResponse, CountryZoneItem, CommodityRuleItem, FxRateConfigItem, ExcelNoteItem } from '@/types/pricing';
+import type { ImportModelOption, RatesPageResponse, RateExportItem, ActiveMandatoryFeeItem, RegionsServicesResponse, CountryZoneItem, CommodityRuleItem, FxRateConfigItem, ExcelNoteItem } from '@/types/pricing';
 import { pricingKeys } from './keys';
 
 export interface SourceSearchResponse {
@@ -26,13 +26,33 @@ export function useSourceSearch(batchId: string, query: { q: string; sheet: stri
   });
 }
 
-export function useRates(region: string, enabled: boolean) {
+export interface RatesFilter {
+  region: string;
+  q: string;
+  local: boolean;
+}
+
+function ratesParams(filter: RatesFilter): URLSearchParams {
+  return new URLSearchParams({ region: filter.region, q: filter.q.trim(), local: filter.local ? '1' : '0' });
+}
+
+/** Một trang của "Bảng giá đang dùng": máy chủ lọc và chia trang, không tải mọi giá một lần */
+export function useRatesPage(filter: RatesFilter, offset: number, limit: number) {
   return useQuery({
-    queryKey: pricingKeys.rates(region),
-    queryFn: ({ signal }) =>
-      fetchApi<RateItem[]>(`/api/v1/rates?region=${encodeURIComponent(region)}&max_weight=10000`, { signal }),
-    enabled,
+    queryKey: pricingKeys.ratesPage(filter.region, filter.q.trim(), filter.local, offset, limit),
+    queryFn: ({ signal }) => {
+      const params = ratesParams(filter);
+      params.set('offset', String(offset));
+      params.set('limit', String(limit));
+      return fetchApi<RatesPageResponse>(`/api/v1/rates/page?${params.toString()}`, { signal });
+    },
+    placeholderData: (previous) => previous,
   });
+}
+
+/** Mọi dòng đã lọc, chỉ cột cần cho file CSV (gọi khi bấm Xuất) */
+export function fetchRatesExport(filter: RatesFilter) {
+  return fetchApi<{ items: RateExportItem[]; total: number }>(`/api/v1/rates/export?${ratesParams(filter).toString()}`);
 }
 
 export function useActiveMandatoryFees(enabled: boolean) {
