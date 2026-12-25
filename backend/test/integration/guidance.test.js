@@ -130,7 +130,8 @@ test('hướng dẫn được gửi kèm lời dặn không lấy giá trị, v�
   const original = global.fetch;
   global.fetch = async (_url, init) => {
     sent.push(JSON.parse(init.body).contents[0].parts[0].text);
-    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '[]' }] } }] }) };
+    // Response thật như fetch trả về: bộ gọi AI đọc thân trả lời trong giới hạn giờ (F210)
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '[]' }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
     await gateway.analyzeExcelSheets(
