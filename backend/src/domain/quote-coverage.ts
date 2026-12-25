@@ -37,6 +37,8 @@ export interface CoverageContext {
     surchargeAmount: number;
     tiersJson: string | null;
   }>;
+  /** Danh sách mã ZIP vùng xa đang giữ, đếm theo sheet (một danh sách có thể có hàng chục nghìn mã) */
+  heldRemoteLists?: Array<{ sheet: string | null; region: string | null; count: number }>;
   priceSheets: string[];
   unread: Array<{ kind?: string; region?: string; sheetName: string; count: number; sample: Array<{ cellAddress: string }> }>;
   /** Sheet file không ghi hệ số DIM và chưa ai chọn hệ số */
@@ -95,9 +97,18 @@ export function quoteCoverage(
       : names.length ? ` (ví dụ: ${names.join('; ')})` : '';
     assumptions.push({
       code: 'HELD_SURCHARGES_NOT_CHARGED',
-      messageVi: `Còn ${held.length} phụ phí/quy tắc đang giữ, CHƯA cộng vào giá${detail}`,
+      messageVi: `Còn ${held.length.toLocaleString('vi-VN')} phụ phí/quy tắc đang giữ, CHƯA cộng vào giá${detail}`,
       priceImpact: 'RAISES',
       sourceRef,
+    });
+  }
+  // Danh sách vùng xa đang giữ: nêu một lần mỗi danh sách, chỉ cho đúng nước của dòng giá
+  for (const list of (context.heldRemoteLists ?? []).filter((l) => !isOtherCountry(l.region ?? undefined, rateRegion))) {
+    assumptions.push({
+      code: 'HELD_SURCHARGES_NOT_CHARGED',
+      messageVi: `Danh sách vùng xa${list.sheet ? ` "${list.sheet}"` : ''} (${list.count.toLocaleString('vi-VN')} mã) đang giữ: phí vùng xa CHƯA cộng vào giá. Hỏi mã nhận hàng rồi đối chiếu.`,
+      priceImpact: 'RAISES',
+      sourceRef: list.sheet ? `Sheet ${list.sheet}` : sourceRef,
     });
   }
 

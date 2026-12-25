@@ -214,10 +214,17 @@ export class QuoteService {
         select: { receiptId: true, parserVersion: true },
       });
       if (!batch?.receiptId) return;
-      const [heldRules, sheets, questions, limitRules] = await Promise.all([
+      const heldScope = { receiptId: batch.receiptId, ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] } };
+      const [heldRules, heldRemote, sheets, questions, limitRules] = await Promise.all([
         this.prisma.surchargeRule.findMany({
-          where: { receiptId: batch.receiptId, ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] } },
+          where: { ...heldScope, ruleCategory: { not: 'REMOTE_ZIPCODE' } },
           select: { sourceSheetName: true, commodityNameVi: true, ruleCategory: true, surchargeAmount: true, tiersJson: true },
+        }),
+        // Mỗi mã ZIP là một dòng: đếm theo danh sách, không nạp hết vào mỗi lần báo giá
+        this.prisma.surchargeRule.groupBy({
+          by: ['sourceSheetName', 'targetRegion'],
+          where: { ...heldScope, ruleCategory: 'REMOTE_ZIPCODE' },
+          _count: { _all: true },
         }),
         this.prisma.candidateItem.findMany({ where: { batchId }, distinct: ['sourceSheetName'], select: { sourceSheetName: true } }),
         this.prisma.clarificationQuestion.findMany({
@@ -257,6 +264,7 @@ export class QuoteService {
       contexts.set(batchId, {
         answerHolds,
         heldRules,
+        heldRemoteLists: heldRemote.map((g) => ({ sheet: g.sourceSheetName, region: g.targetRegion, count: g._count._all })),
         limitRules,
         ruleLockedSheets: await ruleLockedSheets(this.prisma, batchId),
         priceSheets: sheets.map((s) => s.sourceSheetName),
