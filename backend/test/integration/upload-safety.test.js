@@ -998,6 +998,29 @@ test('F177/F178: danh sách ZIP vùng xa đang giữ nêu một dòng mỗi danh
   assert.match(unchecked?.message_vi ?? '', /đang giữ chờ duyệt/, JSON.stringify(withZip.assumptions.map((a) => a.code)));
 });
 
+test('F179: đồng bộ câu hỏi gộp dòng ZIP theo nhóm, vẫn thấy mã ZIP có hai mức phí', async () => {
+  const { loadRulesForQuestions } = require('../../src/modules/skill/lib/clarification-sync');
+  const { pricingRuleQuestions } = require('../../src/modules/skill/lib/pricing-rules');
+  const id = await seedBatch('PENDING_REVIEW');
+  const zip = (code, amount, zoneType = 'DAS') => addRule(id, { ruleCategory: 'REMOTE_ZIPCODE', ruleStatus: 'PENDING_REVIEW', sourceSheetName: 'VX',
+    targetRegion: 'USA', zipcodePattern: code, zoneType, surchargeAmount: amount, commodityCode: null, commodityNameVi: null });
+  for (const code of ['10001', '10002', '10003']) await zip(code, 150000);
+  await zip('10001', 650000, 'REMOTE');
+  await addRule(id, { ruleCategory: 'ZIP_ZONE_MAP', sourceSheetName: 'MAP', zipcodePattern: '2000', surchargeAmount: 0, currency: 'AUD' });
+  await addRule(id, { ruleCategory: 'ZIP_ZONE_MAP', sourceSheetName: 'MAP', zipcodePattern: '2001', surchargeAmount: 0, currency: 'AUD' });
+  const rules = await loadRulesForQuestions(prisma, id);
+  const das = rules.filter((r) => r.ruleCategory === 'REMOTE_ZIPCODE' && r.zoneType === 'DAS');
+  // Một dòng gộp đếm 3 mã + một dòng chi tiết (count 0) cho mã 10001 có hai mức phí
+  assert.equal(das.reduce((n, r) => n + r.count, 0), 3);
+  assert.deepEqual(das.filter((r) => r.count === 0).map((r) => r.zipcodePattern), ['10001']);
+  const map = rules.filter((r) => r.ruleCategory === 'ZIP_ZONE_MAP');
+  assert.equal(map.length, 1);
+  assert.equal(map[0].count, 2);
+  assert.equal(map[0].currency, 'AUD');
+  const dup = pricingRuleQuestions([], rules, null).find((q) => q.questionKey.endsWith('VX'));
+  assert.match(dup?.questionVi ?? '', /1 mã ZIP có hai mức phí/);
+});
+
 test('chưa rõ hệ số DIM: kiện cồng kềnh bị khóa, kiện đặc vẫn báo, chọn hệ số xong thì mở', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateBatch.update({ where: { id }, data: { parserVersion: JSON.stringify({

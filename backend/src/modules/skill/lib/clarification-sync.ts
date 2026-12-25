@@ -92,27 +92,51 @@ export interface QuestionRule {
   evidenceNotes: string | null;
   zipcodePattern: string | null;
   supersededById: string | null;
+  /** Số dòng phụ phí mà dòng này đại diện: dòng ZIP được gộp theo nhóm; 0 = dòng chi tiết, đã đếm trong nhóm */
+  count: number;
 }
 
 /**
  * Phụ phí của một file cho bước đồng bộ câu hỏi (chạy sau mỗi câu trả lời).
- * File có bảng vùng xa vài chục nghìn dòng: đọc qua Prisma mất ~1 giây mỗi lần, nên đọc thẳng bằng SQL
- * và bỏ ghi chú dài của dòng vùng xa / bản đồ ZIP (không dùng ở đây). SQL chuẩn, chạy được cả Postgres.
+ * File có bảng vùng xa / bản đồ ZIP hàng chục nghìn dòng: đọc từng dòng qua Prisma mất vài giây mỗi lần.
+ * Dòng ZIP chỉ cần đếm theo nhóm, nên gộp bằng SQL (`count` = số dòng gộp lại). Riêng mã ZIP có hơn một mức phí
+ * trong cùng sheet thì trả thêm từng dòng (`count` = 0, không đếm lại) để câu "ZIP nhiều mức phí" vẫn thấy.
+ * SQL chuẩn, chạy được cả Postgres.
  */
 export async function loadRulesForQuestions(prisma: SkillContext['prisma'], receiptId: string | null): Promise<QuestionRule[]> {
   if (!receiptId) return [];
-  const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
-    SELECT id, rule_category, source_sheet_name, source_row_index, zone_type, charge_scope,
-           surcharge_amount, surcharge_unit, currency, rule_status, verified_by,
-           commodity_code, commodity_name_vi, zipcode_pattern, superseded_by_id,
-           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE tiers_json END AS tiers_json,
-           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE notes END AS notes,
-           CASE WHEN rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP') THEN NULL ELSE evidence_notes END AS evidence_notes
-    FROM surcharge_rules
-    WHERE receipt_id = ${receiptId}
-    ORDER BY rule_category ASC, source_sheet_name ASC`;
+  const [plain, grouped, dupZipRows] = await Promise.all([
+    prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT id, rule_category, source_sheet_name, source_row_index, zone_type, charge_scope,
+             surcharge_amount, surcharge_unit, currency, rule_status, verified_by,
+             commodity_code, commodity_name_vi, zipcode_pattern, superseded_by_id, tiers_json, notes, evidence_notes
+      FROM surcharge_rules
+      WHERE receipt_id = ${receiptId} AND rule_category NOT IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP')`,
+    prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT MIN(id) AS id, rule_category, source_sheet_name, zone_type, charge_scope,
+             surcharge_amount, surcharge_unit, currency, rule_status, verified_by,
+             MIN(superseded_by_id) AS superseded_by_id, COUNT(*) AS n
+      FROM surcharge_rules
+      WHERE receipt_id = ${receiptId} AND rule_category IN ('REMOTE_ZIPCODE', 'ZIP_ZONE_MAP')
+      GROUP BY rule_category, source_sheet_name, zone_type, charge_scope, surcharge_amount, surcharge_unit,
+               currency, rule_status, verified_by, (superseded_by_id IS NULL)
+      ORDER BY MIN(source_row_index), MIN(id)`,
+    prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT r.id, r.rule_category, r.source_sheet_name, r.zone_type, r.charge_scope, r.surcharge_amount, r.surcharge_unit,
+             r.currency, r.rule_status, r.verified_by, r.zipcode_pattern, r.superseded_by_id
+      FROM surcharge_rules r
+      JOIN (
+        SELECT COALESCE(source_sheet_name, '') AS sheet, zipcode_pattern AS zip
+        FROM surcharge_rules
+        WHERE receipt_id = ${receiptId} AND rule_category = 'REMOTE_ZIPCODE' AND superseded_by_id IS NULL
+          AND surcharge_amount > 0 AND zipcode_pattern IS NOT NULL
+        GROUP BY COALESCE(source_sheet_name, ''), zipcode_pattern
+        HAVING COUNT(DISTINCT CAST(surcharge_amount AS TEXT) || '|' || COALESCE(currency, '') || '|' || surcharge_unit) > 1
+      ) d ON COALESCE(r.source_sheet_name, '') = d.sheet AND r.zipcode_pattern = d.zip
+      WHERE r.receipt_id = ${receiptId} AND r.rule_category = 'REMOTE_ZIPCODE' AND r.superseded_by_id IS NULL AND r.surcharge_amount > 0`,
+  ]);
   const text = (v: unknown) => (v === null || v === undefined ? null : String(v));
-  return rows.map((r) => ({
+  const toRule = (r: Record<string, unknown>, count: number): QuestionRule => ({
     id: String(r.id),
     ruleCategory: String(r.rule_category),
     sourceSheetName: text(r.source_sheet_name),
@@ -131,7 +155,15 @@ export async function loadRulesForQuestions(prisma: SkillContext['prisma'], rece
     evidenceNotes: text(r.evidence_notes),
     zipcodePattern: text(r.zipcode_pattern),
     supersededById: text(r.superseded_by_id),
-  }));
+    count,
+  });
+  const key = (r: QuestionRule) => `${r.ruleCategory}\u0000${r.sourceSheetName ?? ''}`;
+  // Giữ thứ tự cũ (loại phụ phí, rồi sheet): thứ tự này quyết định thứ tự tạo câu hỏi
+  return [
+    ...plain.map((r) => toRule(r, 1)),
+    ...grouped.map((r) => toRule(r, Number(r.n))),
+    ...dupZipRows.map((r) => toRule(r, 0)),
+  ].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
 export async function syncAndListClarifications(ctx: SkillContext, batchId: string) {
@@ -498,17 +530,17 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         remoteZipGroups.set(groupKey, {
           sheet,
           zoneType,
-          count: 1,
+          count: rule.count,
           allResolved: isResolved,
           sampleRuleId: rule.id,
           fees: new Set(fee ? [fee] : []),
-          missingFee: fee ? 0 : 1,
+          missingFee: fee ? 0 : rule.count,
         });
       } else {
-        cur.count += 1;
+        cur.count += rule.count;
         cur.allResolved = cur.allResolved && isResolved;
         if (fee) cur.fees.add(fee);
-        else cur.missingFee += 1;
+        else cur.missingFee += rule.count;
       }
       continue;
     }

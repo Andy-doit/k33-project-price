@@ -514,10 +514,27 @@
 
 ## Đêm 25/12 (chủ dự án cho làm tới 06:30 sáng 26/12)
 
-### 17:40–18:05 — gói deploy dựng lại từ code cuối, chạy như production
+### 17:40–17:50 — gói deploy dựng lại từ code cuối, chạy như production
 - Build như deploy.yml (backend `npm run build`, frontend `npm run build`), đóng gói đúng danh sách tar của deploy.yml, giải nén vào thư mục trống, `npm ci` + `prisma generate` + `prisma db push`, backend.env TEST (COOKIE_SECURE=off). Tạo Quản trị đầu tiên bằng `scripts/create-user.js` (mật khẩu qua biến môi trường): được.
 - NODE_ENV=production, backend 3001 + frontend 3000 (đúng cổng VPS): readiness 200; đăng nhập qua frontend: cookie `k33_session` HttpOnly, SameSite=Lax, không Secure (đúng cấu hình file → F169 có hiệu lực trên gói).
 - Nạp 4 file Excel lớn nhất qua frontend: cả 4 DONE; bộ nhớ backend đỉnh ~1,44 GB, không lần nào chạm 2 GB (ngưỡng pm2 mới, F173).
 - Màn 768 px và 1024 px: 11 màn không tràn ngang; console sạch.
 - Header phản hồi lộ `X-Powered-By: Express` → **F175 (Nhỏ)**, đã sửa + test.
 - Đọc lại: đổi vai trò / khoá / đặt lại mật khẩu xoá phiên cũ; quyền xem giá vốn đọc lại mỗi lần gọi. Ghi key AI từ giao diện vào backend.env: ghi xuyên qua link shared/backend.env, giữ nguyên các dòng khác. Đạt.
+
+### 17:55–18:25 — đi hết luồng ngày đầu trên gói production (F17: 13 sheet, trả lời bằng giá trị TEST)
+- Trả lời hết câu trong Trợ lý (VAT TEST 8%, tỷ giá TEST, làm tròn, cân tối thiểu, đơn vị tiền, ô chưa đọc). Hệ thống tự hỏi lại 8 ô "phí giao lại" bị đọc như giá cước ở 2 sheet (chặn đúng, không tự đoán); chọn "không phải giá cước" → bỏ 8 giá. "Nặng hơn mà rẻ hơn" 3 ô → "Đúng như file". Duyệt → đang dùng.
+- Bấm nhanh hai lần cùng một câu: lần sau bị 409 "câu này vừa được … trả lời", không ghi đôi. Đạt.
+- Câu "ô chưa đọc" hiện số dạng máy `0.55000000000000004` → **F176 (Nhỏ)**, đã sửa.
+- Sales TEST (tạo qua màn Người dùng): chỉ thấy 4 mục Kinh doanh. So giá nước CA 5 kg, lời 20%: giá = giá file × 1,08 × 1,2, khớp tính tay 2 tuyến. Phản hồi API của Sales không có giá vốn, giá file, tên đại lý. Đạt.
+- Cảnh báo trên mỗi giá: "Còn 62227 phụ phí/quy tắc đang giữ" — đếm từng mã ZIP của danh sách vùng xa đang giữ, nêu cả danh sách của nước khác; mỗi lần so giá nạp hết ~62 nghìn dòng (so giá ~2,0 s) → **F177 (Vừa)**, đã sửa: một dòng mỗi danh sách, đúng nước; so giá ~0,5 s, giá không đổi.
+- Có ZIP mà danh sách vùng xa đang giữ: câu "đại lý chưa gửi danh sách" sai sự thật → **F178 (Nhỏ)**, đã sửa chữ; vẫn chặn gửi khách như cũ.
+- Tạo phiếu → lưu được, PDF, tạo link khách: khách mở không cần đăng nhập, không lộ giá vốn/đại lý; thu hồi link → khách mở lại báo "không còn mở được". Đạt.
+- Cổng khách: Quản trị tạo tài khoản Khách hàng gắn khách KH0001 → khách gửi yêu cầu (CA, 5 kg, có ZIP) → Sales thấy yêu cầu, bấm Báo giá mở So sánh giá điền sẵn. Có ZIP + danh sách vùng xa đang giữ → phiếu lưu nội bộ, PDF khoá, yêu cầu vẫn chờ (đúng). Bỏ ZIP → phiếu "GIÁ TẠM TÍNH" gửi được, khách thấy trên cổng. Khách không mở được phiếu của khách khác / phiếu chưa gửi (404), không gọi được API nội bộ (403). Đạt.
+- Ghi chú cho chủ dự án (không sửa): Sales xoá ZIP khách đã ghi thì gửi được giá tạm tính — đúng thiết kế (có dòng "GIÁ TẠM TÍNH"), nhưng nên dặn Sales.
+
+### 18:25–19:00 — chậm khi trả lời câu hỏi ở file có bảng ZIP lớn → F179 (Vừa)
+- F07/F17 (mỗi file ~115 nghìn dòng ZIP vùng xa + bản đồ ZIP): mỗi lần tải câu hỏi / quy tắc sheet mất ~4,4 s kể cả khi máy rảnh; mỗi lần bấm trả lời màn chờ ~10 s. File không có bảng ZIP: ~0,6 s.
+- Đo bằng cpu-profile trên bản sao DB: thời gian nằm ở việc nạp từng dòng ZIP qua Prisma (3,4–4 s), không phải tính toán.
+- **F179**: dòng ZIP gộp theo nhóm bằng SQL; chỉ nạp từng dòng cho mã ZIP có hai mức phí. So bảng câu hỏi code cũ và mới trên bản sao DB 25 file (2.237 câu) và DB gói thử (957 câu): giống hệt từng chữ. Đồng bộ 25 file 26,3 s → 10,1 s; file nặng nhất 5,5 s → 1,7 s.
+
