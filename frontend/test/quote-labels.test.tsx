@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { Theme } from '@radix-ui/themes';
 import { QuoteResultPanel } from '@/components/features/QuoteResultPanel';
-import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
+import { formatConfidence, formatEditReason, formatQuoteStatus } from '@/lib/labels';
 
 afterEach(cleanup);
 
@@ -48,5 +48,14 @@ describe('F40: địa chỉ ô của file CSV ghi kiểu Excel', () => {
     const { container } = render(<Theme><QuoteResultPanel quoteResult={quoteResult as never} /></Theme>);
     expect(container.textContent).not.toMatch(/R4C2/);
     expect(container.textContent).toMatch(/Ô B4 \(CSV\)/);
+  });
+});
+
+describe('F170: lịch sử sửa giá hiện giờ VN và lý do bằng chữ', () => {
+  it('đổi lý do máy ghi sẵn sang chữ, giữ nguyên lý do người gõ', () => {
+    expect(formatEditReason('Ops Inline Edit')).toBe('Sửa tay một ô');
+    expect(formatEditReason('Ops Bulk VAT Verification')).toBe('Xác nhận VAT nhiều dòng');
+    expect(formatEditReason('Khách báo giá mới')).toBe('Khách báo giá mới');
+    expect(formatEditReason(null)).toBe('Chỉnh sửa thủ công');
   });
 });

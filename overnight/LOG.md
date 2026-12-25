@@ -489,3 +489,8 @@
 
 ## 16:14–16:18 — khoá đăng nhập sai qua proxy Next
 - 5 lần sai mật khẩu một tài khoản Sales thử qua cổng FE (giả IP khách A bằng X-Forwarded-For) → 401×5 rồi 429. Cùng tài khoản, IP khách B → 401 (không bị khoá). Tức là khoá theo tài khoản + IP thật của khách, không khoá chung mọi người sau proxy. Trên VPS nginx thêm IP thật vào X-Forwarded-For. Đạt, không cần sửa.
+
+## 16:18–16:35 — B8, B10 trên bản build production
+- B10 hai tab cùng mở hộp sửa một ô giá: tab 1 lưu (giá TEST) → tab 2 lưu → bị chặn 409, báo rõ ai sửa, lúc mấy giờ (giờ VN), giá trị mới; không ghi đè. Đạt.
+- B8 sửa tay một ô: lưu được, ô hiện giá mới, "Gốc" vẫn giữ chữ trong file; lịch sử ghi cũ → mới, đúng người sửa. Đạt, nhưng hộp lịch sử hiện giờ UTC và lý do tiếng Anh → **F170 (Nhỏ)**, đã sửa phần hiển thị; build lại FE và đi lại: giờ VN, lý do bằng chữ, console sạch. FE tsc 0, vitest 61/225.
+- Ghi chú (không sửa): sau khi sửa tay, hộp đối chiếu vẫn ghi nhãn "Hệ thống đọc (Cước gốc)" cho giá đã sửa; ô "Ghi chú kiểm duyệt" trong hộp sửa hiện cả mã nội bộ trong ngoặc vuông. Cả hai chỉ là chữ hiển thị, không sai giá.

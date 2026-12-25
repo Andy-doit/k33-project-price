@@ -155,6 +155,19 @@ export function formatEditField(field: string): string {
   return EDIT_FIELD_LABELS[field] ?? field;
 }
 
+/** Lý do máy ghi sẵn trong lịch sử sửa (tiếng Anh, tên kỹ thuật) → chữ cho người đọc */
+const EDIT_REASON_LABELS: Record<string, string> = {
+  'Ops Inline Edit': 'Sửa tay một ô',
+  'Ops Bulk Edit': 'Sửa nhiều dòng một lúc',
+  'Ops VAT Verification': 'Xác nhận VAT',
+  'Ops Bulk VAT Verification': 'Xác nhận VAT nhiều dòng',
+};
+
+export function formatEditReason(reason?: string | null): string {
+  if (!reason) return 'Chỉnh sửa thủ công';
+  return EDIT_REASON_LABELS[reason] ?? reason;
+}
+
 /** Trạng thái một kết quả tính giá, cho người đọc */
 export function formatQuoteStatus(status?: string | null): string {
   switch (status) {
