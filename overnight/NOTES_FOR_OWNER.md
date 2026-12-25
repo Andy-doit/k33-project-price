@@ -139,3 +139,33 @@
 - Hiện tại: CSV dạng cột (weight; rate) nhận cả giá 99,5 đ hay bảng ghi "tính theo nghìn đồng" (120 = 120.000 đ) thành giá thật, chỉ hỏi PPXD/VAT như thường. CSV dạng bảng nhiều vùng và Excel thì bỏ giá dưới 1.000 đ. Các dòng CSV bị bỏ không được báo. 25 file thật hiện không có CSV nên chưa gặp.
 - Cần anh/chị chốt: có loại cước nào dưới 1.000 đ (ví dụ cước xe tải nội địa theo kg) không?
 - Lựa chọn: (a) không có → dùng chung ngưỡng 1.000 đ cho mọi CSV và báo "N dòng bị bỏ vì giá quá nhỏ" thành câu hỏi chặn duyệt; (b) có → giữ dòng nhưng thêm câu hỏi chặn duyệt "giá dưới 1.000 đ, có phải bảng tính theo nghìn đồng?". Em đề xuất (b) vì không bỏ dữ liệu.
+
+## Đêm 25→26/12/2026
+
+### N21. Sao lưu ra ngoài VPS: chọn nơi lưu
+- Hiện tại: `deploy/backup-offsite.sh` đã sẵn (rclone, chạy đúng với bản Docker khi đặt `SHARED=/opt/k33`), nhưng chưa bật vì cần tài khoản nơi lưu của anh/chị. Mất VPS là mất cả DB lẫn các bản sao lưu trên VPS.
+- Script cố ý không xoá bản cũ ở nơi lưu (đúng quyết định giữ toàn bộ dữ liệu): mỗi đêm thêm một bản DB nén, nên dung lượng ở nơi lưu tăng dần theo ngày.
+- Cần chốt: (1) nơi lưu (Google Drive, Backblaze B2 hoặc S3); (2) có đặt quy tắc tự dọn ở nơi lưu không (ví dụ giữ 90 ngày). Mặc định em để: chưa bật, không dọn.
+
+### N22. Báo khi app ngừng chạy: đặt một secret
+- Đã có workflow `uptime.yml` (15 phút gọi trang kiểm tra một lần, lỗi 3 lần liền thì workflow đỏ, GitHub gửi mail). Nó chỉ chạy khi có secret `UPTIME_URL` = `http://<IP của VPS>` (có tên miền thì nên đổi sang `https://<tên miền>`; để nguyên IP vẫn chạy vì kiểm tra đi theo chuyển hướng sang tên miền — F200).
+- Lưu ý: GitHub tự tắt lịch chạy của repo công khai nếu 60 ngày không có commit nào.
+
+### N23. Tắt đăng nhập SSH bằng mật khẩu
+- Sau khi thêm khoá SSH của anh/chị vào VPS: `sudo bash deploy/docker/k33.sh ssh-key-only` (gõ `co` để xác nhận). Lệnh từ chối nếu chưa có khoá của người dùng, và `ssh-key-only off` để mở lại. Hướng dẫn từng bước cho Windows ở `docs/TRIEN_KHAI_DOCKER.md` mục 9.
+
+### N24. PR tự động của Dependabot (thư viện và image Docker)
+- Từ nay Dependabot mở PR hằng tuần cho npm và cho image gốc Node/Caddy (image đã ghim đúng bản, F192). Gộp PR vào main = VPS tự deploy và app khởi động lại khoảng 1 phút (trang tự kết nối lại, F196).
+- Đề xuất: gộp vào lúc không ai dùng (tối), sau khi CI + Docker trên PR xanh.
+
+### N25. Dung lượng ổ đĩa cho DB và bản sao lưu
+- Đo trên bản thử đủ 25 file (mỗi file một phiên bản): DB khoảng 0,7 GB. Phần lớn là danh sách mã ZIP vùng xa (~0,3 GB kể cả chỉ mục) và bản chép từng dòng sheet để xem ô gốc (~0,3 GB kể cả chỉ mục).
+- Giữ tối đa 7 bản tự động + 5 bản trước khi cập nhật + 5 bản tay = 17 bản, mỗi bản bằng cỡ DB → khoảng 12 GB lúc đầu. Theo quyết định giữ hết dữ liệu, mỗi lượt cập nhật đủ 25 file thêm khoảng 0,7 GB vào DB (và vào mỗi bản sao lưu).
+- Bản sao lưu nén rất tốt: 0,7 GB → 77 MB (gzip mức nhanh, 2 giây).
+- Mặc định đã áp dụng: giữ nguyên (sao lưu không nén). Đã có chặn: ổ không đủ chỗ thì bỏ sao lưu và ghi lý do, không làm đầy ổ.
+- Với ổ VPS 35 GB (ghi trong STATE 25/12): còn trống cho dữ liệu ước khoảng 25–27 GB (em ước, chưa đo trên VPS). DB 0,7 GB → 17 bản ≈ 12 GB, ổn. Nhưng khi DB lên khoảng 1,4 GB (sau một lượt cập nhật đủ file nữa) thì 17 bản ≈ 24 GB, sát giới hạn; từ đó bước chặn sẽ bỏ qua sao lưu (có ghi log) → **có thể mất sao lưu trong 1–2 tháng nếu không làm gì**.
+- Cần anh/chị quyết (nên trước lượt cập nhật lớn tiếp theo): (a) cho em đổi sang sao lưu nén (bản sao nhỏ ~9 lần; cần đổi cả lệnh khôi phục trong k33.sh và diễn tập lại), hoặc (b) giảm số bản giữ (ví dụ 3 / 2 / 2), hoặc (c) tăng ổ VPS. Sao lưu ra ngoài VPS (N21) nên gửi bản nén.
+
+### Đã xử lý, mục cũ ở trên không còn đúng
+- "Quyền xem cấu hình AI": người không phải Quản trị nay nhận `maskedKey` rỗng (kiểm lại đêm nay bằng tài khoản Sales TEST).
+

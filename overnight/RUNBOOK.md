@@ -51,3 +51,13 @@ Frontend không có script lint.
 - Script của phiên (scratchpad `n24/`, ngoài repo): `up.js excel` và `up.js F03,F04,F15,F16,F17,F18` (nạp lần lượt), `up-par.js` (nạp đồng thời), `verify.js` (**phải đặt `DATA=<đường dẫn data/n1225>`**), `idem.js <alias>` (idempotency), `q.js "<sql>"` (đọc DB chỉ đọc), `upfile.js <file> <tên> [NCC]` (nạp 1 file giả), `blockpost.js` (đo so sánh giá + độ chặn luồng chính).
 - Script thêm (scratchpad `n25/`, ngoài repo): `iter.sh <log> <tag> <vòng trước> <alias idem>` (chờ BE → nạp 18 Excel + F22 + 6 ảnh → verify → so vòng trước → idempotency); `n24/idem2.js` với `FNAME=dup.jpg` cho ảnh (`idem.js` đặt tên dup.xlsx, chỉ dùng cho Excel); `n24/f22-noai.js` (so F22 có AI với bộ đọc Excel không AI, từng ô); `n25/r46.js` (vùng của giá so với tiêu đề cột gốc, chỉ in số đếm). File TEST tổng hợp: `n25/mkbig.js`, `mkthou.js`, các CSV TEST.
 - Vòng AI (17, 22, 32, 34): khôi phục → nạp không AI → dừng BE → bật lại với `--ai` → nạp mới F22 rồi F03 (mỗi file 1 lần gọi) → dừng BE → bật lại không AI rồi mới kiểm/idempotency.
+
+## Đêm 25→26/12/2026 (nhánh overnight/2026-12-26, tạo từ main 5a4bad0)
+- **Không gộp main**: push main là VPS tự deploy. Chỉ push nhánh overnight/2026-12-26 (không force).
+- Môi trường: chỉ máy này. BE 127.0.0.1:3014, DB `data/n1227/demo.db` (worktree, không phải DB thật); FE 127.0.0.1:3015 bản build `.next-n27`.
+- Build: `cd backend && node node_modules/@nestjs/cli/bin/nest.js build`; `cd frontend && BACKEND_URL=http://127.0.0.1:3014 NEXT_DIST_DIR=.next-n27 npx next build` rồi `git checkout next-env.d.ts tsconfig.json`.
+- Chạy không AI: `cd backend && PORT=3014 node scripts/demo.js --dir=n1227`. Có AI (chỉ AI#1/AI#2): thêm `K33_ENV_FILE=D:/work/freelance/k33/mvp-v1/backend/.env … --ai`.
+- FE: `cd frontend && NEXT_DIST_DIR=.next-n27 BACKEND_URL=http://127.0.0.1:3014 npx next start -H 127.0.0.1 -p 3015`.
+- Snapshot rỗng: `data/n1227-snap/` (chép từ n1226-snap, 3 tài khoản). Khôi phục: dừng BE → `rm -rf data/n1227 && cp -r data/n1227-snap data/n1227` → chạy lại BE.
+- Vòng nạp: `bash <scratchpad>/n27/iter27.sh <log BE> <tag> <tag vòng trước> <alias idem>` (giống iter26.sh, đổi DATA sang n1227). Mốc so sánh đầu đêm: `verify-n25-n26a.jsonl` (25/12 17:05).
+- Đo màn "Bảng giá đang dùng" (D12): bản sao DB 25 file ở `<scratchpad>/d12/demo.db`, mọi bảng coi là đang dùng (chỉ trên bản sao); `node --expose-gc <scratchpad>/d12-measure.js <db> no page`, so cách lọc cũ/mới: `node <scratchpad>/d12-parity.js <db>`.

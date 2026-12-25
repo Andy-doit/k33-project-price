@@ -588,3 +588,153 @@
 - `k33.sh update` lên d803e3e: 108 s, đúng 1 bản sao lưu trước cập nhật. Thử thiếu chỗ (đặt mức chừa rất lớn cho riêng một lần chạy migrate): thoát 1 kèm câu báo, app vẫn chạy, trang 200. `status` hiện "Bản sao lưu: 16 file, 9.2G".
 - Trình duyệt trên máy thử (25 bảng đang dùng, tài khoản TEST): "Bảng giá đang dùng" chia trang 100 dòng; lần đầu hiện bảng ~9,5 s (chủ yếu chờ API), tác vụ dài nhất 359 ms, không treo tab; lọc USA 3.714 dòng / 38 trang ~1,4 s. Console không lỗi/cảnh báo, network toàn 200. Backend không khởi động lại, không bị kill vì RAM.
 - Dọn: xoá máy thử và volume của nó, các bản DB thử và dữ liệu thử trong thư mục tạm.
+
+## Đêm 25→26/12 — vòng lặp tới 07:00 (nhánh overnight/2026-12-26 từ main 5a4bad0)
+- 23:42 chủ dự án: "rà soát các lỗi theo plan … mvp production ổn nhất", rồi "chạy tới 7h sáng mai, cứ theo vòng lặp cũ" và "đảm bảo dùng dữ liệu thật để kiểm tra". Plan = bản đánh giá production tối 25/12 (D12, D3/D10, cảnh báo khi app chết, sao lưu ngoài VPS, SSH bằng khoá, D2 CSP, CSV).
+- Quyết định: không gộp main cả đêm (push main = VPS tự deploy); chỉ push nhánh overnight/2026-12-26. Kiểm bằng 25 file thật trong tn/ (không đại lý thử); AI chỉ F22 (AI#1) + F03 (AI#2).
+- Phase A: RUNBOOK thêm mục đêm 25→26/12; REPORT_0700 (sáng 25/12) lưu thành REPORT_prev_1225.md; DB thử `data/n1227` từ snapshot rỗng `data/n1227-snap`.
+
+### Vòng 1 (sửa nợ cũ)
+- D12 (9d76e3c): đo trên bản sao DB 25 file thật, mọi bảng coi là đang dùng: API cũ 40.549 dòng, 3,3–4,3 s, JSON 41,3 MB, RSS +475 MB lần đầu. Thêm `GET /rates/page` (lọc tuyến / giao nội địa / chữ tìm + chia trang ở máy chủ) và `GET /rates/export` (cột gọn cho CSV); màn đổi sang trang 100 dòng, tìm chờ gõ xong 300 ms, CSV tải khi bấm. Sau: 0,1 MB, 0,6–0,8 s, RSS +73 MB; tổng 40.453 + 96 dòng giao nội địa = 40.549. So cách lọc cũ (trình duyệt) với mới: 176 trường hợp (7 tuyến × cước/nội địa × 11 chữ tìm lấy từ dữ liệu), lệch 0, từng dòng JSON giống hệt. Test: p0-table (D12), sales-view (2 đường mới chặn Sales chưa cấp quyền giá vốn), FE rates-page.test.tsx 4/4.
+- D3/D10 (e99ce7d): màn Trợ lý gọi `/clarifications` cho từng bảng chờ chỉ để đếm, mà API này đồng bộ lại câu hỏi mỗi lần gọi (25 bảng ≈ 10 s máy chủ). `/intake/batches` trả `open_question_count` bằng một groupBy với OPEN_REQUIRED_QUESTIONS (cùng định nghĩa cổng chặn duyệt và màn hội thoại). Duyệt phụ phí hàng loạt nay làm mới cả danh sách bảng. Test: sales-view (đếm đúng 3/6 câu mẫu), FE assistant.test 23/23 (không còn gọi /clarifications ở màn đầu).
+- 23:59 vòng nạp 1 lần đầu lỗi "fetch failed": script nạp qua proxy FE 3015 mà FE chưa bật; DB vẫn 0 phiếu. Bật FE rồi chạy lại.
+- 00:03 vòng nạp 1 (n27a, code sau D12 + D3): 18 Excel + F22 (đọc Excel) DONE, 6 ảnh/PDF AI_UNAVAILABLE (đúng, AI tắt); verify so n26a: diff [], 40.549 giá, lệch 0, thiếu ô 0, open_q 1.660, không dòng mồ côi; idempotency F07: trùng, không thêm phiếu (25/25/40.549).
+- Đối chiếu số câu (n27/count-parity.js): 19 bảng chờ, máy chủ = buildInterview (FE) = blocker_open (cổng duyệt) 19/19, không lệch cả trước khi đồng bộ; /intake/batches 31 ms, 19 lần /clarifications 2,3 s.
+- Trình duyệt (localhost, bản build .next-n27): màn Trợ lý hiện "Còn N câu hỏi" đúng, không gọi /clarifications, console sạch; mở một bảng chờ: "còn 5 câu hỏi" khớp danh sách. Bảng giá đang dùng (BE trên bản sao 25 bảng đang dùng `data/n27rates`): trang 1 = 100/40.453 dòng, 96 dòng nội địa, 7 tuyến; lọc một tuyến 3.714 dòng 0,27 s; gõ "zone 3" từng chữ → 1 lượt gọi, 2.664 dòng đều khớp; xuất CSV 1,4 MB 1,1 s; console sạch.
+- Export: đọc theo lô id 4–5 s → một câu đọc cột cần 1,2–1,3 s (1d7a881), 176 trường hợp vẫn khớp.
+- F189 Uptime (a9e1198), F190 ssh-key-only (81f0a92, 22/22 trong container Ubuntu 24.04 + sshd thật).
+- F188 CSP (b0714ce): build lại .next-n27, đi mọi mục menu bằng tài khoản Quản trị, logo data: ở Mẫu phiếu báo giá (không lưu), tạo phiếu TEST trên bản sao → Tạo link → mở /q/ ở phiên riêng: hiện tổng, không lộ đại lý/giá vốn; console không có vi phạm CSP.
+- Kiểm cuối vòng 1: BE tsc 0, npm test 254/12/136/132 + golden; FE tsc 0, vitest 64 file / 236 test.
+
+### Vòng 2 (be-ops: bộ Docker, cấu hình, thời gian chờ; a11y ô chọn)
+- 00:25 be-ops (SKILL + delivery-operations, lifecycle, config-secrets, observability): image gốc trôi → **F192** (48132cd) ghim node 24.24.0 / caddy 2.11.9, digest trùng bản đang dùng; Dependabot thêm docker + docker-compose. Đã đạt, không sửa: nhiều tầng + chạy bằng user node; migrate chạy riêng trước backend; liveness/readiness tách (BE-22) + enableShutdownHooks; mọi lời gọi AI có thời gian chờ (BE-23); K33_REF_SECRET không đặt thì sinh ngẫu nhiên mỗi lần chạy, không có mã bí mật mặc định (BE-19); số trong env sai thì dừng khởi động. deploy.yml chỉ chạy khi CI + Docker xanh trên push main, không dùng action bên ngoài.
+- Sao lưu ngoài VPS (deploy/backup-offsite.sh): chạy đúng với SHARED=/opt/k33; cố ý không xoá bản cũ ở nơi lưu (quyết định giữ toàn bộ dữ liệu) → nơi lưu tăng mỗi ngày; ghi NOTES_FOR_OWNER (chọn nơi lưu + có dọn theo vòng đời không).
+- 00:29 vòng nạp 2 (n27b, sau F192): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27a: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 nạp lại: trùng, 25/25/40.549.
+- 00:40 F191 (Chrome "form field should have id or name"): quét 15 màn — ô bị báo là `<select>` ẩn của Radix (aria-hidden), nút chọn thật đều có tên → không phải lỗi a11y, để nguyên.
+
+### Vòng 3 (fe-a11y / fe-data trên màn sửa tối nay)
+- 00:42 kiểm làm mới cache sau D3: trả lời nhiều câu (answer-many) gọi refreshBatchData → có làm mới /intake/batches (em đọc nhầm lúc đầu, không có lỗi); kích hoạt bảng làm mới khoá ['rates'] → gồm ratesPage. Giá trọn gói ở Bảng giá lấy từ cột đã lưu trên từng dòng, không phụ thuộc bảng PPXD lúc đọc.
+- 00:45 fe-a11y trên Bảng giá đang dùng (BE trên bản sao 25 bảng đang dùng `data/n27rates`; mật khẩu tài khoản TEST của bản sao đặt lại bằng hash của DB thử n1227): **F193** (tiêu điểm rơi về body khi bấm Trang sau; trang bị kéo về 1 nếu bấm trong 300 ms đầu — test mới bắt được), **F194** (aria-pressed nút tuyến) → 8eba5c9. Test đỏ khi bỏ sửa, xanh khi có. FE tsc 0; build lại .next-n27; Chrome: Enter thật trang 3→5 giữ tiêu điểm, lọc Mỹ + "zone 3" 18 dòng, network 200 (1 ERR_ABORTED do bấm 2 lần liền — huỷ trang cũ, đúng), console sạch. Vitest 64 file / 238 test.
+- F195 (NIT, để lại): "Xem thêm" lần cuối ở điểm nên xem làm mất tiêu điểm.
+
+### Vòng 4 (đi trọn luồng trên file thật, code sau F193/F194)
+- 00:47 BE trên `data/n1227` (25 file thật nạp ở vòng 2). Chọn F01 (88 giá, 3 câu bắt buộc). Trên Chrome (Quản trị TEST): trả lời ngày hiệu lực = hôm nay, PPXD = đã gồm, làm tròn = lên 1 kg (lựa chọn TEST trên bản thử) → "Đủ điều kiện duyệt" → tích chịu trách nhiệm → Duyệt & áp dụng → "Đã kích hoạt bản v1".
+- Sau kích hoạt: Bảng giá đang dùng 88/88 dòng (một tuyến nên không hiện nút tuyến); huy hiệu Trợ lý 19 → 18; màn đầu 18 bảng chờ / 580 câu = API /intake/batches (PENDING_REVIEW 18 bảng 580 câu, ACTIVE 1 bảng 0 câu).
+- So sánh giá (nước nhận đúng tuyến của F01, 5 kg): 2 lựa chọn; giá trên màn = base_rate = baseline_allin = ô gốc (2/2 vùng). Tạo phiếu: tổng = giá so sánh, hạn 7 ngày. Tạo link → mở /q/ ở phiên riêng không đăng nhập: có tổng; chữ trên trang và JSON /public/quotes không có tên đại lý, tên file, giá mua/giá vốn, ô trong file (hai lần dương tính giả: "stylesheet", "extra_costs_possible"). Console trang khách sạch; trang quản trị chỉ còn gợi ý F191.
+
+### Vòng 5 (be-authz: BE-14, BE-15, BR-4)
+- 00:52 liệt kê mọi đường API từ metadata Nest (script n27/routes.js trên dist): 108 đường; 4 đường PUBLIC (health, đăng nhập/đăng xuất, xem phiếu qua link) đều có lý do; đường không khai @Roles chỉ Quản trị gọi được (AuthGuard mặc định chặn) → BE-14 đạt.
+- 11 đường ghi mà Sales/Khách gọi được đều kiểm phạm vi ở service: khách (scope salesUserId), yêu cầu báo giá (visible), link phiếu (visibleSnapshot), tạo phiếu (customers.usable + assertQuotable), cổng khách (customerOf + portalSnapshotCode). Lọc `customer_id` do người gọi gửi được AND với phạm vi của Sales → BE-15/BR-4 đạt.
+- Gọi thật bằng tài khoản Sales TEST (không quyền giá vốn) 10 đường GET không có +cost: so với 96 tên đại lý / tên file trong DB thử → 0 lần khớp, không có chuỗi giống khoá, không có chữ giá vốn; ai-config trả maskedKey null cho người không phải Quản trị. Không có lỗi mới.
+
+### Vòng 6 (fe-skel: màn khi máy chủ đang khởi động lại — deploy tự động gây ra)
+- 00:55 tắt BE, mở app: "Đang kết nối…" rồi "Chưa kết nối được máy chủ. Kiểm tra máy chủ đã chạy chưa…"; bật BE lại: 40 s sau vẫn đứng đó → **F196** (4b4a2db): tự hỏi lại mỗi 5 s; lần build đầu thấy câu báo nhảy qua lại với "Đang kết nối…" (TanStack v5 đưa truy vấn chưa có dữ liệu về pending mỗi lượt) → giữ câu báo tới khi kết nối được. Chrome: câu báo đứng yên 20 s khi BE tắt; bật BE → tự vào app sau ~6 s, vẫn đăng nhập.
+- Đang dùng app thì BE tắt: Lịch sử, Yêu cầu, Khách hàng, Bảng giá, Kiểm duyệt, Tính giá nhanh đều báo "Không kết nối được máy chủ… thử lại sau ít phút" + nút Thử lại (fe-skel đạt; màn đã có dữ liệu trong cache vẫn hiện dữ liệu cũ). Nhưng các khối lỗi không có role=alert, và Kiểm duyệt bảo "Kiểm tra backend" → **F197** (b76aba4). Kiểm lại trên Chrome: 6/6 màn có role=alert.
+- Ghi chú: một lần em chạy FE tách rời (nohup) → đã dừng đúng PID đó và chạy lại dạng tác vụ nền có ID.
+- FE tsc 0; vitest 66 file / 241 test.
+
+### Vòng 7 (be-persist: khoá ghi SQLite)
+- 01:05 PrismaService đặt busy_timeout bằng PRAGMA một lần. Đo bằng 40 lượt gọi song song trên bản sao DB rỗng: 25 lượt = 10000 ms, 15 lượt = 5000 ms (kết nối khác trong pool giữ mặc định Prisma); `connection_limit=1` hay `socket_timeout=10` thì 40/40 = 10000 → **F198** (6efc34e): `?socket_timeout=10` trong URL DB của schema.prisma; demo.js lấy cùng tham số. `prisma db push` với URL có tham số: tạo đúng file, không dính tham số vào tên.
+- Ranh giới thật: build image backend Docker từ nhánh, chạy db-snapshot + `prisma db push` + PrismaService mặc định trong container (cap_drop ALL, no-new-privileges, volume tạm): busy_timeout 40/40 = 10000, journal wal, file DB đúng tên. Xoá volume tạm sau khi đo.
+- Test sqlite-pool (đỏ khi bỏ tham số). BE tsc 0; npm test 255/12/136/132 + golden.
+- 01:13 vòng nạp 3 (n27c, sau F198): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27b: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 nạp lại: trùng, 25/25/40.549.
+- 01:16 tải đồng thời trên dữ liệu thật: "Đọc lại file" bảng lớn nhất (7.122 giá, 3,6 s, SUCCESS) cùng lúc 30 lượt đăng nhập (mỗi lượt ghi phiên) + 6 lượt đọc danh sách: 36/36 trả 200, chậm nhất 1,7 s; log BE không có "locked"/SQLITE_BUSY.
+
+### Vòng 8 (be-async + be-ops: deploy và bước bật HTTPS)
+- 01:20 tắt cứng giữa lúc nạp đã thử chiều 25/12 (tự đọc tiếp, không nhân đôi) → không làm lại.
+- Lệnh `k33.sh domain` chưa từng được diễn tập ở chế độ HTTPS. Diễn tập: build image backend + frontend từ nhánh, chạy cụm compose thật (project riêng `k33https`, thư mục tạm trong scratchpad, khoá ngẫu nhiên tạm, tài khoản Quản trị TEST) với SITE_ADDRESS=k33.localhost (Caddy cấp chứng chỉ nội bộ), COOKIE_SECURE=on.
+  - Đạt: http→https 308; trang có CSP, HSTS, X-Frame-Options; đăng nhập qua HTTPS đặt cookie `__Host-k33_session` (HttpOnly, Secure, SameSite=Lax), /auth/me nhận phiên; Origin lạ 403. Origin http cùng host được nhận khi không có Sec-Fetch-Site (chỉ client không phải trình duyệt, không mang cookie người dùng) → không phải lỗi.
+  - Lỗi: link cũ `http://<IP>/q/…` → 308 sang `https://<IP>/…` → hỏng → **F199** (8c76796). Sau sửa: link cũ theo IP → tên miền, cùng đường dẫn + query, trang khách 200; chế độ IP không đổi (trang 200, trang khách 200, đăng nhập http đạt).
+  - Dọn: `compose down -v` project k33https (0 container còn lại). Không đụng image/volume của các lần thử khác.
+- NOTES_FOR_OWNER: thêm N21–N24 (nơi sao lưu ngoài VPS, secret UPTIME_URL, ssh-key-only, PR Dependabot).
+
+### Vòng 9 (be-ops cảnh báo + fe-perf màn Kiểm duyệt trên dữ liệu thật)
+- 01:28 uptime.yml: curl không theo 308 → sau khi bật tên miền sẽ báo app chết sai → **F200** (64ffa68). Kiểm bằng đúng script của workflow với máy chủ cục bộ trả 308 (trước: exit 1; sau: 200 đạt; cổng đóng vẫn lỗi; secret trống bỏ qua).
+- 01:30 đo từng màn (đăng nhập TEST lại vì phiên hết hạn): Kiểm duyệt nặng nhất (7 lượt gọi, ~0,5 MB cho lô lớn); các màn khác < 2 KB. Chọn lô có 115 câu hỏi: INP 138 ms (đạt).
+- Bước "2. Xem giá" sheet 1.534 giá: INP 294 ms (1x) / 1.456 ms (4x). Trace: định dạng tiền chiếm 696 ms → **F201** (0210e16). Sau sửa 190 ms (1x); 4x còn ~1,4 s do style/layout bảng lớn → để sau, không sửa khi chưa có cách đo được lợi.
+- DraftTablePanel (Trợ lý) cũng định dạng có options nhưng chia trang 200 dòng → ≤ 400 lần gọi (~13 ms) → không sửa.
+- FE tsc 0; vitest 66 file / 243 test; FE build lại vào .next-n27 (tác vụ nền mới).
+- 01:45 vòng nạp 4 (n27d, sau F200/F201): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27c: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 nạp lại: trùng.
+
+### Vòng 10 (be-sec BE-16/BE-17: giới hạn mọi đầu vào)
+- 01:50 thân yêu cầu: JSON 10 MB, raw 30 MB, file nạp 25 MB (multer). ValidationPipe whitelist; mảng trong DTO đều có ArrayMaxSize(500). Một route tỷ giá dùng kiểu khai tại chỗ (không qua class-validator) nhưng service tự kiểm mã tiền + số > 0 + mức hợp lý, chỉ Quản trị gọi → không phải lỗi.
+- Excel là file nén: chặn trước khi đọc nếu tổng kích thước khai > 400 MB hoặc > 10.000 mục; worker đọc có trần bộ nhớ + giờ. Mọi `limit` trên URL có trần (100/200/500); chữ tìm cắt 100 ký tự.
+- Không có URL do người dùng nhập được gọi ra ngoài (URL nhà cung cấp AI là hằng) → không có mặt SSRF. Giới hạn ghi 300/phút, trang công khai 60/phút; khoá đăng nhập sai theo tên + IP thật (TRUST_PROXY=loopback,uniquelocal trong compose, Caddy không nhận X-Forwarded-For từ trình duyệt).
+- Không có lỗi mới.
+
+### Vòng 11 (fe-a11y: đi bằng bàn phím luồng chính ở Trợ lý, dữ liệu thật)
+- 01:52 phím thật trên Chrome: Enter mở bảng 434 giá → focus về body; nút "Về danh sách" cũng vậy → **F202** (46ce0c0). Sau sửa: focus tên đại lý (h2), Shift+Tab tới nút về; về danh sách → đúng dòng vừa mở.
+- 01:55 trả lời câu "ngày hiệu lực" bằng Enter (câu trả lời TEST trên bản sao dữ liệu thử): ghi được, có thông báo "Đã ghi", nhưng focus về body → **F203** (02bbd8d). Lần build đầu focus nhảy sang sheet kế tiếp dù sheet đang làm còn câu → sửa thứ tự ưu tiên (ở lại sheet chứa câu hỏi) + test lồng nhau. Kiểm lại: câu trong sheet → focus về đúng sheet đó.
+- FE tsc 0; vitest 68 file / 250 test; FE build lại (.next-n27), console sạch.
+
+### Vòng 12 (be-ops: tải thật trên Docker + khoá ghi khi lưu file lớn)
+- 02:00 cụm compose thật (image build từ nhánh, project riêng, DB trống, admin TEST): 25 file gửi cùng lúc (nhận hết trong 0,9 s, hàng đợi chạy lần lượt). Lượt đầu 18 SUCCESS + 7 cần chọn đại lý (giống chạy máy: 1 Excel + 6 ảnh); chọn lại → 6 AI_UNAVAILABLE + 1 SUCCESS. Tổng 962 s (ổ gắn từ Windows chậm).
+  - Bộ nhớ: backend cao nhất 1.588 / 2.560 MiB, frontend 135 MiB; 0 lần khởi động lại, không OOM. DB trong container: 25 phiếu / 25 lô / 40.549 giá / 1.660 câu mở = bằng bản chạy máy.
+  - Dọn: `compose down -v` (0 container còn lại).
+- Thấy 2 lượt đăng nhập 500 trong lúc ghi file lớn → dựng lại bằng script: lệnh ghi qua model khi khoá bị giữ → P1008, bộ lọc không nhận là bận → **F204** (2034786). Có từ trước F198.
+- Đo khoá ghi (ổ máy, không gắn Windows): "Đọc lại file" F08 61 s, khoá ghi bị giữ tổng 30,3 s, lâu nhất 21,5 s liền (2 đợt). Trong lúc đó mọi lệnh ghi khác (đăng nhập, trả lời câu hỏi) phải chờ, quá giờ thì nhận 503 thân thiện (sau F204). Kiểm HTTP: đăng nhập giữa đợt khoá → 503 sau 22 s, đúng lời nhắn.
+- Để lại (cần đổi cấu trúc, rủi ro vừa): chia việc lưu file lớn thành nhiều giao dịch nhỏ để rút ngắn thời gian giữ khoá. Hiện lưu cả lô trong một giao dịch để "được hết hoặc không gì"; chia nhỏ cần thêm trạng thái "đang lưu" để không lộ lô dở. Ghi vào backlog D-mới, không làm đêm nay.
+- BE: tsc 0; `npm test` (BE tắt) exit 0, golden đạt (overnight/betest-n27-3.txt, không commit).
+- 02:44 vòng nạp 5 (n27e, sau F202–F204): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27d: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 nạp lại: trùng, 25/25/40.549.
+- Nạp trùng F07 hai lần cùng lúc: "cùng mã việc" lúc có lúc không (n27d không, n27e có). Không phải lỗi: file đã có nên lần đầu xong trong vài ms, lần sau tới khi việc đầu đã xong thì tạo việc mới và bị chặn ở bước kiểm trùng trong DB; cả hai đều báo trùng, vẫn 25 phiếu.
+
+### Vòng 13 (nợ cũ D27: ghi chú PPXD/VAT trong CSV)
+- 02:50 D27 → **F205** (279a68c): đọc dòng ghi chú đứng riêng của CSV bằng bộ đọc ghi chú Excel. Test đỏ trước; upload-safety 138/138; `npm test` (BE tắt) exit 0: 256/12/138/132 + golden (overnight/betest-n27-4.txt).
+- 02:58 vòng nạp 6 (n27f, sau F205): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27e: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07: trùng.
+- 03:00 trình duyệt (Ops TEST, file CSV TEST, đại lý mới tên TEST): 3 giá, chỉ còn câu ngày hiệu lực; sheet CSV "Theo file: Đã bao gồm PPXD (INCLUDED) / VAT (INCLUDED)"; console sạch, không request lỗi.
+- 03:05 D24 phần tab → **F206** (4230cbf). upload-safety 139/139. Vòng nạp 7 (n27g, BE build lại sau F205/F206): so n27f diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng. Trình duyệt: CSV tab TEST đọc 4 giá, ô gốc đúng; console sạch.
+- Cân dạng khoảng ("0.5-1") trong CSV: không sửa — phải đoán giá là theo kg hay theo lô; hiện hệ thống báo "không đọc được" (an toàn).
+
+### Vòng 14 (fe-layout D7 + fe-a11y: thanh dính chồng nhau)
+- 03:15 đo lại D7 trên Chrome 360 px: header dính, cao 205/740 px → **F207** (0a470b7).
+- Lúc đo thấy thanh trên màn hội thoại cũng `sticky top-0` nhưng z thấp hơn header → ở desktop cuộn là bị che hết (điểm giữa thanh là header) → **F208** (23d505f). Test vitest 3 mới, đỏ hết với hook rỗng. FE tsc 0; build lại .next-n27 (tác vụ FE mới).
+- Kiểm 360/768/1024/1280/1440 px trên bảng 115 câu (dữ liệu thật): thanh luôn ngay dưới header (0/133/93/65/65 px), nút "Về danh sách" thấy được, không tràn ngang, console sạch.
+- Tiêu đề bảng `sticky top-0` ở màn Kiểm duyệt nằm trong bảng `overflow: hidden` → không dính theo trang, không bị che → không sửa.
+
+### Vòng 15 (trang khách /q/ trên điện thoại + bàn phím luồng Sales)
+- 03:20 dựng phiếu TEST: bảng 88 giá (F01), trả lời TEST (ngày = hôm nay, PPXD đã gồm, làm tròn lên 1 kg), kích hoạt; So sánh New Zealand 5 kg → Tạo phiếu → Tạo link (localhost).
+- /q/ ở phiên riêng không đăng nhập, 360 px: không tràn ngang; API công khai không có trường nội bộ (đại lý, giá vốn, ô file); Lighthouse mobile a11y/best practices 100; trang có `noindex, nofollow`, Referrer-Policy strict-origin-when-cross-origin, API `no-store` + `no-referrer` → không có lỗi.
+- Đóng phiếu tự mở sau "Tạo phiếu" → focus về body → **F209** (61c312c). FE build lại (.next-n27), kiểm bằng phím thật; vitest 69 file / 255 test.
+- 03:27 vòng nạp 8 (n27h, sau F207–F209): so n27g diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng.
+
+### Vòng 16 (AI thật: chỉ AI#1 = F22 và AI#2 = F03)
+- 03:33 DB trống (khôi phục snap), backend `--ai` (khoá đọc qua K33_ENV_FILE, không mở .env). Nạp mới F22 (222 s, SUCCESS) rồi F03 (38 s, SUCCESS). Sổ lượt AI: +2 (đúng 2 file). ai-cache 14 mục; giữ bản sao ở data/n1227-aicache-n27. Log máy chủ 0 ERROR. Tắt AI ngay sau đó (bật lại không --ai).
+- Đối chiếu: F22 1.617 giá, lệch 0, thiếu ô 0, 104 câu (không AI 99, AI thêm 5) — y hệt vòng it34. F03 34 giá, ngày áp dụng, 5 câu — y hệt it34; so từng dòng (vùng, mốc cân, giá, tiền, PPXD, VAT, đơn vị) với bản it34 đã đối chiếu tay với ảnh: 34/34 trùng.
+- Nạp trùng F22 hai lần cùng lúc (không AI): trùng, vẫn 2 phiếu / 1.651 giá, không thêm lượt AI.
+- Trình duyệt: F03 "Đọc bởi: AI (file ảnh/PDF)… đối chiếu từng số"; F22 "hệ thống + AI… AI rà ghi chú 17 sheet, gợi ý 110 phụ phí (đang giữ, chưa tính vào giá)"; console sạch.
+
+### Vòng 17 (be-api đường lỗi + be-resilience giới hạn giờ gọi AI)
+- 03:38 be-api: 12 yêu cầu sai dạng → đều 4xx có lời nhắn; 2 câu tiếng Anh của framework → R112 (NIT, để lại).
+- be-resilience BE-23: thân trả lời AI đọc ngoài giới hạn giờ → **F210** (093ff1d). Test đỏ trước (treo > 4 s), sau sửa đạt; trả hàm cũ về thì đỏ lại. Gọi AI thật 1 lần (F03, DB trống không cache): SUCCESS, 34/34 trùng it34, sổ lượt AI 316 → 317, log 0 ERROR; tắt AI ngay; giữ ai-cache ở data/n1227-aicache-n27b.
+
+### Vòng 18 (fe-ux: ngăn lỗi khi nạp file lớn)
+- 03:45 file TEST 27 MB → máy chủ 413 "File quá lớn: tối đa 25 MB mỗi file." sau 102 ms; nhưng trình duyệt tải hết file mới biết, file trên 30 MB còn bị cổng chặn với câu chung → **F211** (111fb62). Test vitest đỏ trước, sau sửa đạt; FE tsc 0; vitest 70 file / 257 test.
+- Lần build đầu quên BACKEND_URL → FE gọi cổng mặc định 3001 → 500 ở /auth/me. Build lại có BACKEND_URL (đã ghi trong RUNBOOK: địa chỉ backend chốt lúc build).
+- Chrome (Ops TEST): file 27 MB bị chặn ngay ở màn Trợ lý và ngăn Nạp bảng giá ("big-test.xlsx: File quá lớn: tối đa 25 MB mỗi file.", role=alert), không có POST; file CSV TEST nhỏ vẫn gửi (POST 201); console sạch.
+- 03:55 push nhánh (111fb62). Vòng nạp 9 (n27i, sau F211): so n27h diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng.
+
+### Vòng 19 (be-persist: khoá ghi khi lưu file có danh sách mã ZIP dài)
+- 04:05 gắn tạm dòng đo giờ (đã gỡ, không commit) khi "Đọc lại file" F08: giao dịch chính 21,8 s, trong đó ghi 115.166 dòng phụ phí ~19 s; ghi 212.765 dòng sheet 9,2 s (giao dịch riêng). Đo khoá: giữ 30,6 s, dài nhất 21,5 s.
+- Kiểm trước khi sửa: mỗi bảng một phiếu nhận riêng (bản chỉnh sửa tạo phiếu mới) → phụ phí / dòng sheet theo phiếu chỉ thuộc đúng bảng đang đọc; bảng ở INGESTING không duyệt / kích hoạt được; báo giá chỉ lấy phụ phí ACTIVE (bảng đọc lại không có).
+- **F212** (c85cd8f). Lần 1 (ghi từng lệnh): khoá dài nhất 5,0 s nhưng chậm; xoá theo danh sách id 14,9 s → đổi sang lệnh xoá theo rowid từng 5.000 dòng. Test thấy hai giao dịch sát nhau không chừa khe cho lệnh khác chen → nghỉ 100 ms giữa đợt. Test cũ "nạp đứt giữa chừng" đỏ → không sửa test mà dựng dòng phụ phí trước giao dịch (lỗi dựng vẫn không để lại bảng).
+- BE tsc 0; `npm test` (BE tắt) exit 0: 257/12/139/134 + golden (betest-n27-7.txt + betest-n27-prio.txt, không commit). Lần chạy đầu thấy test hướng dẫn đỏ do F210 → **F213** (b083731).
+- Vòng nạp 10 (n27j) và 11 (n27k, code cuối): so vòng trước diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi, F07 trùng; tổng 568.905 dòng phụ phí / 1.016.977 dòng sheet, F08 đúng 115.166 / 212.765 như code cũ; đọc lại F08 xong tổng không đổi.
+- F08 thật với code cuối: đọc lại 80 s (trước 62 s), khoá dài nhất 2,6 s (trước 21,5 s), 70/70 đăng nhập trong lúc đọc lại đều 200, chậm nhất 2,1 s. Nạp 18 Excel: 331 → 361 s.
+
+### Vòng 20 (be-async: đọc lại chen vào lúc đang lưu; be-persist: các thao tác ghi lớn khác)
+- 04:55 rà lại F212: giao diện coi bảng INGESTING là "bị đứt" và cho bấm "Đọc lại" ngay cả khi file đang lưu bình thường; khoá chống chạy chồng chỉ có cho đọc lại, không có cho lượt nạp đầu → **F214** (b418c15). Test mới đỏ khi bỏ chặn. Lần sửa đầu lỡ chạy prettier làm đổi định dạng cả file → lấy lại bản HEAD, áp lại đúng phần chặn (diff 67 dòng, chủ yếu thụt lề).
+- `npm test` (BE tắt) exit 0: 257/12/139/135 + golden (betest-n27-8.txt, không commit).
+- Vòng nạp 12 (n27l): gọi đọc lại qua HTTP đúng lúc F08 đang lưu → 409 + lời nhắn; so n27k diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng; 568.905 phụ phí / 1.016.977 dòng sheet (không đổi).
+- "Tạo bản chỉnh sửa" F08 (dữ liệu thử): giữ khoá 29,3 s liền, 1/26 lượt đăng nhập 503 sau 22 s → D32 (để sau, rủi ro vừa).
+- Kích hoạt: chỉ có lệnh cập nhật hàng loạt; đo trên bản sao DB: đổi trạng thái 115.166 phụ phí 1,1 s → không sửa.
+- Nhãn "bị đứt giữa chừng" lúc đang lưu → D33 (NIT, để sau).
+- 05:05 cỡ DB đủ 25 file: 0,7 GB (phụ phí mã ZIP + dòng sheet chiếm phần lớn); nén gzip mức nhanh 0,7 GB → 77 MB trong 2 s; 17 bản sao lưu không nén ~12 GB → NOTES N25 (mặc định giữ nguyên, đã có chặn khi thiếu chỗ).
+
+### Vòng 21 (AI sau F212: đúng 2 file AI#1 = F22, AI#2 = F03, dùng cache)
+- 05:10 DB trống + chép ai-cache của vòng 16 (14 mục), backend `--ai` (khoá qua K33_ENV_FILE, không mở .env). Nạp F22 (16 s) rồi F03 (2 s): đều SUCCESS, trúng cache hết — sổ lượt AI vẫn 317, cache vẫn 14 mục → không có lượt gọi AI mới; log 0 ERROR. Tắt AI ngay sau đó.
+- F22: 1.617 giá, 104 câu mở, 110 phụ phí AI gợi ý đang giữ (HOLD) = vòng 16. F03: 34 giá, ngày áp dụng đúng, 5 câu; so từng dòng 34/34 trùng bản đã đối chiếu tay.
+
+### Vòng 22 (fe-ux: bảng đang lưu hiện như bị đứt — D33)
+- 05:10 **F215** (3c3cd70): API danh sách bảng có `saving`; Trợ lý (thẻ danh sách + màn hội thoại) và Kiểm duyệt ghi "đang lưu", khoá nút đọc lại, tự hỏi lại mỗi 2 s và tự mở bảng khi lưu xong. Test BE (isSaving trong lúc lưu / sau khi lưu) + vitest 4 (2 đỏ trên code cũ). FE tsc 0; vitest 71 file / 261 test; BE `npm test` 257/12/139/135 + golden (betest-n27-9.txt).
+- Chrome (Ops TEST, dữ liệu thật): nạp F08 qua hàng đợi, mở bảng lúc đang lưu → "Đang lưu file vừa nạp…" (role=status), không nút đọc lại; lưu xong tự chuyển sang hội thoại; danh sách ngừng hỏi lại khi hết bảng đang lưu (21 lượt rồi đứng). F07: thẻ danh sách "Đang lưu…" (không đỏ), màn Kiểm duyệt banner "Đang lưu file vừa nạp…", nút đọc lại bị khoá; 35 s sau tự cập nhật, có giá + 3 tab sheet. Console sạch, 80 lượt gọi API không lỗi.
+- 05:30 vòng nạp 13 (n27m, code cuối 3c3cd70): so n27l diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng; 25/25/40.549; 568.905 phụ phí / 1.016.977 dòng sheet; log 0 ERROR.

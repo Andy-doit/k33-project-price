@@ -1,6 +1,14 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 23:10 (đã deploy VPS, thêm deploy tự động)
+## MỚI NHẤT — 26/12/2026 sáng (chạy đêm 25→26/12, nhánh overnight/2026-12-26)
+- Nhánh `overnight/2026-12-26` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ main 5a4bad0, đã push (không force) tới commit cuối của đêm. **Chưa gộp main, chưa deploy** (gộp main = VPS tự deploy).
+- 28 commit, phát hiện F186–F215 (gồm D2 CSP, D3/D10, D12 phân trang bảng đang dùng, uptime, ssh-key-only). Đáng chú ý: F212 (lưu danh sách mã ZIP dài theo từng đợt: khoá ghi dài nhất 21,5 → 2,6 s), F214 (chặn đọc lại khi file vừa nạp đang lưu), F215 (hiện "đang lưu" thay vì "bị đứt"), F211 (chặn file > 25 MB ngay trên trình duyệt), F204 (DB bận trả 503 thay vì 500).
+- Kiểm trên code cuối: BE tsc 0, `npm test` 257/12/139/135 + golden; FE tsc 0, vitest 71/261, build OK. 25 file thật không AI, 13 vòng nạp: lần nào cũng 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi, nạp trùng bị chặn. AI: chỉ F22 + F03 (vòng 16 gọi thật, vòng 21 dùng cache), kết quả giống bản đã đối chiếu tay.
+- Chờ chủ dự án: N21–N25 (mới: N25 dung lượng ổ cho sao lưu — có thể mất sao lưu trong 1–2 tháng), N20/D29, D16, tên miền để bật HTTPS.
+- Hoãn có lý do: D32 (tạo bản chỉnh sửa giữ khoá 29 s), D1 (component lớn), D24 phần cân dạng khoảng, D6, D31.
+- Báo cáo: `overnight/REPORT_0700.md`.
+
+## Trước đó — 25/12/2026 23:10 (đã deploy VPS, thêm deploy tự động)
 - 22:44 đã deploy lên VPS thật (AZDIGI 4 vCPU / 4 GB / 35 GB, cài lại sang Ubuntu vì máy giao đang là AlmaLinux 8), chạy http theo IP, chưa có tên miền. Đăng nhập được, trang và API 200 từ ngoài.
 - Deploy tự động (chủ dự án yêu cầu, code chỉ cập nhật buổi đêm): workflow Deploy viết lại cho Docker. Sau khi CI và Docker của commit mới nhất trên main xanh, GitHub SSH vào VPS bằng khoá chỉ chạy được `k33.sh deploy <sha>`; commit chỉ sửa tài liệu thì không build lại; bản mới không lên thì tự quay về bản trước; mất SSH giữa chừng VPS vẫn chạy tới cuối. Bật: trên VPS `k33.sh update` rồi `k33.sh cicd-key`, dán giá trị vào GitHub → Environments → production, đặt DEPLOY_ENABLED=true (docs/TRIEN_KHAI_DOCKER.md mục 5).
 - Số bản sao lưu giữ lại đổi thành 7 tự động / 5 trước cập nhật / 5 tay (tối đa ~12 GB với DB 700 MB).
