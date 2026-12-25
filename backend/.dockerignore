@@ -1,0 +1,19 @@
+# Không đưa vào image: khoá, dữ liệu thật, bản build cũ, thư viện máy dev
+.env
+.env.*
+!.env.example
+node_modules
+dist
+.dist-*
+tsconfig.probe.json
+test
+coverage
+*.log
+*.tsbuildinfo
+*.db
+*.db-*
+*.xlsx
+*.xls
+data
+storage
+scripts/.probe-*

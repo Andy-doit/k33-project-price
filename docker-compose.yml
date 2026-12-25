@@ -1,0 +1,108 @@
+# K33 Pricing chạy bằng Docker trên một VPS. Hướng dẫn: docs/TRIEN_KHAI_DOCKER.md
+#   Lần đầu:   sudo bash deploy/docker/k33.sh setup
+#   Cập nhật:  sudo bash deploy/docker/k33.sh update
+# Cấu hình: file .env (bên cạnh file này) và .env.backend (khoá AI, mã bí mật). Cả hai không lên git.
+#
+# Đường đi: trình duyệt → caddy (80/443) → frontend (Next, 3000) → backend (API, 3001).
+# Chỉ caddy mở cổng ra ngoài; frontend và backend chỉ nghe trong mạng nội bộ của Docker.
+
+name: k33
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-backend-build: &backend-build
+  context: ./backend
+
+# Giờ trong log và trên trang theo giờ Việt Nam (mã phiếu, ngày hiệu lực đã tự tính theo giờ VN)
+x-tz: &tz Asia/Ho_Chi_Minh
+
+services:
+  # Chạy một lần trước backend: sao lưu DB rồi cập nhật cấu trúc DB.
+  # Không có --accept-data-loss: thay đổi làm mất dữ liệu thì dừng ở đây, backend không khởi động.
+  migrate:
+    build: *backend-build
+    image: k33-backend:local
+    command:
+      - sh
+      - -c
+      - node scripts/db-snapshot.js k33_truoc_cap_nhat 10 && node_modules/.bin/prisma db push --skip-generate
+    environment:
+      TZ: *tz
+    volumes:
+      - ${K33_DATA_PATH:-./data}:/app/data
+    restart: "no"
+    logging: *logging
+
+  backend:
+    build: *backend-build
+    image: k33-backend:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: *tz
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      # Tin các máy trung gian trong mạng Docker (caddy, frontend) để lấy IP thật của người dùng
+      TRUST_PROXY: loopback,uniquelocal
+      # off khi chạy http theo IP; có tên miền và HTTPS thì on (k33.sh domain tự đổi)
+      COOKIE_SECURE: ${COOKIE_SECURE:-off}
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost}
+    volumes:
+      - ${K33_DATA_PATH:-./data}:/app/data
+      - ${K33_STORAGE_PATH:-./storage}:/app/storage
+      # Khoá AI nhập trên giao diện được ghi vào file này, nên phải gắn nguyên file (không chỉ đọc)
+      - ./.env.backend:/app/backend/.env
+    mem_limit: ${BACKEND_MEM_LIMIT:-2560m}
+    stop_grace_period: 30s
+    logging: *logging
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:3001
+    image: k33-frontend:local
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: *tz
+      SITE_PASSWORD: ${SITE_PASSWORD:-}
+    mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
+    stop_grace_period: 15s
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # :80 = chạy http theo IP. Có tên miền: đặt tên miền ở đây, Caddy tự lấy chứng chỉ HTTPS.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+    logging: *logging
+
+volumes:
+  # Chứng chỉ HTTPS của Caddy: giữ lại để không phải xin lại mỗi lần khởi động
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,26 @@
+# Cổng vào duy nhất của K33 Pricing (xem docker-compose.yml).
+# SITE_ADDRESS lấy từ file .env:
+#   :80              → chạy http, mở bằng http://<IP máy chủ> (chưa có tên miền)
+#   gia.k33.com.vn   → Caddy tự lấy chứng chỉ HTTPS và chuyển http sang https
+
+{$SITE_ADDRESS::80} {
+	# File bảng giá tối đa 25 MB
+	request_body {
+		max_size 30MB
+	}
+
+	encode zstd gzip
+
+	header {
+		-Server
+	}
+
+	# AI đọc file có thể mất vài phút
+	reverse_proxy frontend:3000 {
+		transport http {
+			response_header_timeout 10m
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}

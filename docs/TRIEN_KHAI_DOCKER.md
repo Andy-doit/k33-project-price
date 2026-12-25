@@ -1,0 +1,150 @@
+# Deploy K33 Pricing bằng Docker
+
+Kết quả: app chạy trên một VPS, mở bằng `http://<IP máy chủ>` khi chưa có tên miền. Có tên miền thì một lệnh chuyển sang `https://<tên-miền>`, chứng chỉ tự lấy và tự gia hạn.
+
+Cách cài không dùng Docker (pm2 + nginx) vẫn ở `docs/TRIEN_KHAI.md`. Trên một máy chỉ dùng **một** trong hai cách.
+
+```
+trình duyệt ──80/443──> caddy ──> frontend (Next, 3000) ──> backend (API, 3001) ──> data/ (SQLite), storage/
+```
+
+Chỉ Caddy mở cổng ra ngoài. Frontend và backend chỉ nghe trong mạng nội bộ của Docker.
+
+## 1. Cần có
+
+| Cần | Ghi chú |
+|---|---|
+| VPS Ubuntu 22.04 hoặc 24.04, đăng nhập SSH bằng root (hoặc user có sudo) | Script tự cài Docker |
+| RAM từ 4 GB, ổ trống từ 15 GB | Đọc file Excel lớn cần tới ~1,5 GB RAM. Máy 2 GB chạy được nhưng dễ hết bộ nhớ. Image chiếm ~2–3 GB |
+| Cổng 80 và 443 mở ở tường lửa của nhà cung cấp VPS (nếu panel có mục firewall) | Tường lửa trong máy do script lo |
+| Không có nginx hoặc apache đang chạy ở cổng 80 | Script kiểm tra và báo |
+
+## 2. Cài lần đầu (khoảng 15 phút)
+
+```bash
+ssh root@<IP>
+apt-get update && apt-get install -y git
+git clone https://github.com/Andy-doit/k33-project-price.git /opt/k33
+cd /opt/k33
+git checkout main                      # hoặc nhánh cần deploy, vd. release/2026-12-26
+sudo bash deploy/docker/k33.sh setup   # build lần đầu mất 5–10 phút
+sudo bash deploy/docker/k33.sh admin   # tạo tài khoản Quản trị, gõ mật khẩu (≥ 10 ký tự, không hiện chữ)
+```
+
+`setup` làm lần lượt:
+
+1. Cài Docker và Docker Compose từ kho chính thức của Docker (bỏ qua nếu đã có).
+2. Kiểm tra cổng 80/443 còn trống.
+3. Tạo swap 2 GB nếu máy chưa có swap (để build không hết bộ nhớ).
+4. Bật tường lửa `ufw`: chỉ mở SSH (giữ cả cổng SSH đang dùng), 80, 443.
+5. Tạo hai file cấu hình, không lên git, quyền 600:
+   - `.env`: địa chỉ trang. `PUBLIC_URL` lấy IP đầu tiên của máy. Sai IP thì sửa tay, rồi chạy `k33.sh restart`.
+   - `.env.backend`: mã bí mật `K33_REF_SECRET` sinh ngẫu nhiên. Khoá AI để trống, nhập sau trên giao diện.
+6. Tạo `data/` (DB, sao lưu) và `storage/` (file gốc đã nạp).
+7. Build image, sao lưu và cập nhật cấu trúc DB, chạy app, chờ tới khi trang trả lời.
+
+Máy có IP công khai khác IP trong máy (NAT): chạy `PUBLIC_IP=<IP công khai> sudo -E bash deploy/docker/k33.sh setup`.
+
+## 3. Kiểm tra sau khi cài (5 phút)
+
+1. `sudo bash deploy/docker/k33.sh status`: backend và frontend báo `healthy`, có ít nhất một bản sao lưu `k33_auto_…` (tạo lúc khởi động).
+2. Mở `http://<IP>` trên máy của mình: hiện màn đăng nhập.
+3. Đăng nhập sai mật khẩu thì không vào được.
+4. Đăng nhập bằng tài khoản Quản trị, nạp thử một file Excel bảng giá: file phải đọc ra giá.
+5. Tạo tài khoản cho Người nhập giá và Sales ở mục **Người dùng**.
+6. AI (nếu dùng): mở phần cài đặt AI, dán khoá. Khoá được lưu trong `/opt/k33/.env.backend`, không đi đâu khác. Tắt AI bằng nút gạt "AI đọc file"; khi tắt, máy chủ không gửi dữ liệu ra ngoài.
+
+Lúc chưa có HTTPS, cookie đăng nhập chạy ở chế độ http (`COOKIE_SECURE=off`). Mật khẩu đi qua mạng không mã hoá, nên chỉ dùng thử. Có tên miền thì chuyển HTTPS sớm.
+
+## 4. Thêm tên miền sau
+
+1. Ở nơi quản lý tên miền, tạo bản ghi **A**, ví dụ `gia` → IP của VPS.
+2. Chờ tên miền trỏ đúng: `getent hosts gia.k33.com.vn` phải ra IP của VPS (thường vài phút, có khi vài giờ).
+3. Chạy:
+
+   ```bash
+   sudo bash deploy/docker/k33.sh domain gia.k33.com.vn
+   ```
+
+   Lệnh kiểm tra DNS, đổi `.env` (`SITE_ADDRESS`, `PUBLIC_URL=https://…`, `COOKIE_SECURE=on`) rồi chạy lại. Caddy tự lấy chứng chỉ Let's Encrypt (khoảng 1 phút) và tự chuyển http sang https.
+4. Mở `https://gia.k33.com.vn`. Cookie đăng nhập đổi theo, nên mọi người đăng nhập lại một lần.
+
+Quay về chạy theo IP: `sudo bash deploy/docker/k33.sh domain off`.
+
+## 5. Cập nhật bản mới
+
+```bash
+cd /opt/k33
+sudo bash deploy/docker/k33.sh update
+```
+
+Lệnh làm lần lượt: `git pull` nhánh đang dùng, giữ image hiện tại làm bản dự phòng, build image mới trong lúc app cũ vẫn chạy, sao lưu DB (`k33_truoc_cap_nhat_…`), cập nhật cấu trúc DB, chạy bản mới, chờ trang trả lời. App gián đoạn vài giây.
+
+- **Cập nhật DB bị dừng** (log của `migrate` báo thay đổi có thể làm mất dữ liệu): backend mới không chạy. Không tự thêm `--accept-data-loss`. Hỏi người phát triển.
+- **Bản mới lỗi**: `sudo bash deploy/docker/k33.sh rollback` chạy lại image của lần trước, không đổi DB. DB chỉ được thêm phần mới nên bản trước vẫn đọc được. Mã nguồn trên máy vẫn là bản mới, nên sửa xong mới `update` lại.
+
+## 6. Sao lưu và khôi phục
+
+Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
+
+| Tên file | Khi nào | Giữ |
+|---|---|---|
+| `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 10 bản |
+| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, `restart`, `domain`) | 10 bản |
+| `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 20 bản |
+| `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
+
+**Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>`. Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại.
+
+Không chép tay file `data/k33_pricing.db` khi app đang chạy: dữ liệu mới có thể còn ở file `-wal` bên cạnh. Các bản trong `data/backups/` luôn đầy đủ.
+
+**Sao lưu ra ngoài VPS (nên làm trong tuần đầu).** Mất VPS thì mất cả `data/backups/`. Dùng rclone gửi DB và file gốc sang Google Drive, Backblaze B2 hoặc S3 mỗi đêm:
+
+```bash
+apt-get install -y rclone && rclone config     # tạo remote, ví dụ tên k33backup
+crontab -e
+# thêm dòng (2:15 sáng mỗi ngày):
+15 2 * * * APP_DIR=/opt/k33 SHARED=/opt/k33 RCLONE_REMOTE=k33backup:k33 bash /opt/k33/deploy/backup-offsite.sh >> /var/log/k33-backup-offsite.log 2>&1
+```
+
+**Thử khôi phục một lần** ngay sau khi cài, khi chưa có dữ liệu thật: `k33.sh backup`, rồi `k33.sh restore <file vừa tạo>`. Lệnh phải in ra "Đã khôi phục từ …" với số bảng giá và số dòng cước khớp dữ liệu đang có.
+
+## 7. Lệnh hay dùng
+
+Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
+
+| Lệnh | Làm gì |
+|---|---|
+| `status` | Trạng thái dịch vụ, ổ đĩa, 5 bản sao lưu gần nhất |
+| `logs` / `logs backend` | Xem log (Ctrl+C để thoát). Dịch vụ: `backend`, `frontend`, `caddy`, `migrate` |
+| `admin [tên]` | Tạo thêm tài khoản Quản trị (mặc định `admin`) |
+| `update` | Lấy bản mới và chạy |
+| `rollback` | Quay về image của lần cập nhật trước |
+| `restart` | Áp lại cấu hình sau khi sửa `.env` hoặc `.env.backend` |
+| `backup` | Sao lưu DB ngay |
+| `restore <file>` | Khôi phục DB |
+| `domain <tên-miền>` / `domain off` | Bật HTTPS theo tên miền / quay về http theo IP |
+
+## 8. Khi gặp lỗi
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| `setup` báo cổng 80/443 đang bị dùng | Máy có sẵn nginx hoặc apache: `systemctl disable --now nginx` (hoặc `apache2`), rồi chạy lại `setup` |
+| `status` báo healthy, nhưng máy ngoài không mở được trang | Tường lửa ở panel của nhà cung cấp VPS chưa mở cổng 80/443 |
+| Đăng nhập xong vẫn quay về màn đăng nhập | Đang chạy http mà `.env` có `COOKIE_SECURE=on`. Chạy `domain off`, hoặc sửa thành `off` rồi `restart` |
+| Build bị dừng giữa chừng, log có "Killed" | Hết RAM. Kiểm tra swap (`swapon --show`), tắt bớt chương trình khác, chạy lại |
+| Nạp file lớn thì backend khởi động lại | Vượt `BACKEND_MEM_LIMIT` (mặc định 2560m) trong `.env`. Máy dư RAM thì tăng lên, rồi `restart` |
+| `migrate` dừng khi `update` | Xem mục 5. Không tự thêm `--accept-data-loss` |
+| Lỗi `.env.backend đang là thư mục` | Docker tự tạo thư mục khi thiếu file. `rm -r .env.backend`, rồi chạy lại `setup` |
+
+## 9. Ghi chú kỹ thuật
+
+- Cấu hình: `.env` (cho docker compose) và `.env.backend` (gắn vào backend tại `/app/backend/.env`). Cả hai nằm trong `.gitignore`. Mẫu: `deploy/docker/compose.env.example` và `backend/.env.example`.
+- Dữ liệu: `data/` và `storage/` gắn từ máy chủ vào container, thuộc user uid 1000 (user `node` trong image). Đổi nơi để bằng `K33_DATA_PATH`, `K33_STORAGE_PATH` trong `.env`.
+- Image: `k33-backend:local` và `k33-frontend:local`. Bản dự phòng cho `rollback` có tag `:prev`. Caddy dùng image chính thức `caddy:2-alpine`. Chứng chỉ lưu trong volume `k33_caddy_data`.
+- Backend chỉ chạy **một** tiến trình. Không tăng số bản (scale): giới hạn số lần gọi và khoá đăng nhập sai nằm trong bộ nhớ của tiến trình, còn SQLite chỉ hợp với một tiến trình ghi.
+- Backend tin máy trung gian trong mạng Docker (`TRUST_PROXY=loopback,uniquelocal`), nên giới hạn đăng nhập sai tính theo IP thật của từng người. Caddy không nhận `X-Forwarded-For` do trình duyệt gửi lên, nên người dùng không giả được IP.
+- Docker tự mở cổng đã khai báo mà không qua `ufw`. Vì vậy chỉ Caddy khai báo cổng (80, 443).
+- Log của mỗi dịch vụ tối đa 5 file × 20 MB.
+- Workflow Deploy trên GitHub (`.github/workflows/deploy.yml`, cách pm2) để nguyên, chưa cấu hình nên tự bỏ qua. Không bật nó cho VPS chạy Docker.
+- Prisma và Next.js không gửi số liệu dùng thử ra ngoài (`CHECKPOINT_DISABLE`, `NEXT_TELEMETRY_DISABLED`).

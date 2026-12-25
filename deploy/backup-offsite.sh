@@ -8,7 +8,8 @@
 set -Eeuo pipefail
 APP_DIR="${APP_DIR:-/srv/k33}"
 REMOTE="${RCLONE_REMOTE:?Đặt RCLONE_REMOTE, ví dụ k33backup:k33}"
-SHARED="$APP_DIR/shared"
+# Bản Docker (deploy/docker): dữ liệu nằm ngay trong thư mục app, chạy với SHARED=/opt/k33
+SHARED="${SHARED:-$APP_DIR/shared}"
 DB="$SHARED/data/k33_pricing.db"
 STAMP="$(date '+%Y%m%d-%H%M%S')"
 TMP="$(mktemp -d)"

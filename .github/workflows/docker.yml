@@ -1,0 +1,50 @@
+# Kiểm tra bộ Docker (deploy/docker, docs/TRIEN_KHAI_DOCKER.md) còn build và chạy được:
+# build hai image, chạy cả cụm với DB trống, gọi thử trang và API qua Caddy. Không đẩy image đi đâu.
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    name: Build và chạy thử
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cấu hình thử
+        run: |
+          cp deploy/docker/compose.env.example .env
+          cp backend/.env.example .env.backend
+          echo "K33_REF_SECRET=$(openssl rand -hex 32)" >> .env.backend
+          mkdir -p data/backups storage
+          sudo chown -R 1000:1000 data storage .env.backend
+      - name: Build
+        run: docker compose build
+      - name: Chạy
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Gọi thử
+        run: |
+          curl -fsS http://127.0.0.1/api/v1/health/readiness
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)"
+          echo "trang chủ: $code"
+          [ "$code" = 200 ]
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/v1/intake/batches)"
+          echo "API khi chưa đăng nhập: $code"
+          [ "$code" = 401 ]
+      - name: Log khi lỗi
+        if: failure()
+        run: docker compose logs --tail=200
+      - name: Dọn
+        if: always()
+        run: docker compose down -v

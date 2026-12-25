@@ -1,0 +1,12 @@
+# Không đưa vào image: khoá, bản build cũ, thư viện máy dev
+.env
+.env.*
+!.env.example
+node_modules
+.next
+.next-*
+test
+coverage
+*.log
+*.tsbuildinfo
+AGENTS.md
