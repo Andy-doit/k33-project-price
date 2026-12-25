@@ -23,6 +23,7 @@ import { ExtractedSurchargeRule, WorkbookParseResult } from '@modules/parser/str
 import { ValidatorFinding } from '@modules/parser/validators/rate-table.validator';
 import { SkillService } from '@modules/skill/skill.service';
 import { DIFF_FIELDS, diffKey, loadBaseline, loadPriceChanges } from '@modules/candidate/price-change';
+import { vnStamp } from '@domain/vn-date';
 import { appendAiRun, estimateCostUsd, IMPORT_MODELS, listAiRuns, type AiRunRecord } from '@infrastructure/ai-gateway/ai-run';
 import * as crypto from 'crypto';
 
@@ -401,7 +402,7 @@ export class IntakeService {
       }
     } else {
       receiptId = uuidv4();
-      receiptCode = `RCP-${detectedPid}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
+      receiptCode = `RCP-${detectedPid}-${vnStamp(now)}`;
 
       // Save immutable raw file
       fs.writeFileSync(storagePath, fileBuffer);
@@ -544,7 +545,7 @@ export class IntakeService {
           data: {
             id: batchId,
             receiptId,
-            batchCode: `BAT-${detectedPid}-V${versionNumber}-${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 12)}`,
+            batchCode: `BAT-${detectedPid}-V${versionNumber}-${vnStamp(now).slice(0, 12)}`,
             versionNumber,
             parserVersion: encodeParserMeta(parserMeta),
             batchStatus: 'INGESTING',

@@ -9,6 +9,11 @@ export function vnToday(now: Date = new Date()): string {
   return new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** Dấu giờ Việt Nam YYYYMMDDHHmmss, dùng trong mã phiếu nhận (RCP-), mã bảng (BAT-) và mã báo giá (QT-) */
+export function vnStamp(now: Date = new Date()): string {
+  return new Date(now.getTime() + VN_OFFSET_MS).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+}
+
 /** Cộng/trừ ngày trên chuỗi YYYY-MM-DD */
 export function plusDaysIso(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);

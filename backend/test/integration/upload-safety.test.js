@@ -1993,6 +1993,18 @@ test('F108: dòng giá, phụ phí và bảng vùng mới nạp cũng ghi giờ 
   for (const row of [...items, ...rules, ...zones]) assert.match(String(row.createdAt), stamp);
 });
 
+test('N8: mã phiếu nhận RCP- và mã bảng BAT- ghi giờ Việt Nam (cùng giờ với mã phiếu báo giá QT-), không phải giờ UTC', async () => {
+  const vn = (ms) => new Date(ms + 7 * 3600_000).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  const t0 = Date.now();
+  const result = await intakeService().processUpload(Buffer.from('weight;rate;service\n1;133000;Tuyến giờ N8\n'), 'gio-n8.csv', 'text/csv', 'Hàng Giờ N8');
+  const t1 = Date.now();
+  const batch = await prisma.candidateBatch.findUnique({ where: { id: result.batchId }, include: { receipt: true } });
+  const rcp = batch.receipt.receiptCode.match(/-(\d{14})$/)[1];
+  const bat = batch.batchCode.match(/-V\d+-(\d{12})$/)[1];
+  assert.ok(rcp >= vn(t0) && rcp <= vn(t1), `RCP ${rcp} phải theo giờ VN (${vn(t0)}–${vn(t1)})`);
+  assert.ok(bat >= vn(t0).slice(0, 12) && bat <= vn(t1).slice(0, 12), `BAT ${bat} phải theo giờ VN`);
+});
+
 test('F148 CSV: hai dịch vụ cùng vùng ở bảng phẳng và các cột của tên đại lý dài không bị gộp chung một mã dịch vụ', () => {
   const parse = (csv, partner) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), partner, partner);
   // Bảng phẳng: cột dịch vụ khác nhau, cùng vùng, cùng mốc cân (dữ liệu TEST)

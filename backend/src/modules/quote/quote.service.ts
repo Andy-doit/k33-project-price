@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { parseViolationReasons } from '@domain/violation-reasons';
+import { vnStamp } from '@domain/vn-date';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
 import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zipNotServedMessage } from '@domain/destination';
 import { europeanColumnServes, europeanNames } from '@domain/europe';
@@ -586,8 +587,7 @@ export class QuoteService {
       null;
     // Mã bắt đầu bằng NHAP- để dấu nháp đi theo bản lưu, danh sách và bản in
     // Số trong mã theo giờ Việt Nam để khớp ngày lập in trên phiếu
-    const vnStamp = new Date(now.getTime() + 7 * 3600_000).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
-    const snapshotCode = `${isPreviewMode ? 'NHAP-' : ''}QT-${vnStamp}-${uuidv4().slice(0, 6).toUpperCase()}`;
+        const snapshotCode = `${isPreviewMode ? 'NHAP-' : ''}QT-${vnStamp(now)}-${uuidv4().slice(0, 6).toUpperCase()}`;
     await this.prisma.quoteSnapshot.create({
       data: {
         id: uuidv4(),
