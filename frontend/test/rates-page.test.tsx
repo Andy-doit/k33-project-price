@@ -18,11 +18,12 @@ const rate = (i: number) => ({
   vat_status: 'INCLUDED', unit_allin: 1000 * i, allin_lock_reason: null, provenance: { sheet_name: 'TEST', cell_address: `B${i}` },
 });
 
-function stubApi(total: number) {
+function stubApi(total: number, hold?: (url: string) => Promise<void> | undefined) {
   const urls: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = String(input);
     urls.push(url);
+    await hold?.(url);
     const params = new URL(url, 'http://x').searchParams;
     const body = url.includes('/rates/export')
       ? { items: Array.from({ length: total }, (_, i) => rate(i + 1)), total }
@@ -97,5 +98,34 @@ describe('D12 bảng giá đang dùng chia trang ở máy chủ', () => {
     await waitFor(() => expect(csv).not.toBe(''));
     expect(urls.some((u) => u.includes('/api/v1/rates/export?'))).toBe(true);
     expect(csv.trim().split('\n')).toHaveLength(251);
+  });
+
+  it('FOCUS-4: bấm Trang sau bằng bàn phím, nút không bị khoá lúc đang tải nên tiêu điểm không rơi về đầu trang', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const urls = stubApi(250, (url) => (url.includes('offset=100') ? gate : undefined));
+    mount();
+    const next = await screen.findByRole('button', { name: 'Trang sau' });
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => expect(urls.some((u) => u.includes('offset=100'))).toBe(true));
+    expect((next as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(next);
+    release();
+    expect(await screen.findByText(/Trang 2\/3/)).toBeTruthy();
+    expect(document.activeElement).toBe(next);
+    // Bấm ngay sau khi mở màn: không bị kéo về trang 1 khi hết thời gian chờ gõ chữ tìm
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.getByText(/Trang 2\/3/)).toBeTruthy();
+    expect(urls.filter((u) => u.includes('offset=0&')).length).toBe(1);
+  });
+
+  it('A11Y-1: nút lọc tuyến báo đang chọn bằng aria-pressed, không chỉ bằng màu', async () => {
+    stubApi(250);
+    mount();
+    expect(await screen.findByRole('button', { name: 'Tất cả tuyến', pressed: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Mỹ/ }));
+    expect(await screen.findByRole('button', { name: /Mỹ/, pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tất cả tuyến', pressed: false })).toBeTruthy();
   });
 });

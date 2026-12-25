@@ -49,13 +49,15 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
   const [exporting, setExporting] = useState<boolean>(false);
   const [exportError, setExportError] = useState<string>('');
 
+  // Chỉ khi chữ tìm thật sự đổi mới về trang 1 (lúc mới mở màn không chạy, kẻo kéo người vừa bấm Trang sau về trang 1)
   useEffect(() => {
+    if (searchText === query) return;
     const t = setTimeout(() => {
       setQuery(searchText);
       setPage(0);
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(t);
-  }, [searchText]);
+  }, [searchText, query]);
 
   const filter = { region: selectedRegion, q: query, local: showLocal };
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useRatesPage(filter, page * PAGE_SIZE, PAGE_SIZE);
@@ -140,6 +142,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
             <Button variant="plain"
               key={reg}
               type="button"
+              aria-pressed={selectedRegion === reg}
               onClick={() => {
                 setSelectedRegion(reg);
                 setPage(0);
@@ -367,11 +370,12 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
             {total.toLocaleString('vi-VN')} dòng giá. Nút Xuất CSV lấy đủ {total.toLocaleString('vi-VN')} dòng.
           </span>
           <span className="flex items-center gap-2">
-            <Button variant="secondary" size="1" type="button" disabled={safePage === 0 || isFetching} onClick={() => setPage(safePage - 1)}>
+            {/* Không khoá nút khi đang tải: khoá nút đang có tiêu điểm làm bàn phím rơi về đầu trang (FOCUS-4); dòng cũ đã mờ đi */}
+            <Button variant="secondary" size="1" type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
               Trang trước
             </Button>
             <span className="tabular-nums">Trang {safePage + 1}/{pageCount}</span>
-            <Button variant="secondary" size="1" type="button" disabled={safePage >= pageCount - 1 || isFetching} onClick={() => setPage(safePage + 1)}>
+            <Button variant="secondary" size="1" type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
               Trang sau
             </Button>
           </span>
