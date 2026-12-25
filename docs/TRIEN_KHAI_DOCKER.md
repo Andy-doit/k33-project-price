@@ -202,7 +202,7 @@ Nên làm thêm trong tuần đầu:
 
 - Cấu hình: `.env` (cho docker compose) và `.env.backend` (gắn vào backend tại `/app/backend/.env`). Cả hai nằm trong `.gitignore`. Mẫu: `deploy/docker/compose.env.example` và `backend/.env.example`.
 - Dữ liệu: `data/` và `storage/` gắn từ máy chủ vào container, thuộc user uid 1000 (user `node` trong image). Đổi nơi để bằng `K33_DATA_PATH`, `K33_STORAGE_PATH` trong `.env`.
-- Image: `k33-backend:local` và `k33-frontend:local`. Bản dự phòng cho `rollback` có tag `:prev`. Caddy dùng image chính thức `caddy:2-alpine`. Chứng chỉ lưu trong volume `k33_caddy_data`.
+- Image: `k33-backend:local` và `k33-frontend:local`. Bản dự phòng cho `rollback` có tag `:prev`. Caddy dùng image chính thức `caddy:2.11.9-alpine`. Image gốc (Node, Caddy) đã ghim đúng bản; Dependabot mở PR hằng tuần khi có bản vá. Chứng chỉ lưu trong volume `k33_caddy_data`.
 - Backend chỉ chạy **một** tiến trình. Không tăng số bản (scale): giới hạn số lần gọi và khoá đăng nhập sai nằm trong bộ nhớ của tiến trình, còn SQLite chỉ hợp với một tiến trình ghi.
 - Backend tin máy trung gian trong mạng Docker (`TRUST_PROXY=loopback,uniquelocal`), nên giới hạn đăng nhập sai tính theo IP thật của từng người. Caddy không nhận `X-Forwarded-For` do trình duyệt gửi lên, nên người dùng không giả được IP.
 - Docker tự mở cổng đã khai báo mà không qua `ufw`. Vì vậy chỉ Caddy khai báo cổng (80, 443).

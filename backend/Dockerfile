@@ -2,7 +2,8 @@
 # /app/data (DB, sao lưu, bộ nhớ AI) và /app/storage (file gốc) được gắn từ máy chủ.
 # Xem docs/TRIEN_KHAI_DOCKER.md.
 
-FROM node:24-bookworm-slim AS base
+# Ghim đúng bản (cùng nội dung với node:24-bookworm-slim lúc ghim); Dependabot mở PR khi có bản mới
+FROM node:24.24.0-bookworm-slim AS base
 # Prisma cần OpenSSL để chọn đúng bộ máy truy vấn
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \

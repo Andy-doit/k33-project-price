@@ -94,7 +94,8 @@ services:
     logging: *logging
 
   caddy:
-    image: caddy:2-alpine
+    # Ghim đúng bản; Dependabot mở PR khi có bản mới
+    image: caddy:2.11.9-alpine
     security_opt:
       - no-new-privileges:true
     cap_drop:
