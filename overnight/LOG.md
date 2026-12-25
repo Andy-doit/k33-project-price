@@ -482,3 +482,7 @@
 - B12: CSV TEST đại lý TEST_B12 bản 1 → trả lời → duyệt; bản 2 (giá khác) → màn trợ lý so với bản đang dùng, liệt kê từng ô cũ → mới, bắt "Khớp file, xác nhận"; câu đã trả lời được gợi ý lại (phải bấm xác nhận); khi duyệt báo trước "Sẽ ngừng dùng: bản 1". Sau duyệt: bản 1 SUPERSEDED (hết hiệu lực hôm nay), bản 2 ACTIVE. Đạt.
 - B7: nút "Duyệt & áp dụng" chỉ hiện/bấm được khi hết câu chặn (thấy ở F03 và TEST_B12). Đạt.
 - E1: đi 10 màn bằng tài khoản Quản trị (thêm 5 màn quản trị đã đi tay ở trên): 0 lỗi console, 0 request 4xx/5xx. Đạt.
+
+## 16:12–16:30 — rà lại script deploy (đọc kỹ, không chạy được trên Linux)
+- Đọc remote-deploy.sh, rollback.sh, deploy.yml, ecosystem.config.js, server-setup.sh (nginx, ufw, pm2 startup): đường dẫn data/storage/ai-runs/DB đều về shared qua link (dist/.. và prisma ../../data); dọn bản cũ giữ đúng KEEP_RELEASES; pm2 xoá rồi bật lại từ current; nginx là server duy nhất cổng 80 nên vào bằng IP trước khi có DNS vẫn được.
+- **F169 (Vừa, eec3ec4)**: backend không nạp backend/.env (= shared/backend.env) vào biến môi trường → COOKIE_SECURE=off, K33_REF_SECRET, CORS_ORIGIN trong file bị bỏ qua. Thử thật trên gói deploy chạy production: cookie vẫn Secure dù file ghi off → chạy tạm http là không đăng nhập được. Sửa: main.ts nạp load-env-file trước mọi module (không ghi đè biến có sẵn, không nạp key/công tắc AI). Thử lại gói: cookie không Secure đúng cấu hình. BE npm test 246/12/134/130 + golden đạt.

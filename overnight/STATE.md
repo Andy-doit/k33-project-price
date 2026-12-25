@@ -2,8 +2,8 @@
 
 ## MỚI NHẤT — 25/12/2026 chiều (ca chiều trước deploy 26/12, đọc mục này trước)
 - Nhánh `release/2026-12-26` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` e5ba3bb, đã push (không force). Chưa gộp main, chưa deploy. Nhật ký: LOG.md mục "Ca chiều 25/12"; kịch bản: NGHIEM_THU.md.
-- Đã sửa F163 (N8 mã RCP/BAT giờ VN), F164 (N19 hỏi lại giá lệch ×10), F165 (D19 ô CSV không đọc được → câu chặn duyệt), F166 (D30 tên file dài), **F167 (BLOCKER: script deploy/rollback kiểm sai URL health)**, F168 (nhãn màn Người dùng). Mỗi lỗi có test.
-- Đã kiểm trên code cuối: BE tsc 0, npm test 245/12/134/130 + golden; FE tsc 0, vitest 61/224, build OK. 25 file không AI: 40.549 giá, lệch 0; F22+F03 có AI thật: = vòng it34, F03 đối chiếu tay đủ. Đóng gói như deploy.yml chạy từ thư mục trống, sao lưu/khôi phục, tắt máy chủ giữa lúc đọc rồi đọc tiếp: đạt.
+- Đã sửa F163 (N8 mã RCP/BAT giờ VN), F164 (N19 hỏi lại giá lệch ×10), F165 (D19 ô CSV không đọc được → câu chặn duyệt), F166 (D30 tên file dài), **F167 (BLOCKER: script deploy/rollback kiểm sai URL health)**, F168 (nhãn màn Người dùng), **F169 (backend/.env không được nạp → COOKIE_SECURE/K33_REF_SECRET vô hiệu)**. Mỗi lỗi có test.
+- Đã kiểm trên code cuối: BE tsc 0, npm test 246/12/134/130 + golden; FE tsc 0, vitest 61/224, build OK. 25 file không AI: 40.549 giá, lệch 0; F22+F03 có AI thật: = vòng it34, F03 đối chiếu tay đủ. Đóng gói như deploy.yml chạy từ thư mục trống, sao lưu/khôi phục, tắt máy chủ giữa lúc đọc rồi đọc tiếp: đạt.
 - NGHIEM_THU đã đi trên bản build production: A2–A5, B2–B7, B9, B11–B12, C1–C3, C5–C9, D1–D3, E1, E3–E5, F1–F3, F5 đạt (B1/B2/B5 qua vòng nạp 25 file bằng API). Chưa đi tay: B8/B10 (có test + đi thử N19 chiều nay), B13–B14 (chỉ mở màn, không lỗi), C4 (cần AI), F4 (không đổi schema nên quay về an toàn).
 - Chưa thử: `deploy/remote-deploy.sh` trên Linux (symlink, pm2, flock, tự quay về) — WSL thiếu node/pm2, Docker tắt; chờ chủ dự án cho phép SSH VPS hoặc cài công cụ.
 - Chờ chủ dự án: N20/D29 (giá VND nhỏ trong CSV), D16 (xoá tài liệu hướng dẫn → lưu trữ?), tên miền, quyền SSH/Docker/WSL.
