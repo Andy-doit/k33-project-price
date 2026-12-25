@@ -68,3 +68,33 @@ test('Claude: quá tải 529 được xử lý như 503; key sai trả 401', asy
   const denied = await withFetch(fail(401), () => probeModel('anthropic', 'khoa-gia-de-thu', 'claude-opus-5-5'));
   assert.equal(denied.result, 401);
 });
+
+// BE-23: nhà cung cấp gửi header rồi treo phần thân thì lời gọi vẫn phải dừng đúng giới hạn giờ,
+// không được treo mãi (worker đọc file chạy lần lượt: treo một lượt là kẹt cả hàng đợi).
+test('AI gửi header rồi treo phần thân: lời gọi dừng theo timeoutMs, không treo', async () => {
+  const http = require('node:http');
+  const server = http.createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.write('{"candidates":[{"content":'); // không bao giờ gửi nốt (Gemini: OpenAI/Claude bị nâng giờ chờ tối thiểu 30 s)
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const original = global.fetch;
+  global.fetch = (_url, init) => original(`http://127.0.0.1:${port}/`, init);
+  const started = Date.now();
+  try {
+    const settled = await Promise.race([
+      callLlm({ ...base, provider: 'gemini', model: 'm-1', timeoutMs: 300 }).then((r) => ({ r }), (e) => ({ e })),
+      new Promise((r) => setTimeout(() => r({ hung: true }), 4000)),
+    ]);
+    assert.ok(!settled.hung, 'lời gọi treo quá 4 giây dù timeoutMs = 300');
+    assert.ok(Date.now() - started < 3000);
+    if (settled.r) assert.equal(settled.r.ok, false);
+  } finally {
+    global.fetch = original;
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
+

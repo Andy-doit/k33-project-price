@@ -1189,7 +1189,7 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
+      // Không huỷ giờ ở đây: phần thân đọc bên dưới vẫn phải trong giới hạn (BE-23), huỷ ở finally
       if (!response.ok) {
         if (response.status === 429 || response.status === 413) this.groqCooldownUntil = Date.now() + 60_000;
         const detail = (await response.text().catch(() => '')).match(/"message":"([^"]{0,200})/)?.[1]?.replace(/organization `[^`]*`/, '') || '';
@@ -1204,8 +1204,9 @@ Trả về ĐÚNG JSON Array gồm một phần tử cho mỗi Sheet theo mẫu 
       const parsed: unknown = JSON.parse(text.slice(from, to + 1));
       return Array.isArray(parsed) && parsed.length > 0 ? this.sanitizeExcelAiInsights(parsed) : [];
     } catch {
-      clearTimeout(timeoutId);
       return [];
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

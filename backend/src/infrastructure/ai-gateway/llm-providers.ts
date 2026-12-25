@@ -88,11 +88,18 @@ function abortError(): Error {
   return err;
 }
 
+/**
+ * Gọi và đọc hết thân trả lời trong cùng một giới hạn giờ (BE-23). fetch xong khi mới có header;
+ * nếu huỷ giờ lúc đó thì nhà cung cấp gửi header rồi treo phần thân sẽ làm lời gọi (và hàng đợi đọc file) treo mãi.
+ */
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const body = await res.arrayBuffer();
+    const noBody = [101, 204, 205, 304].includes(res.status);
+    return new Response(noBody ? null : body, { status: res.status, statusText: res.statusText, headers: res.headers });
   } finally {
     clearTimeout(timer);
   }
