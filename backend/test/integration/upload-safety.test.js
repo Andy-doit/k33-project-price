@@ -2021,6 +2021,7 @@ test('D19 CSV: dòng/ô có chữ hoặc số không thành giá thì báo "ph�
   assert.match(f[0].detailVi, /Liên hệ/);
   assert.match(f[0].detailVi, /dòng 4/);
   assert.doesNotMatch(f[0].detailVi, /dòng 6\b/);
+  assert.equal(f[0].cellAddress, 'R3C2', 'mở đúng ô giá ở file gốc (dạng R{dòng}C{cột} như các giá CSV)');
   // Bảng ma trận: ô chữ ở dòng cân hợp lệ bị bỏ thì cũng báo
   const matrix = await parse('kg,ZONE 1,ZONE 2\n0.5,120000,Call\n1,130000,140000\n');
   assert.equal(matrix.items.length, 3);

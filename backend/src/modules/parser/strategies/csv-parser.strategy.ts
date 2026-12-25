@@ -113,6 +113,8 @@ export interface ExtractedCsvItem {
 /** Ô có chữ/số mà không đọc thành giá: phải báo ra, không bỏ âm thầm */
 export interface SkippedCsvCell {
   line: number;
+  /** Cột (đếm từ 1) của ô bị bỏ, để mở đúng ô ở file gốc (địa chỉ R{dòng}C{cột} như các giá CSV) */
+  col: number;
   raw: string;
 }
 
@@ -170,7 +172,7 @@ export class CsvParserStrategy {
           const rawRate = cols[rateColIdx];
           if (!isBlankCell(rawRate)) {
             const badRate = isNaN(rate) || rate <= 0;
-            skipped.push({ line: lineOf[r], raw: (badRate ? rawRate : cols[weightColIdx] ?? '').trim() });
+            skipped.push({ line: lineOf[r], col: (badRate ? rateColIdx : weightColIdx) + 1, raw: (badRate ? rawRate : cols[weightColIdx] ?? '').trim() });
           }
           continue;
         }
@@ -223,7 +225,7 @@ export class CsvParserStrategy {
       if (isNaN(weight) || weight <= 0 || weight > 200) {
         // Dòng có giá mà cân không đọc được (hay quá 200 kg) thì giá đó bị bỏ: báo ra. Dòng ghi chú (không có giá) thì thôi.
         const priced = cols.find((c, i) => i !== fallbackWeightIdx && parseCsvMoney(c, headerCurrency(headers[i])).value >= 1000);
-        if (priced) skipped.push({ line: lineOf[r], raw: (cols[fallbackWeightIdx] ?? '').trim() || priced.trim() });
+        if (priced) skipped.push({ line: lineOf[r], col: fallbackWeightIdx + 1, raw: (cols[fallbackWeightIdx] ?? '').trim() || priced.trim() });
         continue;
       }
 
@@ -233,7 +235,7 @@ export class CsvParserStrategy {
         const rate = money.value;
         // Ngưỡng 1.000 chỉ để bỏ số không phải giá ở bảng tiền đồng; giá ngoại tệ thật chỉ vài chục
         if (isNaN(rate) || rate < (money.currency === 'VND' ? 1000 : 0.5)) {
-          if (!isBlankCell(cols[c])) skipped.push({ line: lineOf[r], raw: cols[c].trim() });
+          if (!isBlankCell(cols[c])) skipped.push({ line: lineOf[r], col: c + 1, raw: cols[c].trim() });
           continue;
         }
 

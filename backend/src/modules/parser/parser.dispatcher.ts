@@ -120,7 +120,7 @@ function csvSkippedFindings(skipped: SkippedCsvCell[]): ValidatorFinding[] {
     code: 'CSV_ROWS_SKIPPED',
     severity: 'BLOCKER',
     sheetName: 'CSV',
-    cellAddress: `R${skipped[0].line}`,
+    cellAddress: `R${skipped[0].line}C${skipped[0].col}`,
     titleVi: `${skipped.length} ô trong file CSV không đọc thành giá`,
     detailVi:
       `Hệ thống chưa nhận các ô sau vì không phải số giá hợp lệ: ${examples}${skipped.length > 8 ? ` và ${skipped.length - 8} ô khác` : ''}. ` +
