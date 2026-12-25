@@ -302,6 +302,15 @@ test('F169: backend/.env (shared/backend.env trên VPS) có hiệu lực: COOKIE
   assert.deepEqual(loadBackendEnv(path.join(dir, 'khong-co.env'), {}), [], 'thiếu file thì bỏ qua, không làm sập máy chủ');
   fs.rmSync(dir, { recursive: true, force: true });
 
+  // F174: file soạn trên Windows (BOM đầu file, xuống dòng CRLF) vẫn nạp đúng biến đầu tiên
+  const winDir = fs.mkdtempSync(path.join(os.tmpdir(), 'k33-envbom-'));
+  const winFile = path.join(winDir, '.env');
+  fs.writeFileSync(winFile, '\uFEFFCOOKIE_SECURE=off\r\nCORS_ORIGIN=https://thu.example\r\n');
+  const winEnv = {};
+  assert.deepEqual(loadBackendEnv(winFile, winEnv).sort(), ['COOKIE_SECURE', 'CORS_ORIGIN']);
+  assert.equal(winEnv.COOKIE_SECURE, 'off');
+  fs.rmSync(winDir, { recursive: true, force: true });
+
   // Phải nạp trước app.module: sales-view đọc K33_REF_SECRET ngay lúc nạp module
   const imports = [...fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8').matchAll(/^import .*?['"](.+?)['"];?$/gm)].map((m) => m[1]);
   assert.equal(imports[0], './load-env-file', 'main.ts nạp load-env-file đầu tiên');

@@ -18,7 +18,8 @@ export function envFilePath(): string {
 export function loadBackendEnv(file: string = envFilePath(), env: NodeJS.ProcessEnv = process.env): string[] {
   let text: string;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    // Bỏ BOM đầu file (lưu bằng Notepad): không thì biến đầu tiên mang tên sai, bị bỏ qua lặng lẽ (F174)
+    text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch {
     return [];
   }
