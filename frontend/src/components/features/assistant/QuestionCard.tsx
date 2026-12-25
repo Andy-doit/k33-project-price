@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { formatPlainDate } from '@/lib/datetime';
 import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
@@ -42,6 +42,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   const [cell, setCell] = useState(cells[0] ?? '');
   const check = isCheckOnly(question);
   const busy = answer.isPending;
+  const titleId = useId();
 
   const send = async (payload: Parameters<typeof answer.mutateAsync>[0], done: string): Promise<boolean> => {
     setError('');
@@ -78,8 +79,15 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
-      <p className="font-semibold text-slate-900">
+    // data-focus-card + tabIndex: trả lời xong câu trước thì focus nhảy sang thẻ này (useFocusRescue), đọc được tên câu hỏi
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      data-focus-card
+      className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      <p id={titleId} className="font-semibold text-slate-900">
         {index > 0 ? `${index}. ` : ''}
         {question.question_vi}
         {isAiQuestion(question) && (

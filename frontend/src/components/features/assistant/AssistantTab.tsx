@@ -18,6 +18,7 @@ import { aiQuoteHolds, answeredByText, answeredQuestions, approvalTodo, blockerI
 import { formatPlainDate } from '@/lib/datetime';
 import { formatBatchStatus } from '@/lib/labels';
 import type { ToastNotice } from '@/types/pricing';
+import { useFocusRescue } from '@/hooks/useFocusRescue';
 import { QuestionCard } from './QuestionCard';
 import { FindingsCard } from './FindingsCard';
 import { Optional, SheetInterview } from './SheetInterview';
@@ -356,6 +357,7 @@ function AssistantChat({
   const showTable = (sheet = '', cell?: string) => setTable((t) => ({ sheet, cell, n: (t?.n ?? 0) + 1 }));
   const [editing, setEditing] = useState('');
   const { refetch } = assistant;
+  const keepFocus = useFocusRescue();
 
   // Trả lời hay xác nhận xong thì danh sách việc còn lại phải tính lại ở máy chủ
   useEffect(() => {
@@ -415,7 +417,7 @@ function AssistantChat({
   const exportReady = s.ready_to_approve || ['APPROVED', 'ACTIVE', 'SCHEDULED', 'SUPERSEDED'].includes(s.batch_status);
 
   return (
-    <div className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
+    <div ref={keepFocus} className="mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-7xl">
       <div className="flex flex-col gap-4 pb-24">
         <ChatHeader
           partner={s.partner_name ?? 'Đại lý'}
@@ -451,7 +453,8 @@ function AssistantChat({
         </ChatHeader>
 
         <div className="flex flex-col gap-4" aria-live="polite">
-          <section aria-label="Tóm tắt bảng giá" className={CARD}>
+          {/* Trả lời xong câu cuối thì focus về đây (nghe được còn bao nhiêu việc), không rơi về đầu trang */}
+          <section aria-label="Tóm tắt bảng giá" tabIndex={-1} data-focus-fallback className={`${CARD} outline-none`}>
             <p className={`flex items-start gap-2 font-semibold ${STATUS_TEXT[state.tone]}`}>
               <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${STATUS_DOT[state.tone]}`} />
               {state.text}

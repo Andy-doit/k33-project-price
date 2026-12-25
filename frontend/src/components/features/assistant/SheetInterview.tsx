@@ -155,7 +155,7 @@ function SheetRow({ batchId, step, similar, open, showNew, editable, busy, onTog
   const panelId = `sheet-${step.sheet.replace(/\W+/g, '-')}`;
 
   return (
-    <li>
+    <li data-focus-card>
       <button
         type="button"
         onClick={onToggle}
