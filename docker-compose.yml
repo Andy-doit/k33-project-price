@@ -23,13 +23,14 @@ x-tz: &tz Asia/Ho_Chi_Minh
 services:
   # Chạy một lần trước backend: sao lưu DB rồi cập nhật cấu trúc DB.
   # Không có --accept-data-loss: thay đổi làm mất dữ liệu thì dừng ở đây, backend không khởi động.
+  # k33.sh chạy bước này riêng trước (docker compose run), để lỗi ở đây không làm tắt bản đang chạy.
   migrate:
     build: *backend-build
     image: k33-backend:local
     command:
       - sh
       - -c
-      - node scripts/db-snapshot.js k33_truoc_cap_nhat 10 && node_modules/.bin/prisma db push --skip-generate
+      - node scripts/db-snapshot.js k33_truoc_cap_nhat 20 && node_modules/.bin/prisma db push --skip-generate
     environment:
       TZ: *tz
     volumes:

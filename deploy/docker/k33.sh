@@ -171,15 +171,18 @@ svc_health() {
   docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || echo missing
 }
 
+# Sao lưu DB và cập nhật cấu trúc DB trước, khi app đang chạy vẫn là bản cũ.
+# Chạy riêng vì nếu để docker compose up làm, nó tắt backend cũ trước rồi mới biết bước này hỏng.
+run_migrate() {
+  log "Sao lưu DB, cập nhật cấu trúc DB"
+  if ! dc run --rm -T migrate; then
+    die "bước cập nhật DB (migrate) dừng; app đang chạy giữ nguyên bản cũ. Nếu log ở trên báo có thể mất dữ liệu: không tự thêm --accept-data-loss, hỏi người phát triển"
+  fi
+}
+
 start_all() {
+  run_migrate
   if ! dc up -d "$@"; then
-    local id code
-    id="$(dc ps -aq migrate 2>/dev/null || true)"
-    code="$([ -n "$id" ] && docker inspect -f '{{.State.ExitCode}}' "$id" 2>/dev/null || echo 0)"
-    if [ "$code" != 0 ]; then
-      dc logs --tail=60 migrate || true
-      die "bước cập nhật DB (migrate) dừng, app mới không chạy. Nếu log báo có thể mất dữ liệu: không tự thêm --accept-data-loss, hỏi người phát triển"
-    fi
     dc ps -a
     die "không khởi động được. Xem lỗi ở trên và: sudo bash deploy/docker/k33.sh logs"
   fi
@@ -251,7 +254,6 @@ update)
   tag_previous
   log "Build image mới (app cũ vẫn chạy trong lúc build)"
   dc build
-  log "Sao lưu DB, cập nhật DB, chạy bản mới"
   start_all
   if ! wait_healthy; then
     die "bản mới chưa sẵn sàng. Quay về bản trước: sudo bash deploy/docker/k33.sh rollback"
@@ -272,6 +274,7 @@ rollback)
   dc up -d --no-build --no-deps backend frontend
   wait_healthy || die "bản trước cũng chưa sẵn sàng. Xem: sudo bash deploy/docker/k33.sh logs backend"
   warn "mã nguồn trên máy vẫn là bản mới. Lần update sau sẽ build lại bản mới; sửa xong rồi hãy update."
+  warn "trong lúc chạy bản trước, không chạy restart hay domain (hai lệnh này cập nhật DB theo image bản trước)."
   ;;
 
 restart)
@@ -310,7 +313,7 @@ restore)
 domain)
   need_root
   check_config
-  name="${1:-}"
+  name="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
   [ -n "$name" ] || die "ghi tên miền: sudo bash deploy/docker/k33.sh domain gia.k33.com.vn (hoặc: domain off)"
   if [ "$name" = off ]; then
     ip="$(hostname -I | awk '{print $1}')"

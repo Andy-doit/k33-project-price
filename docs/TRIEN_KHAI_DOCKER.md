@@ -69,6 +69,8 @@ Lúc chưa có HTTPS, cookie đăng nhập chạy ở chế độ http (`COOKIE_
    Lệnh kiểm tra DNS, đổi `.env` (`SITE_ADDRESS`, `PUBLIC_URL=https://…`, `COOKIE_SECURE=on`) rồi chạy lại. Caddy tự lấy chứng chỉ Let's Encrypt (khoảng 1 phút) và tự chuyển http sang https.
 4. Mở `https://gia.k33.com.vn`. Cookie đăng nhập đổi theo, nên mọi người đăng nhập lại một lần.
 
+Sau khi chuyển, địa chỉ `http://<IP>` không mở được nữa. Link báo giá đã gửi khách lúc còn chạy theo IP (`http://<IP>/q/…`) cũng hết mở được: tạo lại link trên tên miền rồi gửi lại.
+
 Quay về chạy theo IP: `sudo bash deploy/docker/k33.sh domain off`.
 
 ## 5. Cập nhật bản mới
@@ -78,10 +80,10 @@ cd /opt/k33
 sudo bash deploy/docker/k33.sh update
 ```
 
-Lệnh làm lần lượt: `git pull` nhánh đang dùng, giữ image hiện tại làm bản dự phòng, build image mới trong lúc app cũ vẫn chạy, sao lưu DB (`k33_truoc_cap_nhat_…`), cập nhật cấu trúc DB, chạy bản mới, chờ trang trả lời. App gián đoạn vài giây.
+Lệnh làm lần lượt: `git pull` nhánh đang dùng, giữ image hiện tại làm bản dự phòng, build image mới trong lúc app cũ vẫn chạy, sao lưu DB (`k33_truoc_cap_nhat_…`), cập nhật cấu trúc DB, rồi mới thay app đang chạy bằng bản mới và chờ trang trả lời. App gián đoạn vài giây.
 
-- **Cập nhật DB bị dừng** (log của `migrate` báo thay đổi có thể làm mất dữ liệu): backend mới không chạy. Không tự thêm `--accept-data-loss`. Hỏi người phát triển.
-- **Bản mới lỗi**: `sudo bash deploy/docker/k33.sh rollback` chạy lại image của lần trước, không đổi DB. DB chỉ được thêm phần mới nên bản trước vẫn đọc được. Mã nguồn trên máy vẫn là bản mới, nên sửa xong mới `update` lại.
+- **Cập nhật DB bị dừng** (log của `migrate` báo thay đổi có thể làm mất dữ liệu): lệnh dừng trước khi thay app, nên bản cũ vẫn chạy bình thường. Không tự thêm `--accept-data-loss`. Hỏi người phát triển.
+- **Bản mới lỗi**: `sudo bash deploy/docker/k33.sh rollback` chạy lại image của lần trước, không đổi DB. DB chỉ được thêm phần mới nên bản trước vẫn đọc được. Mã nguồn trên máy vẫn là bản mới, nên sửa xong mới `update` lại. Trong lúc đang chạy bản trước, không chạy `restart` hay `domain`: hai lệnh này cập nhật cấu trúc DB theo image bản trước, có thể bị dừng ở bước đó (app vẫn chạy, nhưng không áp được cấu hình mới).
 
 ## 6. Sao lưu và khôi phục
 
@@ -90,11 +92,11 @@ Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`:
 | Tên file | Khi nào | Giữ |
 |---|---|---|
 | `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 10 bản |
-| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, `restart`, `domain`) | 10 bản |
+| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, `restart`, `domain`, sau `restore`) | 20 bản |
 | `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 20 bản |
 | `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
 
-**Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>`. Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại.
+**Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>`. Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại. Lúc chạy lại, bước cập nhật cấu trúc DB cũng chạy, nên khôi phục một bản sao lưu cũ vẫn khớp code hiện tại.
 
 Không chép tay file `data/k33_pricing.db` khi app đang chạy: dữ liệu mới có thể còn ở file `-wal` bên cạnh. Các bản trong `data/backups/` luôn đầy đủ.
 
