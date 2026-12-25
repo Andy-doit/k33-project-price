@@ -14,6 +14,7 @@
 #   domain off         Quay về chạy http theo IP
 #   deploy <sha>       Cập nhật tới đúng commit <sha> (40 ký tự) của nhánh đang dùng; GitHub Actions gọi lệnh này
 #   cicd-key           Tạo khoá SSH cho GitHub Actions tự deploy, in ra các giá trị cần dán vào GitHub
+#   ssh-key-only [off] Chỉ cho đăng nhập SSH bằng khoá (tắt mật khẩu, chặn dò mật khẩu); off: mở lại mật khẩu
 #
 # Hướng dẫn đầy đủ: docs/TRIEN_KHAI_DOCKER.md
 set -Eeuo pipefail
@@ -423,6 +424,64 @@ ssh-hook)
   exit "$rc"
   ;;
 
+ssh-key-only)
+  # Tắt đăng nhập SSH bằng mật khẩu, chỉ khi đã có khoá của người dùng trên máy (không tính khoá GitHub chỉ chạy deploy),
+  # để không tự khoá mình ngoài. "ssh-key-only off" mở lại mật khẩu.
+  need_root
+  conf=/etc/ssh/sshd_config.d/00-k33-key-only.conf
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  mkdir -p /run/sshd
+  reload_ssh() { systemctl reload ssh 2>/dev/null || systemctl restart ssh; }
+  if [ "${1:-}" = off ]; then
+    rm -f "$conf"
+    sshd -t || die "cấu hình SSH đang lỗi (không do lệnh này), xem: sshd -t"
+    reload_ssh
+    log "Đã mở lại đăng nhập SSH bằng mật khẩu"
+    exit 0
+  fi
+  # Dòng khoá không kèm tuỳ chọn (khoá GitHub có restrict,command=… nên không được tính)
+  count_keys() { { [ -f "$1" ] && grep -E '^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-|sk-)' "$1" | grep -vc 'k33-github-deploy'; } || true; }
+  n="$(count_keys /root/.ssh/authorized_keys)"
+  n="${n:-0}"
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    home="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
+    m="$(count_keys "$home/.ssh/authorized_keys")"
+    n=$((n + ${m:-0}))
+  fi
+  if [ "$n" -eq 0 ]; then
+    die "chưa có khoá SSH nào của bạn trên máy này: tắt mật khẩu bây giờ thì sẽ không SSH vào được nữa. Chưa đổi gì.
+  Trên máy Windows, mở PowerShell (một lần):
+    ssh-keygen -t ed25519            (Enter hết; đã có khoá thì bỏ qua bước này)
+    type \$env:USERPROFILE\\.ssh\\id_ed25519.pub | ssh root@${ip:-<IP>} \"mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys\"
+  Rồi mở cửa sổ PowerShell mới: ssh root@${ip:-<IP>} vào được mà không bị hỏi mật khẩu thì chạy lại lệnh này."
+  fi
+  if [ "${1:-}" != yes ]; then
+    printf '\n%s\n' "Có $n khoá SSH của bạn trên máy này. Trước khi tắt mật khẩu, giữ nguyên cửa sổ này và mở một cửa sổ PowerShell MỚI:"
+    printf '  %s\n' "ssh root@${ip:-<IP>}" "Vào được mà không bị hỏi \"root@...'s password\" (hỏi passphrase của khoá thì được) thì quay lại đây."
+    printf '%s' "Đã vào được bằng khoá? Gõ co rồi Enter: "
+    read -r ans || ans=""
+    [ "$ans" = co ] || die "chưa đổi gì. Thử đăng nhập bằng khoá trước rồi chạy lại"
+  fi
+  cat >"$conf" <<'CONF'
+# k33.sh ssh-key-only: SSH chỉ đăng nhập bằng khoá. Mở lại mật khẩu: sudo bash /opt/k33/deploy/docker/k33.sh ssh-key-only off
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+CONF
+  chmod 644 "$conf"
+  if ! sshd -t; then
+    rm -f "$conf"
+    die "cấu hình SSH mới bị lỗi nên đã bỏ, chưa đổi gì"
+  fi
+  reload_ssh
+  if [ "$(sshd -T 2>/dev/null | awk '$1 == "passwordauthentication" {print $2}' || true)" != no ]; then
+    warn "sshd vẫn cho đăng nhập bằng mật khẩu: một file khác ghi đè trước file của k33. Xem: sshd -T | grep -i password"
+    exit 1
+  fi
+  log "Xong: SSH chỉ còn đăng nhập bằng khoá. Giữ cửa sổ này tới khi mở được cửa sổ mới."
+  printf '%s\n' "Lỡ không vào được: vào console trên trang quản lý VPS của nhà cung cấp, chạy: bash /opt/k33/deploy/docker/k33.sh ssh-key-only off"
+  ;;
+
 cicd-key)
   # Một lần: tạo khoá SSH cho GitHub Actions. Khoá chỉ chạy được "deploy <sha>" (ssh-hook), không mở được shell.
   need_root
@@ -545,6 +604,6 @@ domain)
   ;;
 
 help | -h | --help | *)
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
   ;;
 esac

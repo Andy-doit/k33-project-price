@@ -155,6 +155,7 @@ Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
 | `update` | Lấy bản mới và chạy |
 | `deploy <sha>` | Cập nhật tới đúng một commit của `main` (GitHub Actions gọi; chạy tay cũng được) |
 | `cicd-key` | Tạo khoá SSH cho deploy tự động, in ra giá trị cần dán vào GitHub (mục 5) |
+| `ssh-key-only` / `ssh-key-only off` | Chỉ cho SSH bằng khoá (tắt mật khẩu) / mở lại mật khẩu (mục 9) |
 | `rollback` | Quay về image của lần cập nhật trước |
 | `restart` | Áp lại cấu hình sau khi sửa `.env` hoặc `.env.backend` |
 | `backup` | Sao lưu DB ngay |
@@ -188,7 +189,11 @@ Chạy trong `/opt/k33`, bằng `sudo bash deploy/docker/k33.sh <lệnh>`:
 
 Nên làm thêm trong tuần đầu:
 
-1. **Đăng nhập SSH bằng key, tắt đăng nhập bằng mật khẩu.** Trên máy mình: `ssh-copy-id root@<IP>`, thử `ssh root@<IP>` vào được không hỏi mật khẩu. Sau đó trên VPS tạo `/etc/ssh/sshd_config.d/00-k33.conf` gồm `PasswordAuthentication no` và `KbdInteractiveAuthentication no`, chạy `sshd -t && systemctl reload ssh`. Giữ cửa sổ SSH cũ cho tới khi mở được cửa sổ mới.
+1. **Đăng nhập SSH bằng khoá, tắt đăng nhập bằng mật khẩu.** Trên máy Windows, mở PowerShell:
+   - `ssh-keygen -t ed25519` (Enter hết; đã có khoá thì bỏ qua).
+   - `type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@<IP> "mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"` (gõ mật khẩu root lần cuối).
+   - Mở cửa sổ PowerShell mới, `ssh root@<IP>` phải vào được mà không bị hỏi mật khẩu.
+   - Trên VPS: `sudo bash deploy/docker/k33.sh ssh-key-only`, gõ `co` khi được hỏi. Lệnh tự dừng nếu máy chưa có khoá của bạn (khoá GitHub không tính), nên không tự khoá mình ngoài. Mở lại mật khẩu: `ssh-key-only off` (vào bằng console trên trang quản lý VPS nếu không SSH được).
 2. **Có tên miền thì chuyển HTTPS** (mục 4). Khi còn chạy http, mật khẩu đi qua mạng không mã hoá. Trong lúc chờ, có thể khoá thêm cả trang bằng một mật khẩu chung: đặt `SITE_PASSWORD=<mật khẩu>` trong `.env`, chạy `k33.sh restart`. Trình duyệt hỏi tên và mật khẩu (tên gõ gì cũng được), rồi mới tới màn đăng nhập. Link báo giá gửi khách (`/q/…`) vẫn mở được không cần mật khẩu chung. Bỏ khoá: để trống rồi `restart`.
 3. **Sao lưu ra ngoài VPS** (mục 6).
 4. **Báo khi trang ngừng chạy.** Workflow `Uptime` trên GitHub kiểm `/api/v1/health/readiness` 15 phút một lần; 3 lần liền không trả lời thì lượt chạy đỏ và GitHub gửi mail. Bật: GitHub → Settings → Secrets and variables → Actions → New repository secret `UPTIME_URL` = địa chỉ trang (vd `http://<IP>`, có tên miền thì `https://<tên miền>`). Lịch chạy chỉ có hiệu lực trên nhánh main. Thử ngay: Actions → Uptime → Run workflow. Repo công khai nên log chỉ in mã HTTP, không in địa chỉ.
