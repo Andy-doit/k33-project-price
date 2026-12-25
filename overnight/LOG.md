@@ -461,3 +461,18 @@
 ## 13:47 — tạm dừng theo yêu cầu chủ dự án
 - Đang dở F3 (tắt máy chủ giữa lúc đọc file): script thử đăng nhập bị 403 (sai origin), chưa nạp file nào → chưa có kết quả; DB thử data/n26kill bỏ đi được. Làm lại khi tiếp tục.
 - Đã tắt hết máy chủ em bật (3014/3015/3016).
+
+## 15:42–16:10 — làm tiếp ca chiều (chủ dự án cho chạy tới 18h)
+- **F3 tắt máy chủ giữa lúc đọc**: nạp F08 (file chạy lâu nhất) vào DB trống, tắt cứng tiến trình khi đang RUNNING → phiếu hàng đợi còn trên đĩa, DB có phiếu nhận nhưng chưa có bảng. Bật lại: tự đọc tiếp, xong; 1 phiếu / 1 bảng / số giá = mốc (không báo trùng, không nhân đôi). Đạt.
+- **AI thật trên code cuối (kéo việc ca tối lên)**: DB trống, chỉ F22 (AI#1) và F03 (AI#2). F22: số giá = mốc, lệch 0, thiếu ô 0, số câu hỏi = vòng it34. F03: số giá, ngày áp dụng, số câu = it34; đối chiếu tay từng số với ảnh gốc: khớp hết. Log máy chủ 0 ERROR. Ca tối không cần gọi AI lại.
+- **Nghiệm thu trên bản build production** (FE build từ code cuối, backend cổng 3001 như VPS, DB = bản sao vòng AI):
+  - B11 Ops trả lời 3 câu F03 (TEST) → Duyệt & áp dụng → đang dùng. Đạt.
+  - C1–C3 Sales không xem giá vốn: 4 mốc cân (cân chẵn, cân lẻ làm tròn lên, cân giữa 2 mốc, cân dưới mốc làm tròn) đều khớp tính tay; ngoài phạm vi và nước không có thì báo rõ, không đoán; không thấy giá vốn / tên đại lý. Đạt.
+  - C5–C7 Phiếu: mã QT- đúng giờ VN, ghi "giá tạm tính", không tên đại lý; link khách noindex, API không có giá vốn/đại lý/mức lời, đếm lượt xem, thu hồi → 404; link sai báo rõ (không 500). Đạt.
+  - A2–A5: mật khẩu dưới 10 ký tự bị chặn cạnh ô; tạo khách + tài khoản khách; mức lời TEST lưu và có trong Nhật ký; logo sai định dạng bị chặn cạnh ô, logo PNG lưu được; Cài đặt AI không lộ key. Đạt.
+  - D2 Cổng khách gửi yêu cầu → Sales thấy badge → Báo giá điền sẵn → phiếu hiện ở cổng khách; giá khớp tính tay; API cổng không lộ giá vốn. Đạt.
+  - E3 đăng xuất; E4 360 px: 8 màn + cổng khách không tràn; E5 Nhật ký đủ thao tác, đúng tài khoản, giờ VN. Đạt.
+  - **F168 (Nhỏ, 657fa96)**: màn Người dùng ghi "Chưa đăng nhập" cho người đã đăng xuất → đổi nhãn; hộp thêm tài khoản Khách khi chưa có khách → gợi ý tạo khách trước. Không đổi DB.
+  - Ghi chú (không sửa): lỗi logo sai vẫn hiện sau khi lưu ô khác (đúng sự thật, vô hại); thẻ bảng lớn hiện "Đang đếm câu hỏi…" khoảng nửa giây.
+  - Console: chỉ lỗi do em gây ra (FE trỏ nhầm cổng lúc đầu, 1 lần gọi thử API sai đường); còn lại sạch.
+- FE tsc 0; vitest 61 file / 224 test đạt sau F168; build OK.
