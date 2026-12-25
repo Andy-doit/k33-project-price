@@ -38,12 +38,17 @@ interface Props {
 
 /** Trợ lý bảng giá: nạp file, trả lời câu hỏi, xác nhận giá đổi và duyệt ngay trong hội thoại. */
 export function AssistantTab({ selectedBatchId, onSelectBatch, onOpenDetail, onOpenRates, onNotify }: Props) {
-  if (!selectedBatchId) return <AssistantHome onSelectBatch={onSelectBatch} onNotify={onNotify} />;
+  // Bảng vừa xem: về danh sách thì đặt focus lại đúng dòng đó, người dùng bàn phím không phải Tab lại từ đầu trang
+  const [returnTo, setReturnTo] = useState('');
+  if (!selectedBatchId) return <AssistantHome onSelectBatch={onSelectBatch} onNotify={onNotify} returnFocusTo={returnTo} />;
   return (
     <AssistantChat
       key={selectedBatchId}
       batchId={selectedBatchId}
-      onBack={() => onSelectBatch('')}
+      onBack={() => {
+        setReturnTo(selectedBatchId);
+        onSelectBatch('');
+      }}
       onOpenDetail={() => onOpenDetail(selectedBatchId)}
       onOpenRates={onOpenRates}
       onNotify={onNotify}
@@ -66,9 +71,26 @@ function waitingLabel(openCount: number | undefined): string {
   return openCount > 0 ? `Còn ${openCount} câu hỏi` : 'Đang chờ duyệt';
 }
 
-function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string) => void; onNotify: (n: ToastNotice) => void }) {
+function AssistantHome({
+  onSelectBatch,
+  onNotify,
+  returnFocusTo = '',
+}: {
+  onSelectBatch: (id: string) => void;
+  onNotify: (n: ToastNotice) => void;
+  returnFocusTo?: string;
+}) {
   const upload = useUploadFileMutation();
-  const { data: batches = [] } = useBatches();
+  const { data: batches = [], isSuccess: batchesLoaded } = useBatches();
+  const waitingHeading = useRef<HTMLHeadingElement>(null);
+  const focusReturned = useRef(false);
+  // FOCUS-4: nút mở bảng đã bị gỡ khi sang hội thoại; quay về thì focus dòng bảng đó, bảng không còn chờ thì focus tiêu đề danh sách
+  useEffect(() => {
+    if (!returnFocusTo || !batchesLoaded || focusReturned.current) return;
+    focusReturned.current = true;
+    const row = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-batch-id]')).find((b) => b.dataset.batchId === returnFocusTo);
+    (row ?? waitingHeading.current)?.focus();
+  }, [returnFocusTo, batchesLoaded]);
   const { data: expiring = [] } = useExpiringTables(7);
   const { data: aiConfig } = useAiConfig();
   const [error, setError] = useState('');
@@ -160,7 +182,9 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
       )}
 
       <section>
-        <h2 className="mb-2 text-sm font-bold text-slate-900">Bảng giá đang chờ duyệt</h2>
+        <h2 ref={waitingHeading} tabIndex={-1} className="mb-2 text-sm font-bold text-slate-900 outline-none">
+          Bảng giá đang chờ duyệt
+        </h2>
         {waiting.length === 0 ? (
           <p className="text-sm text-slate-500">Không có bảng nào đang chờ.</p>
         ) : (
@@ -169,6 +193,7 @@ function AssistantHome({ onSelectBatch, onNotify }: { onSelectBatch: (id: string
               <li key={b.id}>
                 <button
                   type="button"
+                  data-batch-id={b.id}
                   onClick={() => onSelectBatch(b.id)}
                   className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
                 >
@@ -282,6 +307,11 @@ function ChatHeader({
   children?: React.ReactNode;
 }) {
   const file = fileName.normalize('NFC');
+  const title = useRef<HTMLHeadingElement>(null);
+  // FOCUS-4: mở bảng từ danh sách thì nút vừa bấm biến mất; đưa focus tới tên đại lý để đi tiếp bằng bàn phím
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-slate-50/95 px-2 py-3 backdrop-blur">
       <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
@@ -289,7 +319,9 @@ function ChatHeader({
           <ArrowLeft className="size-4" />
         </Button>
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold leading-6 text-slate-900">{partner}</p>
+          <h2 ref={title} tabIndex={-1} className="truncate text-base font-semibold leading-6 text-slate-900 outline-none">
+            {partner}
+          </h2>
           <p className="flex min-w-0 items-center gap-1 text-xs leading-5 text-slate-500" title={`${file} · ${batchCode}`}>
             <Paperclip aria-hidden className="size-3 shrink-0" />
             <span className="truncate">{file}</span>
