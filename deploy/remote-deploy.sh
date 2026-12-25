@@ -10,7 +10,7 @@ APP_DIR="${APP_DIR:-/srv/k33}"
 REL="$APP_DIR/releases/$NAME"
 SHARED="$APP_DIR/shared"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
-BACKEND_HEALTH="${BACKEND_HEALTH:-http://127.0.0.1:3001/api/v1/health}"
+BACKEND_HEALTH="${BACKEND_HEALTH:-http://127.0.0.1:3001/api/v1/health/readiness}"
 FRONTEND_URL="${FRONTEND_URL:-http://127.0.0.1:3000/}"
 
 log() { echo "[deploy $(date '+%H:%M:%S')] $*"; }

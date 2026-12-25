@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 
 const root = path.resolve(__dirname, '../..');
 require('ts-node').register({ project: path.join(root, 'tsconfig.json'), transpileOnly: true });
@@ -259,4 +260,18 @@ test('F140: biến môi trường số phải là số dương; đặt sai thì 
   for (const bad of ['C', 'D', 'E']) {
     assert.throws(() => positiveNumberEnv(bad, 300, env), new RegExp(`${bad} phải là số dương`));
   }
+});
+
+test('script deploy/quay về kiểm sức khoẻ bằng đường có thật (không gọi /api/v1/health trống → 404 làm mọi lần deploy tự quay về)', () => {
+  const repo = path.resolve(__dirname, '../../..');
+  const controller = fs.readFileSync(path.join(repo, 'backend/src/common/health/health.controller.ts'), 'utf8');
+  const base = controller.match(/@Controller\('([^']+)'\)/)[1];
+  const routes = new Set([...controller.matchAll(/@Get\('([^']+)'\)/g)].map((m) => `/${base}/${m[1]}`));
+  const dir = path.join(repo, 'deploy');
+  const used = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sh'))) {
+    for (const m of fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/127\.0\.0\.1:3001(\/api\/v1\/health[\w/-]*)/g)) used.push([file, m[1]]);
+  }
+  assert.ok(used.length >= 2, 'remote-deploy.sh và rollback.sh đều có kiểm sức khoẻ');
+  for (const [file, url] of used) assert.ok(routes.has(url), `${file} gọi ${url} không có trong HealthController (${[...routes].join(', ')})`);
 });

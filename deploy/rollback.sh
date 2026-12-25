@@ -19,4 +19,4 @@ pm2 delete "$APP_DIR/current/ecosystem.config.js" >/dev/null 2>&1 || true
 pm2 start "$APP_DIR/current/ecosystem.config.js" --update-env
 pm2 save
 sleep 5
-curl -fsS http://127.0.0.1:3001/api/v1/health >/dev/null && echo "Backend đang chạy" || echo "Backend chưa lên: xem 'pm2 logs k33-backend'"
+curl -fsS http://127.0.0.1:3001/api/v1/health/readiness >/dev/null && echo "Backend đang chạy" || echo "Backend chưa lên: xem 'pm2 logs k33-backend'"
