@@ -261,15 +261,18 @@ export class CatalogService {
   }
 
   async getCountryZones(country?: string, carrier?: string) {
-    const where: Record<string, unknown> = {};
+    // Chỉ zone của bảng đang áp dụng, giống lúc tính giá; bảng chờ duyệt / đã thay thế xem ở màn Kiểm duyệt.
+    const where: Record<string, unknown> = { receipt: { batches: { some: { batchStatus: 'ACTIVE' } } } };
     if (carrier) where.carrierCode = carrier.toUpperCase();
     if (country) where.countryName = { contains: country };
 
-    return this.prisma.countryZoneMapping.findMany({
+    const rows = await this.prisma.countryZoneMapping.findMany({
       where,
       take: 300,
       orderBy: [{ carrierCode: 'asc' }, { countryName: 'asc' }],
+      include: { receipt: { select: { partnerName: true } } },
     });
+    return rows.map(({ receipt, ...z }) => ({ ...z, partnerName: receipt.partnerName }));
   }
 
   async checkZipcode(zipcode: string) {

@@ -399,3 +399,20 @@ test('F64: sheet danh bạ số điện thoại nhân viên không sinh câu "x�
   // Sheet giá, phụ thu, chính sách vẫn hỏi như cũ
   for (const name of ['DS MẶT HÀNG PHỤ THU HQ&AN', 'CHÍNH SÁCH ĐỀN BÙ CHUYÊN TUYẾN', 'SEA US - TRUCKING', 'DASHBOARD', 'BSDT', '']) assert.equal(isContactSheet(name), false, name);
 });
+
+test('F171: tra nước → zone chỉ lấy zone của bảng đang áp dụng và ghi tên đại lý', async () => {
+  const { CatalogService } = dist('modules/catalog/catalog.service');
+  const zone = (batchId, zoneCode) => prisma.countryZoneMapping.create({ data: {
+    id: `z-${batchId}`, receiptId: `r-${batchId}`, partnerId: 'P', carrierCode: 'F171', countryName: 'Testland',
+    zoneCode, sourceSheetName: 'UPS', sourceRowIndex: 1,
+  } });
+  const active = await seed('ACTIVE');
+  const pending = await seed('PENDING_REVIEW');
+  const superseded = await seed('SUPERSEDED');
+  await zone(active.id, 'Zone 1');
+  await zone(pending.id, 'Zone 2');
+  await zone(superseded.id, 'Zone 3');
+  const rows = await new CatalogService(prisma).getCountryZones('Testland', 'F171');
+  assert.deepEqual(rows.map((r) => [r.zoneCode, r.partnerName]), [['Zone 1', 'P']]);
+  assert.equal(rows[0].receipt, undefined);
+});

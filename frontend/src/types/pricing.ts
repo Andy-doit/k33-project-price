@@ -504,6 +504,8 @@ export interface CountryZoneItem {
   countryCode?: string | null;
   zoneCode: string;
   sourceSheetName: string;
+  /** Tên đại lý của file chứa bảng zone (chỉ bảng đang áp dụng) */
+  partnerName?: string;
 }
 
 export interface CommodityRuleItem {

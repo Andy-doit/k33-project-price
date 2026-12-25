@@ -86,7 +86,7 @@ export function CatalogAndZonesTab() {
               Tra nước → zone (DHL / UPS)
             </h2>
             <p className="text-xs text-slate-500">
-              Dữ liệu được bóc tách tự động từ các sheet Zone trong file bảng giá hãng.
+              Lấy từ sheet Zone trong các bảng giá đang dùng (bảng chờ duyệt xem ở Kiểm duyệt).
             </p>
           </div>
 
@@ -118,6 +118,7 @@ export function CatalogAndZonesTab() {
           <Table.Root size="1" variant="surface">
             <Table.Header className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
               <Table.Row>
+                <Table.ColumnHeaderCell scope="col">Đại lý</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell scope="col">Hãng</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell scope="col">Dịch vụ</Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell scope="col">Nước / vùng lãnh thổ</Table.ColumnHeaderCell>
@@ -129,28 +130,29 @@ export function CatalogAndZonesTab() {
             <Table.Body className="divide-y divide-slate-100">
               {isZonesError ? (
                 <QueryErrorRow
-                  colSpan={6}
+                  colSpan={7}
                   message={zonesError instanceof Error ? zonesError.message : undefined}
                   onRetry={() => void refetchZones()}
                 />
               ) : isLoadingZones ? (
-                <TableSkeletonRows columns={6} rows={5} />
+                <TableSkeletonRows columns={7} rows={5} />
               ) : zones.length === 0 ? (
                 <Table.Row>
-                  <Table.Cell colSpan={6} className="text-center text-slate-500 italic">
+                  <Table.Cell colSpan={7} className="text-center text-slate-500 italic">
                     Chưa có dữ liệu Zone hoặc không tìm thấy quốc gia phù hợp.
                   </Table.Cell>
                 </Table.Row>
               ) : (
                 zones.map((z) => (
                   <Table.Row key={z.id} className="hover:bg-slate-50">
+                    <Table.Cell className="text-slate-700">{z.partnerName || '-'}</Table.Cell>
                     <Table.Cell className="font-bold text-slate-800">{z.carrierCode}</Table.Cell>
                     <Table.Cell className="text-slate-600">{z.serviceName || 'Chuẩn'}</Table.Cell>
                     <Table.Cell className="font-medium text-slate-800">{z.countryName}</Table.Cell>
                     <Table.Cell className="text-center text-slate-500">{z.countryCode || '-'}</Table.Cell>
                     <Table.Cell className="text-center">
                       <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[11px]">
-                        {z.zoneCode}
+                        {z.zoneCode === 'NOT_SERVICED' ? 'Không phục vụ' : z.zoneCode}
                       </span>
                     </Table.Cell>
                     <Table.Cell className="text-[11px] text-slate-500">{z.sourceSheetName}</Table.Cell>
