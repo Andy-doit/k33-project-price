@@ -315,3 +315,21 @@ test('F169: backend/.env (shared/backend.env trên VPS) có hiệu lực: COOKIE
   const imports = [...fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8').matchAll(/^import .*?['"](.+?)['"];?$/gm)].map((m) => m[1]);
   assert.equal(imports[0], './load-env-file', 'main.ts nạp load-env-file đầu tiên');
 });
+
+test('F175: không lộ "X-Powered-By: Express"; vẫn có các header bảo vệ', async () => {
+  const express = require('express');
+  const { securityHeaders } = require('../../src/common/http/security.middleware');
+  const app = express();
+  app.use(securityHeaders);
+  app.get('/x', (_req, res) => res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/x`);
+    assert.equal(res.headers.get('x-powered-by'), null);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  } finally {
+    server.close();
+  }
+});

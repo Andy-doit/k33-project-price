@@ -511,3 +511,13 @@
 ## 17:09–17:14 — backend.env soạn trên Windows
 - Thử bộ nạp F169 với file CRLF: đọc đúng. File có BOM đầu (Notepad): biến dòng đầu bị bỏ qua → **F174 (Nhỏ)**, bỏ BOM trước khi đọc; test thêm BOM + CRLF, đỏ khi bỏ sửa. BE tsc 0; npm test 249/12/134/130 + golden.
 - Đã xem thêm: remote-deploy giữ 10 bản sao lưu DB trước deploy + 5 bản code, ổ 10 GB đủ.
+
+## Đêm 25/12 (chủ dự án cho làm tới 06:30 sáng 26/12)
+
+### 17:40–18:05 — gói deploy dựng lại từ code cuối, chạy như production
+- Build như deploy.yml (backend `npm run build`, frontend `npm run build`), đóng gói đúng danh sách tar của deploy.yml, giải nén vào thư mục trống, `npm ci` + `prisma generate` + `prisma db push`, backend.env TEST (COOKIE_SECURE=off). Tạo Quản trị đầu tiên bằng `scripts/create-user.js` (mật khẩu qua biến môi trường): được.
+- NODE_ENV=production, backend 3001 + frontend 3000 (đúng cổng VPS): readiness 200; đăng nhập qua frontend: cookie `k33_session` HttpOnly, SameSite=Lax, không Secure (đúng cấu hình file → F169 có hiệu lực trên gói).
+- Nạp 4 file Excel lớn nhất qua frontend: cả 4 DONE; bộ nhớ backend đỉnh ~1,44 GB, không lần nào chạm 2 GB (ngưỡng pm2 mới, F173).
+- Màn 768 px và 1024 px: 11 màn không tràn ngang; console sạch.
+- Header phản hồi lộ `X-Powered-By: Express` → **F175 (Nhỏ)**, đã sửa + test.
+- Đọc lại: đổi vai trò / khoá / đặt lại mật khẩu xoá phiên cũ; quyền xem giá vốn đọc lại mỗi lần gọi. Ghi key AI từ giao diện vào backend.env: ghi xuyên qua link shared/backend.env, giữ nguyên các dòng khác. Đạt.

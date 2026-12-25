@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 
 /** Header bảo vệ cơ bản; API chỉ trả JSON/file nên chặn mọi nội dung chủ động. */
 export function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
+  // Không lộ framework máy chủ (Express tự thêm X-Powered-By) (F175)
+  res.removeHeader('X-Powered-By');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
