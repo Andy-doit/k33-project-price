@@ -490,12 +490,15 @@
 ## 16:14–16:18 — khoá đăng nhập sai qua proxy Next
 - 5 lần sai mật khẩu một tài khoản Sales thử qua cổng FE (giả IP khách A bằng X-Forwarded-For) → 401×5 rồi 429. Cùng tài khoản, IP khách B → 401 (không bị khoá). Tức là khoá theo tài khoản + IP thật của khách, không khoá chung mọi người sau proxy. Trên VPS nginx thêm IP thật vào X-Forwarded-For. Đạt, không cần sửa.
 
-## 16:18–16:35 — B8, B10 trên bản build production
+## 16:18–16:24 — B8, B10 trên bản build production
 - B10 hai tab cùng mở hộp sửa một ô giá: tab 1 lưu (giá TEST) → tab 2 lưu → bị chặn 409, báo rõ ai sửa, lúc mấy giờ (giờ VN), giá trị mới; không ghi đè. Đạt.
 - B8 sửa tay một ô: lưu được, ô hiện giá mới, "Gốc" vẫn giữ chữ trong file; lịch sử ghi cũ → mới, đúng người sửa. Đạt, nhưng hộp lịch sử hiện giờ UTC và lý do tiếng Anh → **F170 (Nhỏ)**, đã sửa phần hiển thị; build lại FE và đi lại: giờ VN, lý do bằng chữ, console sạch. FE tsc 0, vitest 61/225.
 - Ghi chú (không sửa): sau khi sửa tay, hộp đối chiếu vẫn ghi nhãn "Hệ thống đọc (Cước gốc)" cho giá đã sửa; ô "Ghi chú kiểm duyệt" trong hộp sửa hiện cả mã nội bộ trong ngoặc vuông. Cả hai chỉ là chữ hiển thị, không sai giá.
 
-## 16:35–17:05 — B13, B14 + F171, F172
+## 16:24–16:33 — B13, B14 + F171, F172
 - B13 màn Phiên bản & vùng giá: danh sách phiên bản đúng từng đại lý, bản thay thế ghi "Đã thay thế" + ngày hết hiệu lực. Bảng tra nước → zone lấy zone của cả bảng chờ duyệt / đã thay thế và không ghi đại lý → **F171 (Nhỏ)**, đã sửa: chỉ bảng đang áp dụng (giống lúc tính giá, vốn đã đúng), thêm cột Đại lý, "Không phục vụ" thay mã. Test đỏ khi bỏ lọc. Chưa xem được cột Đại lý có dữ liệu trên giao diện vì DB thử không có bảng đang dùng nào có sheet zone; phần máy chủ đã có test.
 - B14 màn Ghi nhớ theo đại lý: mỗi đại lý một bộ ghi nhớ riêng, không lẫn. Câu trả lời nhập bằng ô % hiện JSON thô → **F172 (Nhỏ)**, đã sửa ở máy chủ (chữ "Đã nhập: …", cố ý không trùng nhãn lựa chọn để không đổi cách ghi nhớ). Thử trên app: PPXD 15% (TEST) lưu đúng, hiện bằng chữ.
 - BE npm test 248/12/134/130 + golden đạt; FE vitest 61/225; FE build OK.
+
+## 16:35–16:45 — chạy lại 25 file trên code mới nhất (sau F170–F172, không AI, DB sạch data/n1226b)
+- 18 Excel DONE + 7 file ảnh/PDF/AI; 25 phiếu / 25 bảng / 40.549 giá; lệch giá 0, thiếu ô 0, không mồ côi. So với vòng 13:31: giống hệt từng file (không khác dòng nào). Idempotency F09 đạt. Log máy chủ 0 ERROR.
