@@ -430,3 +430,19 @@
 - Giữ ai-cache vòng 34 (14 mục) ở data/n1225-aicache-it34; khôi phục snapshot: 35/35/42.842/3 → 0/0/0/3, 0 phiên. DB thật không đổi (mtime 21/12).
 - Quét overnight/ (435 file): 0 bí mật; dòng thêm đêm nay: 0 tên đại lý thật.
 - 06:30: không có thay đổi chưa kiểm → không hoàn tác. Điền số liệu cuối vào REPORT_0700.
+
+# Ca chiều 25/12/2026 (13:00–18:00) — chuẩn bị deploy sáng 26/12, nhánh `release/2026-12-26` từ main e5ba3bb
+
+## 12:56–13:25 — gốc + sửa bắt buộc
+- Gốc: BE tsc 0; reader-check 19 file / 40.549 giá khớp ô gốc. `npm test` lần đầu đỏ 1 test đo giờ F131 ("luồng chính bị chặn 155 ms") lúc máy nặng; chạy lại cả bộ trên code mới: 243/12/133/130 + golden đạt, F131 đạt → ghi §4 (test đo giờ dễ đỏ khi máy nặng).
+- F163 (N8): mã RCP-/BAT- theo giờ VN, hàm chung vnStamp (aaeb113). Giờ tạo created_at: mọi chỗ tạo đã ghi giờ thật (F107/F108); máy chủ mới chạy DB trống → không cần lấp dữ liệu cũ.
+- F164 (N19, chủ dự án đồng ý): giá sửa tay lệch ≥ ×10 → 400 "Giá bất thường", hỏi "Vẫn lưu?" (87e7040).
+- Xếp D16–D31: sửa D19 → F165 (95c4528, d8f0070), D30 → F166 (1e74a57, ea8fad1). Cần chủ dự án: N20/D29, D16. Còn lại để sau đợt dùng thử (tính năng mới / phần đọc số / file thật chưa gặp).
+- FE: tsc 0; vitest 61 file / 224 test; build OK.
+- Đi thử trên trình duyệt (localhost, DB thử data/n1226, file TEST): N19 hỏi lại → Hủy thì lỗi cạnh ô (aria-invalid), Vẫn lưu thì lưu + lịch sử; D19 câu chặn duyệt hiện ở Trợ lý (sửa địa chỉ R3 → R3C2); D30 menu/Trợ lý cắt "…", hộp đối chiếu tràn → sửa xuống dòng; API tên 300 ký tự → 400. Console: chỉ 2 dòng 400 cố ý của bước hỏi lại.
+- Viết kịch bản nghiệm thu overnight/NGHIEM_THU.md (41 bước, 6 nhóm).
+- Push release/2026-12-26 (không force).
+
+## 13:25– — làm trước việc ca tối: thử đóng gói như deploy (Windows)
+- Build FE như CI (`npm run build`, .next mặc định); đóng gói đúng danh sách tệp của deploy.yml → 4,0 MB, không có .env/DB/khoá; giải nén vào thư mục trống.
+- WSL không có node/pm2/sqlite3, Docker Desktop đang tắt → chưa chạy được remote-deploy.sh (symlink, pm2, rollback); không tự cài/bật, hỏi chủ dự án lúc 18h.
