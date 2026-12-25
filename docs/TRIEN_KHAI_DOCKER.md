@@ -69,10 +69,10 @@ Lúc chưa có HTTPS, cookie đăng nhập chạy ở chế độ http (`COOKIE_
    sudo bash deploy/docker/k33.sh domain gia.k33.com.vn
    ```
 
-   Lệnh kiểm tra DNS, đổi `.env` (`SITE_ADDRESS`, `PUBLIC_URL=https://…`, `COOKIE_SECURE=on`) rồi chạy lại. Caddy tự lấy chứng chỉ Let's Encrypt (khoảng 1 phút) và tự chuyển http sang https.
+   Lệnh kiểm tra DNS, đổi `.env` (`SITE_ADDRESS`, `PUBLIC_URL=https://…`, `COOKIE_SECURE=on`, `IP_SITE=http://<IP>`) rồi chạy lại. Caddy tự lấy chứng chỉ Let's Encrypt (khoảng 1 phút) và tự chuyển http sang https.
 4. Mở `https://gia.k33.com.vn`. Cookie đăng nhập đổi theo, nên mọi người đăng nhập lại một lần.
 
-Sau khi chuyển, địa chỉ `http://<IP>` không mở được nữa. Link báo giá đã gửi khách lúc còn chạy theo IP (`http://<IP>/q/…`) cũng hết mở được: tạo lại link trên tên miền rồi gửi lại.
+Sau khi chuyển, ai mở `http://<IP>/…` được chuyển sang `https://<tên miền>/…` cùng đường dẫn: link báo giá đã gửi khách lúc còn chạy theo IP (`http://<IP>/q/…`) và dấu trang cũ vẫn mở được. Riêng `https://<IP>` không mở được (chứng chỉ chỉ cấp cho tên miền). Nếu đã đặt secret `UPTIME_URL` thì đổi sang `https://<tên miền>`.
 
 Quay về chạy theo IP: `sudo bash deploy/docker/k33.sh domain off`.
 

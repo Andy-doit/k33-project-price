@@ -113,6 +113,8 @@ services:
     environment:
       # :80 = chạy http theo IP. Có tên miền: đặt tên miền ở đây, Caddy tự lấy chứng chỉ HTTPS.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      # Có tên miền: http://<IP> (link cũ) chuyển sang tên miền. Chạy theo IP: tên giả, không khớp gì
+      IP_SITE: ${IP_SITE:-http://ip-redirect.invalid}
     volumes:
       - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -580,6 +580,7 @@ domain)
     env_set SITE_ADDRESS ":80"
     env_set PUBLIC_URL "http://$ip"
     env_set COOKIE_SECURE off
+    env_set IP_SITE "http://ip-redirect.invalid"
   else
     printf '%s' "$name" | grep -qE '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' ||
       die "tên miền không hợp lệ: $name (chỉ chữ thường, số, dấu - và .)"
@@ -595,6 +596,8 @@ domain)
     env_set SITE_ADDRESS "$name"
     env_set PUBLIC_URL "https://$name"
     env_set COOKIE_SECURE on
+    # Link đã gửi khách và dấu trang theo IP (http://<IP>/...) chuyển sang tên miền, không chết
+    env_set IP_SITE "http://$(hostname -I | awk '{print $1}')"
   fi
   log "Áp cấu hình mới (Caddy lấy chứng chỉ HTTPS mất khoảng 1 phút)"
   start_all --no-build

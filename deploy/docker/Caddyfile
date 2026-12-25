@@ -26,3 +26,9 @@
 		}
 	}
 }
+
+# Có tên miền: ai còn mở bằng IP (link báo giá đã gửi khách, dấu trang cũ) thì chuyển sang tên miền.
+# IP_SITE do `k33.sh domain` đặt (http://<IP máy>); chạy theo IP thì là tên giả, không bao giờ khớp.
+{$IP_SITE:http://ip-redirect.invalid} {
+	redir https://{$SITE_ADDRESS}{uri} 308
+}
