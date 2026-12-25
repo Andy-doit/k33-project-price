@@ -329,6 +329,35 @@ test('F133 xem ô gốc của giá đọc từ CSV tô đúng ô chứa giá (b�
     }
   }
 });
+// D27: dòng ghi chú PPXD/VAT trong CSV được đọc như ở Excel; chỉ đọc dòng ghi chú đứng riêng (một ô chữ). Số giả TEST.
+test('D27 CSV đọc dòng ghi chú PPXD/VAT đứng riêng; không đè cột PPXD của từng dòng; ghi chú một cột không áp cả bảng', () => {
+  const read = (csv) => new CsvParserStrategy().parseBuffer(Buffer.from(csv), 'TEST', 'TEST');
+  const incl = read('weight,rate\n1,150000\n2,170000\n"Giá đã bao gồm phụ phí xăng dầu và VAT.",\n');
+  assert.deepEqual(incl.map((i) => [i.fuelStatus, i.vatStatus]), [['INCLUDED', 'INCLUDED'], ['INCLUDED', 'INCLUDED']]);
+  assert.match(incl[0].fuelSource ?? '', /R4C1/);
+  assert.match(incl[0].vatSource ?? '', /R4C1/);
+  const excl = read('weight;Zone 1;Zone 2\n1;150000;160000\nGiá chưa bao gồm PPXD và VAT 8%\n');
+  assert.deepEqual(excl.map((i) => [i.fuelStatus, i.vatStatus, i.vatRatePercent]), [['EXCL', 'EXCL', 8], ['EXCL', 'EXCL', 8]]);
+  // Cột PPXD ghi rõ ở từng dòng thì giữ, ghi chú chỉ điền chỗ còn chưa rõ
+  const perRow = read('weight,rate,fuel\n1,150000,EXCL\n2,170000,\nĐã bao gồm PPXD\n');
+  assert.deepEqual(perRow.map((i) => i.fuelStatus), ['EXCL', 'INCLUDED']);
+  // "đã gồm PPXD" ở tiêu đề một cột chỉ là của cột đó; câu "phụ phí cho các mặt hàng" không phải PPXD
+  const header = read('weight;Zone 1 (đã gồm PPXD);Zone 2\n1;150000;160000\n');
+  assert.deepEqual(header.map((i) => [i.fuelStatus, i.vatStatus ?? 'UNKNOWN']), [['INCLUDED', 'UNKNOWN'], ['UNKNOWN', 'UNKNOWN']]);
+  const trap = read('weight,rate\n1,150000\nĐã bao gồm phụ phí cho các mặt hàng thực phẩm\n');
+  assert.deepEqual(trap.map((i) => [i.fuelStatus, i.vatStatus ?? 'UNKNOWN']), [['UNKNOWN', 'UNKNOWN']]);
+  // Dòng không có ghi chú: như cũ, chưa rõ
+  assert.deepEqual(read('weight,rate\n1,150000\n').map((i) => [i.fuelStatus, i.vatStatus ?? 'UNKNOWN']), [['UNKNOWN', 'UNKNOWN']]);
+});
+test('D27 nạp CSV có dòng ghi chú PPXD/VAT: dòng giá lưu đã gồm, không còn lý do "chưa rõ PPXD/VAT", có ô chứng cứ', async () => {
+  const up = await intakeService().processUpload(Buffer.from('weight,rate\n1,150000\n2,170000\n"Giá đã bao gồm phụ phí xăng dầu và VAT.",\n'), 'ghi-chu.csv', 'text/csv', 'CSV TEST GHI CHU');
+  const items = await prisma.candidateItem.findMany({ where: { batchId: up.batchId }, orderBy: { weightFrom: 'asc' } });
+  assert.deepEqual(items.map((i) => [i.fuelStatus, i.vatStatus]), [['INCLUDED', 'INCLUDED'], ['INCLUDED', 'INCLUDED']]);
+  for (const it of items) {
+    assert.ok(!/UNKNOWN_FUEL|UNKNOWN_VAT/.test(it.ruleViolationReasons || ''), it.ruleViolationReasons);
+    assert.match(it.footnoteText || '', /FUEL_SRC:.*R4C1/);
+  }
+});
 test('F135 ảnh/PDF đổi đuôi (chữ, file Excel đổi thành .png) bị từ chối, không lưu chờ AI; ảnh/PDF thật vẫn nhận', async () => {
   const { documentKindProblem } = require('../../src/modules/intake/intake.service');
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);

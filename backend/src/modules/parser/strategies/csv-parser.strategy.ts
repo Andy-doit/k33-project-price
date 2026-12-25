@@ -3,6 +3,7 @@ import { FuelStatus } from '@domain/models';
 import { partnerKey } from '@domain/partner-code';
 import { parseVietnameseNumber } from '../money-text';
 import { detectCurrencyToken, isAmbiguousForeignGrouping } from './excel/cells';
+import { readSheetNotes } from './excel/rate-tables';
 
 const CSV_CODE_MAX = 36;
 
@@ -103,6 +104,12 @@ export interface ExtractedCsvItem {
   baseRate: number;
   currency: string;
   fuelStatus: FuelStatus;
+  /** Từ dòng ghi chú của file ("Giá đã bao gồm … VAT"); không có ghi chú thì để trống như cũ */
+  vatStatus?: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
+  vatRatePercent?: number | null;
+  vatCondition?: string | null;
+  fuelSource?: string | null;
+  vatSource?: string | null;
   rowIndex: number;
   colIndex: number;
   cellAddress: string;
@@ -120,6 +127,34 @@ export interface SkippedCsvCell {
 
 /** Ô trống hoặc chỉ là dấu gạch/"x" (không có dịch vụ) thì không tính là ô bị bỏ */
 const isBlankCell = (raw: string | undefined): boolean => /^[\s\-–—x/]*$/i.test(raw ?? '') || /^n\/?a$/i.test((raw ?? '').trim());
+
+/**
+ * Điền PPXD/VAT còn "chưa rõ" từ dòng ghi chú của file, đọc bằng đúng bộ đọc ghi chú của Excel.
+ * Chỉ đọc dòng ghi chú đứng riêng (một ô có chữ): tiêu đề cột "Zone 1 (đã gồm PPXD)" là của riêng cột đó,
+ * ô dịch vụ ở dòng giá cũng vậy, nên không được áp cho cả bảng.
+ */
+function fillCsvNoteTax(items: ExtractedCsvItem[], records: Array<{ line: number; cells: string[] }>): void {
+  const grid: Record<number, Record<number, { val: string; ref: string }>> = {};
+  for (const rec of records) {
+    const filled = rec.cells.map((val, i) => ({ val, col: i + 1 })).filter((c) => c.val.trim().length > 0);
+    if (filled.length !== 1 || !/\p{L}/u.test(filled[0].val)) continue;
+    grid[rec.line] = { [filled[0].col]: { val: filled[0].val, ref: `R${rec.line}C${filled[0].col}` } };
+  }
+  if (!Object.keys(grid).length) return;
+  const notes = readSheetNotes(grid, 'CSV');
+  for (const item of items) {
+    if (item.fuelStatus === 'UNKNOWN' && (notes.sheetHasFuelIncluded || notes.sheetHasFuelExcl)) {
+      item.fuelStatus = notes.sheetHasFuelIncluded ? 'INCLUDED' : 'EXCL';
+      item.fuelSource = notes.sheetFuelSource;
+    }
+    if ((item.vatStatus ?? 'UNKNOWN') === 'UNKNOWN' && notes.sheetVatStatus !== 'UNKNOWN') {
+      item.vatStatus = notes.sheetVatStatus;
+      item.vatRatePercent = notes.sheetVatStatus === 'INCLUDED' ? 0 : notes.sheetVatRatePercent;
+      item.vatCondition = notes.sheetVatCondition;
+      item.vatSource = notes.sheetVatSource;
+    }
+  }
+}
 
 export class CsvParserStrategy {
   /**
@@ -214,6 +249,7 @@ export class CsvParserStrategy {
         });
       }
 
+      fillCsvNoteTax(results, records);
       return { items: results, skipped };
     }
 
@@ -264,6 +300,7 @@ export class CsvParserStrategy {
       }
     }
 
+    fillCsvNoteTax(results, records);
     return { items: results, skipped };
   }
 

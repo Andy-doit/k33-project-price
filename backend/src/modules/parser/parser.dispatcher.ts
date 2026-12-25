@@ -634,13 +634,24 @@ export class ParserDispatcher {
         baseRate: item.baseRate,
         currency: item.currency,
         fuelStatus: item.fuelStatus,
+        vatStatus: item.vatStatus,
+        vatRatePercent: item.vatRatePercent,
+        vatCondition: item.vatCondition,
+        fuelSource: item.fuelSource,
+        vatSource: item.vatSource,
         provenanceType: 'CSV_ROW',
         sourceSheetOrPage: 'CSV',
         sourceCellAddress: item.cellAddress,
         sourceRowIndex: item.rowIndex,
         sourceColIndex: item.colIndex,
         rawTextValue: item.rawValue,
-        footnoteText: item.footnote,
+        // Ô chứng cứ PPXD/VAT ghi như đường Excel để màn duyệt dẫn đúng dòng ghi chú
+        footnoteText: [
+          item.footnote,
+          item.vatCondition ? `[VAT_COND:${item.vatCondition}]` : '',
+          item.vatSource ? `[VAT_SRC:${item.vatSource}]` : '',
+          item.fuelSource ? `[FUEL_SRC:${item.fuelSource}]` : '',
+        ].filter(Boolean).join(' '),
       }));
       return {
         items,
