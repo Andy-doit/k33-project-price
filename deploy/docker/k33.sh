@@ -435,7 +435,7 @@ cicd-key)
     sed -i '/k33-github-deploy/d' "$ak"
     warn "đã xoá khoá GitHub cũ trên máy này; thay secret DEPLOY_SSH_KEY trên GitHub bằng khoá mới dưới đây"
   fi
-  case "$(sshd -T 2>/dev/null | awk '$1 == "permitrootlogin" {print $2}')" in
+  case "$(sshd -T 2>/dev/null | awk '$1 == "permitrootlogin" {print $2}' || true)" in
   no) warn "sshd đang chặn root đăng nhập (PermitRootLogin no): GitHub sẽ không vào được. Đổi thành prohibit-password rồi: systemctl reload ssh" ;;
   esac
   tmp="$(mktemp -d)"
@@ -443,7 +443,8 @@ cicd-key)
   printf 'restrict,command="bash %s/deploy/docker/k33.sh ssh-hook" %s\n' "$ROOT" "$(cat "$tmp/key.pub")" >>"$ak"
   host="${1:-$(env_get PUBLIC_URL | sed -E 's#^https?://##; s#[:/].*$##')}"
   printf '%s' "$host" | grep -qE '^[0-9]+(\.[0-9]+){3}$' || host="$(hostname -I | awk '{print $1}')"
-  port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+  # awk đọc hết (không thoát sớm) để sshd không bị ngắt giữa chừng; sshd -T lỗi thì coi là cổng 22
+  port="$(sshd -T 2>/dev/null | awk '$1 == "port" && !p {print $2; p = 1}' || true)"
   port="${port:-22}"
   hostfield="$host"
   [ "$port" = 22 ] || hostfield="[$host]:$port"
