@@ -410,8 +410,8 @@ function Workspace({ me, onLogout }: { me: CurrentUser; onLogout: () => void }) 
 
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Workspace Header */}
-        <header className="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-0 z-20 print:hidden">
+        {/* Top Workspace Header: trên điện thoại cao ~200 px (các nút xuống dòng) nên cuộn đi theo trang, từ sm mới dính trên cùng */}
+        <header className="bg-white border-b border-slate-200 px-4 py-2.5 sm:sticky sm:top-0 z-20 print:hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Button variant="secondary"
