@@ -14,6 +14,11 @@ import { isRequiredQuestion } from '@domain/required-question';
 import { randomUUID as uuidv4 } from 'crypto';
 import { vnToday } from '@domain/vn-date';
 
+/** Số lưu dạng máy ("0.55000000000000004") chỉ làm gọn khi hiện cho người đọc; giá trị gốc không đổi. */
+export function shownCellValue(value: string): string {
+  return /^-?\d+\.\d{12,}$/.test(value) ? String(Number(Number(value).toPrecision(12))) : value;
+}
+
 export function computeViolationReasons(
   fuelStatus: string,
   vatStatus: string,
@@ -889,7 +894,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     const isText = kind === 'TEXT';
     const isReadback = kind === 'READBACK';
     const isZone = kind === 'ZONE';
-    const sample = cells.map((c) => `${c.cellAddress}=${c.value}`).join(isText ? '\n' : ', ');
+    const sample = cells.map((c) => `${c.cellAddress}=${shownCellValue(c.value)}`).join(isText ? '\n' : ', ');
     // Mọi ô chưa đọc đều nằm ở dòng ghi rõ mức cân: có thể là giá trọn gói cả lô (vd. "< 3KG" trong cột "VNĐ / KG")
     const flatBands = !kind && cells.length === count && cells.every((c) => c.band)
       ? cells.map((c) => ({ cellAddress: c.cellAddress, ...c.band! }))

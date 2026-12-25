@@ -430,3 +430,12 @@ test('F172: đáp án gửi bằng ô nhập PPXD/VAT/tỷ giá ghi bằng chữ
     assert.ok(!payloadAnswerText({ vat_status: 'EXCL', vat_rate_percent: 8 }).includes(label));
   }
 });
+
+test('F176: câu hỏi ô chưa đọc không hiện số dạng máy 0.55000000000000004', () => {
+  const { shownCellValue } = dist('modules/skill/lib/clarification-sync');
+  assert.equal(shownCellValue('0.55000000000000004'), '0.55');
+  assert.equal(shownCellValue('1.05'), '1.05');
+  assert.equal(shownCellValue('950,000 Vnđ'), '950,000 Vnđ');
+  assert.equal(shownCellValue('AUD $20'), 'AUD $20');
+  assert.equal(shownCellValue('2.123456789012345'), '2.12345678901');
+});
