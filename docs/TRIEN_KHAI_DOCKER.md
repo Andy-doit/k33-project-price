@@ -17,7 +17,7 @@ Không cần cài nginx: Caddy làm đúng việc của nginx ở cách cài pm2
 | Cần | Ghi chú |
 |---|---|
 | VPS Ubuntu 22.04 hoặc 24.04, đăng nhập SSH bằng root (hoặc user có sudo) | Script tự cài Docker |
-| RAM từ 4 GB, ổ trống từ 15 GB | Đọc file Excel lớn cần tới ~1,5 GB RAM. Máy 2 GB chạy được nhưng dễ hết bộ nhớ. Image chiếm ~2–3 GB |
+| RAM từ 4 GB, ổ trống từ 15 GB (nên từ 40 GB khi dữ liệu lớn dần) | Đọc file Excel lớn cần tới ~1,5 GB RAM. Máy 2 GB chạy được nhưng dễ hết bộ nhớ. Image chiếm ~2–3 GB. Mỗi bản sao lưu bằng cỡ cả DB (xem mục 6, đoạn "Dung lượng ổ đĩa") |
 | Cổng 80 và 443 mở ở tường lửa của nhà cung cấp VPS (nếu panel có mục firewall) | Tường lửa trong máy do script lo |
 | Không có nginx hoặc apache đang chạy ở cổng 80 | Script kiểm tra và báo |
 
