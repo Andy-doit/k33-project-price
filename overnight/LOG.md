@@ -538,3 +538,25 @@
 - Đo bằng cpu-profile trên bản sao DB: thời gian nằm ở việc nạp từng dòng ZIP qua Prisma (3,4–4 s), không phải tính toán.
 - **F179**: dòng ZIP gộp theo nhóm bằng SQL; chỉ nạp từng dòng cho mã ZIP có hai mức phí. So bảng câu hỏi code cũ và mới trên bản sao DB 25 file (2.237 câu) và DB gói thử (957 câu): giống hệt từng chữ. Đồng bộ 25 file 26,3 s → 10,1 s; file nặng nhất 5,5 s → 1,7 s.
 
+
+## Tối 25/12 (chủ dự án đổi kế hoạch: rà lỗi tồn đọng, rồi chuẩn bị đủ bộ Docker để 23:00 tự deploy; chưa có tên miền)
+
+### 19:30–19:35 — chốt F179
+- BE npm test đủ: 251/12/136/130 + golden. Commit 30bf59c, điền sha c462cce, push.
+- Rà lại danh sách D1–D31: D30 phía máy chủ đã có (MAX_UPLOAD_NAME = 255). Phần còn lại là mức nhỏ hoặc chờ chủ dự án quyết (N20/D29, D16), giữ ghi sổ, không sửa thêm trước deploy.
+
+### 19:35–20:15 — bộ Docker (commit 9f193cb, 121087a, 39cc66d)
+- File mới: backend/Dockerfile, frontend/Dockerfile, hai .dockerignore, docker-compose.yml (migrate một lần → backend → frontend → caddy), deploy/docker/Caddyfile (`:80` theo IP, đặt tên miền thì tự HTTPS), deploy/docker/compose.env.example, deploy/docker/k33.sh (setup, admin, status, logs, update, rollback, restart, backup, restore, domain), backend/scripts/db-snapshot.js (VACUUM INTO + integrity_check), docs/TRIEN_KHAI_DOCKER.md, .github/workflows/docker.yml (build + chạy thử cụm). backup-offsite.sh nhận thêm SHARED.
+- Image không chứa .env, DB, file Excel, data/, storage/ (đã kiểm bằng find trong image). Chạy bằng user node (uid 1000). Prisma và Next tắt gửi số liệu dùng thử. Giờ container theo VN.
+- Thử trên máy này (Docker Desktop, DB trống ở thư mục tạm, tài khoản TEST):
+  - Qua Caddy: trang 200, readiness 200, API chưa đăng nhập 401, không có header Server / X-Powered-By, có nén.
+  - Đăng nhập sai 5 lần với X-Forwarded-For giả khác nhau mỗi lần: lần 6 bị khoá (429), tức không giả IP được. Gọi thẳng frontend với hai IP khác nhau: IP thứ hai không bị khoá theo IP đầu, tức máy chủ tính theo IP thật của từng người.
+  - Trình duyệt: đăng nhập (cookie http), nạp F07 → đọc 434 dòng cước, mã bảng theo giờ VN; console sạch, network không lỗi (2 request bị huỷ do tải lại danh sách là bình thường).
+  - Nút gạt AI ghi vào .env.backend gắn từ ngoài; khởi động lại backend: vẫn đăng nhập, dữ liệu còn, AI giữ trạng thái tắt.
+  - File 27 MB: 413 kèm câu "File quá lớn: tối đa 25 MB mỗi file." (câu của máy chủ, không bị proxy cắt).
+- Thử k33.sh trên Ubuntu 24.04 sạch (container privileged chạy Docker riêng bên trong, systemctl thay bằng script khởi động dockerd):
+  - setup: cài Docker từ kho chính thức, ufw chỉ mở 22/80/443, tạo .env + .env.backend (600, uid 1000), build, chạy, trang 200.
+  - admin (gõ mật khẩu ẩn qua terminal), status, backup, restore (tạm dừng app, giữ bản đang dùng, chạy lại), update (kéo commit TEST, build, thay bản), rollback (về image trước), domain (chặn tên miền chưa trỏ / sai chữ / trỏ nơi khác), Caddyfile hợp lệ khi có tên miền: đạt.
+  - **Tìm ra lỗi trong bộ mới:** khi bước migrate hỏng, `docker compose up` đã tắt backend cũ trước → app ngừng. Đã sửa: k33.sh chạy migrate riêng trước (`docker compose run`), hỏng thì dừng, bản cũ vẫn chạy (thử lại: cùng container, healthy, API 200).
+  - Lần thử đầu vướng cgroup v2 lồng nhau (riêng môi trường thử, không phải lỗi bộ cài): chia cgroup trước khi khởi động dockerd như image docker:dind.
+- FE vitest lần 1 có 3 test hết giờ 5 s lúc máy đang build Docker; chạy lại khi rảnh: 61/225 đạt.

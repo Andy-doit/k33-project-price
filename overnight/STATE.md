@@ -1,6 +1,15 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 chiều (ca chiều trước deploy 26/12, đọc mục này trước)
+## MỚI NHẤT — 25/12/2026 tối (deploy bằng Docker lúc 23:00, đọc mục này trước)
+- Kế hoạch đổi: không chạy đêm tới 06:30 nữa. Chủ dự án tự deploy lên VPS lúc 23:00 25/12 bằng Docker, chưa có tên miền (chạy http theo IP trước).
+- Nhánh `release/2026-12-26` đã push tới 39cc66d (chưa gộp main). Thêm F179 (đồng bộ câu hỏi gộp dòng ZIP bằng SQL, 25 file 26,3 s → 10,1 s, bộ câu hỏi giống hệt) và bộ Docker.
+- Bộ Docker: `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `deploy/docker/` (Caddyfile, compose.env.example, k33.sh), `backend/scripts/db-snapshot.js`, `.github/workflows/docker.yml`. Hướng dẫn: `docs/TRIEN_KHAI_DOCKER.md`. Các bước trên VPS: clone vào /opt/k33 → `sudo bash deploy/docker/k33.sh setup` → `k33.sh admin` → có tên miền thì `k33.sh domain <tên>`.
+- Đã kiểm: BE npm test 251/12/136/130 + golden; FE vitest 61/225; build trong Docker (có kiểm kiểu). Chạy cụm trên Docker Desktop + đi tay trên trình duyệt; k33.sh chạy trên Ubuntu 24.04 sạch (container lồng Docker) từ đầu không cache 3,5 phút, đủ các lệnh. Chi tiết: LOG.md mục "Tối 25/12".
+- Chưa kiểm được: HTTPS thật với tên miền (chưa có tên miền), máy VPS thật (RAM, firewall panel của nhà cung cấp), CI trên GitHub (workflow Docker chỉ chạy khi push main hoặc PR).
+- Workflow Deploy cũ (pm2, deploy.yml) để nguyên, chưa cấu hình thì tự bỏ qua; không bật cho VPS chạy Docker.
+- Vẫn chờ chủ dự án: N20/D29, D16, quy tắc mật khẩu, RAM VPS.
+
+## Trước đó — 25/12/2026 chiều (ca chiều trước deploy 26/12)
 - Nhánh `release/2026-12-26` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ `main` e5ba3bb, đã push (không force). Chưa gộp main, chưa deploy. Nhật ký: LOG.md mục "Ca chiều 25/12"; kịch bản: NGHIEM_THU.md.
 - Đã sửa F163 (N8 mã RCP/BAT giờ VN), F164 (N19 hỏi lại giá lệch ×10), F165 (D19 ô CSV không đọc được → câu chặn duyệt), F166 (D30 tên file dài), **F167 (BLOCKER: script deploy/rollback kiểm sai URL health)**, F168 (nhãn màn Người dùng), **F169 (backend/.env không được nạp → COOKIE_SECURE/K33_REF_SECRET vô hiệu)**, F170 (lịch sử sửa giá: giờ VN, lý do bằng chữ), F171 (tra nước → zone chỉ lấy bảng đang dùng, có cột Đại lý), F172 (câu trả lời nhập ô % lưu bằng chữ thay JSON), **F173 (Chặn: worker đọc file giữ bộ nhớ, dồn lên ~1,5 GB > ngưỡng pm2 1G → trên VPS backend sẽ bị khởi động lại giữa lúc đọc; đã bỏ worker khi hết việc + ngưỡng 2G + tài liệu RAM 4 GB)**, F174 (backend.env có BOM thì biến dòng đầu bị bỏ qua). Mỗi lỗi có test.
 - Đã kiểm trên code cuối: BE tsc 0, npm test 249/12/134/130 + golden; FE tsc 0, vitest 61/225, build OK. 25 file không AI (chạy lại 17:05 sau F170–F173, DB sạch n1226c): 40.549 giá, lệch 0, giống hệt vòng 13:31; F22+F03 có AI thật: = vòng it34, F03 đối chiếu tay đủ. Đóng gói như deploy.yml chạy từ thư mục trống, sao lưu/khôi phục, tắt máy chủ giữa lúc đọc rồi đọc tiếp: đạt.
