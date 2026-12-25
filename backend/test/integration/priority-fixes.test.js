@@ -363,6 +363,28 @@ test('F68: AI trích câu chỉ áp cho một khoảng cân thì không áp PPXD
   const both = new ExcelParserStrategy().parseWorkbook(workbook('AIR TEST', 'Giá đã bao gồm PPXD đối với mức từ 0.5 kg - 20kg; Đối với mức từ 21+, Giá đã bao gồm PPXD'), 'T', 'T').items;
   assert(both.length > 0 && both.every((i) => i.fuelStatus === 'INCLUDED'));
 });
+// F181: VAT ghi riêng cho 0,5–20 kg và từ 21 kg thì mỗi dòng giá dẫn về đúng ô ghi câu đó,
+// không dẫn về câu "chưa gồm VAT" của một khoản phí khác trong sheet. Số giả TEST.
+test('F181: VAT theo khoảng cân dẫn đúng ô ghi câu VAT', () => {
+  const z = new AdmZip();
+  z.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="AIR TEST" r:id="rId1"/></sheets></workbook>'));
+  z.addFile('xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>Weight</t></is></c><c r="B1" t="inlineStr"><is><t>USA</t></is></c></row>
+    <row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>200000</v></c></row>
+    <row r="3"><c r="A3" t="inlineStr"><is><t>21-44</t></is></c><c r="B3"><v>90000</v></c></row>
+    <row r="5"><c r="A5" t="inlineStr"><is><t>Giá đã bao gồm PPXD và thuế GTGT 8% đối với mức từ 0.5 kg - 20kg</t></is></c></row>
+    <row r="6"><c r="A6" t="inlineStr"><is><t>Đối với mức từ 21+, Giá đã bao gồm PPXD và chưa bao gồm thuế GTGT 8%</t></is></c></row>
+    <row r="7"><c r="A7" t="inlineStr"><is><t>Phí TEST: 100,000 VNĐ/kiện, Chưa bao gồm VAT</t></is></c></row></sheetData></worksheet>`));
+  const items = new ExcelParserStrategy().parseWorkbook(z.toBuffer(), 'T', 'T').items;
+  const light = items.find((i) => i.weightFrom <= 1 && i.weightTo <= 20);
+  const heavy = items.find((i) => i.weightFrom >= 21);
+  assert(light && heavy, 'phải đọc được cả mức 1 kg và mức từ 21 kg');
+  assert.equal(light.vatStatus, 'INCLUDED');
+  assert.equal(heavy.vatStatus, 'EXCL');
+  assert.equal(heavy.vatRatePercent, 8);
+  assert.match(light.vatSource ?? '', /Ô A5\b/);
+  assert.match(heavy.vatSource ?? '', /Ô A6\b/);
+});
 // F139: quy tắc miễn phụ phí (EXEMPTION) chỉ áp cho giá của chính file đó, như mọi quy tắc khác. Số giả TEST.
 test('SQLite F141: hai bảng cùng dịch vụ đang dùng song song không trộn giá và không gửi khách được', async () => {
   // "Giữ song song bảng giá cũ": hai file của một đại lý cùng ACTIVE, cùng mã dịch vụ, khác giá (dữ liệu TEST)

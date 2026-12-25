@@ -650,9 +650,11 @@ export function extractRateTablesFromSheet(
           } else if (to <= 20 && sheetVatBelow21) {
             itemVatStatus = sheetVatBelow21.status;
             itemVatRate = sheetVatBelow21.rate;
+            itemVatSource = sheetVatBelow21.source;
           } else if (from >= 21 && sheetVatAbove21) {
             itemVatStatus = sheetVatAbove21.status;
             itemVatRate = sheetVatAbove21.rate;
+            itemVatSource = sheetVatAbove21.source;
           }
 
           const svcSuffix = hText ? fitHeader(hText, sharedHeaderParts, 35) : colLetter;
@@ -994,8 +996,9 @@ export function readSheetNotes(
   let sheetVatRatePercent: number | null = null;
   let sheetVatCondition: string | null = null;
   let sheetVatSource: string | null = null;
-  let sheetVatBelow21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
-  let sheetVatAbove21: { status: 'INCLUDED' | 'EXCL'; rate: number | null } | null = null;
+  // source: ô ghi câu VAT của khoảng cân đó, để dòng giá dẫn đúng chứng cứ
+  let sheetVatBelow21: { status: 'INCLUDED' | 'EXCL'; rate: number | null; source: string } | null = null;
+  let sheetVatAbove21: { status: 'INCLUDED' | 'EXCL'; rate: number | null; source: string } | null = null;
   let sheetMinBillableWeight: number | null = null;
   let sheetCurrency = detectCurrencyToken(sNameUpper) || 'VND';
   let topBannerText = sName;
@@ -1091,9 +1094,9 @@ export function readSheetNotes(
           /(?:ĐÃ\s*(?:BAO\s*)?GỒM|ĐÃ\s*CÓ).*?(?:\bVAT\b|\bTHUẾ\s*GTGT\b)/i.test(cl)
         ) {
           if (isBelow21Clause) {
-            sheetVatBelow21 = { status: 'INCLUDED', rate: 0 };
+            sheetVatBelow21 = { status: 'INCLUDED', rate: 0, source: `Ô ${cellRef} · Sheet ${sName}` };
           } else if (isAbove21Clause) {
-            sheetVatAbove21 = { status: 'INCLUDED', rate: 0 };
+            sheetVatAbove21 = { status: 'INCLUDED', rate: 0, source: `Ô ${cellRef} · Sheet ${sName}` };
           } else {
             sheetVatStatus = 'INCLUDED';
             sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
@@ -1104,13 +1107,16 @@ export function readSheetNotes(
           /^(?:[-–•*+\s]*)(?:BẢNG\s*)?GIÁ(?:\s*(?:TRÊN|CƯỚC))?\s+CHƯA\s*(?:BAO\s*)?GỒM(?:(?!ĐÃ).)*?(?:THUẾ\s*GTGT|\bVAT\b)/i.test(cl)
         ) {
           if (isAbove21Clause) {
-            sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct };
+            sheetVatAbove21 = { status: 'EXCL', rate: parsedVatPct, source: `Ô ${cellRef} · Sheet ${sName}` };
           } else if (isBelow21Clause) {
-            sheetVatBelow21 = { status: 'EXCL', rate: parsedVatPct };
+            sheetVatBelow21 = { status: 'EXCL', rate: parsedVatPct, source: `Ô ${cellRef} · Sheet ${sName}` };
           } else {
+            // Câu sau cùng ý "chưa VAT" mà không ghi mức % (thường là đuôi câu của một khoản phí)
+            // không thay ô chứng cứ đã có: giữ ô ghi rõ mức VAT của bảng giá
+            const keepSource = sheetVatStatus === 'EXCL' && parsedVatPct === null && sheetVatSource !== null;
             sheetVatStatus = 'EXCL';
             if (parsedVatPct !== null) sheetVatRatePercent = parsedVatPct;
-            sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
+            if (!keepSource) sheetVatSource = `Ô ${cellRef} · Sheet ${sName}`;
             if (isTruncatedNeuLay) {
               // File không ghi mức % thì không tự gán 8%: để trống cho câu hỏi VAT lúc duyệt
               sheetVatCondition = 'TRUNCATED_NEU_LAY';
