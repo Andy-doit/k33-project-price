@@ -385,6 +385,27 @@ test('F181: VAT theo khoảng cân dẫn đúng ô ghi câu VAT', () => {
   assert.match(light.vatSource ?? '', /Ô A5\b/);
   assert.match(heavy.vatSource ?? '', /Ô A6\b/);
 });
+// F182: biên bản .md cho người đọc ghi giờ Việt Nam; giờ trong DB là UTC (máy chủ chạy UTC). Dữ liệu TEST.
+test('F182: biên bản ghi giờ nạp, giờ xuất, giờ trả lời theo giờ Việt Nam', () => {
+  const { vnDateTimeText } = require('../../src/domain/vn-date');
+  assert.equal(vnDateTimeText('2026-12-25 12:47:29'), '25/12/2026 19:47');
+  assert.equal(vnDateTimeText('2026-12-25T17:30:00.000Z'), '26/12/2026 00:30');
+  assert.equal(vnDateTimeText(null), null);
+  assert.equal(vnDateTimeText('không phải giờ'), 'không phải giờ');
+  const { qaLogMarkdown } = require('../../src/modules/skill/lib/qa-log');
+  const md = qaLogMarkdown({
+    file: 'TEST.xlsx', partner: 'TEST', batch_code: 'BAT-TEST', batch_status: 'PENDING_REVIEW',
+    uploaded_at: '2026-12-25 12:47:29', effective_from: '2026-12-25', price_rows: 1, exported_at: '2026-12-25T17:30:00.000Z',
+    totals: { questions: 1, answered: 1, open: 0, open_required: 0 },
+    questions: [{ sheet: 'TEST', cell: null, asked_by: 'MÁY', required: true, question: 'Câu TEST?', reason: null, options: [],
+      status: 'ANSWERED', answer: 'TEST', answered_by: 'TEST', answered_at: '2026-12-25T13:00:00.000Z', from_skill: false, applied: null }],
+    price_changes: [], surcharges: [], confirmed_cells: 0, ai_reading: null, locked_sheets: [], sheet_settings: [], final_prices: [],
+  });
+  assert.match(md, /Nạp lúc: 25\/12\/2026 19:47 \(giờ VN\)/);
+  assert.match(md, /Xuất lúc: 26\/12\/2026 00:30 \(giờ VN\)/);
+  assert.match(md, /Người trả lời: TEST · 25\/12\/2026 20:00/);
+  assert(!/12:47:29|T17:30/.test(md), 'không còn giờ UTC thô');
+});
 // F139: quy tắc miễn phụ phí (EXEMPTION) chỉ áp cho giá của chính file đó, như mọi quy tắc khác. Số giả TEST.
 test('SQLite F141: hai bảng cùng dịch vụ đang dùng song song không trộn giá và không gửi khách được', async () => {
   // "Giữ song song bảng giá cũ": hai file của một đại lý cùng ACTIVE, cùng mã dịch vụ, khác giá (dữ liệu TEST)

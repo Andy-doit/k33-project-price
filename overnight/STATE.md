@@ -1,6 +1,14 @@
 # STATE
 
-## MỚI NHẤT — 25/12/2026 tối (deploy bằng Docker lúc 23:00, đọc mục này trước)
+## MỚI NHẤT — 25/12/2026 21:00 (trước giờ deploy Docker 23:00, đọc mục này trước)
+- Nhánh `release/2026-12-26`: thêm commit gia cố Docker (020acbe), F180, F181, F182, ghi chú SITE_PASSWORD. **Chưa gộp main** (chờ chủ dự án đồng ý). Trên VPS chưa gộp thì `git checkout release/2026-12-26` sau khi clone.
+- Gia cố: container bỏ hết quyền Linux, no-new-privileges, giới hạn RAM; Caddy (thay nginx) HSTS, bỏ header Server, giới hạn 30 MB; k33.sh setup thêm ufw 22/80/443, fail2ban SSH, cập nhật bảo mật tự động, Docker live-restore, swap khi RAM thấp, quyền thư mục 750. Tuỳ chọn SITE_PASSWORD khoá cả trang khi còn http (link khách /q/ vẫn mở).
+- F181: chứng cứ VAT theo khoảng cân trỏ đúng ô (giá/VAT không đổi). F182: giờ trong biên bản .md theo giờ VN.
+- Đi lại luồng chính trên bản Docker đã gia cố (F07, DB trống, tài khoản TEST): trả lời câu hỏi → xác nhận ô → duyệt → so giá → tạo phiếu → link khách (không lộ đại lý/giá vốn) → biên bản: đạt, console sạch.
+- Hoãn có lý do: D12 (bảng đang dùng 25 file = 41 MB JSON, 4–5 s, +~500 MB RAM; cần phân trang), D3/D10 (N+1 khi đồng bộ, ~10 s cho 25 file sau F179). Chờ chủ dự án: N20/D29, D16, quy tắc mật khẩu, tên miền, RAM VPS.
+- Chưa kiểm được: HTTPS thật (chưa có tên miền), VPS thật, CI trên GitHub.
+
+## Trước đó — 25/12/2026 tối 20:15 (deploy bằng Docker lúc 23:00)
 - Kế hoạch đổi: không chạy đêm tới 06:30 nữa. Chủ dự án tự deploy lên VPS lúc 23:00 25/12 bằng Docker, chưa có tên miền (chạy http theo IP trước).
 - Nhánh `release/2026-12-26` đã push tới 39cc66d (chưa gộp main). Thêm F179 (đồng bộ câu hỏi gộp dòng ZIP bằng SQL, 25 file 26,3 s → 10,1 s, bộ câu hỏi giống hệt) và bộ Docker.
 - Bộ Docker: `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `deploy/docker/` (Caddyfile, compose.env.example, k33.sh), `backend/scripts/db-snapshot.js`, `.github/workflows/docker.yml`. Hướng dẫn: `docs/TRIEN_KHAI_DOCKER.md`. Các bước trên VPS: clone vào /opt/k33 → `sudo bash deploy/docker/k33.sh setup` → `k33.sh admin` → có tên miền thì `k33.sh domain <tên>`.

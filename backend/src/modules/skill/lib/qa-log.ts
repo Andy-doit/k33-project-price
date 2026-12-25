@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { listApprovalBlockers } from '@modules/candidate/approval-blockers';
 import type { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { safeJsonParse } from './shared';
+import { vnDateTimeText } from '@domain/vn-date';
 import { ruleLockedSheets } from '@modules/candidate/sheet-novelty';
 import type { SuggestedOption } from '../skill.types';
 import { decodeParserMeta } from '@modules/intake/intake.service';
@@ -317,9 +318,10 @@ export function qaLogMarkdown(log: QaLog): string {
   out.push(`- File: ${log.file}`);
   out.push(`- Đại lý: ${log.partner}`);
   out.push(`- Mã đợt: ${log.batch_code} (${log.batch_status ?? '—'})`);
-  out.push(`- Nạp lúc: ${log.uploaded_at ?? '—'} · Ngày hiệu lực: ${log.effective_from ?? 'chưa chốt'}`);
+  // Giờ trong DB là UTC: biên bản cho người đọc ghi theo giờ Việt Nam
+  out.push(`- Nạp lúc: ${vnDateTimeText(log.uploaded_at) ?? '—'} (giờ VN) · Ngày hiệu lực: ${log.effective_from ?? 'chưa chốt'}`);
   out.push(`- Số dòng giá đọc được: ${log.price_rows}`);
-  out.push(`- Xuất lúc: ${log.exported_at}`, '');
+  out.push(`- Xuất lúc: ${vnDateTimeText(log.exported_at)} (giờ VN)`, '');
   out.push(
     `Tổng ${log.totals.questions} câu: đã trả lời ${log.totals.answered}, còn ${log.totals.open} (trong đó ${log.totals.open_required} câu bắt buộc).`,
     '',
@@ -343,7 +345,7 @@ export function qaLogMarkdown(log: QaLog): string {
     out.push(`- Trạng thái: ${STATUS_VI[q.status] ?? q.status}`);
     if (q.status !== 'OPEN') {
       out.push(`- Trả lời: ${q.answer ?? '—'}`);
-      out.push(`- Người trả lời: ${who(q.answered_by) ?? '—'}${q.from_skill ? ' (tự trả lời theo câu đã chốt ở file trước)' : ''} · ${q.answered_at ?? ''}`);
+      out.push(`- Người trả lời: ${who(q.answered_by) ?? '—'}${q.from_skill ? ' (tự trả lời theo câu đã chốt ở file trước)' : ''} · ${vnDateTimeText(q.answered_at) ?? ''}`);
     }
     if (q.applied) {
       const how = q.applied.understood_by ? ` · Câu gõ tay được ${q.applied.understood_by === 'AI' ? 'AI' : 'máy'} hiểu` : '';
