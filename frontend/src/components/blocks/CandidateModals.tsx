@@ -300,13 +300,14 @@ export function ProvenanceModal({
           <SourceImage src={fileUrl} />
         ) : (
         <div className="border border-slate-200 rounded-lg overflow-hidden">
-          <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
-            <span className="font-semibold">
+          <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex items-center justify-between gap-3 text-[11px] text-slate-600">
+            {/* Tên file dài liền (không khoảng trắng) thì xuống dòng, không tràn khỏi hộp */}
+            <span className="font-semibold min-w-0 break-all">
               Lưới Excel thật quanh ô <strong className="text-blue-700">{item.source_cell_address}</strong>
               {preview?.source_filename ? ` (${preview.source_filename})` : ''}
             </span>
             {preview?.file_sha256 && (
-              <span className="text-slate-500 tabular-nums">SHA-256: {preview.file_sha256.slice(0, 12)}…</span>
+              <span className="text-slate-500 tabular-nums shrink-0">SHA-256: {preview.file_sha256.slice(0, 12)}…</span>
             )}
           </div>
           {isLoadingPreview ? (
