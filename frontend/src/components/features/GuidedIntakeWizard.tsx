@@ -415,7 +415,7 @@ export function GuidedIntakeWizard({
                     Đang phân tích các điểm còn thiếu để đặt câu hỏi cho bạn...
                   </p>
                 ) : isClarError ? (
-                  <div className="flex items-center gap-2 pt-1 text-rose-700">
+                  <div className="flex items-center gap-2 pt-1 text-rose-700" role="alert">
                     <span>Không tải được danh sách câu hỏi.</span>
                     <Button variant="link"
                       type="button"

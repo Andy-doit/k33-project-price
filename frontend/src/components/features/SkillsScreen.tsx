@@ -178,7 +178,7 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
       {isLoading ? (
         <p className="text-xs text-slate-500">Đang tải danh sách…</p>
       ) : isError ? (
-        <p className="text-xs text-rose-700">
+        <p className="text-xs text-rose-700" role="alert">
           Không tải được danh sách.{' '}
           <Button variant="link" type="button" onClick={() => void refetch()}>
             Thử lại

@@ -332,7 +332,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
         )}
 
         {isRegionsError ? (
-          <div className="p-4 text-xs text-rose-800 bg-rose-50 rounded-lg border border-rose-200 flex items-center justify-between gap-3">
+          <div role="alert" className="p-4 text-xs text-rose-800 bg-rose-50 rounded-lg border border-rose-200 flex items-center justify-between gap-3">
             <span>Không thể tải danh sách dịch vụ từ bảng giá đang dùng.</span>
             <Button variant="danger"
               type="button"

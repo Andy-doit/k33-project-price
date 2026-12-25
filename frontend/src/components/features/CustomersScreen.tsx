@@ -86,12 +86,12 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
                   {isPending ? (
                     'Đang tải…'
                   ) : isError ? (
-                    <>
+                    <span role="alert">
                       Không tải được danh sách.{' '}
                       <Button variant="link" type="button" onClick={() => void refetch()}>
                         Thử lại
                       </Button>
-                    </>
+                    </span>
                   ) : customers.length === 0 ? (
                     'Chưa có khách nào. Bấm "Thêm khách" để bắt đầu.'
                   ) : (

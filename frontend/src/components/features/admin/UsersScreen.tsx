@@ -73,7 +73,7 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
             )}
             {isError && (
               <Table.Row>
-                <Table.Cell colSpan={5} className="text-center text-rose-700">
+                <Table.Cell colSpan={5} className="text-center text-rose-700" role="alert">
                   Không tải được danh sách.{' '}
                   <Button variant="link" type="button" onClick={() => void refetch()}>
                     Thử lại

@@ -40,7 +40,7 @@ export function QueryErrorRow({ colSpan, message, onRetry }: QueryErrorRowProps)
   return (
     <tr>
       <td colSpan={colSpan} className="py-10 px-4 text-center">
-        <div className="inline-flex flex-col items-center gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-5 py-4">
+        <div role="alert" className="inline-flex flex-col items-center gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-5 py-4">
           <div className="flex items-center gap-2 font-bold">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>Không thể tải dữ liệu từ máy chủ</span>

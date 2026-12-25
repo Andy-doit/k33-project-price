@@ -34,7 +34,7 @@ export function IntakeGateTab(props: IntakeGateTabProps) {
           <>
             <h2 className="text-lg font-bold text-slate-900">Không kết nối được máy chủ</h2>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Dữ liệu đã lưu không mất. Kiểm tra backend đang chạy rồi bấm thử lại.
+              Dữ liệu đã lưu không mất. Có thể máy chủ đang khởi động lại sau khi cập nhật: đợi ít phút rồi bấm Thử lại.
             </p>
             <Button variant="primary" type="button" onClick={() => void refetch()}>Thử lại</Button>
           </>
