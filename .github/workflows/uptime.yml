@@ -1,0 +1,46 @@
+# Kiểm trang chạy thật 15 phút một lần. Trang không trả lời (3 lần, cách nhau 30 giây) thì lượt chạy đỏ
+# và GitHub gửi mail báo cho người sửa lịch chạy gần nhất (Settings → Notifications → Actions).
+#
+# Bật một lần: GitHub → Settings → Secrets and variables → Actions → New repository secret
+#   UPTIME_URL = địa chỉ trang, ví dụ https://banggia.<tên miền> (hoặc http://<IP VPS> khi chưa có tên miền)
+# Chưa có UPTIME_URL thì workflow tự bỏ qua. Lịch chạy chỉ chạy trên nhánh main.
+# Repo công khai nên log ai cũng xem được: chỉ in mã HTTP, không in địa chỉ.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Trang còn chạy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Kiểm /api/v1/health/readiness
+        env:
+          UPTIME_URL: ${{ secrets.UPTIME_URL }}
+        run: |
+          if [ -z "$UPTIME_URL" ]; then
+            echo "::notice::Chưa đặt secret UPTIME_URL, bỏ qua."
+            exit 0
+          fi
+          url="${UPTIME_URL%/}/api/v1/health/readiness"
+          for i in 1 2 3; do
+            # 200: chạy bình thường; 401: đang khoá cả trang bằng SITE_PASSWORD nhưng app vẫn chạy
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" 2>/dev/null || true)"
+            case "$code" in
+              200|401) echo "Trang trả lời (HTTP $code)."; exit 0 ;;
+            esac
+            echo "Lần $i: trang chưa trả lời (HTTP ${code:-không kết nối được})."
+            [ "$i" -lt 3 ] && sleep 30
+          done
+          echo "::error::Trang không trả lời sau 3 lần. Trên VPS: sudo bash /opt/k33/deploy/docker/k33.sh status"
+          exit 1

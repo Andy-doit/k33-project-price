@@ -191,6 +191,7 @@ Nên làm thêm trong tuần đầu:
 1. **Đăng nhập SSH bằng key, tắt đăng nhập bằng mật khẩu.** Trên máy mình: `ssh-copy-id root@<IP>`, thử `ssh root@<IP>` vào được không hỏi mật khẩu. Sau đó trên VPS tạo `/etc/ssh/sshd_config.d/00-k33.conf` gồm `PasswordAuthentication no` và `KbdInteractiveAuthentication no`, chạy `sshd -t && systemctl reload ssh`. Giữ cửa sổ SSH cũ cho tới khi mở được cửa sổ mới.
 2. **Có tên miền thì chuyển HTTPS** (mục 4). Khi còn chạy http, mật khẩu đi qua mạng không mã hoá. Trong lúc chờ, có thể khoá thêm cả trang bằng một mật khẩu chung: đặt `SITE_PASSWORD=<mật khẩu>` trong `.env`, chạy `k33.sh restart`. Trình duyệt hỏi tên và mật khẩu (tên gõ gì cũng được), rồi mới tới màn đăng nhập. Link báo giá gửi khách (`/q/…`) vẫn mở được không cần mật khẩu chung. Bỏ khoá: để trống rồi `restart`.
 3. **Sao lưu ra ngoài VPS** (mục 6).
+4. **Báo khi trang ngừng chạy.** Workflow `Uptime` trên GitHub kiểm `/api/v1/health/readiness` 15 phút một lần; 3 lần liền không trả lời thì lượt chạy đỏ và GitHub gửi mail. Bật: GitHub → Settings → Secrets and variables → Actions → New repository secret `UPTIME_URL` = địa chỉ trang (vd `http://<IP>`, có tên miền thì `https://<tên miền>`). Lịch chạy chỉ có hiệu lực trên nhánh main. Thử ngay: Actions → Uptime → Run workflow. Repo công khai nên log chỉ in mã HTTP, không in địa chỉ.
 
 ## 10. Ghi chú kỹ thuật
 
