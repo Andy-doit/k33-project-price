@@ -4,7 +4,31 @@ import React, { useState } from 'react';
 import { Table } from '@radix-ui/themes';
 import { Button, Input } from '@/components/ui';
 import { AUDIT_LIMIT, useAuditLog } from '@/hooks/useAdmin';
-import { formatDateTime } from '@/lib/datetime';
+import { formatDateTime, formatPlainDate } from '@/lib/datetime';
+
+const ROLE_NAMES: Record<string, string> = { ADMIN: 'Quản trị', OPS: 'Vận hành (Ops)', SALES: 'Kinh doanh (Sales)', CUSTOMER: 'Khách hàng' };
+const DETAIL_LABELS: Record<string, string> = {
+  role: 'vai trò', can_see_cost: 'xem giá vốn', customer_id: 'thuộc khách', display_name: 'tên hiển thị',
+  markup_percent: 'mức lời', partner_name: 'đại lý', effective_from: 'hiệu lực từ', superseded_batches_count: 'số bảng cũ được thay',
+  batch_id: 'mã bảng',
+};
+
+/** Chi tiết nhật ký bằng chữ thường dùng ("khóa", "vai trò: Kinh doanh (Sales)"), không hiện tên trường nội bộ */
+export function auditDetailText(detail: Record<string, unknown>): string {
+  return Object.entries(detail)
+    .map(([k, v]) => {
+      if (k === 'active') return v === false ? 'khóa tài khoản' : v === true ? 'mở khóa' : '';
+      const label = DETAIL_LABELS[k] ?? k;
+      if (k === 'role' && typeof v === 'string') return `${label}: ${ROLE_NAMES[v] ?? v}`;
+      if (k === 'markup_percent' && typeof v === 'number') return `${label}: ${v}%`;
+      if (k === 'effective_from' && typeof v === 'string') return `${label}: ${formatPlainDate(v)}`;
+      if (typeof v === 'boolean') return `${label}: ${v ? 'có' : 'không'}`;
+      if (v === null || v === undefined || v === '') return k === 'customer_id' ? '' : `${label}: không`;
+      return `${label}: ${String(v)}`;
+    })
+    .filter(Boolean)
+    .join(', ');
+}
 
 /** Nhật ký thao tác: 200 dòng gần nhất, lọc theo tên đăng nhập. Không có nội dung gửi lên (mật khẩu, giá). */
 export function AuditScreen() {
@@ -64,7 +88,7 @@ export function AuditScreen() {
                   <Table.Cell className="font-mono text-xs">{r.username}</Table.Cell>
                   <Table.Cell className="text-xs">
                     {r.action}
-                    {r.detail && <span className="ml-1 text-slate-500">{Object.entries(r.detail).map(([k, v]) => `${k}: ${String(v)}`).join(', ')}</span>}
+                    {r.detail && <span className="ml-1 text-slate-500">{auditDetailText(r.detail)}</span>}
                   </Table.Cell>
                   <Table.Cell className="max-w-xs truncate font-mono text-[11px] text-slate-500" title={r.target ?? undefined}>
                     {r.target ?? '—'}
