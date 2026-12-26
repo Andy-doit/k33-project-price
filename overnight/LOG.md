@@ -738,3 +738,36 @@
 - 05:10 **F215** (3c3cd70): API danh sách bảng có `saving`; Trợ lý (thẻ danh sách + màn hội thoại) và Kiểm duyệt ghi "đang lưu", khoá nút đọc lại, tự hỏi lại mỗi 2 s và tự mở bảng khi lưu xong. Test BE (isSaving trong lúc lưu / sau khi lưu) + vitest 4 (2 đỏ trên code cũ). FE tsc 0; vitest 71 file / 261 test; BE `npm test` 257/12/139/135 + golden (betest-n27-9.txt).
 - Chrome (Ops TEST, dữ liệu thật): nạp F08 qua hàng đợi, mở bảng lúc đang lưu → "Đang lưu file vừa nạp…" (role=status), không nút đọc lại; lưu xong tự chuyển sang hội thoại; danh sách ngừng hỏi lại khi hết bảng đang lưu (21 lượt rồi đứng). F07: thẻ danh sách "Đang lưu…" (không đỏ), màn Kiểm duyệt banner "Đang lưu file vừa nạp…", nút đọc lại bị khoá; 35 s sau tự cập nhật, có giá + 3 tab sheet. Console sạch, 80 lượt gọi API không lỗi.
 - 05:30 vòng nạp 13 (n27m, code cuối 3c3cd70): so n27l diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi; F07 trùng; 25/25/40.549; 568.905 phụ phí / 1.016.977 dòng sheet; log 0 ERROR.
+
+## Sáng 26/12 (05:45–11:00) — chủ dự án: "tiếp tục sửa các lỗi đi, chạy tới 11h trưa"
+- Cùng nhánh overnight/2026-12-26, vẫn không gộp main. Dừng mở đợt mới 10:20, chốt 10:30–11:00 (REPORT_1100.md).
+
+### Vòng 23 (be-persist: D32 tạo bản chỉnh sửa giữ khoá 29 s)
+- 05:50 đo: giao dịch tương tác Prisma trên SQLite giữ khoá ghi ngay từ lúc đọc (script m26/txmode.js) → đọc bản gốc phải ở ngoài giao dịch.
+- **F216** (db9b7f8). Test 2 mới trong ingest-lock (một đỏ trên code cũ). ingest-lock 5/5; finding-reviews + upload-safety 144/144; `npm test` (BE tắt) exit 0: 257/12/139/137 + golden (betest-m26-1.txt, không commit).
+- F08 thật (BE trên data/n1227, gọi qua proxy FE như giao diện): 201 sau 33 s; khoá giữ tổng 29,6 → 24,3 s, dài nhất 29,3 → 3,1 s (17 khoảng); đăng nhập mỗi giây 64/64 = 200, chậm nhất 1,1 s (trước 1/26 = 503 sau 22 s). Bản chép so bản gốc: 4.399 / 115.166 / 212.765 / 165 câu / 134 nước-vùng / 1 file gốc; từng dòng phụ phí và dòng sheet lệch 0; 30 câu trỏ phụ phí đều trỏ đúng phụ phí của bản mới; 0 phiếu nhận không có bảng; log BE 0 lỗi.
+- Rà be-ops thêm: log container đã giới hạn (20 MB × 5, cả compose lẫn daemon.json); phiên hết hạn được dọn mỗi lần đăng nhập → không lỗi. D6 (lưu phiếu không có khoá idempotency): nút "Tạo phiếu" đã khoá khi đang lưu → giữ hoãn.
+
+### Vòng 24 (fe-perf luồng Sales: So sánh giá trên đủ 25 bảng thật đang dùng)
+- 08:45 bản sao DB `data/m26sales` (từ n27rates: 25 bảng đang dùng; phụ phí chờ duyệt đổi thành đang dùng — chỉ trên bản sao để đo, gần với lúc đã kích hoạt hết); mật khẩu tài khoản TEST chép hash từ DB thử n1227.
+- Không ZIP: 7 tuyến × 3 mốc cân, 0,5–2,5 s, Sales = Quản trị số lựa chọn (Sales cần mức lời: bản sao chưa đặt mức mặc định → 400 đúng lời nhắn).
+- Có ZIP: 8–48 s → **F217**. Đo từng truy vấn (m26/zipprof.js): 3 truy vấn vùng xa × 278 dịch vụ ≈ 32 s / 35 s.
+- Test F217 đỏ trên code cũ (36 lần tra), xanh trên code mới (3); priority-fixes + quote-currency 49/49. Lúc đầu test đếm cả bảng của test khác (DB dùng chung) → chỉ đếm theo đại lý của test.
+- Đối chiếu trước/sau trên bản sao: 17 ca (ZIP vùng xa thật lấy từ dữ liệu + ZIP thường, 7 tuyến), phản hồi giống hệt 17/17 (bỏ trường giờ). Chrome (Sales TEST): UK + ZIP 2,2 s, 278 dòng, không lỗi; console chỉ gợi ý F191.
+- Màn so sánh 595 dòng (tuyến Đa vùng, Chrome): API 1,9 s; vẽ bảng 2 long task ~320 ms, DOM 34.556 phần tử (style 105 ms, layout 76 ms) → D34 (để chủ dự án chọn cách hiện, NOTES N26). Không ZIP thì truy vấn đã theo bảng (11 bảng), không có vòng lặp theo dịch vụ.
+
+### Vòng 25 (nạp lại 25 file trên code sau F216/F217)
+- 09:13 khôi phục `data/n1227` từ snapshot rỗng; vòng nạp 14 (n27n): 18 Excel + F22 DONE, 6 ảnh/PDF AI_UNAVAILABLE; so n27m: diff [], 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi (dòng, bảng, phiếu nhận); F07 nạp lại: trùng; 25/25/40.549; 568.905 phụ phí / 1.016.977 dòng sheet; log BE 0 ERROR.
+
+### Vòng 26 (nợ nhỏ: R112, F195)
+- **F218** (R112): app Nest thật trong scratchpad (m26/r112.js) xác nhận bộ lọc nhận BadRequestException "Unexpected end of JSON input" và NotFoundException "Cannot GET …" (không có cause) → đổi đúng hai mẫu đó sang tiếng Việt. Test http-hardening 21/21.
+- **F219** (F195): vitest 2 (1 đỏ trước); FE tsc 0; build `.next-m26`. Chrome (Ops TEST, dữ liệu thật): Enter mở "Xem 9 điểm nên xem", tiêu điểm ở lại nút, console sạch. Lần bấm cuối "Xem thêm" chỉ thử bằng vitest: màn hội thoại chỉ hiện các sheet đầu, không mở được sheet có > 20 điểm trên dữ liệu thật.
+
+### Vòng 27 (luồng Sales sau So sánh + kiểm F218 trên BE thật)
+- BE build từ 165a83a trên bản sao m26sales, tài khoản Sales TEST, mức lời TEST 20%. "Tạo phiếu" (simulate) có ZIP ở 3 vùng (USA, UK, AU), 5 phiếu TEST: 201 trong 128–146 ms, giá bán trùng giá ở So sánh, phiếu lưu được (chỉ trên bản sao).
+- F218 trên BE thật qua proxy FE: JSON hỏng → 400 câu tiếng Việt; đường không có → 404 câu tiếng Việt; đường đúng 200; log BE 0 lỗi.
+
+### Vòng 28 (vòng nạp cuối trên bản build cuối + R113)
+- Vòng nạp n27o, BE build từ 165a83a (có F216–F219) trên DB thử khôi phục sạch: 18 Excel + F22 đọc xong, 6 ảnh/PDF "chưa có AI"; so với n27n khác 0, 40.549 giá, lệch 0, thiếu 0, 1.660 câu còn mở, 0 dòng mồ côi; F07 nạp lại bị chặn là trùng (cả cùng đại lý và đại lý khác); 25/25/40.549; 568.905 phụ phí / 1.016.977 dòng sheet; phụ phí và phiếu nhận mồ côi 0; log BE 0 ERROR.
+- Rà trang link khách (đọc code): R113 NIT → sửa F220 (bb60d42), chỉ frontend; vòng nạp n27o không đổi vì backend không đổi.
+- Cổng khách cùng loại lỗi: F221 (0bec70a). Tạo tài khoản khách TEST trên DB thử (chỉ ở máy) để kiểm trên Chrome. Các màn nội bộ cùng loại ghi R114, để sau.

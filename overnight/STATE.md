@@ -1,6 +1,14 @@
 # STATE
 
-## MỚI NHẤT — 26/12/2026 sáng (chạy đêm 25→26/12, nhánh overnight/2026-12-26)
+## MỚI NHẤT — 26/12/2026 trưa (thêm ca sáng 05:45–11:00, cùng nhánh overnight/2026-12-26)
+- Ca sáng thêm 6 commit sửa lỗi (F216–F221), đã push nhánh (không force). **Vẫn chưa gộp main, chưa deploy.** Nhánh hơn main 5a4bad0 tổng cộng 36 commit (gồm commit tài liệu).
+- Đáng chú ý: F216 (D32: "Tạo bản chỉnh sửa" chép theo đợt, khoá ghi dài nhất 29,3 → 3,1 s, 64/64 đăng nhập trong lúc chép đều 200), F217 (So sánh giá có ZIP khi đủ 25 bảng đang dùng: chậm nhất 47,9 → 3,1 s, kết quả 17 ca giống hệt trước khi sửa). Nhỏ: F218 (câu lỗi framework sang tiếng Việt), F219 (tiêu điểm "Xem thêm"), F220/F221 (trang khách báo "đang mở/đang tải" cho trình đọc màn hình).
+- Kiểm trên code cuối: BE tsc 0, `npm test` 258/12/139/138 + golden (F220/F221 không đổi backend); FE tsc 0, vitest 72/265, build OK. Vòng nạp cuối n27o (BE có F216–F219) trên DB thử sạch: 40.549 giá, khác 0, lệch 0, thiếu 0, open_q 1.660, 0 mồ côi, nạp trùng bị chặn, log 0 ERROR.
+- Chờ chủ dự án: mới N26 (D34 bảng So sánh giá tới 595 dòng); N25 (gấp, sao lưu đầy ổ); N21–N24, N20/D29, D16, tên miền để bật HTTPS.
+- Hoãn có lý do: D34 (chờ N26), D35 (rác khi tắt máy giữa lúc tạo bản chỉnh sửa — chỉ tốn chỗ), R114 (màn nội bộ thiếu role=status), D1, D24 phần cân dạng khoảng, D6, D31.
+- Báo cáo: `overnight/REPORT_1100.md` (ca sáng), `overnight/REPORT_0700.md` (đêm).
+
+## Trước đó — 26/12/2026 sáng (chạy đêm 25→26/12, nhánh overnight/2026-12-26)
 - Nhánh `overnight/2026-12-26` (worktree `D:/work/freelance/k33/mvp-v1-overnight`), tách từ main 5a4bad0, đã push (không force) tới commit cuối của đêm. **Chưa gộp main, chưa deploy** (gộp main = VPS tự deploy).
 - 28 commit, phát hiện F186–F215 (gồm D2 CSP, D3/D10, D12 phân trang bảng đang dùng, uptime, ssh-key-only). Đáng chú ý: F212 (lưu danh sách mã ZIP dài theo từng đợt: khoá ghi dài nhất 21,5 → 2,6 s), F214 (chặn đọc lại khi file vừa nạp đang lưu), F215 (hiện "đang lưu" thay vì "bị đứt"), F211 (chặn file > 25 MB ngay trên trình duyệt), F204 (DB bận trả 503 thay vì 500).
 - Kiểm trên code cuối: BE tsc 0, `npm test` 257/12/139/135 + golden; FE tsc 0, vitest 71/261, build OK. 25 file thật không AI, 13 vòng nạp: lần nào cũng 40.549 giá, lệch 0, thiếu 0, open_q 1.660, không mồ côi, nạp trùng bị chặn. AI: chỉ F22 + F03 (vòng 16 gọi thật, vòng 21 dùng cache), kết quả giống bản đã đối chiếu tay.

@@ -166,6 +166,14 @@
 - Với ổ VPS 35 GB (ghi trong STATE 25/12): còn trống cho dữ liệu ước khoảng 25–27 GB (em ước, chưa đo trên VPS). DB 0,7 GB → 17 bản ≈ 12 GB, ổn. Nhưng khi DB lên khoảng 1,4 GB (sau một lượt cập nhật đủ file nữa) thì 17 bản ≈ 24 GB, sát giới hạn; từ đó bước chặn sẽ bỏ qua sao lưu (có ghi log) → **có thể mất sao lưu trong 1–2 tháng nếu không làm gì**.
 - Cần anh/chị quyết (nên trước lượt cập nhật lớn tiếp theo): (a) cho em đổi sang sao lưu nén (bản sao nhỏ ~9 lần; cần đổi cả lệnh khôi phục trong k33.sh và diễn tập lại), hoặc (b) giảm số bản giữ (ví dụ 3 / 2 / 2), hoặc (c) tăng ổ VPS. Sao lưu ra ngoài VPS (N21) nên gửi bản nén.
 
+## Sáng 26/12/2026
+
+### N26. Bảng "So sánh giá" rất dài khi đủ 25 bảng đang dùng (D34)
+- Đo trên bản sao dữ liệu thật (mọi bảng coi là đang dùng): tuyến "Đa vùng" có 595 lựa chọn, vẽ hết một lần; trình duyệt đứng khoảng 0,3 s × 2 trên máy nhanh (máy yếu có thể 1 s trở lên). Từ lúc bấm tới khi thấy bảng khoảng 2,6 s.
+- Cần chọn cách hiện: (a) giữ nguyên; (b) hiện 100 dòng rẻ nhất + nút "Xem thêm"; (c) chia trang như "Bảng giá đang dùng". Em đề xuất (b): Sales thường chỉ cần các giá đầu, không mất dòng nào.
+- Mặc định đang áp dụng: (a) giữ nguyên, không đổi giao diện.
+
 ### Đã xử lý, mục cũ ở trên không còn đúng
+- D32 ("Tạo bản chỉnh sửa" giữ khoá 29 s) đã sửa sáng 26/12 (F216).
 - "Quyền xem cấu hình AI": người không phải Quản trị nay nhận `maskedKey` rỗng (kiểm lại đêm nay bằng tài khoản Sales TEST).
 
