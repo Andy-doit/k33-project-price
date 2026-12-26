@@ -115,6 +115,9 @@ interface SnapshotRow {
 /** Tiêu đề bảng giá nằm ở các dòng đầu sheet */
 const TITLE_ROWS = 15;
 
+/** Dòng vùng xa đã tra trong một lượt so sánh, theo bảng + ZIP (F217) */
+type RemoteZipMemo = Map<string, ReturnType<QuoteService['fetchRemoteZipRows']>>;
+
 @Injectable()
 export class QuoteService {
   private engine = new DomainPricingEngine();
@@ -976,6 +979,7 @@ export class QuoteService {
     rate: CandidateItemModel,
     isPreviewMode = false,
     receiptId?: string,
+    memo?: RemoteZipMemo,
   ) {
     const partnersWithCatalog = new Set<string>();
     const remoteZipcodes = new Map<string, RemoteZipcodeModel>();
@@ -985,38 +989,26 @@ export class QuoteService {
       return { partnersWithCatalog, remoteZipcodes, heldRemoteZones };
     }
 
-    const remoteScope: Record<string, unknown> = {
-      partnerId: { in: partnerIds },
-      ruleCategory: 'REMOTE_ZIPCODE',
-      ruleStatus: isPreviewMode ? { in: ['ACTIVE', 'APPROVED', 'PENDING_REVIEW'] } : 'ACTIVE',
-      targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
-      ...(isPreviewMode && receiptId
-        ? { receiptId }
-        : {
-            AND: [
-              ...this.ruleEffectivity(targetDate).AND,
-              { OR: [{ serviceCode: null }, { serviceCode: rate.serviceCode }] },
-              { OR: [{ receiptId: null }, { receiptId: rate.receiptId || '' }] },
-            ],
-          }),
-    };
-    const activeCatalogPartners = await this.prisma.surchargeRule.groupBy({
-      by: ['partnerId'],
-      where: remoteScope,
-    });
-    for (const row of activeCatalogPartners) {
-      partnersWithCatalog.add(row.partnerId);
+    // F217: so sánh nhiều dịch vụ của cùng một bảng thì tra danh sách vùng xa một lần cho bảng đó (memo theo lượt so sánh),
+    // rồi lọc theo mã dịch vụ ở đây — cùng điều kiện "serviceCode rỗng hoặc đúng mã" như truy vấn từng dịch vụ trước đây.
+    const previewScoped = isPreviewMode && Boolean(receiptId);
+    const heldReceipt = (isPreviewMode ? receiptId : rate.receiptId) || '';
+    const key = JSON.stringify([destinationZip, partnerIds, regionHint, targetDate, isPreviewMode, previewScoped ? receiptId : rate.receiptId || '', heldReceipt]);
+    let pending = memo?.get(key);
+    if (!pending) {
+      pending = this.fetchRemoteZipRows(destinationZip, partnerIds, regionHint, targetDate, rate, isPreviewMode, previewScoped ? receiptId : undefined, heldReceipt);
+      memo?.set(key, pending);
+    }
+    const rows = await pending;
+    // Prisma bỏ qua điều kiện có giá trị undefined: dịch vụ không có mã thì mọi dòng đều khớp, như trước
+    const servesService = (code: string | null) => rate.serviceCode === undefined || code === null || code === rate.serviceCode;
+
+    for (const row of rows.catalog) {
+      if (previewScoped || servesService(row.serviceCode)) partnersWithCatalog.add(row.partnerId);
     }
 
-    const keys = buildRemoteZipLookupKeys(destinationZip, regionHint);
-    const matchedRows = await this.prisma.surchargeRule.findMany({
-      where: {
-        ...remoteScope,
-        OR: keys.map((k) => ({ zipcodePattern: k })),
-      },
-    });
-
-    for (const m of matchedRows) {
+    for (const m of rows.matched) {
+      if (!previewScoped && !servesService(m.serviceCode)) continue;
       if (!m.zipcodePattern) continue;
       const cleanPattern = m.zipcodePattern.trim().toUpperCase().replace(/\s+/g, '');
       const entry: RemoteZipcodeModel = {
@@ -1035,25 +1027,63 @@ export class QuoteService {
     }
 
     // ZIP thuộc nhóm đang giữ lại: không được kết luận "không phải vùng xa"
-    const heldRows = await this.prisma.surchargeRule.findMany({
-      where: {
-        partnerId: { in: partnerIds },
-        ruleCategory: 'REMOTE_ZIPCODE',
-        ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] },
-        targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
-        receiptId: (isPreviewMode ? receiptId : rate.receiptId) || '',
-        OR: [{ serviceCode: null }, { serviceCode: rate.serviceCode }],
-        zipcodePattern: { in: keys },
-      },
-      select: { partnerId: true, zoneType: true },
-    });
-    for (const row of heldRows) {
+    for (const row of rows.held) {
+      if (!servesService(row.serviceCode)) continue;
       const zones = heldRemoteZones.get(row.partnerId) ?? [];
       const zone = row.zoneType || 'REMOTE';
       if (!zones.includes(zone)) heldRemoteZones.set(row.partnerId, [...zones, zone]);
     }
 
     return { partnersWithCatalog, remoteZipcodes, heldRemoteZones };
+  }
+
+  /** Dòng vùng xa của một bảng cho một mã ZIP, chưa lọc theo mã dịch vụ (lọc ở loadRemoteZipContext) */
+  private async fetchRemoteZipRows(
+    destinationZip: string,
+    partnerIds: string[],
+    regionHint: string,
+    targetDate: string,
+    rate: CandidateItemModel,
+    isPreviewMode: boolean,
+    previewReceiptId: string | undefined,
+    heldReceipt: string,
+  ) {
+    const remoteScope: Record<string, unknown> = {
+      partnerId: { in: partnerIds },
+      ruleCategory: 'REMOTE_ZIPCODE',
+      ruleStatus: isPreviewMode ? { in: ['ACTIVE', 'APPROVED', 'PENDING_REVIEW'] } : 'ACTIVE',
+      targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
+      ...(previewReceiptId
+        ? { receiptId: previewReceiptId }
+        : {
+            AND: [
+              ...this.ruleEffectivity(targetDate).AND,
+              { OR: [{ receiptId: null }, { receiptId: rate.receiptId || '' }] },
+            ],
+          }),
+    };
+    const keys = buildRemoteZipLookupKeys(destinationZip, regionHint);
+    const [catalog, matched, held] = await Promise.all([
+      this.prisma.surchargeRule.groupBy({ by: ['partnerId', 'serviceCode'], where: remoteScope }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          ...remoteScope,
+          OR: keys.map((k) => ({ zipcodePattern: k })),
+        },
+      }),
+      this.prisma.surchargeRule.findMany({
+        where: {
+          partnerId: { in: partnerIds },
+          ruleCategory: 'REMOTE_ZIPCODE',
+          ruleStatus: { in: ['HOLD', 'NEED_REVIEW'] },
+          targetRegion: { in: [regionHint, 'ALL', 'MULTI_ZONE'] },
+          receiptId: heldReceipt,
+          zipcodePattern: { in: keys },
+        },
+        select: { partnerId: true, zoneType: true, serviceCode: true },
+      }),
+    ]);
+    return { catalog, matched, held };
   }
 
   private mapCountryInputToRegionCode(country?: string | null): string | null {
@@ -1390,6 +1420,7 @@ export class QuoteService {
     }
 
     const comparisons = [];
+    const remoteZipMemo: RemoteZipMemo = new Map();
     const zipZone = (rate: CandidateItemModel) => ({
       partnerId: rate.partnerId,
       sheetName: rate.provenance.sheetName || '',
@@ -1412,7 +1443,7 @@ export class QuoteService {
         const { partnersWithCatalog, remoteZipcodes, heldRemoteZones } = await this.loadRemoteZipContext(
           input.destinationZip, [svcRates[0].partnerId],
           resolvePostalRegion(input.country, svcRates[0].regionCode), targetDate, svcRates[0],
-          isPreviewMode, svcRates[0].receiptId,
+          isPreviewMode, svcRates[0].receiptId, remoteZipMemo,
         );
         const exemptFlags: string[] = [];
         for (const ex of rawExemptions) {

@@ -467,3 +467,65 @@ test('SQLite F139: miễn phụ phí vùng xa của file khác cùng đại lý 
   const own = await quote.simulateQuote(req);
   assert(own.breakdown.some((b) => b.code === 'SURCHARGE_REMOTE_EXEMPT'), 'miễn phí của chính file vẫn áp');
 });
+// F217: so sánh có mã ZIP tra danh sách vùng xa một lần cho mỗi bảng, không phải mỗi dịch vụ (25 bảng thật: 278 dịch vụ × 3 truy vấn = 35 s).
+// Kết quả từng dịch vụ phải đúng như báo giá chi tiết của chính dịch vụ đó. Dữ liệu TEST.
+test('SQLite F217: so sánh có ZIP tra vùng xa theo bảng, phụ phí theo từng dịch vụ vẫn đúng', async () => {
+  const id = await seed();
+  const services = [id];
+  for (let i = 1; i < 12; i++) {
+    const code = `${id}-S${i}`;
+    services.push(code);
+    await prisma.candidateItem.create({ data: { id: randomUUID(), batchId: id, rowSequence: i + 1, partnerId: id,
+      carrierCode: 'DHL', serviceCode: code, serviceName: `TEST ${i}`, serviceType: 'FLAT', regionCode: 'USA',
+      destZone: 'USA', weightFrom: 0.5, weightTo: 30, baseRate: 100000 + i * 1000, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED',
+      sourceSheetIndex: 0, sourceSheetName: 'TEST', sourceCellAddress: `B${i + 2}`, sourceRowIndex: i + 2, sourceColIndex: 2 } });
+  }
+  const remote = { ruleCategory: 'REMOTE_ZIPCODE', chargeScope: 'SHIPMENT', targetRegion: 'USA', commodityCode: 'REMOTE',
+    surchargeUnit: 'PER_SHIPMENT', zoneType: 'DAS' };
+  await addRule(id, { ...remote, zipcodePattern: '99501', surchargeAmount: 50000 });
+  await addRule(id, { ...remote, zipcodePattern: '99502', surchargeAmount: 70000, serviceCode: services[1] });
+  await addRule(id, { ...remote, zipcodePattern: '99503', surchargeAmount: 90000, serviceCode: services[2], ruleStatus: 'HOLD' });
+
+  let remoteQueries = 0;
+  const count = (fn) => async (args) => {
+    // Chỉ đếm lần tra cho đại lý của test này (DB dùng chung với các test khác)
+    if (args?.where?.ruleCategory === 'REMOTE_ZIPCODE' && args.where.partnerId?.in?.includes(id)) remoteQueries++;
+    return fn(args);
+  };
+  const { findMany, groupBy } = prisma.surchargeRule;
+  prisma.surchargeRule.findMany = count(findMany.bind(prisma.surchargeRule));
+  prisma.surchargeRule.groupBy = count(groupBy.bind(prisma.surchargeRule));
+  const perZip = [];
+  try {
+    for (const zip of ['99501', '99502', '99503', '10001']) {
+      remoteQueries = 0;
+      const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, destinationZip: zip, requireVat: false });
+      perZip.push([zip, remoteQueries]);
+      for (const code of services) {
+        const opt = cmp.options.find((o) => o.service_code === code);
+        assert.ok(opt, `có lựa chọn ${code}`);
+        const sim = await quote.simulateQuote({ serviceCode: code, region: 'USA', weightKg: 1, destinationZip: zip, requireVat: false });
+        assert.equal(opt.is_quotable, sim.is_quotable, `ZIP ${zip} ${code}: báo được giá hay không giống báo giá chi tiết`);
+        assert.equal(opt.level3_final_allin ?? null, sim.level3_final_allin ?? null, `ZIP ${zip} ${code}: giá giống báo giá chi tiết`);
+        assert.equal(opt.quote_status, sim.quote_status, `ZIP ${zip} ${code}: cùng trạng thái báo giá`);
+      }
+      const at = (k) => cmp.options.find((o) => o.service_code === services[k]);
+      const base = (k) => 100000 + k * 1000;
+      if (zip === '99501') services.forEach((_, k) => assert.equal(at(k).level3_final_allin, base(k) + 50000, 'phụ phí chung áp mọi dịch vụ'));
+      if (zip === '99502') {
+        assert.equal(at(1).level3_final_allin, base(1) + 70000, 'phụ phí riêng áp đúng dịch vụ của nó');
+        assert.equal(at(3).level3_final_allin, base(3), 'không áp sang dịch vụ khác');
+      }
+      if (zip === '99503') {
+        assert.equal(at(2).is_quotable, false, 'ZIP thuộc nhóm đang giữ: dịch vụ của nhóm đó chưa báo giá được');
+        assert.equal(at(3).is_quotable, true, 'dịch vụ khác không bị nhóm đang giữ chặn');
+      }
+      if (zip === '10001') services.forEach((_, k) => assert.equal(at(k).level3_final_allin, base(k), 'ZIP không thuộc vùng xa: giá gốc'));
+    }
+  } finally {
+    prisma.surchargeRule.findMany = findMany;
+    prisma.surchargeRule.groupBy = groupBy;
+  }
+  // Tra theo bảng: số lần tra không tăng theo số dịch vụ
+  for (const [zip, n] of perZip) assert.ok(n < services.length, `ZIP ${zip}: ${n} lần tra vùng xa cho ${services.length} dịch vụ của một bảng`);
+});
