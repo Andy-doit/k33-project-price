@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { useAnswerManyMutation } from '@/hooks/usePricingQueries';
@@ -324,8 +324,17 @@ function TaxRow({ q, choice, onChange }: { q: Q; choice: Choice; onChange: (c: C
 /** Câu nên xem của sheet: gom lại, mở ra mới hiện, mỗi lần 20 câu */
 export function Optional({ batchId, questions, onNotify }: { batchId: string; questions: Q[]; onNotify: (n: ToastNotice) => void }) {
   const [limit, setLimit] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  // F195: lần "Xem thêm" cuối làm nút biến mất → đưa tiêu điểm sang điểm đầu tiên vừa hiện, không để rơi về đầu trang
+  const focusFrom = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusFrom.current === null) return;
+    const card = listRef.current?.querySelectorAll<HTMLElement>('[data-focus-card]')[focusFrom.current];
+    focusFrom.current = null;
+    card?.focus();
+  }, [limit]);
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" ref={listRef}>
       <Button variant="link" type="button" aria-expanded={limit > 0} onClick={() => setLimit(limit > 0 ? 0 : 20)}>
         {limit > 0 ? 'Ẩn' : 'Xem'} {questions.length} điểm nên xem (không bắt buộc)
       </Button>
@@ -333,7 +342,14 @@ export function Optional({ batchId, questions, onNotify }: { batchId: string; qu
         <QuestionCard key={q.id} batchId={batchId} question={q} index={0} onNotify={onNotify} />
       ))}
       {limit > 0 && questions.length > limit && (
-        <Button variant="secondary" type="button" onClick={() => setLimit(limit + 20)}>
+        <Button
+          variant="secondary"
+          type="button"
+          onClick={() => {
+            if (limit + 20 >= questions.length) focusFrom.current = limit;
+            setLimit(limit + 20);
+          }}
+        >
           Xem thêm ({questions.length - limit})
         </Button>
       )}
