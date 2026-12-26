@@ -41,8 +41,13 @@ export class PricingPolicyController {
   /** Sales cần biết mức lời tối thiểu để báo giá; không có giá vốn trong đây */
   @Roles(...STAFF)
   @Get()
-  list() {
-    return this.policies.list();
+  async list(@CurrentUser() user: AuthUser) {
+    const all = await this.policies.list();
+    const mine = await this.customers.visibleIds(user);
+    if (!mine) return all;
+    // Sales chỉ cần mức chung và mức của khách mình; mức + ghi chú riêng của khách Sales khác không gửi (F238)
+    const ids = new Set(mine);
+    return all.filter((p) => !p.customer_id || ids.has(p.customer_id));
   }
 
   @Roles('ADMIN')

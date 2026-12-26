@@ -149,6 +149,13 @@ test('mức lời riêng theo khách được áp khi báo giá cho khách đó;
   assert.equal(detail.body.level3_final, Math.round(cost * 1.12));
 });
 
+test('F238: danh sách mức lời: Sales chỉ thấy mức chung và mức của khách mình; Ops thấy hết', async () => {
+  const of = async (who) => (await call(who, 'GET', '/api/v1/pricing-policies')).body.map((p) => p.customer_id ?? 'chung').sort();
+  assert.deepEqual(await of('sale1'), [ids.anBinh, 'chung'].sort());
+  assert.deepEqual(await of('sale2'), ['chung'], 'mức riêng của khách sale1 không gửi cho sale2');
+  assert.deepEqual(await of('ops1'), [ids.anBinh, 'chung'].sort());
+});
+
 test('Sales chỉ xem phiếu mình lập hoặc của khách mình; Quản trị lọc được theo khách', async () => {
   const mine = (await call('sale1', 'GET', '/api/v1/quotes/snapshots')).body.map((s) => s.snapshot_code);
   assert.deepEqual(mine, [ids.snap]);
