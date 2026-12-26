@@ -159,3 +159,105 @@ test('đang lưu file vừa nạp (bảng hiện "nạp dở"): bấm đọc l�
   assert.equal(again.batchStatus, 'PENDING_REVIEW');
   assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } }), N);
 });
+
+/** D32: "Tạo bản chỉnh sửa" chép mọi giá, phụ phí, dòng sheet; không được giữ khoá ghi một mạch suốt lúc chép */
+async function batchWithLongLists(file, rules, sheetRows) {
+  const res = await intakeWith(() => Array.from({ length: rules }, (_, i) => zipRule(i))).processUpload(CSV(9), file, 'text/csv', `NCC TEST ${file}`);
+  assert.equal(res.batchStatus, 'PENDING_REVIEW');
+  const db = new DatabaseSync(dbFile);
+  db.exec('PRAGMA busy_timeout = 10000');
+  db.exec('BEGIN');
+  const ins = db.prepare('INSERT INTO sheet_rows (receipt_id, sheet_name, row_index, cells_json, country, low_code, high_code) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < sheetRows; i++) ins.run(res.receiptId, 'TEST ZIP', i + 1, JSON.stringify(['TEST', String(10000 + i), i]), 'TEST', String(10000 + i), null);
+  db.exec('COMMIT');
+  db.close();
+  return res;
+}
+
+test('tạo bản chỉnh sửa của bảng có 20.000 phụ phí + 60.000 dòng sheet: khoá ghi được nhả giữa các đợt, bản mới chỉ hiện khi đủ', async () => {
+  const { CandidateService } = require('../../src/modules/candidate/candidate.service');
+  const N = 20000, ROWS = 60000;
+  const src = await batchWithLongLists('TEST-clone-dai.csv', N, ROWS);
+  const srcItems = await prisma.candidateItem.count({ where: { batchId: src.batchId } });
+  const srcQuestions = await prisma.clarificationQuestion.count({ where: { batchId: src.batchId } });
+  const candidate = new CandidateService(prisma);
+
+  const stop = lockProbe();
+  const t0 = Date.now();
+  let done = false;
+  const cloning = candidate.cloneRevision(src.batchId).finally(() => { done = true; });
+  // Bản mới không được lộ ra khi chưa chép đủ: lần đầu thấy bảng mới thì phụ phí, dòng sheet, giá đã đủ
+  const seen = [];
+  const watch = (async () => {
+    const reader = new DatabaseSync(dbFile, { readOnly: true });
+    while (!done) {
+      const b = reader.prepare("SELECT b.id, b.receipt_id AS r FROM candidate_batches b JOIN source_receipts s ON s.id = b.receipt_id WHERE s.source_filename = 'TEST-clone-dai.csv' AND b.id <> ?").get(src.batchId);
+      if (b) {
+        seen.push({
+          rules: reader.prepare('SELECT COUNT(*) AS n FROM surcharge_rules WHERE receipt_id = ?').get(b.r).n,
+          rows: reader.prepare('SELECT COUNT(*) AS n FROM sheet_rows WHERE receipt_id = ?').get(b.r).n,
+          items: reader.prepare('SELECT COUNT(*) AS n FROM candidate_items WHERE batch_id = ?').get(b.id).n,
+        });
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    reader.close();
+  })();
+  // Giữa lúc đang chép, một lệnh ghi khác (như đăng nhập ghi phiên) phải chen vào được
+  await new Promise((r) => setTimeout(r, 300));
+  const w0 = Date.now();
+  await prisma.appSetting.create({ data: { key: 'TEST-chen-vao-clone', value: '1' } });
+  const waited = Date.now() - w0;
+  const clone = await cloning;
+  await watch;
+  const elapsed = Date.now() - t0;
+  const spans = stop();
+
+  const batch = await prisma.candidateBatch.findUnique({ where: { id: clone.id } });
+  assert.equal(batch.batchStatus, 'PENDING_REVIEW');
+  assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId } }), await prisma.surchargeRule.count({ where: { receiptId: src.receiptId } }));
+  assert.equal(await prisma.surchargeRule.count({ where: { receiptId: batch.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } }), N);
+  assert.equal(await prisma.sheetRow.count({ where: { receiptId: batch.receiptId } }), ROWS, 'đủ dòng sheet để xem ô gốc');
+  assert.equal(await prisma.candidateItem.count({ where: { batchId: clone.id } }), srcItems);
+  assert.equal(await prisma.clarificationQuestion.count({ where: { batchId: clone.id } }), srcQuestions);
+  const linked = await prisma.clarificationQuestion.findMany({ where: { batchId: clone.id, relatedRuleId: { not: null } }, select: { relatedRuleId: true } });
+  for (const q of linked) assert.ok(await prisma.surchargeRule.findFirst({ where: { id: q.relatedRuleId, receiptId: batch.receiptId } }), 'câu hỏi trỏ đúng phụ phí của bản mới');
+  // Lần đầu thấy bảng mới (khi còn đang chép thì đã thấy được): mọi dòng đã có
+  if (seen[0]) assert.deepEqual(seen[0], { rules: await prisma.surchargeRule.count({ where: { receiptId: src.receiptId } }), rows: ROWS, items: srcItems }, 'bản mới chỉ hiện ra khi đã chép đủ');
+
+  const held = spans.reduce((a, b) => a + b, 0);
+  const longest = Math.max(0, ...spans);
+  assert.ok(held > 0, `phải đo được lúc chép giữ khoá (chép mất ${elapsed} ms)`);
+  assert.ok(longest < held * 0.5, `khoảng giữ khoá dài nhất ${longest} ms trên tổng ${held} ms (${spans.length} khoảng, chép ${elapsed} ms)`);
+  assert.ok(waited < elapsed * 0.5, `lệnh ghi chen vào phải chờ ${waited} ms trên ${elapsed} ms chép`);
+});
+
+test('tạo bản chỉnh sửa bị lỗi giữa chừng: không để lại bảng, phiếu nhận hay dòng chép dở', async () => {
+  const { CandidateService } = require('../../src/modules/candidate/candidate.service');
+  const src = await batchWithLongLists('TEST-clone-dut.csv', 8000, 30000);
+  const before = {
+    receipts: await prisma.sourceReceipt.count(),
+    batches: await prisma.candidateBatch.count(),
+    rules: await prisma.surchargeRule.count(),
+    rows: await prisma.sheetRow.count(),
+  };
+  // Lỗi ở bước tạo bảng mới (sau khi đã chép phụ phí, dòng sheet): giao dịch nào gọi tạo bảng thì lỗi
+  const original = prisma.$transaction;
+  prisma.$transaction = (fn, opts) => original.call(prisma, (tx) => fn(new Proxy(tx, {
+    get: (t, k) => (k === 'candidateBatch'
+      ? new Proxy(t.candidateBatch, { get: (m, op) => (op === 'create' ? async () => { throw new Error('TEST lỗi tạo bảng'); } : m[op]) })
+      : t[k]),
+  })), opts);
+  try {
+    await assert.rejects(() => new CandidateService(prisma).cloneRevision(src.batchId), /TEST lỗi tạo bảng/);
+  } finally {
+    prisma.$transaction = original;
+  }
+  assert.deepEqual({
+    receipts: await prisma.sourceReceipt.count(),
+    batches: await prisma.candidateBatch.count(),
+    rules: await prisma.surchargeRule.count(),
+    rows: await prisma.sheetRow.count(),
+  }, before, 'dọn hết phần chép dở');
+});

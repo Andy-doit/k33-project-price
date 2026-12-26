@@ -44,6 +44,7 @@ import { heldFuelSheets } from '@domain/fuel-hold';
 import { applyTierAmounts, hasPricedTiers, TierAmountEdits } from '@domain/rule-tiers';
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   UnprocessableEntityException,
@@ -95,6 +96,15 @@ function carriedRuleStatus(rule: {
   return rule.verifiedBy ? 'APPROVED' : 'PENDING_REVIEW';
 }
 
+// D32: bản chỉnh sửa chép theo từng đợt ngắn như lúc lưu file (F212). Bảng có danh sách mã ZIP dài (115.166 phụ phí,
+// 212.765 dòng sheet) chép trong một giao dịch giữ khoá ghi gần 30 giây, mọi lệnh ghi khác (đăng nhập, trả lời câu hỏi)
+// phải chờ rồi nhận "đang bận". Mỗi lệnh tối đa CLONE_WRITE_CHUNK dòng, mỗi giao dịch tối đa CLONE_SLICE_ROWS dòng.
+const CLONE_WRITE_CHUNK = 500;
+const CLONE_SLICE_ROWS = 5000;
+const CLONE_SHEET_SLICE = 20000;
+/** Nghỉ ngắn giữa hai đợt để lệnh ghi khác đang chờ khoá chen vào được */
+const yieldWriteLock = () => new Promise((resolve) => setTimeout(resolve, 100));
+
 const LOCKED_MESSAGE =
   'Bảng giá này đã chốt duyệt nên đã khóa. Hãy "Nhân bản bản mới" rồi sửa trên bản đó.';
 /** Bảng ở các trạng thái này còn duyệt được khoản "duyệt khi cần" */
@@ -128,6 +138,8 @@ function lateReviewData(
 
 @Injectable()
 export class CandidateService {
+  private readonly logger = new Logger(CandidateService.name);
+
   constructor(private prisma: PrismaService) {}
 
   /**
@@ -1075,225 +1087,283 @@ export class CandidateService {
    * so Ops can fill missing PPXD % or fix rows without re-uploading the Excel file.
    */
   public async cloneRevision(id: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const source = await tx.candidateBatch.findUnique({
-        where: { id },
-        include: {
-          receipt: {
-            include: {
-              artifacts: true,
-              surcharges: true,
-              countryZones: true,
+    // Đọc bản gốc ngoài giao dịch: giao dịch Prisma trên SQLite giữ khoá ghi ngay từ đầu, kể cả khi chỉ đọc
+    const source = await this.prisma.candidateBatch.findUnique({
+      where: { id },
+      include: {
+        receipt: { include: { artifacts: true, countryZones: true } },
+        items: { orderBy: { rowSequence: 'asc' } },
+      },
+    });
+    if (!source || !source.receipt) {
+      throw new NotFoundException('Không tìm thấy đợt bóc tách nguồn!');
+    }
+    const receipt = source.receipt;
+    const [surcharges, reviews, questions] = await Promise.all([
+      this.prisma.surchargeRule.findMany({ where: { receiptId: receipt.id } }),
+      this.prisma.findingReview.findMany({ where: { batchId: id } }),
+      this.prisma.clarificationQuestion.findMany({ where: { batchId: id } }),
+    ]);
+
+    const newBatchId = uuidv4();
+    const newReceiptId = uuidv4();
+    const suffix = uuidv4().slice(0, 6).toUpperCase();
+    const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const ruleIdMap = new Map(surcharges.map((s) => [s.id, uuidv4()]));
+
+    // Phiếu nhận tạm để gắn dòng chép. Chưa có bảng nên không hiện ở đâu; số bản chốt ở giao dịch cuối.
+    await this.prisma.sourceReceipt.create({
+      data: {
+        id: newReceiptId,
+        receiptCode: `${receipt.receiptCode}-REV-${suffix}`,
+        partnerId: receipt.partnerId,
+        partnerName: receipt.partnerName,
+        channel: receipt.channel,
+        receivedAt: nowIso,
+        senderIdentity: receipt.senderIdentity,
+        sourceFilename: receipt.sourceFilename,
+        fileSha256: `${receipt.fileSha256}-rev-${suffix}`,
+        fileSizeBytes: receipt.fileSizeBytes,
+        intakeStatus: receipt.intakeStatus,
+        notes: `Đang nhân bản từ ${source.batchCode} (chưa xong)`,
+        createdAt: nowIso,
+      },
+    });
+
+    try {
+      await this.copySheetRows(receipt.id, newReceiptId);
+      await this.copySurcharges(surcharges, ruleIdMap, newReceiptId, nowIso);
+
+      // Giao dịch cuối: bảng mới chỉ hiện ra khi mọi dòng đã chép đủ
+      return await this.prisma.$transaction(async (tx) => {
+        const agg = await tx.candidateBatch.aggregate({
+          where: {
+            receipt: {
+              partnerId: receipt.partnerId,
+              sourceFilename: receipt.sourceFilename,
             },
           },
-          items: { orderBy: { rowSequence: 'asc' } },
-        },
-      });
-      if (!source || !source.receipt) {
-        throw new NotFoundException('Không tìm thấy đợt bóc tách nguồn!');
-      }
+          _max: { versionNumber: true },
+        });
+        const nextVersion = Math.max(agg._max.versionNumber ?? 1, source.versionNumber ?? 1) + 1;
+        const newBatchCode = `${source.batchCode.split('-REV')[0]}-REV${nextVersion}-${suffix}`;
 
-      const agg = await tx.candidateBatch.aggregate({
-        where: {
-          receipt: {
-            partnerId: source.receipt.partnerId,
-            sourceFilename: source.receipt.sourceFilename,
+        await tx.sourceReceipt.update({
+          where: { id: newReceiptId },
+          data: {
+            receiptCode: `${receipt.receiptCode}-REV${nextVersion}-${suffix}`,
+            fileSha256: `${receipt.fileSha256}-rev${nextVersion}-${suffix}`,
+            notes: `Nhân bản từ ${source.batchCode} (v${nextVersion})`,
           },
-        },
-        _max: { versionNumber: true },
-      });
-      const nextVersion = Math.max(agg._max.versionNumber ?? 1, source.versionNumber ?? 1) + 1;
-      const newBatchId = uuidv4();
-      const newReceiptId = uuidv4();
-      const suffix = uuidv4().slice(0, 6).toUpperCase();
-      const newBatchCode = `${source.batchCode.split('-REV')[0]}-REV${nextVersion}-${suffix}`;
-      const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
-
-      await tx.sourceReceipt.create({
-        data: {
-          id: newReceiptId,
-          receiptCode: `${source.receipt.receiptCode}-REV${nextVersion}-${suffix}`,
-          partnerId: source.receipt.partnerId,
-          partnerName: source.receipt.partnerName,
-          channel: source.receipt.channel,
-          receivedAt: nowIso,
-          senderIdentity: source.receipt.senderIdentity,
-          sourceFilename: source.receipt.sourceFilename,
-          fileSha256: `${source.receipt.fileSha256}-rev${nextVersion}-${suffix}`,
-          fileSizeBytes: source.receipt.fileSizeBytes,
-          intakeStatus: source.receipt.intakeStatus,
-          notes: `Nhân bản từ ${source.batchCode} (v${nextVersion})`,
-          createdAt: nowIso,
-        },
-      });
-
-      if (source.receipt.artifacts.length > 0) {
-        await tx.rawArtifact.createMany({
-          data: source.receipt.artifacts.map((art) => ({
-            id: uuidv4(),
-            receiptId: newReceiptId,
-            storageUri: art.storageUri,
-            mimeType: art.mimeType,
-            totalSheets: art.totalSheets,
-            sheetCatalogJson: art.sheetCatalogJson,
-            isImmutable: art.isImmutable,
-            createdAt: nowIso,
-          })),
         });
-      }
 
-      await tx.$executeRaw`INSERT INTO sheet_rows (receipt_id, sheet_name, row_index, cells_json, country, low_code, high_code)
-        SELECT ${newReceiptId}, sheet_name, row_index, cells_json, country, low_code, high_code FROM sheet_rows WHERE receipt_id = ${source.receipt.id}`;
-
-      const ruleIdMap = new Map(source.receipt.surcharges.map((s) => [s.id, uuidv4()]));
-      if (source.receipt.surcharges.length > 0) {
-        const surchargeRows = source.receipt.surcharges.map((s) => ({
-          id: ruleIdMap.get(s.id)!,
-          receiptId: newReceiptId,
-          partnerId: s.partnerId,
-          accountCode: s.accountCode,
-          serviceCode: s.serviceCode,
-          ruleCategory: s.ruleCategory,
-          chargeScope: s.chargeScope,
-          targetRegion: s.targetRegion,
-          commodityCode: s.commodityCode,
-          commodityNameVi: s.commodityNameVi,
-          surchargeAmount: s.surchargeAmount,
-          surchargeUnit: s.surchargeUnit,
-          currency: s.currency || 'VND',
-          minSurchargeAmount: s.minSurchargeAmount,
-          tiersJson: s.tiersJson ?? null,
-          ruleStatus: carriedRuleStatus(s),
-          verifiedBy: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedBy : null,
-          verifiedAt: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedAt : null,
-          combinationMode: s.combinationMode,
-          effectiveFrom: s.effectiveFrom,
-          effectiveTo: s.effectiveTo,
-          confirmationChannel: s.confirmationChannel,
-          confirmationRef: s.confirmationRef,
-          evidenceNotes: s.evidenceNotes,
-          zipcodePattern: s.zipcodePattern,
-          zoneType: s.zoneType,
-          sourceSheetName: s.sourceSheetName,
-          sourceRowIndex: s.sourceRowIndex,
-          notes: s.notes,
-          createdAt: nowIso,
-        }));
-        for (let i = 0; i < surchargeRows.length; i += 5000) {
-          await tx.surchargeRule.createMany({ data: surchargeRows.slice(i, i + 5000) });
+        if (receipt.artifacts.length > 0) {
+          await tx.rawArtifact.createMany({
+            data: receipt.artifacts.map((art) => ({
+              id: uuidv4(),
+              receiptId: newReceiptId,
+              storageUri: art.storageUri,
+              mimeType: art.mimeType,
+              totalSheets: art.totalSheets,
+              sheetCatalogJson: art.sheetCatalogJson,
+              isImmutable: art.isImmutable,
+              createdAt: nowIso,
+            })),
+          });
         }
-      }
 
-      if (source.receipt.countryZones.length > 0) {
-        await tx.countryZoneMapping.createMany({
-          data: source.receipt.countryZones.map((cz) => ({
-            id: uuidv4(),
+        if (receipt.countryZones.length > 0) {
+          await tx.countryZoneMapping.createMany({
+            data: receipt.countryZones.map((cz) => ({
+              id: uuidv4(),
+              receiptId: newReceiptId,
+              partnerId: cz.partnerId,
+              carrierCode: cz.carrierCode,
+              serviceName: cz.serviceName,
+              countryName: cz.countryName,
+              countryCode: cz.countryCode,
+              zoneCode: cz.zoneCode,
+              sourceSheetName: cz.sourceSheetName,
+              sourceRowIndex: cz.sourceRowIndex,
+              createdAt: nowIso,
+            })),
+          });
+        }
+
+        await tx.candidateBatch.create({
+          data: {
+            id: newBatchId,
             receiptId: newReceiptId,
-            partnerId: cz.partnerId,
-            carrierCode: cz.carrierCode,
-            serviceName: cz.serviceName,
-            countryName: cz.countryName,
-            countryCode: cz.countryCode,
-            zoneCode: cz.zoneCode,
-            sourceSheetName: cz.sourceSheetName,
-            sourceRowIndex: cz.sourceRowIndex,
+            batchCode: newBatchCode,
+            versionNumber: nextVersion,
+            parserVersion: source.parserVersion,
+            totalRowsExtracted: source.totalRowsExtracted,
+            validRowsCount: source.validRowsCount,
+            warningRowsCount: source.warningRowsCount,
+            errorRowsCount: source.errorRowsCount,
+            batchStatus: 'PENDING_REVIEW',
+            effectiveFrom: source.effectiveFrom,
+            effectiveTo: source.effectiveTo,
             createdAt: nowIso,
-          })),
+          },
         });
-      }
 
-      await tx.candidateBatch.create({
-        data: {
-          id: newBatchId,
-          receiptId: newReceiptId,
-          batchCode: newBatchCode,
-          versionNumber: nextVersion,
-          parserVersion: source.parserVersion,
-          totalRowsExtracted: source.totalRowsExtracted,
-          validRowsCount: source.validRowsCount,
-          warningRowsCount: source.warningRowsCount,
-          errorRowsCount: source.errorRowsCount,
-          batchStatus: 'PENDING_REVIEW',
-          effectiveFrom: source.effectiveFrom,
-          effectiveTo: source.effectiveTo,
-          createdAt: nowIso,
-        },
-      });
+        if (reviews.length > 0) {
+          await tx.findingReview.createMany({
+            data: reviews.map((r) => ({ ...r, id: uuidv4(), batchId: newBatchId })),
+          });
+        }
 
-      const reviews = await tx.findingReview.findMany({ where: { batchId: id } });
-      if (reviews.length > 0) {
-        await tx.findingReview.createMany({
-          data: reviews.map((r) => ({ ...r, id: uuidv4(), batchId: newBatchId })),
-        });
-      }
+        if (questions.length > 0) {
+          await tx.clarificationQuestion.createMany({
+            data: questions.map((q) => {
+              const newRuleId = q.relatedRuleId ? ruleIdMap.get(q.relatedRuleId) : undefined;
+              return {
+                ...q,
+                id: uuidv4(),
+                batchId: newBatchId,
+                relatedRuleId: newRuleId ?? null,
+                questionKey:
+                  q.relatedRuleId && newRuleId ? q.questionKey.split(q.relatedRuleId).join(newRuleId) : q.questionKey,
+              };
+            }),
+          });
+        }
 
-      const questions = await tx.clarificationQuestion.findMany({ where: { batchId: id } });
-      if (questions.length > 0) {
-        await tx.clarificationQuestion.createMany({
-          data: questions.map((q) => {
-            const newRuleId = q.relatedRuleId ? ruleIdMap.get(q.relatedRuleId) : undefined;
-            return {
-              ...q,
+        if (source.items.length > 0) {
+          await tx.candidateItem.createMany({
+            data: source.items.map((it) => ({
               id: uuidv4(),
               batchId: newBatchId,
-              relatedRuleId: newRuleId ?? null,
-              questionKey:
-                q.relatedRuleId && newRuleId ? q.questionKey.split(q.relatedRuleId).join(newRuleId) : q.questionKey,
-            };
-          }),
-        });
-      }
+              rowSequence: it.rowSequence,
+              partnerId: it.partnerId,
+              carrierCode: it.carrierCode,
+              serviceCode: it.serviceCode,
+              serviceName: it.serviceName,
+              serviceType: it.serviceType,
+              regionCode: it.regionCode,
+              destZone: it.destZone,
+              weightFrom: it.weightFrom,
+              weightTo: it.weightTo,
+              weightStep: it.weightStep,
+              minBillableWeight: it.minBillableWeight,
+              rateUnit: it.rateUnit,
+              currency: it.currency,
+              baseRate: it.baseRate,
+              fuelStatus: it.fuelStatus,
+              fuelRatePercent: it.fuelRatePercent,
+              vatStatus: it.vatStatus,
+              vatRatePercent: it.vatRatePercent,
+              dimDivisor: it.dimDivisor,
+              baselineAllinRate: it.baselineAllinRate,
+              sourceSheetIndex: it.sourceSheetIndex,
+              sourceSheetName: it.sourceSheetName,
+              sourceCellAddress: it.sourceCellAddress,
+              sourceRowIndex: it.sourceRowIndex,
+              sourceColIndex: it.sourceColIndex,
+              rawTextValue: it.rawTextValue,
+              footnoteText: it.footnoteText,
+              ruleCheckStatus: it.ruleCheckStatus,
+              ruleViolationReasons: it.ruleViolationReasons,
+              createdAt: nowIso,
+              provenanceType: it.provenanceType,
+              sourceBoundingBox: it.sourceBoundingBox,
+            })),
+          });
+        }
 
-      if (source.items.length > 0) {
-        await tx.candidateItem.createMany({
-          data: source.items.map((it) => ({
-            id: uuidv4(),
-            batchId: newBatchId,
-            rowSequence: it.rowSequence,
-            partnerId: it.partnerId,
-            carrierCode: it.carrierCode,
-            serviceCode: it.serviceCode,
-            serviceName: it.serviceName,
-            serviceType: it.serviceType,
-            regionCode: it.regionCode,
-            destZone: it.destZone,
-            weightFrom: it.weightFrom,
-            weightTo: it.weightTo,
-            weightStep: it.weightStep,
-            minBillableWeight: it.minBillableWeight,
-            rateUnit: it.rateUnit,
-            currency: it.currency,
-            baseRate: it.baseRate,
-            fuelStatus: it.fuelStatus,
-            fuelRatePercent: it.fuelRatePercent,
-            vatStatus: it.vatStatus,
-            vatRatePercent: it.vatRatePercent,
-            dimDivisor: it.dimDivisor,
-            baselineAllinRate: it.baselineAllinRate,
-            sourceSheetIndex: it.sourceSheetIndex,
-            sourceSheetName: it.sourceSheetName,
-            sourceCellAddress: it.sourceCellAddress,
-            sourceRowIndex: it.sourceRowIndex,
-            sourceColIndex: it.sourceColIndex,
-            rawTextValue: it.rawTextValue,
-            footnoteText: it.footnoteText,
-            ruleCheckStatus: it.ruleCheckStatus,
-            ruleViolationReasons: it.ruleViolationReasons,
-            createdAt: nowIso,
-            provenanceType: it.provenanceType,
-            sourceBoundingBox: it.sourceBoundingBox,
-          })),
-        });
-      }
+        return {
+          id: newBatchId,
+          batch_code: newBatchCode,
+          version_number: nextVersion,
+          total_rows: source.items.length,
+          message: `Đã tạo Bản v${nextVersion} (Chờ duyệt) với ${source.items.length} dòng để chỉnh sửa PPXD.`,
+        };
+      }, { timeout: 30000 });
+    } catch (err) {
+      await this.discardClone(newReceiptId);
+      throw err;
+    }
+  }
 
-      return {
-        id: newBatchId,
-        batch_code: newBatchCode,
-        version_number: nextVersion,
-        total_rows: source.items.length,
-        message: `Đã tạo Bản v${nextVersion} (Chờ duyệt) với ${source.items.length} dòng để chỉnh sửa PPXD.`,
-      };
-    }, { timeout: 30000 });
+  /** Dòng sheet (để xem ô gốc) chép bằng lệnh chép trong DB, mỗi đợt CLONE_SHEET_SLICE dòng theo rowid */
+  private async copySheetRows(fromReceiptId: string, toReceiptId: string) {
+    let last = 0;
+    for (;;) {
+      const [edge] = await this.prisma.$queryRaw<Array<{ hi: number | bigint | null }>>`SELECT MAX(rowid) AS hi FROM (SELECT rowid FROM sheet_rows WHERE receipt_id = ${fromReceiptId} AND rowid > ${last} ORDER BY rowid LIMIT ${CLONE_SHEET_SLICE})`;
+      if (edge?.hi == null) return;
+      const hi = Number(edge.hi);
+      await this.prisma.$executeRaw`INSERT INTO sheet_rows (receipt_id, sheet_name, row_index, cells_json, country, low_code, high_code)
+        SELECT ${toReceiptId}, sheet_name, row_index, cells_json, country, low_code, high_code FROM sheet_rows
+        WHERE receipt_id = ${fromReceiptId} AND rowid > ${last} AND rowid <= ${hi} ORDER BY rowid`;
+      last = hi;
+      await yieldWriteLock();
+    }
+  }
+
+  /** Phụ phí chép từng đợt; khoản đang giữ / chưa kiểm không thành khoản tự duyệt (carriedRuleStatus) */
+  private async copySurcharges(
+    surcharges: Prisma.SurchargeRuleGetPayload<object>[],
+    ruleIdMap: Map<string, string>,
+    toReceiptId: string,
+    createdAt: string,
+  ) {
+    const rows = surcharges.map((s) => ({
+      id: ruleIdMap.get(s.id)!,
+      receiptId: toReceiptId,
+      partnerId: s.partnerId,
+      accountCode: s.accountCode,
+      serviceCode: s.serviceCode,
+      ruleCategory: s.ruleCategory,
+      chargeScope: s.chargeScope,
+      targetRegion: s.targetRegion,
+      commodityCode: s.commodityCode,
+      commodityNameVi: s.commodityNameVi,
+      surchargeAmount: s.surchargeAmount,
+      surchargeUnit: s.surchargeUnit,
+      currency: s.currency || 'VND',
+      minSurchargeAmount: s.minSurchargeAmount,
+      tiersJson: s.tiersJson ?? null,
+      ruleStatus: carriedRuleStatus(s),
+      verifiedBy: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedBy : null,
+      verifiedAt: ['HOLD', 'APPROVED'].includes(carriedRuleStatus(s)) ? s.verifiedAt : null,
+      combinationMode: s.combinationMode,
+      effectiveFrom: s.effectiveFrom,
+      effectiveTo: s.effectiveTo,
+      confirmationChannel: s.confirmationChannel,
+      confirmationRef: s.confirmationRef,
+      evidenceNotes: s.evidenceNotes,
+      zipcodePattern: s.zipcodePattern,
+      zoneType: s.zoneType,
+      sourceSheetName: s.sourceSheetName,
+      sourceRowIndex: s.sourceRowIndex,
+      notes: s.notes,
+      createdAt,
+    }));
+    for (let i = 0; i < rows.length; i += CLONE_SLICE_ROWS) {
+      const slice = rows.slice(i, i + CLONE_SLICE_ROWS);
+      await this.prisma.$transaction(async (tx) => {
+        for (let j = 0; j < slice.length; j += CLONE_WRITE_CHUNK) {
+          await tx.surchargeRule.createMany({ data: slice.slice(j, j + CLONE_WRITE_CHUNK) });
+        }
+      }, { timeout: 60000, maxWait: 10000 });
+      await yieldWriteLock();
+    }
+  }
+
+  /** Lỗi giữa lúc chép: xoá phần đã chép (từng đợt) và phiếu nhận tạm, không để lại dòng mồ côi */
+  private async discardClone(receiptId: string) {
+    try {
+      while ((await this.prisma.$executeRaw`DELETE FROM sheet_rows WHERE rowid IN (SELECT rowid FROM sheet_rows WHERE receipt_id = ${receiptId} LIMIT ${CLONE_SHEET_SLICE})`) > 0) {
+        await yieldWriteLock();
+      }
+      while ((await this.prisma.$executeRaw`DELETE FROM surcharge_rules WHERE rowid IN (SELECT rowid FROM surcharge_rules WHERE receipt_id = ${receiptId} LIMIT ${CLONE_SLICE_ROWS})`) > 0) {
+        await yieldWriteLock();
+      }
+      await this.prisma.sourceReceipt.deleteMany({ where: { id: receiptId } });
+    } catch (cleanupError) {
+      this.logger.error(`Không dọn được bản chỉnh sửa chép dở (phiếu nhận ${receiptId}): ${(cleanupError as Error).message}`);
+    }
   }
 
   /**
