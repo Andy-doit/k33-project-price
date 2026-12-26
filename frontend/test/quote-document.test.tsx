@@ -170,4 +170,11 @@ describe('link gửi khách', () => {
     wrap(<PublicQuote token="old" />);
     expect((await screen.findByRole('alert')).textContent).toContain('Link báo giá không còn mở được.');
   });
+
+  it('R113: trang khách đang mở thì trình đọc màn hình được báo', async () => {
+    const { PublicQuote } = await import('@/components/features/PublicQuote');
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    wrap(<PublicQuote token="slow" />);
+    expect(screen.getByRole('status').textContent).toBe('Đang mở báo giá…');
+  });
 });

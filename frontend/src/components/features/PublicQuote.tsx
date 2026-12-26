@@ -48,7 +48,11 @@ export function PublicQuote({ token }: { token: string }) {
   });
 
   if (isPending) {
-    return <main className="mx-auto max-w-2xl p-6 text-sm text-slate-500">Đang mở báo giá…</main>;
+    return (
+      <main className="mx-auto max-w-2xl p-6 text-sm text-slate-500">
+        <p role="status">Đang mở báo giá…</p>
+      </main>
+    );
   }
   if (error || !q) {
     return (
