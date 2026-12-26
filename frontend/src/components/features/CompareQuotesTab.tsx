@@ -2,7 +2,7 @@
 
 import { Button, Checkbox, InfoTip, Input, Select, TERM_HINTS } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api-client';
 import type { QuoteRequest } from '@/hooks/useQuoteRequests';
@@ -59,6 +59,9 @@ const optionTitle = (opt: CompareQuoteOption, showInternal: boolean) => {
 /** Khóa của một lựa chọn: mã lựa chọn (người không xem giá vốn) hoặc mã dịch vụ */
 const optionKey = (o: CompareQuoteOption) => o.option_ref ?? o.service_code ?? `${o.region}|${o.dest_zone}`;
 
+/** Vẽ một lần chừng này dòng rẻ nhất (đủ 25 bảng đang dùng có thể ra gần 600 lựa chọn, vẽ hết làm trình duyệt khựng) */
+const PAGE_ROWS = 100;
+
 const MISSING_COST_CODES = ['HELD_SURCHARGES_NOT_CHARGED', 'UNREAD_FEE_TEXT', 'UNREAD_FEE_CELLS', 'DIM_NOT_CHECKED', 'DESTINATION_UNCONFIRMED', 'REMOTE_AREA_UNCHECKED', 'MANDATORY_FEE_NOT_CHARGED', 'WEIGHT_BOUNDARY_AMBIGUOUS', 'FLUCTUATION_FEE_NOT_INCLUDED', 'TRUCKING_FEE_NOT_INCLUDED', 'PARALLEL_PRICE_TABLES', 'REMOTE_ZIP_PROVISIONAL'];
 
 export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null, onLeaveRequest }: CompareQuotesTabProps) {
@@ -87,6 +90,15 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     height: sizeText(fromRequest?.height_cm ?? null),
   });
   const [goodsFilter, setGoodsFilter] = useState<string>('ALL');
+  const [rowLimit, setRowLimit] = useState(PAGE_ROWS);
+  // Lần "Xem thêm" cuối làm nút đó biến mất: đưa tiêu điểm sang nút Thu gọn ngay cạnh
+  const toggleRowsRef = useRef<HTMLButtonElement | null>(null);
+  const focusToggle = useRef(false);
+  useEffect(() => {
+    if (!focusToggle.current) return;
+    focusToggle.current = false;
+    toggleRowsRef.current?.focus();
+  }, [rowLimit]);
   const dimsPayload = {
     length_cm: cm(dims.length),
     width_cm: cm(dims.width),
@@ -182,6 +194,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
       return;
     }
     setGoodsFilter('ALL');
+    setRowLimit(PAGE_ROWS);
     try {
       await compareMutation.mutateAsync({
         region,
@@ -224,6 +237,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     const kinds = commoditiesOf(o);
     return kinds.length === 0 || kinds.includes(goodsFilter);
   });
+  const visibleOptions = shownOptions.slice(0, rowLimit);
+  const hiddenRows = shownOptions.length - visibleOptions.length;
   /** Cảnh báo giống hệt nhau ở mọi dòng báo được: hiện một lần trên bảng, không lặp từng dòng */
   const quotable = shownOptions.filter((o) => o.is_quotable);
   const missingOf = (o: CompareQuoteOption) => (o.assumptions ?? []).filter((a) => MISSING_COST_CODES.includes(a.code));
@@ -507,7 +522,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
               variant={goodsFilter === k ? 'dark' : 'secondary'}
               size="1"
               aria-pressed={goodsFilter === k}
-              onClick={() => setGoodsFilter(k)}
+              onClick={() => {
+                setGoodsFilter(k);
+                setRowLimit(PAGE_ROWS);
+              }}
             >
               {k === 'ALL' ? 'Tất cả' : k}
             </Button>
@@ -544,7 +562,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
       {/* Điện thoại: mỗi lựa chọn một thẻ, giá bán nằm ngay dưới tên */}
       {result && shownOptions.length > 0 && (
         <ul className="space-y-2 sm:hidden">
-          {shownOptions.map((opt, idx) => {
+          {visibleOptions.map((opt, idx) => {
             const isBest = idx === 0 && opt.is_quotable;
             return (
               <li
@@ -608,7 +626,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                   </Table.Cell>
                 </Table.Row>
               ) : (
-                shownOptions.map((opt, idx) => {
+                visibleOptions.map((opt, idx) => {
                   const isBest = idx === 0 && opt.is_quotable;
                   return (
                     <Table.Row key={optionKey(opt)} className={isBest ? 'bg-emerald-50/40' : 'hover:bg-slate-50'}>
@@ -691,6 +709,36 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
           </Table.Root>
         </div>
       </div>
+
+      {result && shownOptions.length > PAGE_ROWS && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span role="status" className="tabular-nums">
+            Đang hiện {visibleOptions.length} / {shownOptions.length} lựa chọn, xếp từ rẻ nhất.
+          </span>
+          {hiddenRows > 0 && (
+            <Button
+              variant="secondary"
+              size="1"
+              type="button"
+              onClick={() => {
+                focusToggle.current = hiddenRows <= PAGE_ROWS;
+                setRowLimit((n) => n + PAGE_ROWS);
+              }}
+            >
+              Xem thêm {Math.min(PAGE_ROWS, hiddenRows)}
+            </Button>
+          )}
+          <Button
+            ref={toggleRowsRef}
+            variant="secondary"
+            size="1"
+            type="button"
+            onClick={() => setRowLimit(hiddenRows > 0 ? shownOptions.length : PAGE_ROWS)}
+          >
+            {hiddenRows > 0 ? `Xem tất cả (${shownOptions.length})` : `Thu gọn về ${PAGE_ROWS} dòng`}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
