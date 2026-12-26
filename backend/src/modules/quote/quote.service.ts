@@ -118,6 +118,12 @@ const TITLE_ROWS = 15;
 /** Dòng vùng xa đã tra trong một lượt so sánh, theo bảng + ZIP (F217) */
 type RemoteZipMemo = Map<string, ReturnType<QuoteService['fetchRemoteZipRows']>>;
 
+/** "2027-01-05" → "05/01/2027" (ngày lịch, không đổi múi giờ) */
+const vnDateLabel = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+};
+
 @Injectable()
 export class QuoteService {
   private engine = new DomainPricingEngine();
@@ -317,8 +323,14 @@ export class QuoteService {
     });
 
     if (rawRates.length === 0) {
+      // Đại lý có bảng mới đã duyệt nhưng chưa tới ngày hiệu lực: nói rõ thay vì chỉ báo "không có bảng" (F232)
+      const owner = await this.prisma.candidateItem.findFirst({ where: { serviceCode: req.serviceCode }, select: { partnerId: true } });
+      const waiting = owner ? (await this.scheduledTablesFor(targetDate, req.batchId?.trim())).find((t) => t.partner_id === owner.partnerId) : undefined;
+      const later = waiting
+        ? ` Bảng mới của đại lý này đã duyệt, hiệu lực từ ${vnDateLabel(waiting.effective_from)}, nhưng tới ngày đó mới được dùng để báo giá: đợi tới ngày hiệu lực rồi tính lại, hoặc chọn ngày gửi sớm hơn.`
+        : '';
       throw new NotFoundException(
-        `Không có bảng cước đang áp dụng (ngày ${targetDate}) cho dịch vụ ${req.serviceCode}. Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.`,
+        `Không có bảng cước đang áp dụng ngày ${vnDateLabel(targetDate)} cho dịch vụ ${req.serviceCode}.${later} Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.`,
       );
     }
 
@@ -832,6 +844,29 @@ export class QuoteService {
     }
 
     return { effectiveServiceCode, switchedRates, assumptions, blockReason, skipRemoteZipCheck };
+  }
+
+  /**
+   * Bảng đã duyệt nhưng "Chờ hiệu lực" phủ ngày gửi đang hỏi (F232). Bảng này chưa được dùng để báo giá trước
+   * (giá chỉ lấy từ bảng đang dùng), nên phải nói ra để đại lý không lặng lẽ biến mất khỏi danh sách.
+   */
+  private async scheduledTablesFor(targetDate: string, previewBatchId?: string | null): Promise<Array<{ partner_id: string; partner_name: string; effective_from: string }>> {
+    if (previewBatchId || targetDate <= vnToday()) return [];
+    const rows = await this.prisma.candidateBatch.findMany({
+      where: {
+        batchStatus: 'SCHEDULED',
+        effectiveFrom: { not: null, lte: targetDate },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }],
+      },
+      select: { effectiveFrom: true, receipt: { select: { partnerId: true, partnerName: true } } },
+      orderBy: { effectiveFrom: 'asc' },
+      take: 20,
+    });
+    return rows.map((r) => ({
+      partner_id: r.receipt.partnerId,
+      partner_name: PARTNER_CATALOG[r.receipt.partnerId] || r.receipt.partnerName?.trim() || r.receipt.partnerId,
+      effective_from: r.effectiveFrom ?? targetDate,
+    }));
   }
 
   /**
@@ -1968,6 +2003,8 @@ export class QuoteService {
       total_quotable: pool.filter((o) => o.is_quotable).length,
       /** Loại hàng đã dùng để lọc; null khi câu hỏi không nêu hoặc không lọc được */
       goods_filter: goodsFilter,
+      /** Bảng đã duyệt "Chờ hiệu lực" phủ ngày gửi: chưa dùng để báo trước, màn phải nhắc (F232) */
+      scheduled_tables: (await this.scheduledTablesFor(targetDate)).map(({ partner_name, effective_from }) => ({ partner_name, effective_from })),
       options: finalOptions,
     };
   }
