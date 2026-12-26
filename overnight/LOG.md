@@ -830,3 +830,4 @@
 
 - 01:51 — F242 (nút Cập nhật tỷ giá chỉ cho Quản trị/Ops; probe.sc PUT fx 403 xác nhận) commit c89adcc. Bản nháp tài liệu docs/huong-dan (scratch): README, luong-tong-quan, phan-quyen, quan-tri 01–09, sale 01–07, phu-luc (171 câu lỗi trích code). Ảnh/kiểm trình duyệt F242 gộp vào lần build lại sau đóng băng code.
 - 01:58 — Sửa giờ: mục STATE ghi "02:10" là ước lượng sai, giờ thật lúc ghi là 01:5x (đã đổi thành 01:58). Cổng thử trên checkout sạch 075373d: BE tsc/test(0 fail, 26 skip cần tn/ như CI)/build, FE tsc/304 test/build đều xanh (01:53–01:56). F243 commit 8a58f13.
+- 02:02 — Chụp lại ảnh 02 (chuông VAT 8%), 30, 33, 36, 42, 45 trên dữ liệu mẫu guide27 (bản sao guide-mau-snap), FE build .next-g27 có F242/F243. Kiểm F242 trên trình duyệt đạt. R123 ghi NIT Nhật ký hiện UUID. ĐÓNG BĂNG CODE từ giờ: chỉ sửa nếu lỗi nghiêm trọng; phát hiện mới ghi FINDINGS/NOTES.
