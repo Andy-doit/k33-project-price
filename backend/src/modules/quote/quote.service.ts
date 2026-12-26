@@ -834,6 +834,22 @@ export class QuoteService {
     return { effectiveServiceCode, switchedRates, assumptions, blockReason, skipRemoteZipCheck };
   }
 
+  /**
+   * Gắn thông tin bảng (mã phiếu nhận, hạn, tên file, tên đại lý) vào từng dòng giá bằng một lần tra theo mã bảng.
+   * Thay cho `include` trên hàng chục nghìn dòng: cùng dữ liệu, nhưng không dựng lại một object lồng cho từng dòng (F233).
+   */
+  private async withBatchInfo<T extends { batchId: string }>(rows: T[]) {
+    const ids = [...new Set(rows.map((r) => r.batchId))];
+    const batches = ids.length
+      ? await this.prisma.candidateBatch.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } },
+        })
+      : [];
+    const byId = new Map(batches.map(({ id, ...info }) => [id, info]));
+    return rows.map((r) => Object.assign(r, { batch: byId.get(r.batchId) }));
+  }
+
   private mapRawCandidateItem(r: {
     id: string;
     batchId: string;
@@ -1280,13 +1296,12 @@ export class QuoteService {
           : { in: targetRegions };
     }
 
-    const allRates = await this.prisma.candidateItem.findMany({
-      where: whereRates,
-      include: {
-        batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } } },
-      },
-      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
-    });
+    const allRates = await this.withBatchInfo(
+      await this.prisma.candidateItem.findMany({
+        where: whereRates,
+        orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
+      }),
+    );
     // Hạn bảng giá và nơi nhận hàng của từng đợt, để tin nhắn khách ghi hạn báo giá và kho nhận
     const batchInfo = new Map(
       allRates.map((r) => [r.batchId, { validTo: r.batch?.effectiveTo ?? null, filename: r.batch?.receipt?.sourceFilename ?? '' }]),
@@ -1677,11 +1692,12 @@ export class QuoteService {
       whereRates.regionCode = { in: ['MULTI_ZONE', intent.country.toUpperCase()] };
     }
 
-    const allRates = await this.prisma.candidateItem.findMany({
-      where: whereRates,
-      include: { batch: { select: { receiptId: true, receipt: { select: { partnerName: true } } } } },
-      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
-    });
+    const allRates = await this.withBatchInfo(
+      await this.prisma.candidateItem.findMany({
+        where: whereRates,
+        orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
+      }),
+    );
     // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
     const rawRates = allRates.filter(
       (r) => !isLocalDelivery(r.destZone) && destinationMatch(intent.country || '', r) !== 'OTHER_COUNTRY',

@@ -181,3 +181,6 @@
 - D32 ("Tạo bản chỉnh sửa" giữ khoá 29 s) đã sửa sáng 26/12 (F216).
 - "Quyền xem cấu hình AI": người không phải Quản trị nay nhận `maskedKey` rỗng (kiểm lại đêm nay bằng tài khoản Sales TEST).
 - Số bản sao lưu giữ lại (26/12 trưa, theo ý anh/chị): 4 tự động / 2 trước cập nhật / 2 tay, tối đa 8 bản ≈ 0,6 GB khi DB 0,7 GB. Bản `k33_truoc_khi_khoi_phuc_…` vẫn giữ hết.
+
+## Đêm 26→27/12/2026
+- **N27 — Báo giá cho ngày gửi sau khi bảng mới có hiệu lực (F232).** Hiện: So sánh giá với "Ngày gửi" trong tương lai chỉ dùng bảng đang dùng phủ ngày đó; bảng mới đã duyệt nhưng "Chờ hiệu lực" không được dùng, đại lý đó biến mất khỏi danh sách, không có câu giải thích. Lựa chọn: (a) dùng luôn bảng chờ hiệu lực cho ngày gửi từ ngày hiệu lực (đúng giá hơn; đổi cách chọn bảng ở ~6 chỗ tính tiền, khoảng 2–3 giờ kể cả test); (b) chỉ nhắc "Đại lý X có bảng mới từ dd/mm, chưa dùng để báo trước" (khoảng 1 giờ); (c) giữ như hiện tại. Đêm nay: giữ (c), không đổi cách tính tiền. Đề xuất: (a). Đổi: báo em chọn a hoặc b.
