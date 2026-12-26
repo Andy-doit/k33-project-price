@@ -80,7 +80,10 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const { data: policyTiers } = usePricingPolicies();
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của khách và tuyến */
   const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
-  const seesCost = useMe().data?.sees_cost ?? false;
+  const me = useMe().data;
+  const seesCost = me?.sees_cost ?? false;
+  // Lưu tỷ giá chỉ dành cho người sửa giá (Quản trị, Ops); Sales xem giá vốn chỉ xem tỷ giá
+  const editsFx = me?.role === 'ADMIN' || me?.role === 'OPS';
   const policyPercent = policyPercentFor(policyTiers, selectedRegion || null, customerId || null);
   // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
   const markupPercent = chosenMarkup ?? policyPercent ?? 0;
@@ -724,14 +727,16 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     ))
                   )}
                 </div>
-                <Button variant="link"
-                  type="button"
-                  onClick={() => setShowFxDrawer((v) => !v)}
-                >
-                  {showFxDrawer ? 'Ẩn chỉnh tỷ giá' : 'Cập nhật tỷ giá'}
-                </Button>
+                {editsFx && (
+                  <Button variant="link"
+                    type="button"
+                    onClick={() => setShowFxDrawer((v) => !v)}
+                  >
+                    {showFxDrawer ? 'Ẩn chỉnh tỷ giá' : 'Cập nhật tỷ giá'}
+                  </Button>
+                )}
               </div>
-              {showFxDrawer && (
+              {editsFx && showFxDrawer && (
                 <div className="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2">
                   <Select
                     value={fxDraftCurrency}
