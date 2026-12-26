@@ -812,3 +812,9 @@
 ### Vòng 37 (chủ dự án: "chắc chưa cần sao lưu nhiều đâu, giảm bớt đi")
 - Số bản giữ: tự động 7 → 4, trước cập nhật 5 → 2, tay 5 → 2 (db-backup.ts, docker-compose.yml, k33.sh, TRIEN_KHAI_DOCKER.md). Lần sao lưu kế tiếp tự xoá bản cũ vượt số mới (cả bản .db cũ). tsc 0, nest build OK, db-backup 6/6.
 - Tên miền đã bật HTTPS (chủ dự án chạy `k33.sh domain`): chứng chỉ Let's Encrypt, http chuyển 308 sang https, HSTS + CSP + X-Frame-Options có, readiness 200. Gộp main lần này để thử CI/CD.
+
+## Đêm 26→27/12/2026 (nhánh overnight/2026-12-27 từ main 6a69de2)
+- 00:25 Bắt đầu. Đã gắn 33 ảnh vào tài liệu hướng dẫn (Claude Doc, ngoài repo). Tạo nhánh, chép REPORT_0700 cũ sang REPORT_prev_1226.md. Ghi RUNBOOK (cơ chế deploy, hoàn tác, môi trường).
+- 00:28 Chủ dự án nhắn "chạy dữ liệu thật": hiểu là đi luồng bằng file NCC thật trong tn/ trên DB thử `data/r1227` (không đụng DB thật, không production). Báo cáo chỉ ghi số đếm.
+- 00:30 Build BE + FE (.next-r27) xanh. BE 3014 (r1227, dữ liệu thật), FE 3015, BE 3016 (probe27, dữ liệu mẫu TEST để thử quyền).
+- 00:40 Thử quyền tự động (r27/authz.js, 121 phép): Sales A/B không thấy/sửa phiếu, link, khách, yêu cầu của nhau (404); Sales không đổi được người phụ trách; khách Sales tạo luôn thuộc chính Sales đó; Sales không giá vốn bị chặn 10 đường có giá vốn (403); Sales có/không giá vốn bị chặn 25 đường Quản trị/Ops (403); khách B không xem/đóng được phiếu/yêu cầu của khách A; quét phản hồi Sales không giá vốn: không có tên đại lý/tên file/giá vốn. 1 cảnh báo "batch_id" ở thông báo = dương tính giả (giá trị null).
