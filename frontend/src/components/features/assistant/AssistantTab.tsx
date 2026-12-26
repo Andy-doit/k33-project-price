@@ -29,6 +29,7 @@ import { buildInterview, supplierQuestions } from '@/lib/interview';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
 import { AiWaitingCard } from './AiWaitingCard';
+import { AiRereadButton } from './AiRereadButton';
 
 interface Props {
   selectedBatchId: string;
@@ -494,6 +495,9 @@ function AssistantChat({
                 {line}
               </p>
             ))}
+            {editable && s.reading?.ai_status === 'MISSING_KEY' && (
+              <AiRereadButton batchId={batchId} fileName={s.source_filename ?? ''} onNotify={onNotify} />
+            )}
             {quoteHolds.length > 0 && (
               <ul aria-label="Báo giá đang khóa" className="mt-3 space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 {quoteHolds.map((line, i) => (
