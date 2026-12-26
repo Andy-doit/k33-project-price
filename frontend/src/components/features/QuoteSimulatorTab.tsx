@@ -539,7 +539,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 </Select>
                 {selectedRegion === 'MULTI_ZONE' && (
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Tra cứu nước thuộc Zone nào tại mục Phiên bản &amp; Zone.
+                    Chưa biết nước thuộc vùng nào: gõ nước ở So sánh giá, máy tự chọn vùng{editsFx ? ', hoặc xem màn Phiên bản & vùng giá' : ''}.
                   </p>
                 )}
               </div>
