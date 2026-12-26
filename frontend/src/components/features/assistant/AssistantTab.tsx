@@ -28,6 +28,7 @@ import { RemoteBatchPanel } from '@/components/features/RemoteBatchPanel';
 import { buildInterview, supplierQuestions } from '@/lib/interview';
 import { ApproveCard } from './ApproveCard';
 import { DraftTablePanel, type TableFocus } from './DraftTablePanel';
+import { AiWaitingCard } from './AiWaitingCard';
 
 interface Props {
   selectedBatchId: string;
@@ -181,6 +182,8 @@ function AssistantHome({
           <p className="mt-1.5 text-xs text-slate-600">Xin đại lý file mới rồi thả vào ô ở trên.</p>
         </section>
       )}
+
+      <AiWaitingCard batches={batches} aiConfig={aiConfig} onNotify={onNotify} />
 
       <section>
         <h2 ref={waitingHeading} tabIndex={-1} className="mb-2 text-sm font-bold text-slate-900 outline-none">
