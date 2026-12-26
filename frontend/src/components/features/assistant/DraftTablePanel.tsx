@@ -170,7 +170,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
             {isLoading && (
               <tr>
                 <td colSpan={cols} className="px-2 py-6 text-center text-slate-500">
-                  Đang tải…
+                  <span role="status">Đang tải…</span>
                 </td>
               </tr>
             )}

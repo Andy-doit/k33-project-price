@@ -343,8 +343,8 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             </Button>
           </div>
         ) : isLoadingRegions ? (
-          <div aria-busy="true" className="space-y-3 animate-pulse">
-            <span className="sr-only">Đang tải danh sách dịch vụ...</span>
+          <div className="space-y-3 animate-pulse">
+            <span role="status" className="sr-only">Đang tải danh sách dịch vụ...</span>
             <div className="h-9 bg-slate-200 rounded-lg w-full" />
             <div className="grid grid-cols-2 gap-3">
               <div className="h-9 bg-slate-200 rounded-lg" />

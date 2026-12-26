@@ -125,7 +125,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
         </div>
 
         {isLoading ? (
-          <div className="p-6 text-center text-xs text-slate-500">Đang tải danh sách Skill...</div>
+          <div role="status" className="p-6 text-center text-xs text-slate-500">Đang tải danh sách Skill...</div>
         ) : skills.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500 space-y-2">
             <Wand2 className="h-8 w-8 text-slate-300 mx-auto" />

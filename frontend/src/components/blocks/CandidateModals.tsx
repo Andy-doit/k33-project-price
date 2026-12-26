@@ -312,7 +312,7 @@ export function ProvenanceModal({
             )}
           </div>
           {isLoadingPreview ? (
-            <div className="p-6 text-center text-xs text-slate-500">Đang đọc lưới ô từ file Excel gốc...</div>
+            <div role="status" className="p-6 text-center text-xs text-slate-500">Đang đọc lưới ô từ file Excel gốc...</div>
           ) : !preview || !preview.is_spreadsheet || preview.rows.length === 0 ? (
             <div className="p-4 text-xs text-slate-500 bg-slate-50">
               {preview?.message || 'Không có dữ liệu lưới ô Excel cho dòng này.'}
@@ -458,7 +458,7 @@ export function AuditLogModal({
           Lịch Sử Chỉnh Sửa
         </ModalTitle>
         {isLoading ? (
-          <div className="text-xs text-slate-500 py-4 text-center">Đang tải lịch sử...</div>
+          <div role="status" className="text-xs text-slate-500 py-4 text-center">Đang tải lịch sử...</div>
         ) : logs.length === 0 ? (
           <div className="text-xs text-slate-500 py-4 text-center bg-slate-50 rounded border border-slate-200">
             Ô cước này chưa có chỉnh sửa thủ công nào (giữ nguyên 100% giá trị bóc tách từ file).

@@ -176,7 +176,7 @@ function GuidancePanel({ onNotify }: { onNotify: (notice: ToastNotice) => void }
       </div>
 
       {isLoading ? (
-        <p className="text-xs text-slate-500">Đang tải danh sách…</p>
+        <p role="status" className="text-xs text-slate-500">Đang tải danh sách…</p>
       ) : isError ? (
         <p className="text-xs text-rose-700" role="alert">
           Không tải được danh sách.{' '}

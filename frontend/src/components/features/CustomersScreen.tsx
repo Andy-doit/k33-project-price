@@ -84,7 +84,7 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
               <Table.Row>
                 <Table.Cell colSpan={4} className={`text-center ${isError ? 'text-rose-700' : 'text-slate-500'}`}>
                   {isPending ? (
-                    'Đang tải…'
+                    <span role="status">Đang tải…</span>
                   ) : isError ? (
                     <span role="alert">
                       Không tải được danh sách.{' '}

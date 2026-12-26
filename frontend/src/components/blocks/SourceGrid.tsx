@@ -25,7 +25,7 @@ export function SourceGrid({ batchId, sheet, cell }: { batchId: string; sheet: s
   }, []);
 
   if (!pos) return null;
-  if (isLoading) return <p className="text-[11px] text-slate-500">Đang đọc lưới ô từ file gốc…</p>;
+  if (isLoading) return <p role="status" className="text-[11px] text-slate-500">Đang đọc lưới ô từ file gốc…</p>;
   if (isError || !data || !data.is_spreadsheet || data.rows.length === 0) {
     return <p className="text-[11px] text-slate-500">{data?.message || 'Không xem được lưới ô của file gốc.'}</p>;
   }

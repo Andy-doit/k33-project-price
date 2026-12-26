@@ -67,7 +67,7 @@ export function UsersScreen({ onNotify }: { onNotify: (n: ToastNotice) => void }
             {isPending && (
               <Table.Row>
                 <Table.Cell colSpan={5} className="text-center text-slate-500">
-                  Đang tải…
+                  <span role="status">Đang tải…</span>
                 </Table.Cell>
               </Table.Row>
             )}

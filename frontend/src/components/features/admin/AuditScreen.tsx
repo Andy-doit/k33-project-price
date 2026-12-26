@@ -52,7 +52,7 @@ export function AuditScreen() {
             {(isPending || isError || rows.length === 0) && (
               <Table.Row>
                 <Table.Cell colSpan={5} className={`text-center ${isError ? 'text-rose-700' : 'text-slate-500'}`}>
-                  {isPending ? 'Đang tải…' : isError ? 'Không tải được nhật ký.' : 'Chưa có thao tác nào.'}
+                  {isPending ? <span role="status">Đang tải…</span> : isError ? 'Không tải được nhật ký.' : 'Chưa có thao tác nào.'}
                 </Table.Cell>
               </Table.Row>
             )}

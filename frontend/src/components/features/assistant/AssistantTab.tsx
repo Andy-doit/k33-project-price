@@ -374,7 +374,7 @@ function AssistantChat({
   }, [clar.dataUpdatedAt, batchSummary.dataUpdatedAt, refetch]);
 
   const s = assistant.data;
-  if (assistant.isLoading) return <p className="text-sm text-slate-500">Đang mở bảng giá…</p>;
+  if (assistant.isLoading) return <p role="status" className="text-sm text-slate-500">Đang mở bảng giá…</p>;
   if (assistant.error || !s) {
     return (
       <div className="space-y-2">
