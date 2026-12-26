@@ -28,7 +28,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         res.status(400).json({ ...body, message });
         return;
       }
-      res.status(exception.getStatus()).json(body);
+      res.status(exception.getStatus()).json(frameworkMessageVi(exception.getStatus(), body));
       return;
     }
 
@@ -50,6 +50,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: 'Hệ thống gặp lỗi khi xử lý yêu cầu. Vui lòng thử lại; nếu vẫn lỗi, báo quản trị viên.',
     });
   }
+}
+
+/**
+ * R112: hai câu tiếng Anh do framework tự sinh (thân JSON hỏng, đường dẫn không có) → tiếng Việt.
+ * Chỉ đổi câu toàn ký tự ASCII đúng mẫu của framework; câu ứng dụng tự viết (tiếng Việt) giữ nguyên.
+ */
+export function frameworkMessageVi(status: number, body: string | object): string | object {
+  if (typeof body !== 'object' || !body) return body;
+  const message = (body as { message?: unknown }).message;
+  if (typeof message !== 'string' || !/^[\x20-\x7E]+$/.test(message)) return body;
+  if (status === HttpStatus.BAD_REQUEST && /\bJSON\b/.test(message)) {
+    return { ...body, message: 'Dữ liệu gửi lên sai định dạng (JSON không hợp lệ).' };
+  }
+  if (status === HttpStatus.NOT_FOUND && /^Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \//.test(message)) {
+    return { ...body, message: 'Không có đường dẫn này.' };
+  }
+  return body;
 }
 
 /**

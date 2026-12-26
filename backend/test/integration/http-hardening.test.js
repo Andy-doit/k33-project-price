@@ -335,3 +335,18 @@ test('F175: không lộ "X-Powered-By: Express"; vẫn có các header bảo v�
     server.close();
   }
 });
+test('R112: câu báo lỗi tiếng Anh của framework (JSON hỏng, đường dẫn không có) đổi sang tiếng Việt; câu của ứng dụng giữ nguyên', () => {
+  const run = (e) => { const res = fakeRes(); new AllExceptionsFilter().catch(e, hostOf(res)); return res; };
+  for (const msg of ['Unexpected end of JSON input', 'Expected property name or \'}\' in JSON at position 1 (line 1 column 2)', 'Unexpected token } in JSON at position 7']) {
+    const res = run(new BadRequestException(msg));
+    assert.equal(res.code, 400);
+    assert.equal(res.body.message, 'Dữ liệu gửi lên sai định dạng (JSON không hợp lệ).');
+  }
+  for (const msg of ['Cannot GET /api/v1/khong-co', 'Cannot POST /x']) {
+    const res = run(new NotFoundException(msg));
+    assert.equal(res.code, 404);
+    assert.equal(res.body.message, 'Không có đường dẫn này.');
+  }
+  assert.equal(run(new BadRequestException('Thiếu dịch vụ hoặc tuyến cần tính giá.')).body.message, 'Thiếu dịch vụ hoặc tuyến cần tính giá.');
+  assert.equal(run(new NotFoundException('Không tìm thấy đợt giá')).body.message, 'Không tìm thấy đợt giá');
+});
