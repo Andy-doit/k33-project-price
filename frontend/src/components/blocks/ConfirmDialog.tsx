@@ -29,6 +29,8 @@ interface Pending extends ConfirmOptions {
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = React.useState<Pending | null>(null);
+  // Chữ của lần hỏi gần nhất: lúc hộp đang đóng (hiệu ứng mờ) pending đã null, vẫn hiện đúng chữ vừa bấm, không nháy về "Đồng ý"
+  const [shown, setShown] = React.useState<ConfirmOptions & { message: string }>({ message: '' });
   // Nút đã mở hộp: đóng hộp thì trả focus về đó (người dùng bàn phím không bị mất chỗ)
   const opener = React.useRef<HTMLElement | null>(null);
 
@@ -37,6 +39,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       new Promise<boolean>((resolve) => {
         opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setPending({ message, resolve, ...options });
+        setShown({ message, ...options });
       }),
     [],
   );
@@ -60,19 +63,19 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             opener.current = null;
           }}
         >
-          <AlertDialog.Title size="3">{pending?.title ?? 'Xác nhận'}</AlertDialog.Title>
+          <AlertDialog.Title size="3">{shown.title ?? 'Xác nhận'}</AlertDialog.Title>
           <AlertDialog.Description size="2" className="whitespace-pre-line text-slate-700">
-            {pending?.message}
+            {shown.message}
           </AlertDialog.Description>
           <Flex gap="2" mt="4" justify="end">
             <AlertDialog.Cancel>
               <Button variant="secondary" type="button">
-                {pending?.cancelLabel ?? 'Hủy'}
+                {shown.cancelLabel ?? 'Hủy'}
               </Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
-              <Button variant={pending?.danger ? 'danger' : 'primary'} type="button" onClick={() => close(true)}>
-                {pending?.confirmLabel ?? 'Đồng ý'}
+              <Button variant={shown.danger ? 'danger' : 'primary'} type="button" onClick={() => close(true)}>
+                {shown.confirmLabel ?? 'Đồng ý'}
               </Button>
             </AlertDialog.Action>
           </Flex>
