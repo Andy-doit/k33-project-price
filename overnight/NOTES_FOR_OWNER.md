@@ -174,6 +174,10 @@
 - Mặc định đang áp dụng: (a) giữ nguyên, không đổi giao diện.
 
 ### Đã xử lý, mục cũ ở trên không còn đúng
+- **N25 đã chọn (a) sao lưu nén** (trưa 26/12, anh/chị bảo "hoàn thiện"; F224): mọi bản sao lưu mới là `.db.gz`, nhỏ khoảng 9 lần (DB 670 MB → 74–78 MB). 17 bản ≈ 1,3 GB thay vì ≈ 12 GB. Lúc sao lưu cần chỗ tạm bằng cỡ DB. Khôi phục nhận cả `.db.gz` lẫn bản `.db` cũ, mất khoảng 20–30 s. Đã diễn tập trên Docker (Linux) với dữ liệu đủ 25 file. Chưa chạy trên VPS thật.
+- **N26 đã chọn (b)** (F223): So sánh giá hiện 100 lựa chọn rẻ nhất, có "Xem thêm 100", "Xem tất cả" và "Thu gọn", không mất dòng nào.
+- R114 (dòng "Đang tải…" ở màn nội bộ) đã sửa (F222).
+- Mới: màn Trợ lý có nút **"Cho AI đọc cả N file"** (F225) cho ảnh/PDF nạp lúc chưa có key; chỉ hiện khi AI đã bật và có key. Excel vẫn đọc lại từng bảng ở Kiểm duyệt ("Đọc lại bằng AI"), vì đọc lại có thể đổi giá đã trả lời.
 - D32 ("Tạo bản chỉnh sửa" giữ khoá 29 s) đã sửa sáng 26/12 (F216).
 - "Quyền xem cấu hình AI": người không phải Quản trị nay nhận `maskedKey` rỗng (kiểm lại đêm nay bằng tài khoản Sales TEST).
 

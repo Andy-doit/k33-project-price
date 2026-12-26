@@ -1,6 +1,13 @@
 # STATE
 
-## MỚI NHẤT — 26/12/2026 trưa (thêm ca sáng 05:45–11:00, cùng nhánh overnight/2026-12-26)
+## MỚI NHẤT — 26/12/2026 11:10 (thêm phần trưa 09:50–11:10, cùng nhánh overnight/2026-12-26)
+- Chủ dự án: "làm tiếp đi, hoàn thiện cho tôi" → thêm 6 commit: F222 (R114 dòng đang tải ở màn nội bộ), F223 (N26 chọn (b): So sánh giá hiện 100 dòng rẻ nhất + Xem thêm), F224 (N25 chọn (a): sao lưu nén .db.gz, kèm 4d86c1e sửa giả lập sao lưu trong scripts/demo.js), F225 (nút "Cho AI đọc cả N file" cho ảnh/PDF nạp lúc chưa có key), F226 (test rates-page chập chờn). Code đã push nhánh (không force) tới 7b8e7f4; main trên GitHub vẫn 5a4bad0. **Chưa gộp main, chưa deploy.**
+- Kiểm: BE tsc 0, `npm test` 259/12/139/138 + golden (sau F224; F225/F226 chỉ đổi frontend); FE tsc 0, vitest 75/284, build `.next-aiw` OK. N25 đo trên bản sao DB thật 670 MB và diễn tập Docker Linux (xem LOG vòng 31). F225 chưa thử với AI thật (chỉ giả lập trong trình duyệt + vitest).
+- Chờ chủ dự án: N21–N24, N20/D29, D16, tên miền để bật HTTPS, gộp nhánh vào main (lúc không ai dùng, VPS tự deploy). N25, N26 đã xong.
+- Hoãn có lý do: D35, R115 (hộp xác nhận chung hiện "Đồng ý" lúc đang đóng), D1, D24 phần cân dạng khoảng, D6, D31.
+- Báo cáo: `overnight/REPORT_1110.md` (phần trưa), `overnight/REPORT_1100.md` (ca sáng), `overnight/REPORT_0700.md` (đêm).
+
+## Trước đó — 26/12/2026 trưa (thêm ca sáng 05:45–11:00, cùng nhánh overnight/2026-12-26)
 - Ca sáng thêm 6 commit sửa lỗi (F216–F221), đã push nhánh (không force). **Vẫn chưa gộp main, chưa deploy.** Nhánh hơn main 5a4bad0 tổng cộng 36 commit (gồm commit tài liệu).
 - Đáng chú ý: F216 (D32: "Tạo bản chỉnh sửa" chép theo đợt, khoá ghi dài nhất 29,3 → 3,1 s, 64/64 đăng nhập trong lúc chép đều 200), F217 (So sánh giá có ZIP khi đủ 25 bảng đang dùng: chậm nhất 47,9 → 3,1 s, kết quả 17 ca giống hệt trước khi sửa). Nhỏ: F218 (câu lỗi framework sang tiếng Việt), F219 (tiêu điểm "Xem thêm"), F220/F221 (trang khách báo "đang mở/đang tải" cho trình đọc màn hình).
 - Kiểm trên code cuối: BE tsc 0, `npm test` 258/12/139/138 + golden (F220/F221 không đổi backend); FE tsc 0, vitest 72/265, build OK. Vòng nạp cuối n27o (BE có F216–F219) trên DB thử sạch: 40.549 giá, khác 0, lệch 0, thiếu 0, open_q 1.660, 0 mồ côi, nạp trùng bị chặn, log 0 ERROR.

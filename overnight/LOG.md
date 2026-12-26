@@ -771,3 +771,25 @@
 - Vòng nạp n27o, BE build từ 165a83a (có F216–F219) trên DB thử khôi phục sạch: 18 Excel + F22 đọc xong, 6 ảnh/PDF "chưa có AI"; so với n27n khác 0, 40.549 giá, lệch 0, thiếu 0, 1.660 câu còn mở, 0 dòng mồ côi; F07 nạp lại bị chặn là trùng (cả cùng đại lý và đại lý khác); 25/25/40.549; 568.905 phụ phí / 1.016.977 dòng sheet; phụ phí và phiếu nhận mồ côi 0; log BE 0 ERROR.
 - Rà trang link khách (đọc code): R113 NIT → sửa F220 (bb60d42), chỉ frontend; vòng nạp n27o không đổi vì backend không đổi.
 - Cổng khách cùng loại lỗi: F221 (0bec70a). Tạo tài khoản khách TEST trên DB thử (chỉ ở máy) để kiểm trên Chrome. Các màn nội bộ cùng loại ghi R114, để sau.
+
+## Trưa 26/12 (09:50–11:10) — chủ dự án: "làm tiếp đi, hoàn thiện cho tôi"
+- Cùng nhánh overnight/2026-12-26, vẫn không gộp main. Chủ dự án bảo hoàn thiện nên em chọn luôn N25 (a) sao lưu nén và N26 (b) 100 dòng rẻ nhất + "Xem thêm" (đúng đề xuất trong NOTES), ghi lại ở NOTES.
+
+### Vòng 29 (R114: dòng đang tải ở màn nội bộ)
+- **F222** (f8cea8d): 12 dòng ở 11 file thành role=status; Báo giá nhanh bỏ aria-busy ở khung xương (status nằm trong aria-busy thì trình đọc màn hình bỏ qua). Vitest loading-status 12 ca, cả 12 đỏ trên code cũ; vitest 73/277.
+- Chrome (Quản trị TEST, Slow 3G): thấy status ở 7 màn, console sạch. Một lần gọi lại /assistant bị huỷ (ERR_ABORTED) → R116, không phải lỗi.
+
+### Vòng 30 (D34 / N26: bảng So sánh giá dài)
+- **F223** (5343167): vẽ 100 lựa chọn rẻ nhất trước, "Xem thêm 100", "Xem tất cả (N)" / "Thu gọn", dòng status đếm số đang hiện. Vitest compare-limit (250 lựa chọn, đỏ trên code cũ) — lúc đầu 16 s vì tìm theo role trên 500+ nút, đổi sang querySelectorAll/textContent còn 2,8 s; vitest 74/278.
+- Chrome (Sales TEST, bản sao m26sales, mọi tuyến): 1.351 lựa chọn; 100 dòng, DOM 7.931, long task 100/75 ms; Xem tất cả: DOM ~78.000, 485/453 ms, tiêu điểm ở "Thu gọn"; 501 px không tràn; giả lập điện thoại 360 px: 100 thẻ, nút 36 px; console sạch. Giả lập điện thoại (emulate) tải lại trang nên mất kết quả — do công cụ, không phải lỗi app; đổi cỡ cửa sổ thật thì giữ kết quả.
+
+### Vòng 31 (N25: sao lưu nén)
+- **F224** (515bee5): sao lưu tự động, trước cập nhật (db-snapshot), tay và live đều ra .db.gz, ghi qua file tạm rồi đổi tên; khôi phục nhận .db.gz và .db; .db cũ vẫn xoay vòng. Test db-backup sửa 3 lần trước khi xanh: (1) mtime Windows thô → đóng dấu bản sao lưu bằng mtime của DB, so >=; (2) file .db cũ trong test lấy giờ hiện tại → đặt mtime 31/12/2025; (3) DB thật 670 MB bị sao lưu lần 2 dù không đổi vì mtime lẻ dưới ms → so theo ms nguyên, thêm ca test (đỏ trước khi sửa). db-backup 6/6 ×3; BE `npm test` 259/12/139/138 + golden (betest-n25-full.txt, không commit).
+- Bản sao DB thật 670 MB (data/n25bak, đã xoá): snapshot 21,9 s → 74 MB, RSS 82 MB; khởi động 10,6 s, giải nén giống từng byte, lần 2 bỏ qua; live 8,4 s; khôi phục 30,9 s, RSS 114 MB, số dòng bằng nhau. Docker (image k33-backend:n25test trên volume Linux, đã xoá cả hai): .gz 78 MB, bỏ qua khi không đổi, khôi phục 21,8 s, 25/40.549/568.905/1.016.977, integrity ok.
+- 4d86c1e: scripts/demo.js giả backupDatabase vẫn là hàm thường → BE demo dừng ngay khi khởi động ("reading 'catch'"); đổi thành async. Bản thật không bị (dùng hàm thật).
+
+### Vòng 32 (chủ dự án hỏi: lúc có key thì bấm nút nào để AI đọc file đã nạp?)
+- Trả lời trong chat: Cài đặt AI → lưu key; ảnh/PDF: Trợ lý → mục "Chưa đọc được" → mở từng file → "Cho AI đọc lại"; Excel: Kiểm duyệt → "Đọc lại bằng AI". Chưa có nút đọc cả loạt → làm F225.
+- **F225** (7b8e7f4): thẻ "Cho AI đọc cả N file" ở màn Trợ lý (chỉ khi AI bật + có key, chỉ ảnh/PDF chưa đọc). Vitest 6 (4 đỏ khi chưa gắn; bỏ điều kiện AI thì 2 ca ẩn nút đỏ).
+- Cả bộ vitest đỏ 3 lần liền ở test đầu của rates-page (quá 5 s), cả khi bỏ file test mới; chạy riêng 1,2 s; cả bộ chậm gấp đôi lúc 10:09 (54 s / 29 s), CPU rảnh, RAM trống 16 GB → máy bận đọc file. **F226** (65044c2): 20 s như test bên cạnh. Vitest 75/284, build `.next-aiw` OK.
+- Chrome (Quản trị TEST, n1227, chưa có key): 6 file chờ, thẻ không hiện. Giả lập trong trình duyệt "có key" + chặn lệnh đọc lại tại trình duyệt: lần đầu trang báo lỗi vì đoạn giả lập của em bắt nhầm cả /ai-config/import-models (biến danh sách thành object) — lỗi của đoạn giả lập, sửa xong trang chạy bình thường. Bàn phím: hộp xác nhận → 1/6, 2/6, 3/6 → dừng ở file giả lập "AI vẫn chưa đọc", "AI đã đọc 2/6 file", tiêu điểm sang dòng kết quả; không tràn; console sạch; không có POST reparse tới máy chủ. Thấy R115 (hộp xác nhận chung hiện chữ "Đồng ý" lúc đang đóng).
