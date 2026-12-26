@@ -8,8 +8,8 @@
 #   update             Lấy bản mới từ git, build, sao lưu DB, cập nhật DB, chạy lại
 #   rollback           Quay về image của lần cập nhật trước (không đổi DB)
 #   restart            Áp lại cấu hình trong .env / .env.backend
-#   backup             Sao lưu DB ngay (data/backups/k33_tay_*.db)
-#   restore <file>     Khôi phục DB từ một file trong data/backups (tạm dừng app vài giây)
+#   backup             Sao lưu DB ngay (data/backups/k33_tay_*.db.gz, bản nén)
+#   restore <file>     Khôi phục DB từ một file trong data/backups, .db.gz hay .db (tạm dừng app, DB 670 MB khoảng 30 giây)
 #   domain <tên-miền>  Chuyển sang tên miền + HTTPS (tên miền phải trỏ về IP máy này trước)
 #   domain off         Quay về chạy http theo IP
 #   deploy <sha>       Cập nhật tới đúng commit <sha> (40 ký tự) của nhánh đang dùng; GitHub Actions gọi lệnh này
@@ -339,7 +339,7 @@ status)
   echo
   df -h / | sed -n '1,2p'
   echo
-  echo "Bản sao lưu: $(ls -1 "$(data_dir)/backups" 2>/dev/null | wc -l) file, $(du -sh "$(data_dir)/backups" 2>/dev/null | cut -f1) (mỗi bản bằng cỡ cả DB)"
+  echo "Bản sao lưu: $(ls -1 "$(data_dir)/backups" 2>/dev/null | wc -l) file, $(du -sh "$(data_dir)/backups" 2>/dev/null | cut -f1) (bản .db.gz nén cỡ 1/9 DB; bản .db cũ bằng cỡ DB)"
   echo "Bản sao lưu gần nhất ($(data_dir)/backups):"
   ls -1t "$(data_dir)/backups" 2>/dev/null | head -5 | sed 's/^/  /'
   echo

@@ -19,7 +19,10 @@ async function bootstrap() {
   process.env.K33_RULE_PRESETS_FILE ??= path.resolve(__dirname, '..', '..', 'data', 'rule-presets.json');
   const logger = new Logger('Bootstrap');
   const dataDir = path.resolve(__dirname, '..', '..', 'data');
-  const backup = backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups'));
+  const backup = await backupDatabase(path.join(dataDir, 'k33_pricing.db'), path.join(dataDir, 'backups')).catch((error: Error) => {
+    logger.error(`Sao lưu DB lúc khởi động lỗi: ${error.message}`);
+    return null;
+  });
   if (backup) logger.log(`Đã sao lưu DB: ${path.basename(backup)}`);
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks(); // Ctrl+C / tắt máy: đóng kết nối DB gọn, không để file giữa chừng
