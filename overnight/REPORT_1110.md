@@ -6,7 +6,7 @@ Tiếp nối ca sáng (REPORT_1100.md), cùng nhánh `overnight/2026-12-26`. Anh
 
 | # | Việc | Hiện tại |
 |---|---|---|
-| Gộp nhánh | Nhánh hơn main 45 commit (tính cả các commit tài liệu), chưa vào main | Nên gộp lúc không ai dùng (VPS tự deploy) |
+| Gộp nhánh | Nhánh hơn main 47 commit (tính cả các commit tài liệu), chưa vào main | Nên gộp lúc không ai dùng (VPS tự deploy) |
 | N21–N24, tên miền, N20/D29, D16 | Như REPORT_0700 | Xem NOTES_FOR_OWNER.md |
 
 N25 và N26 đã xong (mục 1).
@@ -48,7 +48,7 @@ N25 và N26 đã xong (mục 1).
 
 - **F225, F227** chưa thử với AI thật: chỉ F22/F03 được gửi AI, và DB thử không có key. Đã thử bằng vitest và giả lập trong trình duyệt.
 - **F224** chưa chạy trên VPS thật. Lúc sao lưu cần chỗ tạm bằng cỡ DB.
-- **R115:** hộp xác nhận chung tạm hiện chữ "Đồng ý" trong lúc đang đóng. Có từ trước, nhỏ, để sau.
+- **R115** đã sửa (F228, dd6c22a): hộp xác nhận không còn nháy chữ "Đồng ý" lúc đóng.
 - **Giữ nguyên như REPORT_1100:** D35, D1, D6, D24, D31; chưa kiểm HTTPS thật và CI GitHub của nhánh.
 
 ## 4. Lệnh chạy lại

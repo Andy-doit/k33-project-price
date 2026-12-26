@@ -1,11 +1,12 @@
 # STATE
 
 ## MỚI NHẤT — 26/12/2026 11:10 (thêm phần trưa 09:50–11:10, cùng nhánh overnight/2026-12-26)
+- Cuối: F228 (dd6c22a) sửa R115 (hộp xác nhận nháy chữ "Đồng ý" lúc đóng).
 - Sau đó (chủ dự án hỏi "đọc cả file excel nữa chứ?"): F227 (622d7e0) nút đọc cả loạt nhận cả Excel nạp lúc chưa có key (không nhận CSV). Vitest 75/287 (4 luồng), build OK, Chrome với giả lập trong trình duyệt. Chưa thử với AI thật.
 - Chủ dự án: "làm tiếp đi, hoàn thiện cho tôi" → thêm 6 commit: F222 (R114 dòng đang tải ở màn nội bộ), F223 (N26 chọn (b): So sánh giá hiện 100 dòng rẻ nhất + Xem thêm), F224 (N25 chọn (a): sao lưu nén .db.gz, kèm 4d86c1e sửa giả lập sao lưu trong scripts/demo.js), F225 (nút "Cho AI đọc cả N file" cho ảnh/PDF nạp lúc chưa có key), F226 (test rates-page chập chờn). Code đã push nhánh (không force) tới 7b8e7f4; main trên GitHub vẫn 5a4bad0. **Chưa gộp main, chưa deploy.**
 - Kiểm: BE tsc 0, `npm test` 259/12/139/138 + golden (sau F224; F225/F226 chỉ đổi frontend); FE tsc 0, vitest 75/284, build `.next-aiw` OK. N25 đo trên bản sao DB thật 670 MB và diễn tập Docker Linux (xem LOG vòng 31). F225 chưa thử với AI thật (chỉ giả lập trong trình duyệt + vitest).
 - Chờ chủ dự án: N21–N24, N20/D29, D16, tên miền để bật HTTPS, gộp nhánh vào main (lúc không ai dùng, VPS tự deploy). N25, N26 đã xong.
-- Hoãn có lý do: D35, R115 (hộp xác nhận chung hiện "Đồng ý" lúc đang đóng), D1, D24 phần cân dạng khoảng, D6, D31.
+- Hoãn có lý do: D35, D1, D24 phần cân dạng khoảng, D6, D31.
 - Báo cáo: `overnight/REPORT_1110.md` (phần trưa), `overnight/REPORT_1100.md` (ca sáng), `overnight/REPORT_0700.md` (đêm).
 
 ## Trước đó — 26/12/2026 trưa (thêm ca sáng 05:45–11:00, cùng nhánh overnight/2026-12-26)

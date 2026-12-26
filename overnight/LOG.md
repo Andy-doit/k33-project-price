@@ -798,3 +798,6 @@
 - Đọc code trước: Kiểm duyệt hiện dải "Đọc bằng quy tắc, chưa có AI đọc ghi chú" khi PENDING_REVIEW + RULE_ONLY_NO_AI + MISSING_KEY; máy chủ cho đọc lại PENDING_REVIEW, giữ câu đã trả lời / giá sửa tay / phụ phí đã duyệt nếu ra đúng số cũ (trả carriedEdits, skippedEdits) và trả aiUsed; CSV có thể cũng MISSING_KEY nhưng không bao giờ qua AI → loại.
 - **F227** (622d7e0): nút đọc cả loạt thêm Excel (sau ảnh/PDF). Vitest 9 (7 đỏ trên bản F225). Cả bộ vitest chạy mặc định lúc máy bận: 8 test ở màn khác quá giờ (102 s cả bộ); chạy riêng 8 file đó qua 34/34; chạy cả bộ 4 luồng 75/287 qua. Build `.next-aiw` OK.
 - Chrome (Ops TEST, n1227: 25 bảng = 6 ảnh + 19 Excel chờ): giả lập "có key" + chặn đọc lại tại trình duyệt; thứ tự 6 ảnh rồi Excel; báo chỗ sửa không giữ được; dừng đúng ở file giả lập AI không chạy; không có POST reparse tới máy chủ.
+
+### Vòng 34 (chủ dự án: "sắp hết token rồi, sửa được phần nào sửa đi")
+- **F228** (R115, dd6c22a): hộp xác nhận giữ chữ lúc đang đóng. vitest 75/287 (4 luồng), build OK; Chrome: 28 khung hình lúc đóng đều giữ đúng chữ, tiêu điểm về nút mở, console sạch. Không có test đỏ (jsdom không có hiệu ứng đóng).
