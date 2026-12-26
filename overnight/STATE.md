@@ -1,6 +1,10 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 01:58 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+## MỚI NHẤT — 27/12/2026 02:21 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+- Cập nhật 02:21: thêm F244 (69d5918, gợi ý Đa vùng ở Tính giá nhanh), R123, R124 (NIT hoãn). Code đóng băng mềm: chỉ sửa lỗi nhỏ đã xác nhận, mỗi lần có test + kiểm trình duyệt. Tài liệu nháp (scratch docs27/draft/huong-dan) đã đọc độc lập bằng subagent và sửa đủ 14 điểm; 35 ảnh dữ liệu mẫu (mới: 31, 36 che mã link, 46, 51); DOCS_COVERAGE nháp có mục 7. Đang chạy: BE mẫu 3014 (guide27), FE 3017 (.next-g27b, có F244). FE 3015 cũ đã dừng.
+- 05:00: dừng BE 3014 + FE 3017 → chạy cổng trên checkout sạch của SHA cuối + BE test đủ bộ (có tn/) → quét bí mật → DEPLOY_CHECKLIST → push trước 05:40 nếu đủ 7. Sau push: chép tài liệu vào docs/huong-dan + overnight/DOCS_COVERAGE.md (commit cục bộ, không push), NOTES N31+, REPORT_0700.
+
+## Trước đó — 27/12/2026 01:58
 - Cập nhật 01:58: thêm F238–F243 (xem FINDINGS; commit tới 8a58f13). Bản nháp tài liệu ở scratch docs27/draft/huong-dan (README, luong-tong-quan, phan-quyen, quan-tri 01–10, sale 01–07, phu-luc); độ phủ chuỗi UI 48% (docs27/cover.py). Đã dừng BE 3014/FE 3015 cũ; đang chạy cổng thử trên checkout sạch (scratch/clean27, gate.sh). Sau 05:00: chạy lại cổng trên SHA cuối, điền DEPLOY_CHECKLIST, push nếu đủ 7; rồi chụp lại ảnh 02 (chuông VAT), 30, 33, 36, 42, 45 bằng dữ liệu mẫu guide-mau-snap, chép tài liệu vào docs/huong-dan, DOCS_COVERAGE, đọc độc lập bằng subagent, REPORT_0700.
 - Việc: rà soát (bảo mật, hiệu năng, luồng; trọng tâm Quản trị ↔ Sale) tới 05:00 → 05:00–05:40 cổng DEPLOY_CHECKLIST (7 điều kiện), đạt hết mới push main một lần → 06:00–07:00 tài liệu docs/huong-dan/ (2 vai, ảnh dữ liệu giả) → REPORT_0700.md trước 06:55.
 - Commit đã có: ac85125 F231, 878d5b1 F233, df9938b F234, 90a842d F232(b), cb50c72 F235, 891a799 F236, 7770ec3 F237. Chi tiết: FINDINGS.md (R117–R121, F231–F237), NOTES_FOR_OWNER N27, N28.
