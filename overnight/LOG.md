@@ -804,3 +804,7 @@
 
 ### Vòng 35 (chủ dự án: "ví dụ như cái này nút đọc lại với AI đâu?" → "ok bắt đầu làm đi")
 - **F229** (a6dc8e9): nút "Đọc lại bằng AI" trong màn hội thoại của bảng Excel đọc bằng quy tắc. Vitest 6 mới; vitest 76/293 (4 luồng); build OK; Chrome trên DB thử (không key → dòng hướng dẫn; giả lập có key → nút chạy đúng, không gọi máy chủ).
+
+### Vòng 36 (CI Linux đỏ sau khi gộp main 6d613f4 / 8e01ce3)
+- Chủ dự án gửi ảnh log CI: ingest-lock ✖ + "database disk image is malformed", job Backend bị huỷ. CI xanh trước đây chạy backend ~1 phút; lần này 17 phút chưa xong. Deploy chờ CI xanh nên VPS vẫn bản cũ.
+- Nguyên nhân: node:sqlite và SQLite của Prisma cùng một tiến trình (khoá POSIX). Tái hiện trong Docker Linux: bản cũ 3 ✖ + malformed + treo 900 s. **F230**: chuyển sang tiến trình con; Linux 5/5; cả bộ backend trên Linux đạt (flow 224, guidance 11, upload 124, priority 137, golden).
