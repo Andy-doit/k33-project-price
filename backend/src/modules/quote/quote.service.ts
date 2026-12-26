@@ -631,7 +631,7 @@ export class QuoteService {
           unquotableReason: result.isQuotable ? undefined : result.unquotableReason,
           assumptionCodes: result.assumptions.map((a) => a.code),
           originLabel: originCode ? ORIGIN_LABEL[originCode] : null,
-          quoteValidUntil: quoteValidUntil(vnToday(now), sourceBatch?.effectiveTo ?? null),
+          quoteValidUntil: quoteValidUntil(vnToday(now), sourceBatch?.effectiveTo ?? null, vatNote(result.breakdown)),
         }),
         breakdownJson: JSON.stringify(result.breakdown),
         createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
