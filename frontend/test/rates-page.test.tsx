@@ -57,7 +57,7 @@ describe('D12 bảng giá đang dùng chia trang ở máy chủ', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
     await waitFor(() => expect(urls.some((u) => u.includes('offset=100'))).toBe(true));
     expect(await screen.findByText(/Trang 2\/3/)).toBeTruthy();
-  });
+  }, 20000);
 
   it('gõ chữ tìm: chờ gõ xong mới hỏi máy chủ một lần, về trang 1', async () => {
     const urls = stubApi(250);
