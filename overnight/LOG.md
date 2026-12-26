@@ -827,3 +827,5 @@
 - 01:28 F239: tên hãng ở mỗi dòng So sánh giá (Sales 360px). F233 phần còn lại vẫn hoãn: gần hết cột (kể cả chữ nặng rawText/footnote/violations) vào CandidateItemModel → bỏ cột là đổi kết quả.
 - 01:32 F240: hạn phiếu dừng ở 31/12/2026 khi giá Gồm VAT 8% (N29). Đi giao diện Sales 360px: So sánh / Lịch sử / Yêu cầu / Khách hàng không tràn ngang (Lịch sử là bảng cuộn ngang; phiếu Tạm khóa cao vì lý do dài, ghi nhận NIT), Tạo phiếu mở đúng trên điện thoại.
 - 01:35 F241: thông báo trước khi bảng VAT 8% bị khóa (Quản trị/Ops). Đã xem chuông trên dữ liệu mẫu.
+
+- 01:51 — F242 (nút Cập nhật tỷ giá chỉ cho Quản trị/Ops; probe.sc PUT fx 403 xác nhận) commit c89adcc. Bản nháp tài liệu docs/huong-dan (scratch): README, luong-tong-quan, phan-quyen, quan-tri 01–09, sale 01–07, phu-luc (171 câu lỗi trích code). Ảnh/kiểm trình duyệt F242 gộp vào lần build lại sau đóng băng code.
