@@ -180,4 +180,4 @@
 - Mới: màn Trợ lý có nút **"Cho AI đọc cả N file"** (F225, F227) cho mọi file nạp lúc chưa có key: ảnh/PDF và Excel đang chờ duyệt (CSV không qua AI nên không có). Chỉ hiện khi AI đã bật và có key. Excel đọc lại giữ câu đã trả lời, giá sửa tay, phụ phí đã duyệt nếu file vẫn ra đúng số cũ; chỗ nào ra số khác thì kết quả ghi rõ bảng nào để sửa lại.
 - D32 ("Tạo bản chỉnh sửa" giữ khoá 29 s) đã sửa sáng 26/12 (F216).
 - "Quyền xem cấu hình AI": người không phải Quản trị nay nhận `maskedKey` rỗng (kiểm lại đêm nay bằng tài khoản Sales TEST).
-
+- Số bản sao lưu giữ lại (26/12 trưa, theo ý anh/chị): 4 tự động / 2 trước cập nhật / 2 tay, tối đa 8 bản ≈ 0,6 GB khi DB 0,7 GB. Bản `k33_truoc_khi_khoi_phuc_…` vẫn giữ hết.

@@ -808,3 +808,7 @@
 ### Vòng 36 (CI Linux đỏ sau khi gộp main 6d613f4 / 8e01ce3)
 - Chủ dự án gửi ảnh log CI: ingest-lock ✖ + "database disk image is malformed", job Backend bị huỷ. CI xanh trước đây chạy backend ~1 phút; lần này 17 phút chưa xong. Deploy chờ CI xanh nên VPS vẫn bản cũ.
 - Nguyên nhân: node:sqlite và SQLite của Prisma cùng một tiến trình (khoá POSIX). Tái hiện trong Docker Linux: bản cũ 3 ✖ + malformed + treo 900 s. **F230**: chuyển sang tiến trình con; Linux 5/5; cả bộ backend trên Linux đạt (flow 224, guidance 11, upload 124, priority 137, golden).
+
+### Vòng 37 (chủ dự án: "chắc chưa cần sao lưu nhiều đâu, giảm bớt đi")
+- Số bản giữ: tự động 7 → 4, trước cập nhật 5 → 2, tay 5 → 2 (db-backup.ts, docker-compose.yml, k33.sh, TRIEN_KHAI_DOCKER.md). Lần sao lưu kế tiếp tự xoá bản cũ vượt số mới (cả bản .db cũ). tsc 0, nest build OK, db-backup 6/6.
+- Tên miền đã bật HTTPS (chủ dự án chạy `k33.sh domain`): chứng chỉ Let's Encrypt, http chuyển 308 sang https, HSTS + CSP + X-Frame-Options có, readiness 200. Gộp main lần này để thử CI/CD.

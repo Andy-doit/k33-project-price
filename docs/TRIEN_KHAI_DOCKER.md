@@ -121,12 +121,12 @@ Tất cả bản sao lưu nằm ở `/opt/k33/data/backups/`. Từ 26/12/2026 c�
 
 | Tên file | Khi nào | Giữ |
 |---|---|---|
-| `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 7 bản |
-| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, deploy tự động, `restart`, `domain`, sau `restore`) | 5 bản |
-| `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 5 bản |
+| `k33_auto_…` | Lúc backend khởi động và mỗi 6 giờ (bỏ qua nếu DB không đổi) | 4 bản |
+| `k33_truoc_cap_nhat_…` | Trước mỗi lần cập nhật cấu trúc DB (`setup`, `update`, deploy tự động, `restart`, `domain`, sau `restore`) | 2 bản |
+| `k33_tay_…` | `sudo bash deploy/docker/k33.sh backup` | 2 bản |
 | `k33_truoc_khi_khoi_phuc_…` | Bản đang dùng, giữ lại trước mỗi lần khôi phục | giữ hết |
 
-**Dung lượng ổ đĩa.** Mỗi bản nén cỡ khoảng 1/9 DB. Nạp đủ khoảng 25 file mẫu thì DB cỡ 700 MB; đủ 17 bản như bảng trên thì riêng phần sao lưu khoảng 1,3 GB (trước khi nén: khoảng 12 GB). Lúc sao lưu vẫn cần chỗ tạm bằng cỡ DB (chụp DB rồi mới nén). Bản `k33_truoc_khi_khoi_phuc_…` không nén, giữ hết. Bản lâu hơn thì giữ ở ngoài VPS (đoạn "Sao lưu ra ngoài VPS" dưới đây). Xem dòng "Bản sao lưu: … file, …" trong `k33.sh status`. Khi ổ không còn đủ chỗ tạm bằng cỡ DB cộng 1 GB chừa cho DB ghi tiếp, hệ thống không sao lưu nữa: `update`, `restart`, `domain` dừng trước khi thay app (bản đang chạy giữ nguyên) và in câu "Ổ đĩa còn … GB, cần … GB"; sao lưu tự động bỏ qua và ghi lý do vào `k33.sh logs backend`. Cách dọn: chép bản cũ ra ngoài VPS (đoạn dưới), rồi xoá bớt các file `k33_truoc_cap_nhat_…`, `k33_tay_…` cũ trong `data/backups/`.
+**Dung lượng ổ đĩa.** Mỗi bản nén cỡ khoảng 1/9 DB. Nạp đủ khoảng 25 file mẫu thì DB cỡ 700 MB; đủ 8 bản như bảng trên thì riêng phần sao lưu khoảng 0,6 GB (trước khi nén: khoảng 5,6 GB). Lúc sao lưu vẫn cần chỗ tạm bằng cỡ DB (chụp DB rồi mới nén). Bản `k33_truoc_khi_khoi_phuc_…` không nén, giữ hết. Bản lâu hơn thì giữ ở ngoài VPS (đoạn "Sao lưu ra ngoài VPS" dưới đây). Xem dòng "Bản sao lưu: … file, …" trong `k33.sh status`. Khi ổ không còn đủ chỗ tạm bằng cỡ DB cộng 1 GB chừa cho DB ghi tiếp, hệ thống không sao lưu nữa: `update`, `restart`, `domain` dừng trước khi thay app (bản đang chạy giữ nguyên) và in câu "Ổ đĩa còn … GB, cần … GB"; sao lưu tự động bỏ qua và ghi lý do vào `k33.sh logs backend`. Cách dọn: chép bản cũ ra ngoài VPS (đoạn dưới), rồi xoá bớt các file `k33_truoc_cap_nhat_…`, `k33_tay_…` cũ trong `data/backups/`.
 
 **Khôi phục:** `sudo bash deploy/docker/k33.sh restore <tên file>` (bản `.db.gz` hay `.db` đều được). Không ghi tên thì lệnh liệt kê các file. Lệnh tạm dừng app, giải nén ra file tạm (cần chỗ trống bằng cỡ DB), kiểm tra file sao lưu có hỏng không, giữ lại bản đang dùng, thay DB, rồi chạy lại. DB 670 MB mất khoảng 30 giây. Lúc chạy lại, bước cập nhật cấu trúc DB cũng chạy, nên khôi phục một bản sao lưu cũ vẫn khớp code hiện tại.
 
