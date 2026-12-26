@@ -1,6 +1,12 @@
 # STATE
 
-## MỚI NHẤT — 26/12/2026 11:10 (thêm phần trưa 09:50–11:10, cùng nhánh overnight/2026-12-26)
+## MỚI NHẤT — 27/12/2026 02:00 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+- Việc: rà soát (bảo mật, hiệu năng, luồng; trọng tâm Quản trị ↔ Sale) tới 05:00 → 05:00–05:40 cổng DEPLOY_CHECKLIST (7 điều kiện), đạt hết mới push main một lần → 06:00–07:00 tài liệu docs/huong-dan/ (2 vai, ảnh dữ liệu giả) → REPORT_0700.md trước 06:55.
+- Commit đã có: ac85125 F231, 878d5b1 F233, df9938b F234, 90a842d F232(b), cb50c72 F235, 891a799 F236, 7770ec3 F237. Chi tiết: FINDINGS.md (R117–R121, F231–F237), NOTES_FOR_OWNER N27, N28.
+- Đang chạy (máy em): BE mẫu 3014 `node scripts/demo.js --dir=probe27` (K33_DEMO_PASSWORD là giá trị TEST), FE 3015 `.next-r27` (BACKEND_URL 3014 đã nướng vào bản build). Dữ liệu: data/probe27 (mẫu, có user probe.* TEST, mức lời đã bị đổi 12.35% + NOPE_REGION) — khôi phục từ data/guide-mau-snap trước khi chụp ảnh tài liệu. data/r1227 = DB thử dữ liệu thật (không đưa gì vào repo).
+- Tiếp tục: gõ "tiếp tục" → đọc mục này + đuôi LOG.md. Push chỉ khi DEPLOY_CHECKLIST đủ 7 dòng "Đạt" trước 05:40; rollback = `git revert --no-edit 6a69de2..<sha mới>` + push.
+
+## Trước đó — 26/12/2026 11:10 (thêm phần trưa 09:50–11:10, cùng nhánh overnight/2026-12-26)
 - Cuối cùng: F229 (a6dc8e9) nút "Đọc lại bằng AI" ngay trong màn hội thoại của bảng Excel đọc bằng quy tắc; gộp main cùng lúc.
 - Trước đó: F228 (dd6c22a) sửa R115 (hộp xác nhận nháy chữ "Đồng ý" lúc đóng).
 - Sau đó (chủ dự án hỏi "đọc cả file excel nữa chứ?"): F227 (622d7e0) nút đọc cả loạt nhận cả Excel nạp lúc chưa có key (không nhận CSV). Vitest 75/287 (4 luồng), build OK, Chrome với giả lập trong trình duyệt. Chưa thử với AI thật.
