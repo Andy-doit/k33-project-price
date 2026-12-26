@@ -6,8 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { DatabaseSync } = require('node:sqlite');
+const { execFileSync, fork } = require('node:child_process');
 
 const root = path.resolve(__dirname, '../..');
 require('ts-node').register({ project: path.join(root, 'tsconfig.json'), transpileOnly: true });
@@ -56,29 +55,46 @@ function intakeWith(extra) {
   return new IntakeService(prisma, dispatcher, new SkillService(prisma, {}), new GuidanceService(prisma, gateway));
 }
 
-/** Thử lấy khoá ghi (không chờ) mỗi ~15 ms từ một kết nối khác; trả về các khoảng liền bị giữ (ms) */
-function lockProbe() {
-  const db = new DatabaseSync(dbFile);
-  db.exec('PRAGMA busy_timeout = 0');
-  const spans = [];
-  let heldSince = null;
-  const timer = setInterval(() => {
-    const now = Date.now();
-    try {
-      db.exec('BEGIN IMMEDIATE');
-      db.exec('ROLLBACK');
-      if (heldSince !== null) spans.push(now - heldSince);
-      heldSince = null;
-    } catch (e) {
-      if (!/locked|busy/i.test(e.message)) throw e;
-      if (heldSince === null) heldSince = now;
+/**
+ * node:sqlite chạy ở tiến trình con (test/support/sqlite-child.js), không chạy chung tiến trình với Prisma:
+ * hai bản SQLite trong một tiến trình làm mất khoá POSIX trên Linux và có thể hỏng DB (CI Linux báo "malformed").
+ */
+function sqliteChild(mode, ...args) {
+  const cp = fork(path.join(__dirname, '../support/sqlite-child.js'), [dbFile, mode, ...args.map(String)], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  const got = [];
+  const waiters = [];
+  let exitError = null;
+  const flush = () => {
+    for (const w of waiters.splice(0)) {
+      const m = got.find((x) => x.type === w.type);
+      if (m) { clearTimeout(w.timer); w.resolve(m); }
+      else if (exitError) { clearTimeout(w.timer); w.reject(exitError); }
+      else waiters.push(w);
     }
-  }, 15);
-  return () => {
-    clearInterval(timer);
-    if (heldSince !== null) spans.push(Date.now() - heldSince);
-    db.close();
-    return spans;
+  };
+  cp.on('message', (m) => { got.push(m); flush(); });
+  cp.on('exit', (code) => { if (code) exitError = new Error(`sqlite-child ${mode} thoát với mã ${code}`); flush(); });
+  return {
+    wait: (type, ms = 60000) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { waiters.splice(waiters.findIndex((w) => w.timer === timer), 1); reject(new Error(`sqlite-child ${mode}: chờ "${type}" quá ${ms} ms`)); }, ms);
+      waiters.push({ type, resolve, reject, timer });
+      flush();
+    }),
+    stop: () => { if (cp.connected) cp.send('stop'); },
+  };
+}
+
+/** Thử lấy khoá ghi (không chờ) mỗi ~15 ms từ một tiến trình khác; stop() trả về các khoảng liền bị giữ (ms) */
+async function lockProbe() {
+  const c = sqliteChild('probe');
+  await c.wait('ready');
+  return {
+    /** Chờ lần đầu thấy khoá ghi bị giữ (hết giờ thì thôi, không lỗi) */
+    firstHeld: (ms) => c.wait('held', ms).catch(() => null),
+    stop: async () => {
+      c.stop();
+      return (await c.wait('spans')).spans;
+    },
   };
 }
 
@@ -86,22 +102,18 @@ const CSV = (tag) => Buffer.from(`weight,rate\n1,150000\n2,170000\n5,${200000 + 
 
 test('lưu file có 20.000 dòng phụ phí mã ZIP: khoá ghi được nhả giữa các đợt, không giữ một mạch', async () => {
   const N = 20000;
-  const stop = lockProbe();
+  const probe = await lockProbe();
   const t0 = Date.now();
   const saving = intakeWith(() => Array.from({ length: N }, (_, i) => zipRule(i))).processUpload(CSV(1), 'TEST-zip-dai.csv', 'text/csv', 'NCC TEST ZIP DAI');
   // Giữa lúc đang ghi phụ phí, một lệnh ghi khác (như đăng nhập ghi phiên) phải chen vào được, không chờ tới hết
-  const probe = new DatabaseSync(dbFile);
-  probe.exec('PRAGMA busy_timeout = 0');
-  const isHeld = () => { try { probe.exec('BEGIN IMMEDIATE'); probe.exec('ROLLBACK'); return false; } catch { return true; } };
-  while (!isHeld() && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 5));
-  probe.close();
+  await probe.firstHeld(20000);
   await new Promise((r) => setTimeout(r, 200));
   const w0 = Date.now();
   await prisma.appSetting.create({ data: { key: 'TEST-chen-vao', value: '1' } });
   const waited = Date.now() - w0;
   const res = await saving;
   const elapsed = Date.now() - t0;
-  const spans = stop();
+  const spans = await probe.stop();
   assert.equal(res.status, 'SUCCESS');
   assert.equal(res.batchStatus, 'PENDING_REVIEW');
   const saved = await prisma.surchargeRule.count({ where: { receiptId: res.receiptId, ruleCategory: 'REMOTE_ZIPCODE' } });
@@ -164,13 +176,7 @@ test('đang lưu file vừa nạp (bảng hiện "nạp dở"): bấm đọc l�
 async function batchWithLongLists(file, rules, sheetRows) {
   const res = await intakeWith(() => Array.from({ length: rules }, (_, i) => zipRule(i))).processUpload(CSV(9), file, 'text/csv', `NCC TEST ${file}`);
   assert.equal(res.batchStatus, 'PENDING_REVIEW');
-  const db = new DatabaseSync(dbFile);
-  db.exec('PRAGMA busy_timeout = 10000');
-  db.exec('BEGIN');
-  const ins = db.prepare('INSERT INTO sheet_rows (receipt_id, sheet_name, row_index, cells_json, country, low_code, high_code) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  for (let i = 0; i < sheetRows; i++) ins.run(res.receiptId, 'TEST ZIP', i + 1, JSON.stringify(['TEST', String(10000 + i), i]), 'TEST', String(10000 + i), null);
-  db.exec('COMMIT');
-  db.close();
+  await sqliteChild('insert-rows', res.receiptId, sheetRows).wait('done', 120000);
   return res;
 }
 
@@ -182,37 +188,23 @@ test('tạo bản chỉnh sửa của bảng có 20.000 phụ phí + 60.000 dòn
   const srcQuestions = await prisma.clarificationQuestion.count({ where: { batchId: src.batchId } });
   const candidate = new CandidateService(prisma);
 
-  const stop = lockProbe();
-  const t0 = Date.now();
-  let done = false;
-  const cloning = candidate.cloneRevision(src.batchId).finally(() => { done = true; });
+  const probe = await lockProbe();
   // Bản mới không được lộ ra khi chưa chép đủ: lần đầu thấy bảng mới thì phụ phí, dòng sheet, giá đã đủ
-  const seen = [];
-  const watch = (async () => {
-    const reader = new DatabaseSync(dbFile, { readOnly: true });
-    while (!done) {
-      const b = reader.prepare("SELECT b.id, b.receipt_id AS r FROM candidate_batches b JOIN source_receipts s ON s.id = b.receipt_id WHERE s.source_filename = 'TEST-clone-dai.csv' AND b.id <> ?").get(src.batchId);
-      if (b) {
-        seen.push({
-          rules: reader.prepare('SELECT COUNT(*) AS n FROM surcharge_rules WHERE receipt_id = ?').get(b.r).n,
-          rows: reader.prepare('SELECT COUNT(*) AS n FROM sheet_rows WHERE receipt_id = ?').get(b.r).n,
-          items: reader.prepare('SELECT COUNT(*) AS n FROM candidate_items WHERE batch_id = ?').get(b.id).n,
-        });
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 5));
-    }
-    reader.close();
-  })();
+  const watcher = sqliteChild('watch', 'TEST-clone-dai.csv', src.batchId);
+  await watcher.wait('ready');
+  const t0 = Date.now();
+  const cloning = candidate.cloneRevision(src.batchId);
   // Giữa lúc đang chép, một lệnh ghi khác (như đăng nhập ghi phiên) phải chen vào được
   await new Promise((r) => setTimeout(r, 300));
   const w0 = Date.now();
   await prisma.appSetting.create({ data: { key: 'TEST-chen-vao-clone', value: '1' } });
   const waited = Date.now() - w0;
   const clone = await cloning;
-  await watch;
+  watcher.stop();
+  const first = (await watcher.wait('seen')).value;
+  const seen = first ? [first] : [];
   const elapsed = Date.now() - t0;
-  const spans = stop();
+  const spans = await probe.stop();
 
   const batch = await prisma.candidateBatch.findUnique({ where: { id: clone.id } });
   assert.equal(batch.batchStatus, 'PENDING_REVIEW');
