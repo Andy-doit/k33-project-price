@@ -1,6 +1,7 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 01:15 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+## MỚI NHẤT — 27/12/2026 02:10 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+- Cập nhật 02:10: thêm F238–F243 (xem FINDINGS; commit tới 8a58f13). Bản nháp tài liệu ở scratch docs27/draft/huong-dan (README, luong-tong-quan, phan-quyen, quan-tri 01–10, sale 01–07, phu-luc); độ phủ chuỗi UI 48% (docs27/cover.py). Đã dừng BE 3014/FE 3015 cũ; đang chạy cổng thử trên checkout sạch (scratch/clean27, gate.sh). Sau 05:00: chạy lại cổng trên SHA cuối, điền DEPLOY_CHECKLIST, push nếu đủ 7; rồi chụp lại ảnh 02 (chuông VAT), 30, 33, 36, 42, 45 bằng dữ liệu mẫu guide-mau-snap, chép tài liệu vào docs/huong-dan, DOCS_COVERAGE, đọc độc lập bằng subagent, REPORT_0700.
 - Việc: rà soát (bảo mật, hiệu năng, luồng; trọng tâm Quản trị ↔ Sale) tới 05:00 → 05:00–05:40 cổng DEPLOY_CHECKLIST (7 điều kiện), đạt hết mới push main một lần → 06:00–07:00 tài liệu docs/huong-dan/ (2 vai, ảnh dữ liệu giả) → REPORT_0700.md trước 06:55.
 - Commit đã có: ac85125 F231, 878d5b1 F233, df9938b F234, 90a842d F232(b), cb50c72 F235, 891a799 F236, 7770ec3 F237. Chi tiết: FINDINGS.md (R117–R121, F231–F237), NOTES_FOR_OWNER N27, N28.
 - Đang chạy (máy em): BE mẫu 3014 `node scripts/demo.js --dir=probe27` (K33_DEMO_PASSWORD là giá trị TEST), FE 3015 `.next-r27` (BACKEND_URL 3014 đã nướng vào bản build). Dữ liệu: data/probe27 (mẫu, có user probe.* TEST, mức lời đã bị đổi 12.35% + NOPE_REGION) — khôi phục từ data/guide-mau-snap trước khi chụp ảnh tài liệu. data/r1227 = DB thử dữ liệu thật (không đưa gì vào repo).
