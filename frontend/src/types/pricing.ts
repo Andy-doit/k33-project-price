@@ -496,8 +496,6 @@ export interface SmartQueryResponse {
   total_quotable: number;
   /** Loại hàng đã lọc theo câu hỏi ("Mỹ phẩm"); null khi không lọc */
   goods_filter?: string[] | null;
-  /** Bảng đã duyệt nhưng "Chờ hiệu lực" phủ ngày gửi tương lai: chưa dùng để báo giá */
-  scheduled_tables?: Array<{ partner_name: string | null; effective_from: string }>;
   options: Array<{
     partner_id: string;
     partner_name: string;

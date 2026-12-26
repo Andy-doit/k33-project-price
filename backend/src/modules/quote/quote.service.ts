@@ -118,12 +118,6 @@ const TITLE_ROWS = 15;
 /** Dòng vùng xa đã tra trong một lượt so sánh, theo bảng + ZIP (F217) */
 type RemoteZipMemo = Map<string, ReturnType<QuoteService['fetchRemoteZipRows']>>;
 
-/** "2027-01-05" → "05/01/2027" (ngày lịch, không đổi múi giờ) */
-const vnDateLabel = (iso: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
-};
-
 @Injectable()
 export class QuoteService {
   private engine = new DomainPricingEngine();
@@ -323,14 +317,8 @@ export class QuoteService {
     });
 
     if (rawRates.length === 0) {
-      // Đại lý có bảng mới đã duyệt nhưng chưa tới ngày hiệu lực: nói rõ thay vì chỉ báo "không có bảng" (F232)
-      const owner = await this.prisma.candidateItem.findFirst({ where: { serviceCode: req.serviceCode }, select: { partnerId: true } });
-      const waiting = owner ? (await this.scheduledTablesFor(targetDate, req.batchId?.trim())).find((t) => t.partner_id === owner.partnerId) : undefined;
-      const later = waiting
-        ? ` Bảng mới của đại lý này đã duyệt, hiệu lực từ ${vnDateLabel(waiting.effective_from)}, nhưng tới ngày đó mới được dùng để báo giá: đợi tới ngày hiệu lực rồi tính lại, hoặc chọn ngày gửi sớm hơn.`
-        : '';
       throw new NotFoundException(
-        `Không có bảng cước đang áp dụng ngày ${vnDateLabel(targetDate)} cho dịch vụ ${req.serviceCode}.${later} Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.`,
+        `Không có bảng cước đang áp dụng (ngày ${targetDate}) cho dịch vụ ${req.serviceCode}. Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.`,
       );
     }
 
@@ -631,7 +619,7 @@ export class QuoteService {
           unquotableReason: result.isQuotable ? undefined : result.unquotableReason,
           assumptionCodes: result.assumptions.map((a) => a.code),
           originLabel: originCode ? ORIGIN_LABEL[originCode] : null,
-          quoteValidUntil: quoteValidUntil(vnToday(now), sourceBatch?.effectiveTo ?? null, vatNote(result.breakdown)),
+          quoteValidUntil: quoteValidUntil(vnToday(now), sourceBatch?.effectiveTo ?? null),
         }),
         breakdownJson: JSON.stringify(result.breakdown),
         createdAt: now.toISOString().replace('T', ' ').slice(0, 19),
@@ -844,45 +832,6 @@ export class QuoteService {
     }
 
     return { effectiveServiceCode, switchedRates, assumptions, blockReason, skipRemoteZipCheck };
-  }
-
-  /**
-   * Bảng đã duyệt nhưng "Chờ hiệu lực" phủ ngày gửi đang hỏi (F232). Bảng này chưa được dùng để báo giá trước
-   * (giá chỉ lấy từ bảng đang dùng), nên phải nói ra để đại lý không lặng lẽ biến mất khỏi danh sách.
-   */
-  private async scheduledTablesFor(targetDate: string, previewBatchId?: string | null): Promise<Array<{ partner_id: string; partner_name: string; effective_from: string }>> {
-    if (previewBatchId || targetDate <= vnToday()) return [];
-    const rows = await this.prisma.candidateBatch.findMany({
-      where: {
-        batchStatus: 'SCHEDULED',
-        effectiveFrom: { not: null, lte: targetDate },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }],
-      },
-      select: { effectiveFrom: true, receipt: { select: { partnerId: true, partnerName: true } } },
-      orderBy: { effectiveFrom: 'asc' },
-      take: 20,
-    });
-    return rows.map((r) => ({
-      partner_id: r.receipt.partnerId,
-      partner_name: PARTNER_CATALOG[r.receipt.partnerId] || r.receipt.partnerName?.trim() || r.receipt.partnerId,
-      effective_from: r.effectiveFrom ?? targetDate,
-    }));
-  }
-
-  /**
-   * Gắn thông tin bảng (mã phiếu nhận, hạn, tên file, tên đại lý) vào từng dòng giá bằng một lần tra theo mã bảng.
-   * Thay cho `include` trên hàng chục nghìn dòng: cùng dữ liệu, nhưng không dựng lại một object lồng cho từng dòng (F233).
-   */
-  private async withBatchInfo<T extends { batchId: string }>(rows: T[]) {
-    const ids = [...new Set(rows.map((r) => r.batchId))];
-    const batches = ids.length
-      ? await this.prisma.candidateBatch.findMany({
-          where: { id: { in: ids } },
-          select: { id: true, receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } },
-        })
-      : [];
-    const byId = new Map(batches.map(({ id, ...info }) => [id, info]));
-    return rows.map((r) => Object.assign(r, { batch: byId.get(r.batchId) }));
   }
 
   private mapRawCandidateItem(r: {
@@ -1331,12 +1280,13 @@ export class QuoteService {
           : { in: targetRegions };
     }
 
-    const allRates = await this.withBatchInfo(
-      await this.prisma.candidateItem.findMany({
-        where: whereRates,
-        orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
-      }),
-    );
+    const allRates = await this.prisma.candidateItem.findMany({
+      where: whereRates,
+      include: {
+        batch: { select: { receiptId: true, effectiveTo: true, receipt: { select: { sourceFilename: true, partnerName: true } } } },
+      },
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
+    });
     // Hạn bảng giá và nơi nhận hàng của từng đợt, để tin nhắn khách ghi hạn báo giá và kho nhận
     const batchInfo = new Map(
       allRates.map((r) => [r.batchId, { validTo: r.batch?.effectiveTo ?? null, filename: r.batch?.receipt?.sourceFilename ?? '' }]),
@@ -1727,12 +1677,11 @@ export class QuoteService {
       whereRates.regionCode = { in: ['MULTI_ZONE', intent.country.toUpperCase()] };
     }
 
-    const allRates = await this.withBatchInfo(
-      await this.prisma.candidateItem.findMany({
-        where: whereRates,
-        orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
-      }),
-    );
+    const allRates = await this.prisma.candidateItem.findMany({
+      where: whereRates,
+      include: { batch: { select: { receiptId: true, receipt: { select: { partnerName: true } } } } },
+      orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }, { weightFrom: 'asc' }],
+    });
     // Nước nhận phải loại được sheet của nước khác, kể cả khi để "Tất cả tuyến"
     const rawRates = allRates.filter(
       (r) => !isLocalDelivery(r.destZone) && destinationMatch(intent.country || '', r) !== 'OTHER_COUNTRY',
@@ -2003,8 +1952,6 @@ export class QuoteService {
       total_quotable: pool.filter((o) => o.is_quotable).length,
       /** Loại hàng đã dùng để lọc; null khi câu hỏi không nêu hoặc không lọc được */
       goods_filter: goodsFilter,
-      /** Bảng đã duyệt "Chờ hiệu lực" phủ ngày gửi: chưa dùng để báo trước, màn phải nhắc (F232) */
-      scheduled_tables: (await this.scheduledTablesFor(targetDate)).map(({ partner_name, effective_from }) => ({ partner_name, effective_from })),
       options: finalOptions,
     };
   }

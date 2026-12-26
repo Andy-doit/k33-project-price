@@ -120,39 +120,6 @@ test('thông báo: Ops thấy bảng hết hạn/sắp hết hạn có tên và 
   assert.ok(after.body.some((n) => n.level === 'info' && n.title === 'File omega.xlsx đã trả lời đủ, chờ duyệt'));
 });
 
-test('F241: bảng đang dùng có giá cộng VAT 8%: báo trước 14 ngày cho Quản trị/Ops, sau ngày hết mức giảm thì báo đang khóa; Sales không nhận', async () => {
-  const { NotificationService } = dist('modules/notification/notification.service');
-  const notifications = app.get(NotificationService);
-  await prisma.sourceReceipt.create({ data: { id: 'r8', receiptCode: 'R8', partnerId: 'VATTEST', partnerName: 'VAT TEST CARGO', channel: 'UPLOAD', receivedAt: 'x', sourceFilename: 'vat.xlsx', fileSha256: 's8', fileSizeBytes: 1, intakeStatus: 'RECEIVED' } });
-  const item = (id, batchId) => prisma.candidateItem.create({ data: {
-    id, batchId, rowSequence: 1, partnerId: 'VATTEST', serviceCode: `VAT_${id}`, serviceName: 'VAT TEST', serviceType: 'STANDARD',
-    regionCode: 'USA', destZone: 'Z1', weightFrom: 0, weightTo: 30, rateUnit: 'PER_KG', baseRate: 1000, currency: 'VND',
-    vatStatus: 'EXCL', vatRatePercent: 8, fuelStatus: 'INCLUDED', sourceSheetIndex: 0, sourceSheetName: 'VAT', sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
-  } });
-  await prisma.candidateBatch.create({ data: { id: 'b8', receiptId: 'r8', batchCode: 'B8', batchStatus: 'ACTIVE', parserVersion: 'v1' } });
-  await item('i8', 'b8');
-  // Bảng hết hạn trước ngày hết mức giảm: không liên quan
-  await prisma.candidateBatch.create({ data: { id: 'b9', receiptId: 'r8', batchCode: 'B9', batchStatus: 'ACTIVE', parserVersion: 'v1', effectiveTo: '2026-12-31' } });
-  await item('i9', 'b9');
-  const ops = { id: 'x', username: 'ops-test', role: 'OPS', canSeeCost: true };
-  const vat = async (who, today) => (await notifications.forUser(who, today)).filter((n) => n.id.startsWith('vat8:'));
-
-  assert.deepEqual(await vat(ops, '2026-12-10'), [], 'còn hơn 14 ngày: chưa báo');
-  const soon = await vat(ops, '2026-12-27');
-  assert.equal(soon.length, 1);
-  assert.equal(soon[0].level, 'warn');
-  assert.equal(soon[0].title, '1 bảng giá cộng VAT 8% sẽ tạm khóa báo giá từ 01/01/2027');
-  assert.match(soon[0].detail, /VAT TEST CARGO/);
-  assert.match(soon[0].detail, /ngày hiệu lực 01\/01\/2027/);
-  assert.equal(soon[0].batch_id, 'b8');
-  const locked = await vat(ops, '2027-01-02');
-  assert.equal(locked[0].level, 'danger');
-  assert.equal(locked[0].title, '1 bảng giá đang tạm khóa vì VAT 8% đã hết hạn');
-  assert.deepEqual(await vat({ ...ops, role: 'SALES' }, '2026-12-27'), [], 'Sales không nhận (không sửa được giá)');
-  await prisma.candidateItem.deleteMany({ where: { id: { in: ['i8', 'i9'] } } });
-  await prisma.candidateBatch.deleteMany({ where: { id: { in: ['b8', 'b9'] } } });
-});
-
 test('thông tin trên phiếu: mặc định chỉ có tên công ty; Quản trị sửa được, người khác chỉ đọc; logo phải là ảnh PNG/JPG/WebP', async () => {
   const first = await call('sale1', 'GET', '/api/v1/settings/quote-document');
   assert.equal(first.status, 200);

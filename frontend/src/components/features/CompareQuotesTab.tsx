@@ -54,9 +54,6 @@ const optionTitle = (opt: CompareQuoteOption, showInternal: boolean) => {
   return showInternal && opt.sheet_name ? `${opt.sheet_name} · cột ${col} (file không ghi tên)` : `Chưa rõ tên tuyến (cột ${col})`;
 };
 
-/** Tên dịch vụ ("UPS", "DHL EXPRESS") đặt trước vùng ở dòng phụ, khi tiêu đề dòng chỉ là vùng (F239) */
-const servicePrefix = (opt: CompareQuoteOption, showInternal: boolean) =>
-  opt.service_name && opt.service_name !== optionTitle(opt, showInternal) ? `${opt.service_name} · ` : '';
 
 /** Cảnh báo cho biết giá đang THIẾU khoản nào so với file gốc */
 /** Khóa của một lựa chọn: mã lựa chọn (người không xem giá vốn) hoặc mã dịch vụ */
@@ -579,7 +576,6 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                       {optionTitle(opt, showInternal)}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      {servicePrefix(opt, showInternal)}
                       {formatRegionName(opt.region)}
                       {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''} · {formatFuelInPrice(opt.fuel_status, opt.is_quotable)}
                       {showInternal ? ` · ${opt.partner_name} · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}
@@ -655,7 +651,6 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                       <Table.Cell>
                         <div className="font-semibold text-slate-800">{optionTitle(opt, showInternal)}</div>
                         <div className="text-[11px] text-slate-500">
-                          {servicePrefix(opt, showInternal)}
                           {formatRegionName(opt.region)}
                           {opt.origin ? ` · gửi từ kho ${opt.origin}` : ''}
                           {showInternal ? ` · Sheet ${opt.sheet_name} (${opt.cell_address})` : ''}

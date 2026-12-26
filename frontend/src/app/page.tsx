@@ -122,7 +122,7 @@ const NAV_META: Record<NavKey, { title: string; subtitle: string }> = {
   },
   policies: {
     title: 'Mức Lời',
-    subtitle: 'Mức lời mặc định, theo tuyến và theo khách; Sales không xem giá vốn thì không báo được thấp hơn mức áp cho khách đó.',
+    subtitle: 'Mức lời mặc định, theo tuyến và theo khách; Sales không báo được thấp hơn mức áp cho khách đó.',
   },
   'quote-doc': {
     title: 'Mẫu Phiếu Báo Giá',

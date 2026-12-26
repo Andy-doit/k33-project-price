@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, HttpException, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
+import { BadRequestException, Controller, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
 import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
 import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
@@ -9,7 +9,7 @@ import { CurrentUser } from '@modules/auth/current-user.decorator';
 import { MAX_MARKUP_PERCENT, PricingPolicyService, effectiveMarkup } from '@modules/pricing-policy/pricing-policy.service';
 import { QuoteAccessService } from './quote-access.service';
 import { CustomerService } from '@modules/customer/customer.service';
-import { openOptionRef, salesCompareResponse, salesSimulateError, salesSimulateResult, salesSnapshot } from './sales-view';
+import { openOptionRef, salesCompareResponse, salesSimulateResult, salesSnapshot } from './sales-view';
 
 /** Số món/chai/cái tối đa một lần tính giá: chặn số gõ nhầm làm phí theo món phình vô lý */
 const MAX_ITEM_COUNT = 100000;
@@ -413,10 +413,6 @@ export class QuoteController {
       markupPercent,
       createdBy: user.username,
       customer,
-    }).catch(async (e: unknown) => {
-      // Người không xem giá vốn: câu lỗi không được lộ mã dịch vụ / tên đại lý (F237)
-      if (restricted && e instanceof HttpException) throw salesSimulateError(e, target.serviceCode, await this.access.scrubber());
-      throw e;
     });
     // Chỉ gắn vào yêu cầu khi phiếu gửi khách được; không thì yêu cầu vẫn chờ để Sales báo lại
     const code = (result as { snapshot_code?: string }).snapshot_code;

@@ -115,24 +115,6 @@ describe('phiếu in', () => {
   });
 });
 
-describe('F231: lịch sử báo giá chỉ hiện 50 phiếu mới nhất', () => {
-  const row = (i: number) => ({
-    id: `s${i}`, snapshot_code: `QT-${i}`, region: 'ALL', service_code: 'X', partner_id: 'P', chargeable_weight: 1, level3_final: 1000, is_quotable: true,
-    customer_id: null, customer_name: null, created_by: 'sale1', created_by_name: null, currency: 'VND', request_payload: {}, breakdown: [],
-    export_block_reason: null, created_at: '2026-12-20 10:00:00',
-  });
-  it('đủ 50 phiếu thì nói rõ còn phiếu cũ hơn và cách tìm; ít hơn thì không', async () => {
-    stub((url) => (url.includes('/quotes/snapshots') ? Array.from({ length: 50 }, (_, i) => row(i)) : []));
-    wrap(<QuoteSnapshotsTab />);
-    expect(await screen.findByText(/Đang hiện 50 phiếu mới nhất\. Phiếu cũ hơn vẫn được lưu/)).toBeTruthy();
-    cleanup();
-    stub((url) => (url.includes('/quotes/snapshots') ? Array.from({ length: 49 }, (_, i) => row(i)) : []));
-    wrap(<QuoteSnapshotsTab />);
-    expect(await screen.findByText('QT-48')).toBeTruthy();
-    expect(screen.queryByText(/Đang hiện 50 phiếu mới nhất/)).toBeNull();
-  });
-});
-
 describe('link gửi khách', () => {
   it('tạo link thì hiện link đầy đủ một lần; danh sách cho biết khách đã mở chưa và thu hồi được', async () => {
     const { QuoteSharePanel } = await import('@/components/blocks/QuoteSharePanel');

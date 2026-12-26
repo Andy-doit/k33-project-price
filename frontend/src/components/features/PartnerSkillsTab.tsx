@@ -131,8 +131,8 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
             <Wand2 className="h-8 w-8 text-slate-300 mx-auto" />
             <p>Chưa có bộ Skill nào được tạo.</p>
             <p>
-              Trả lời câu hỏi của một bảng giá rồi bấm <strong>Duyệt &amp; áp dụng</strong>: hệ thống tự ghi nhớ
-              các câu đã chốt của đại lý đó để điền sẵn cho file sau.
+              Hãy vào tab <strong>Kiểm Duyệt Bảng Giá</strong>, trả lời các câu hỏi còn thiếu trên
+              bảng giá và bấm <strong>&ldquo;Tạo Bộ Skill Đại Lý&rdquo;</strong>.
             </p>
           </div>
         ) : (

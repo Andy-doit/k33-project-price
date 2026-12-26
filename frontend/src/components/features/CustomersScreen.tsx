@@ -130,10 +130,8 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
                             {u.display_name}
                           </option>
                         ))}
-                        {/* Người phụ trách đã khóa (hoặc không còn là Sales) vẫn hiện để không đổi nhầm, kèm lời nhắc giao lại */}
-                        {c.sales_user_id && !salesUsers.some((u) => u.id === c.sales_user_id) && (
-                          <option value={c.sales_user_id}>{`${c.sales_name ?? 'Tài khoản cũ'} (đã khóa, nên giao lại)`}</option>
-                        )}
+                        {/* Người phụ trách đã khóa vẫn hiện để không đổi nhầm */}
+                        {c.sales_user_id && !salesUsers.some((u) => u.id === c.sales_user_id) && <option value={c.sales_user_id}>{c.sales_name ?? 'Tài khoản đã khóa'}</option>}
                       </Select>
                     ) : (
                       <span className="text-slate-600">{c.sales_name ?? 'Chưa giao'}</span>

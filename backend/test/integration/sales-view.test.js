@@ -264,30 +264,3 @@ test('D3/D10: danh sách bảng trả số câu bắt buộc còn mở, cùng c�
   await prisma.clarificationQuestion.deleteMany({ where: { batchId: 'b1' } });
   assert.equal((await call('ops1', 'GET', '/api/v1/intake/batches')).body.find((b) => b.id === 'b1').open_question_count, 0);
 });
-
-test('F237: Tính giá không ra được giá thì câu lỗi gửi Sales không lộ mã dịch vụ / tên đại lý; Ops vẫn thấy đủ', async () => {
-  const cmp = await call('sale1', 'POST', '/api/v1/quotes/compare', ASK);
-  const ref = cmp.body.options[0].option_ref;
-  // Bảng hết hạn trước ngày gửi hỏi: không có bảng nào áp dụng
-  await prisma.candidateBatch.update({ where: { id: 'b1' }, data: { effectiveTo: '2001-01-01' } });
-  try {
-    const sales = await call('sale1', 'POST', '/api/v1/quotes/simulate', { option_ref: ref, weight_kg: 5, markup_percent: 30, ship_date: '2002-01-01' });
-    assert.equal(sales.status, 404);
-    assert.match(sales.body.message, /Không có bảng cước đang áp dụng ngày 01\/01\/2002 cho dịch vụ này\./);
-    assert.doesNotMatch(sales.body.message, /chọn đúng bảng/);
-    assertNoCost(sales.text, []);
-    const ops = await call('ops1', 'POST', '/api/v1/quotes/simulate', { service_code: 'ZETA_AIR_US', region: 'USA', weight_kg: 5, ship_date: '2002-01-01' });
-    assert.equal(ops.status, 404);
-    assert.match(ops.body.message, /ZETA_AIR_US/);
-  } finally {
-    await prisma.candidateBatch.update({ where: { id: 'b1' }, data: { effectiveTo: null } });
-  }
-});
-
-test('F237: lỗi đã che vẫn giữ dạng { statusCode, message } (bộ lọc lỗi chung gửi nguyên getResponse())', () => {
-  const { salesSimulateError } = dist('modules/quote/sales-view');
-  const { NotFoundException } = require('@nestjs/common');
-  const out = salesSimulateError(new NotFoundException('Không có bảng cước đang áp dụng ngày 01/01/2002 cho dịch vụ ZETA_AIR_US. Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.'), 'ZETA_AIR_US', (t) => t);
-  assert.equal(out.getStatus(), 404);
-  assert.deepEqual(out.getResponse(), { statusCode: 404, message: 'Không có bảng cước đang áp dụng ngày 01/01/2002 cho dịch vụ này.' });
-});
