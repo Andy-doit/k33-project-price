@@ -801,3 +801,6 @@
 
 ### Vòng 34 (chủ dự án: "sắp hết token rồi, sửa được phần nào sửa đi")
 - **F228** (R115, dd6c22a): hộp xác nhận giữ chữ lúc đang đóng. vitest 75/287 (4 luồng), build OK; Chrome: 28 khung hình lúc đóng đều giữ đúng chữ, tiêu điểm về nút mở, console sạch. Không có test đỏ (jsdom không có hiệu ứng đóng).
+
+### Vòng 35 (chủ dự án: "ví dụ như cái này nút đọc lại với AI đâu?" → "ok bắt đầu làm đi")
+- **F229** (a6dc8e9): nút "Đọc lại bằng AI" trong màn hội thoại của bảng Excel đọc bằng quy tắc. Vitest 6 mới; vitest 76/293 (4 luồng); build OK; Chrome trên DB thử (không key → dòng hướng dẫn; giả lập có key → nút chạy đúng, không gọi máy chủ).
