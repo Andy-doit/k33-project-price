@@ -2,7 +2,7 @@
 # nên BACKEND_URL phải là tên dịch vụ backend trong docker-compose.
 
 # Ghim đúng bản (cùng nội dung với node:24-bookworm-slim lúc ghim); Dependabot mở PR khi có bản mới
-FROM node:24.24.0-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/frontend
 COPY package.json package-lock.json ./
@@ -14,7 +14,7 @@ RUN npm run build \
   && rm -rf .next/cache \
   && npm prune --omit=dev --no-audit --no-fund --loglevel=error
 
-FROM node:24.24.0-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 ARG BACKEND_URL=http://backend:3001
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
