@@ -80,7 +80,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
           </Button>
         </div>
         {quote.isPending ? (
-          <p className="mx-auto mt-4 max-w-2xl text-sm text-slate-500">Đang mở báo giá…</p>
+          <p role="status" className="mx-auto mt-4 max-w-2xl text-sm text-slate-500">Đang mở báo giá…</p>
         ) : quote.data ? (
           <CustomerQuoteView q={quote.data} />
         ) : (
@@ -202,7 +202,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               {error instanceof Error ? error.message : 'Chưa tải được danh sách.'}
             </p>
           ) : isPending ? (
-            <p className="text-xs text-slate-500">Đang tải…</p>
+            <p role="status" className="text-xs text-slate-500">Đang tải…</p>
           ) : data.requests.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">
               Chưa có yêu cầu nào. Điền thông tin hàng bên cạnh rồi bấm Gửi yêu cầu.

@@ -144,6 +144,25 @@ describe('cổng khách', () => {
     fireEvent.click(screen.getByRole('button', { name: /Quay lại/ }));
     expect(await screen.findByText('Yêu cầu của bạn')).toBeTruthy();
   });
+
+  it('F221: đang tải danh sách và đang mở báo giá thì trình đọc màn hình được báo', async () => {
+    const statusTexts = () => screen.queryAllByRole('status').map((e) => e.textContent);
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    expect(statusTexts()).toContain('Đang tải…');
+    cleanup();
+    vi.unstubAllGlobals();
+
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/portal/summary')) {
+        return new Response(JSON.stringify({ customer: { name: 'Khách Thử', code: 'KH0001', active: true }, sales_name: null, requests: [{ ...REQ, status: 'QUOTED', snapshot_code: 'QT-9' }] }));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem báo giá' }));
+    expect(statusTexts()).toContain('Đang mở báo giá…');
+  });
 });
 
 describe('hộp yêu cầu của Sales', () => {
