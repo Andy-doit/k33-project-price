@@ -829,3 +829,4 @@
 - 01:35 F241: thông báo trước khi bảng VAT 8% bị khóa (Quản trị/Ops). Đã xem chuông trên dữ liệu mẫu.
 
 - 01:51 — F242 (nút Cập nhật tỷ giá chỉ cho Quản trị/Ops; probe.sc PUT fx 403 xác nhận) commit c89adcc. Bản nháp tài liệu docs/huong-dan (scratch): README, luong-tong-quan, phan-quyen, quan-tri 01–09, sale 01–07, phu-luc (171 câu lỗi trích code). Ảnh/kiểm trình duyệt F242 gộp vào lần build lại sau đóng băng code.
+- 01:58 — Sửa giờ: mục STATE ghi "02:10" là ước lượng sai, giờ thật lúc ghi là 01:5x (đã đổi thành 01:58). Cổng thử trên checkout sạch 075373d: BE tsc/test(0 fail, 26 skip cần tn/ như CI)/build, FE tsc/304 test/build đều xanh (01:53–01:56). F243 commit 8a58f13.
