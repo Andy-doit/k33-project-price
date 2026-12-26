@@ -53,7 +53,7 @@ Module._load = function (request, ...rest) {
     return prismaClient;
   }
   // Sao lưu tự động trỏ vào DB thật: demo không được ghi đè các bản sao đó
-  if (/db-backup(\.js)?$/.test(request)) return { backupDatabase: () => null, backupLiveDatabase: async () => null };
+  if (/db-backup(\.js)?$/.test(request)) return { backupDatabase: async () => null, backupLiveDatabase: async () => null };
   if (!useAi && /ai-gateway\.service(\.js)?$/.test(request) && exported.AiGatewayService) {
     exported.AiGatewayService.prototype.isConfigured = () => false;
     exported.AiGatewayService.prototype.onApplicationBootstrap = () => {};
