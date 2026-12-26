@@ -3,7 +3,7 @@
 # Xem docs/TRIEN_KHAI_DOCKER.md.
 
 # Ghim đúng bản (cùng nội dung với node:24-bookworm-slim lúc ghim); Dependabot mở PR khi có bản mới
-FROM node:24.24.0-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 # Prisma cần OpenSSL để chọn đúng bộ máy truy vấn
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
