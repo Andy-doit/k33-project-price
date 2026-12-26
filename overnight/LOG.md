@@ -826,3 +826,4 @@
 - 01:25 ĐÍNH CHÍNH GIỜ: các dòng trên ghi 01:15 / 01:25 / 01:55 / 02:10 / 02:20 là giờ em ước, không đọc đồng hồ; thực tế cả loạt F232→F238 + kiểm UI nằm trong 01:02–01:24. Từ đây giờ ghi theo `date`. BE npm test đủ bộ (sau F238): 263 + 12 + 139 + 138 = 552 pass, 0 lỗi, golden benchmark đạt (overnight/betest-r27b.txt, không commit: có tên workbook thật).
 - 01:28 F239: tên hãng ở mỗi dòng So sánh giá (Sales 360px). F233 phần còn lại vẫn hoãn: gần hết cột (kể cả chữ nặng rawText/footnote/violations) vào CandidateItemModel → bỏ cột là đổi kết quả.
 - 01:32 F240: hạn phiếu dừng ở 31/12/2026 khi giá Gồm VAT 8% (N29). Đi giao diện Sales 360px: So sánh / Lịch sử / Yêu cầu / Khách hàng không tràn ngang (Lịch sử là bảng cuộn ngang; phiếu Tạm khóa cao vì lý do dài, ghi nhận NIT), Tạo phiếu mở đúng trên điện thoại.
+- 01:35 F241: thông báo trước khi bảng VAT 8% bị khóa (Quản trị/Ops). Đã xem chuông trên dữ liệu mẫu.
