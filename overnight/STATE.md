@@ -1,6 +1,9 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 02:35 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
+## MỚI NHẤT — 27/12/2026 05:07
+- 04:59 push e4133db lên main → Docker đỏ (bước "Chạy") → Deploy bỏ qua → 05:03 push hoàn tác b96e3d6 (cây = 6a69de2), xanh hết, production bình thường. Code đêm nay chưa lên production: xem NOTES N35 (đọc log Docker, rồi `git revert b96e3d6` + push nếu là lỗi chập chờn). Nhánh overnight/2026-12-27 có thêm tài liệu docs/huong-dan (9f4317a), chưa push. Còn: REPORT_0700.md.
+
+## Trước đó — 27/12/2026 02:35 (chạy đêm 26→27/12, nhánh overnight/2026-12-27 từ main 6a69de2, CHƯA push)
 - Cập nhật 02:35: code cuối 69d5918 (F244). Đã có bằng chứng cổng: checkout sạch 7f8d065 xanh như CI; BE test đủ bộ có tn/ 554/554 + golden; quét bí mật/tên thật diff 0; đi luồng 2 vai trên build cuối (FE 3017 .next-g27b, BE 3014 dữ liệu mẫu w27) sạch. N31–N34 mới (N34: repo công khai có tên thật từ trước). Bản nháp REPORT ở scratch docs27/REPORT_0700.draft.md. Hẹn giờ 04:58.
 - 05:00: dừng BE 3014 + FE 3017 → xác nhận code không đổi từ 7f8d065 (chỉ overnight/) → điền DEPLOY_CHECKLIST → push trước 05:40 nếu đủ 7 → theo dõi CI/Docker/Deploy → curl chỉ đọc production. Sau push: chép tài liệu (scratch docs27/draft/huong-dan) vào docs/huong-dan + DOCS_COVERAGE vào overnight/ (commit cục bộ, không push), REPORT_0700.
 

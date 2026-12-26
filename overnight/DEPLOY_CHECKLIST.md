@@ -13,3 +13,8 @@ Push thường lên `main` = CI + Docker + Deploy tự chạy (xem RUNBOOK). Ch�
 | 7 | Diff chỉ gồm thay đổi đêm nay, đã đọc từng file | Đạt | 34 file: 6 file BE src, 5 test BE, 8 file FE src, 8 test FE, còn lại overnight/ (ghi chép). Đã đọc lại toàn bộ diff BE và phần FE từ 075373d; đẩy fast-forward từ 6a69de2 (origin/main chưa đổi, kiểm 04:58) |
 
 Kết luận 04:58: đủ 7/7 → push thường `HEAD:main`.
+
+## Sau push (ghi 05:07)
+- 04:59 push e4133db → CI xanh, **Docker đỏ** (bước "Chạy", 17 s) → Deploy bỏ qua; production không đổi.
+- 05:03 push hoàn tác b96e3d6 (cây = 6a69de2) → CI, Docker, Deploy xanh; 05:06 production `/` 200, readiness READY, API chưa đăng nhập 401.
+- Bản đêm nay chưa lên production. Nguyên nhân Docker đỏ chưa rõ → NOTES N35.
