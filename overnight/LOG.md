@@ -824,3 +824,4 @@
 - 02:10 F238: danh sách mức lời theo phạm vi khách của Sales. FE vitest đủ bộ 78 file / 301 test pass (sau F236).
 - 02:20 UI kiểm (bản build mới .next-r27, FE bpya7wcl0): Nhật ký chữ thường dùng (F236), Mức lời câu mới (F235), Khách hàng 'probe.sa (TEST) (đã khóa, nên giao lại)' sau khi khóa tạm probe.sa rồi mở lại (F234); console sạch.
 - 01:25 ĐÍNH CHÍNH GIỜ: các dòng trên ghi 01:15 / 01:25 / 01:55 / 02:10 / 02:20 là giờ em ước, không đọc đồng hồ; thực tế cả loạt F232→F238 + kiểm UI nằm trong 01:02–01:24. Từ đây giờ ghi theo `date`. BE npm test đủ bộ (sau F238): 263 + 12 + 139 + 138 = 552 pass, 0 lỗi, golden benchmark đạt (overnight/betest-r27b.txt, không commit: có tên workbook thật).
+- 01:28 F239: tên hãng ở mỗi dòng So sánh giá (Sales 360px). F233 phần còn lại vẫn hoãn: gần hết cột (kể cả chữ nặng rawText/footnote/violations) vào CandidateItemModel → bỏ cột là đổi kết quả.
