@@ -40,7 +40,7 @@ const cases: Array<[string, React.ReactElement, string]> = [
   ['lưới ô gốc', <SourceGrid key="s" batchId="b1" sheet="SHEET TEST" cell="B3" />, 'Đang đọc lưới ô từ file gốc…'],
   ['Trợ lý mở một bảng', <AssistantTab key="t" selectedBatchId="b1" onSelectBatch={none} onOpenDetail={none} onOpenRates={none} onNotify={none} />, 'Đang mở bảng giá…'],
   ['bảng nháp trong Trợ lý', <DraftTablePanel key="d" batchId="b1" batchStatus="PENDING_REVIEW" onOpenDetail={none} onClose={none} />, 'Đang tải…'],
-  ['Skill đại lý', <PartnerSkillsTab key="k" onNotify={none} />, 'Đang tải danh sách Skill...'],
+  ['Skill đại lý', <PartnerSkillsTab key="k" onNotify={none} />, 'Đang tải danh sách ghi nhớ…'],
   ['tài liệu hướng dẫn', <SkillsScreen key="g" onNotify={none} />, 'Đang tải danh sách…'],
   ['Người dùng', <UsersScreen key="u" onNotify={none} />, 'Đang tải…'],
   ['Nhật ký thao tác', <AuditScreen key="l" />, 'Đang tải…'],

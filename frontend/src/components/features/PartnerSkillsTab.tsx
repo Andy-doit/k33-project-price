@@ -20,6 +20,7 @@ import {
 } from '@/hooks/usePricingQueries';
 import type { PartnerSkillItem, ToastNotice } from '@/types/pricing';
 import { formatDateTime } from '@/lib/datetime';
+import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 
 interface PartnerSkillsTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -62,7 +63,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
     } catch (err) {
       onNotify({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Lỗi cập nhật trạng thái Skill.',
+        message: err instanceof Error ? err.message : 'Chưa đổi được trạng thái ghi nhớ.',
       });
     }
   };
@@ -71,11 +72,11 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
     try {
       await deleteMut.mutateAsync(skill.id);
       if (selectedId === skill.id) setSelectedId('');
-      onNotify({ type: 'success', message: `Đã xóa bộ Skill ${skill.skill_code}.` });
+      onNotify({ type: 'success', message: `Đã xóa ghi nhớ ${skill.skill_code}.` });
     } catch (err) {
       onNotify({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Lỗi xóa Skill.',
+        message: err instanceof Error ? err.message : 'Chưa xóa được ghi nhớ.',
       });
     }
   };
@@ -119,17 +120,17 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-indigo-600" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Bộ Skill Đại Lý ({skills.length})
+              Ghi nhớ của từng đại lý ({skills.length})
             </h2>
           </div>
         </div>
 
         {isLoading ? (
-          <div role="status" className="p-6 text-center text-xs text-slate-500">Đang tải danh sách Skill...</div>
+          <div role="status" className="p-6 text-center text-xs text-slate-500">Đang tải danh sách ghi nhớ…</div>
         ) : skills.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500 space-y-2">
             <Wand2 className="h-8 w-8 text-slate-300 mx-auto" />
-            <p>Chưa có bộ Skill nào được tạo.</p>
+            <p>Chưa có ghi nhớ nào.</p>
             <p>
               Trả lời câu hỏi của một bảng giá rồi bấm <strong>Duyệt &amp; áp dụng</strong>: hệ thống tự ghi nhớ
               các câu đã chốt của đại lý đó để điền sẵn cho file sau.
@@ -184,7 +185,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
       <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {!selectedSkill ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Chọn một bộ Skill bên trái để kiểm tra chi tiết hoặc xuất file `.md` / `.json`.
+            Chọn một ghi nhớ bên trái để xem chi tiết hoặc xuất file `.md` / `.json`.
           </div>
         ) : (
           <div className="flex flex-col h-full">
@@ -264,7 +265,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                     <div className="text-[11px] text-slate-500">PPXD mặc định</div>
                     <div className="font-bold text-slate-900 mt-0.5">
-                      {selectedSkill.defaults.fuelStatus}
+                      {formatFuelStatus(selectedSkill.defaults.fuelStatus)}
                       {selectedSkill.defaults.fuelRatePercent !== null
                         ? ` (${selectedSkill.defaults.fuelRatePercent}%)`
                         : ''}
@@ -273,7 +274,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                     <div className="text-[11px] text-slate-500">VAT mặc định</div>
                     <div className="font-bold text-slate-900 mt-0.5">
-                      {selectedSkill.defaults.vatStatus}
+                      {formatVatStatus(selectedSkill.defaults.vatStatus)}
                       {selectedSkill.defaults.vatRatePercent !== null
                         ? ` (${selectedSkill.defaults.vatRatePercent}%)`
                         : ''}
@@ -313,11 +314,11 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                             <Table.Cell className="font-semibold text-slate-800">{ov.sheetName}</Table.Cell>
                             <Table.Cell className="text-slate-600">{ov.carrierCode || '—'}</Table.Cell>
                             <Table.Cell className="tabular-nums">
-                              {ov.fuelStatus}
+                              {formatFuelStatus(ov.fuelStatus)}
                               {ov.fuelRatePercent !== null ? ` (${ov.fuelRatePercent}%)` : ''}
                             </Table.Cell>
                             <Table.Cell className="tabular-nums">
-                              {ov.vatStatus}
+                              {formatVatStatus(ov.vatStatus)}
                               {ov.vatRatePercent !== null ? ` (${ov.vatRatePercent}%)` : ''}
                             </Table.Cell>
                           </Table.Row>

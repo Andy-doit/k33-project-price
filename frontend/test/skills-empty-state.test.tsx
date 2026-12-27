@@ -20,7 +20,7 @@ describe('F243: thẻ Hệ thống tự ghi nhớ khi chưa có gì', () => {
         </Theme>
       </QueryClientProvider>,
     );
-    await screen.findByText('Chưa có bộ Skill nào được tạo.');
+    await screen.findByText('Chưa có ghi nhớ nào.');
     expect(screen.getByText(/hệ thống tự ghi nhớ/)).toBeTruthy();
     expect(screen.queryByText(/Tạo Bộ Skill Đại Lý/)).toBeNull();
   });
