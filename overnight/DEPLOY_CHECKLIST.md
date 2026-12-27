@@ -1,4 +1,20 @@
-# DEPLOY_CHECKLIST — 27/12/2026 tối, đẩy main lần 2 (nhánh fix/2026-12-27-day, production đang 6d1463c)
+# DEPLOY_CHECKLIST — 27/12/2026 22:20, đẩy main lần 3 (nhánh fix/2026-12-27-day; main đang 501b538 Docker đỏ, production 6d1463c)
+
+Chủ dự án 22:17: "ok vậy chỉnh sửa toàn bộ rồi làm đi, khi nào xong báo tôi gửi tài liệu". Push thường `HEAD:main` (không force), nối tiếp 501b538. Code cuối 6b3c4fc (sau đó chỉ đổi overnight/).
+
+| # | Điều kiện | Kết quả | Bằng chứng |
+|---|---|---|---|
+| 1 | Không còn phát hiện nghiêm trọng/cao mở do nhánh này gây ra | Đạt | F325–F327 fixed; điểm review F325/F326 đã sửa ở F327; 22:20 đọc lại toàn bộ diff code 501b538..HEAD (23 dòng src): tên tiếng Việt khớp nguyên cụm, từ khoá Tìm nhanh có ranh giới chữ Unicode, không thấy lỗi mới |
+| 2 | Typecheck + test + build xanh trên checkout sạch | Đạt | `git archive 6b3c4fc` → scratch clean41 (20:45–20:49): BE ci/tsc/test 0 lỗi/build; FE ci/tsc/95 file 357 test/build |
+| 3 | Luồng chính các vai trên local | Đạt | Lần đẩy này chỉ đổi BE (đọc tên nước). Bản sao tn (BE bản F327): 20 cặp tên Việt/Anh ở So sánh giá cho cùng số kết quả; Tìm nhanh 5 nước Việt = Anh; 73 ca: 0 ca đổi so với F322. Trình duyệt 20:08–20:12 đủ 4 vai + 20:55 Sale khổ 360px (So sánh giá "Nhật Bản"): không tràn, console sạch |
+| 4 | Quét secret trên diff sạch | Đạt | Quét dòng thêm 501b538..HEAD: 0 bí mật/IP/tên đại lý/tên file thật. Không file tn/, data/, log, .next-* |
+| 5 | Migration: chỉ cộng thêm / không có | Đạt | `git diff 501b538..HEAD -- backend/prisma .github package.json docker-compose.yml` rỗng; không đổi API |
+| 6 | Cơ chế deploy + kế hoạch hoàn tác rõ | Đạt | Như trên: Deploy tự chạy sau CI + Docker xanh, k33.sh tự quay lại nếu readiness hỏng. Hoàn tác: `git revert --no-edit 6d1463c..<sha>` + push. Docker đỏ lại → production giữ 6d1463c, báo chủ (N53) |
+| 7 | Diff chỉ gồm thay đổi của nhánh, đã đọc | Đạt | 16 file: 4 BE src, 2 BE test, 2 ảnh + 3 trang docs/huong-dan, overnight/ |
+
+Kết luận 22:20: đủ 7/7.
+
+## Trước đó — 27/12/2026 tối, đẩy main lần 2 (nhánh fix/2026-12-27-day, production đang 6d1463c)
 
 Push thường `HEAD:main` (không force) = CI + Docker + Deploy tự chạy. Chỉ push khi cả 7 dòng đạt. Code cuối: 668978e (sau đó chỉ đổi overnight/).
 
