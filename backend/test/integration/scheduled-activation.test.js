@@ -17,6 +17,7 @@ const { PrismaService } = dist('infrastructure/prisma/prisma.service');
 const { CandidateService } = dist('modules/candidate/candidate.service');
 const { NotificationService } = dist('modules/notification/notification.service');
 const { vnToday } = dist('domain/vn-date');
+const { QuoteService } = dist('modules/quote/quote.service');
 
 let temp, prisma, service;
 
@@ -225,4 +226,36 @@ test('F112: quá 50 file chờ duyệt thì chuông nói còn bao nhiêu file kh
   const more = list.find((n) => n.id.startsWith('pending-more:'));
   assert(more, 'phải có dòng báo còn file chờ khác');
   assert.match(more.title, new RegExp(`Còn ${waiting - 50} file chờ duyệt khác`));
+});
+
+test('F232: ngày gửi rơi vào bảng đã duyệt "Chờ hiệu lực": Tính giá nói rõ bảng đó chưa được dùng, không chỉ báo "không có bảng"', async () => {
+  const quote = new QuoteService(prisma, {});
+  const from = '2099-03-01';
+  await receipt('R-F232', 'PF232');
+  await batch('B-F232', 'R-F232', { batchStatus: 'SCHEDULED', effectiveFrom: from });
+  await prisma.candidateItem.create({ data: {
+    id: 'B-F232-i0', batchId: 'B-F232', rowSequence: 1, partnerId: 'PF232', carrierCode: 'X', serviceCode: 'S-F232', serviceName: 'S',
+    serviceType: 'FLAT', regionCode: 'USA', destZone: 'Z1', weightFrom: 0.5, weightTo: 30, weightStep: 0.5, rateUnit: 'PER_KG',
+    baseRate: 100000, dimDivisor: 5000, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED', vatRatePercent: 0, currency: 'VND',
+    sourceSheetIndex: 0, sourceSheetName: 'AIR X', sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
+  } });
+  const ask = (shipDate) => quote.simulateQuote({ serviceCode: 'S-F232', destZone: 'Z1', actualWeightKg: 1, shipDate });
+
+  // Sau ngày hiệu lực: nhắc bảng chờ, kèm ngày dạng dd/mm/yyyy
+  await assert.rejects(ask('2099-03-05'), (e) => {
+    assert.match(e.message, /Không có bảng cước đang áp dụng ngày 05\/03\/2099/);
+    assert.match(e.message, /hiệu lực từ 01\/03\/2099, nhưng tới ngày đó mới được dùng để báo giá/);
+    return true;
+  });
+  // Trước ngày hiệu lực của bảng chờ: không nhắc
+  await assert.rejects(ask('2099-02-20'), (e) => {
+    assert.doesNotMatch(e.message, /hiệu lực từ/);
+    return true;
+  });
+  // Chọn đúng bảng chưa duyệt để tính thử thì không có lời nhắc này
+  assert.deepEqual(await quote.scheduledTablesFor('2099-03-05', 'B-F232'), []);
+  // Danh sách cho "Tìm nhanh": tên đại lý + ngày hiệu lực
+  assert.deepEqual(await quote.scheduledTablesFor('2099-03-05'), [{ partner_id: 'PF232', partner_name: 'Đại lý PF232', effective_from: from }]);
+  // Ngày gửi hôm nay: không nhắc (bảng chờ luôn ở tương lai)
+  assert.deepEqual(await quote.scheduledTablesFor(vnToday()), []);
 });

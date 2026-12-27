@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { transportModeOf } from '@domain/transport-mode';
@@ -293,4 +293,17 @@ export function salesCommodities(list: RawCommodity[], scrub: Scrub) {
     });
   }
   return [...seen.values()];
+}
+
+/**
+ * Lỗi Tính giá trả cho người không xem giá vốn (F237): mã dịch vụ chứa mã đại lý, nên thay bằng "này";
+ * bỏ lời nhắc chọn bảng chưa duyệt (họ không chọn được bảng) và che tên đại lý/sheet còn sót.
+ */
+export function salesSimulateError(e: HttpException, serviceCode: string, scrub: (text: string) => string | null): HttpException {
+  const raw = e.getResponse();
+  const msg = typeof raw === 'string' ? raw : (raw as { message?: unknown }).message;
+  if (typeof msg !== 'string') return e;
+  const text = msg.split(serviceCode).join('này').replace(' Muốn tính thử trên bảng chưa duyệt, hãy chọn đúng bảng đó.', '');
+  // Trả dạng { statusCode, message } như mọi lỗi khác: bộ lọc lỗi chung gửi nguyên getResponse() cho trình duyệt
+  return new HttpException({ statusCode: e.getStatus(), message: scrub(text) ?? text }, e.getStatus());
 }

@@ -165,6 +165,21 @@ describe('khách hàng', () => {
   });
 });
 
+describe('khách của Sales đã khóa (Quản trị)', () => {
+  it('ô Sales phụ trách vẫn giữ người cũ nhưng ghi rõ đã khóa, nên giao lại', async () => {
+    const adminMe = { user: { id: 'a1', username: 'admin', display_name: 'Quản trị', role: 'ADMIN', role_label: 'Quản trị', sees_cost: true } };
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return adminMe;
+      if (url.includes('/api/v1/customers')) return [{ id: 'kh1', code: 'KH1', name: 'An Bình', contact_name: null, phone: null, email: null, note: null, sales_user_id: 'old', sales_name: 'Sales Cũ', active: true, created_at: '2026-12-20T00:00:00Z' }];
+      if (url.includes('/api/v1/users')) return [{ id: 's2', username: 'sale2', display_name: 'Sales Mới', role: 'SALES', active: true, can_see_cost: false }];
+      return [];
+    });
+    wrap(<CustomersScreen onNotify={() => undefined} />);
+    const trigger = await screen.findByLabelText('Sales phụ trách An Bình');
+    await waitFor(() => expect(trigger.textContent).toBe('Sales Cũ (đã khóa, nên giao lại)'));
+  });
+});
+
 describe('ô cân ở So sánh giá', () => {
   const compareStub = () =>
     stub((url) => {

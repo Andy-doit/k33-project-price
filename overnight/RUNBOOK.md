@@ -61,3 +61,19 @@ Frontend không có script lint.
 - Snapshot rỗng: `data/n1227-snap/` (chép từ n1226-snap, 3 tài khoản). Khôi phục: dừng BE → `rm -rf data/n1227 && cp -r data/n1227-snap data/n1227` → chạy lại BE.
 - Vòng nạp: `bash <scratchpad>/n27/iter27.sh <log BE> <tag> <tag vòng trước> <alias idem>` (giống iter26.sh, đổi DATA sang n1227). Mốc so sánh đầu đêm: `verify-n25-n26a.jsonl` (25/12 17:05).
 - Đo màn "Bảng giá đang dùng" (D12): bản sao DB 25 file ở `<scratchpad>/d12/demo.db`, mọi bảng coi là đang dùng (chỉ trên bản sao); `node --expose-gc <scratchpad>/d12-measure.js <db> no page`, so cách lọc cũ/mới: `node <scratchpad>/d12-parity.js <db>`.
+
+## Đêm 26→27/12/2026 (nhánh overnight/2026-12-27, tạo từ main 6a69de2)
+**Cơ chế deploy production (đọc từ .github/workflows, docker-compose.yml, deploy/docker/k33.sh):**
+- Push thường lên `main` → chạy `CI` (ci.yml: kiểu, test, build BE+FE) và `Docker` (docker.yml: build image). Khi Docker xong và xanh, `Deploy` (deploy.yml, `workflow_run`) chờ CI của đúng commit đó xanh (tối đa 30 phút), rồi SSH vào VPS chạy `deploy <sha>`. Không có bước duyệt tay (môi trường `production` chỉ giữ secret). Nếu main đã có commit mới hơn thì bỏ qua commit cũ.
+- Cấu trúc DB: dịch vụ `migrate` trong compose chạy `db-snapshot.js k33_truoc_cap_nhat 2` (sao lưu trước) rồi `prisma db push --skip-generate` (không `--accept-data-loss`: lệnh dừng nếu đổi làm mất dữ liệu). Không có thư mục migration riêng (R59).
+- Bản mới không sẵn sàng → k33.sh tự quay về image trước (`rollback_images`). Kiểm ngoài: Deploy gọi `${APP_URL}/api/v1/health/readiness`.
+- **Hoàn tác từ phía mình (không SSH):** `git revert --no-edit <cũ>..<mới>` rồi push thường lên main, để CI/CD deploy lại mã cũ (DB không đổi vì đêm nay không đổi schema). Chủ dự án có thể chạy trên VPS: `sudo bash deploy/docker/k33.sh rollback` (quay image trước, không đổi DB).
+- Kiểm nhanh production chỉ đọc, không đăng nhập: `curl -s -o /dev/null -w '%{http_code}' https://banggia.k33.com.vn/` và `…/api/v1/health/readiness`, mở trang đăng nhập (GET).
+
+**Môi trường local:** BE 127.0.0.1:3014, FE 127.0.0.1:3015 bản build `.next-r27`.
+- Dữ liệu thật (theo yêu cầu "chạy dữ liệu thật"): DB `data/r1227/demo.db`, chép từ `data/n1227-snap` (rỗng, 3 tài khoản). File thật trong `tn/` (junction, không commit). Báo cáo chỉ ghi số đếm/mã băm.
+- Dữ liệu mẫu cho ảnh tài liệu: `data/guide-mau` (tài khoản TEST, đại lý mẫu Alpha/Beta), snapshot `data/guide-mau-snap`.
+- Build: `cd backend && node node_modules/@nestjs/cli/bin/nest.js build`; `cd frontend && BACKEND_URL=http://127.0.0.1:3014 NEXT_DIST_DIR=.next-r27 npx next build` rồi `git checkout next-env.d.ts tsconfig.json`.
+- Chạy: `cd backend && PORT=3014 node scripts/demo.js --dir=r1227` (hoặc `--dir=guide-mau` với `K33_DEMO_PASSWORD=<mật khẩu TEST>`); `cd frontend && NEXT_DIST_DIR=.next-r27 BACKEND_URL=http://127.0.0.1:3014 npx next start -H 127.0.0.1 -p 3015`.
+- Khôi phục: dừng BE → `rm -rf data/r1227 && cp -r data/n1227-snap data/r1227`.
+- Vòng nạp thật: `bash <scratchpad>/r27/iter.sh <log BE> <tag> <tag trước> <alias idem>`; mốc so sánh: `verify-n25-n27o.jsonl` (vòng cuối đêm trước).

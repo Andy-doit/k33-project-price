@@ -17,6 +17,9 @@ import type { QuoteSnapshotItem } from '@/types/pricing';
 import { estimateNote, exportInputOf, missingForFinalPrice } from '@/lib/export-gate';
 import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 
+/** Máy chủ trả tối đa chừng này phiếu mới nhất mỗi lần (GET /quotes/snapshots, take: 50) */
+const SNAPSHOT_LIST_LIMIT = 50;
+
 /** Nút "Xem & In PDF" của một phiếu trong danh sách; phiếu bị lọc mất thì về ô tìm kiếm. */
 function findSnapshotButton(code: string): HTMLElement | null {
   const row = Array.from(document.querySelectorAll<HTMLElement>('button[data-snapshot-code]')).find((b) => b.dataset.snapshotCode === code);
@@ -212,6 +215,12 @@ export function QuoteSnapshotsTab({
             </Table.Body>
           </Table.Root>
         </div>
+        {!isLoading && !isError && snapshots.length >= SNAPSHOT_LIST_LIMIT && (
+          <p className="px-4 py-2.5 border-t border-slate-200 text-xs text-slate-600" data-snapshot-limit-note>
+            Đang hiện {SNAPSHOT_LIST_LIMIT} phiếu mới nhất{customerId || debounced.trim() ? ' khớp bộ lọc' : ''}. Phiếu cũ hơn vẫn được lưu: gõ mã
+            QT-…, tên khách hoặc tuyến vào ô tìm, hoặc chọn khách ở ô lọc để thấy.
+          </p>
+        )}
       </div>
 
       {/* Printable Snapshot Modal */}

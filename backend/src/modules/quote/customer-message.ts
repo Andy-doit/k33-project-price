@@ -3,6 +3,7 @@
  * thì không có nội dung nào để copy.
  */
 import { AREA_NOTE, publicCommodity, publicDeliveryScope, publicDeliveryTime, publicServiceName } from './customer-view';
+import { REDUCED_VAT_RATE, REDUCED_VAT_UNTIL } from '@domain/vat-policy';
 
 /** Báo giá gửi khách giữ giá trong 7 ngày, không quá ngày hết hạn của bảng giá đại lý. */
 export const QUOTE_VALID_DAYS = 7;
@@ -33,6 +34,8 @@ export interface MessageOption {
   assumptions?: Array<{ code: string }>;
   /** Ngày hết hạn bảng giá đại lý (YYYY-MM-DD), null nếu file không ghi */
   price_list_valid_to?: string | null;
+  /** "Gồm VAT 8%" … (vatNote): giá cộng VAT giảm tạm thời thì hạn phiếu dừng ở ngày hết mức giảm */
+  vat_note?: string | null;
   /** Nơi nhận hàng đã nhận ra từ tên file / tiêu đề bảng (TP.HCM, Hà Nội) */
   origin?: string | null;
 }
@@ -53,12 +56,16 @@ export { vnToday } from '@domain/vn-date';
 
 const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export function quoteValidUntil(today: string, priceListValidTo?: string | null): string {
+export function quoteValidUntil(today: string, priceListValidTo?: string | null, vatNote?: string | null): string {
   const d = new Date(`${today}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + QUOTE_VALID_DAYS);
   const week = d.toISOString().slice(0, 10);
   const listEnd = priceListValidTo?.slice(0, 10);
-  return listEnd && listEnd < week ? listEnd : week;
+  const capped = listEnd && listEnd < week ? listEnd : week;
+  // Giá đã cộng VAT 8% (mức giảm tạm thời): phiếu không hứa giá này sau ngày hết mức giảm,
+  // vì hàng gửi sau ngày đó máy khóa giá 8% chờ Ops xác nhận VAT mới (F240)
+  const reducedVat = new RegExp(`^Gồm VAT ${REDUCED_VAT_RATE}%$`).test(vatNote ?? '');
+  return reducedVat && today <= REDUCED_VAT_UNTIL && capped > REDUCED_VAT_UNTIL ? REDUCED_VAT_UNTIL : capped;
 }
 
 export function buildCustomerMessage(option: MessageOption, all: MessageOption[], request: MessageRequest): string {
@@ -97,7 +104,7 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
     (option.assumptions ?? []).some((a) => MISSING_COST_CODES.includes(a.code))
       ? '• Chưa gồm phụ phí phát sinh theo hàng hóa, kích thước và địa chỉ nhận (nếu có)'
       : null,
-    request.today ? `• Báo giá có hiệu lực đến: ${ddmmyyyy(quoteValidUntil(request.today, option.price_list_valid_to))}` : null,
+    request.today ? `• Báo giá có hiệu lực đến: ${ddmmyyyy(quoteValidUntil(request.today, option.price_list_valid_to, option.vat_note))}` : null,
   ]
     .filter(Boolean)
     .join('\n');

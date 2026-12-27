@@ -109,6 +109,17 @@ test('VAT 8% hết hạn sau 31/12/2026', () => {
   assert.equal(unitAllin(row, '2026-12-15').value, 108);
 });
 
+test('F240: giá đã cộng VAT 8% (giảm tạm thời tới 31/12/2026): hạn phiếu không vượt ngày hết mức giảm', () => {
+  assert.equal(quoteValidUntil('2026-12-27', null, 'Gồm VAT 8%'), '2026-12-31');
+  assert.equal(quoteValidUntil('2026-12-27', '2026-12-29', 'Gồm VAT 8%'), '2026-12-29', 'bảng hết trước thì theo bảng');
+  assert.equal(quoteValidUntil('2026-12-20', null, 'Gồm VAT 8%'), '2026-12-27', 'cả tuần nằm trong mức giảm: đủ 7 ngày');
+  assert.equal(quoteValidUntil('2026-12-27', null, 'Gồm VAT 10%'), '2027-01-03');
+  assert.equal(quoteValidUntil('2026-12-27', null, 'VAT đã gồm trong giá file'), '2027-01-03');
+  assert.equal(quoteValidUntil('2026-12-27', null, 'Chưa gồm VAT'), '2027-01-03');
+  const option = { chargeable_weight_kg: 5, currency: 'VND', sell_price: 1000000, level3_final_allin: 1000000, price_list_valid_to: null, vat_note: 'Gồm VAT 8%' };
+  assert.match(buildCustomerMessage(option, [option], { country: 'USA', today: '2026-12-27' }), /hiệu lực đến: 31\/12\/2026/);
+});
+
 test('tin nhắn khách: kho nhận, loại hàng, hạn báo giá', () => {
   assert.equal(quoteValidUntil('2026-12-15'), '2026-12-22');
   assert.equal(quoteValidUntil('2026-12-15', '2026-12-18'), '2026-12-18');

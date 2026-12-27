@@ -80,7 +80,10 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const { data: policyTiers } = usePricingPolicies();
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của khách và tuyến */
   const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
-  const seesCost = useMe().data?.sees_cost ?? false;
+  const me = useMe().data;
+  const seesCost = me?.sees_cost ?? false;
+  // Lưu tỷ giá chỉ dành cho người sửa giá (Quản trị, Ops); Sales xem giá vốn chỉ xem tỷ giá
+  const editsFx = me?.role === 'ADMIN' || me?.role === 'OPS';
   const policyPercent = policyPercentFor(policyTiers, selectedRegion || null, customerId || null);
   // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
   const markupPercent = chosenMarkup ?? policyPercent ?? 0;
@@ -420,6 +423,20 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     </span>
                   </div>
 
+                  {(smartQueryMutation.data.scheduled_tables?.length ?? 0) > 0 && (
+                    <div role="note" data-scheduled-tables className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 space-y-0.5">
+                      <p className="font-semibold">Có bảng giá mới đã duyệt cho ngày gửi này, nhưng tới ngày hiệu lực mới được dùng để báo giá:</p>
+                      <ul className="list-disc pl-4">
+                        {smartQueryMutation.data.scheduled_tables!.map((t, i) => (
+                          <li key={`${t.partner_name ?? ''}-${t.effective_from}-${i}`}>
+                            Bảng của {t.partner_name ?? 'đại lý'} hiệu lực từ <span className="tabular-nums">{formatPlainDate(t.effective_from)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p>Giá dưới đây chỉ lấy từ bảng đang dùng hôm nay. Đợi tới ngày hiệu lực rồi tính lại nếu cần giá theo bảng mới.</p>
+                    </div>
+                  )}
+
                   {smartQueryMutation.data.options.length === 0 ? (
                     <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
                       Không tìm thấy bảng giá đang dùng khớp yêu cầu này (Hệ thống không tự bịa giá).
@@ -522,7 +539,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 </Select>
                 {selectedRegion === 'MULTI_ZONE' && (
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Tra cứu nước thuộc Zone nào tại mục Phiên bản &amp; Zone.
+                    Chưa biết nước thuộc vùng nào: gõ nước ở So sánh giá, máy tự chọn vùng{editsFx ? ', hoặc xem màn Phiên bản & vùng giá' : ''}.
                   </p>
                 )}
               </div>
@@ -710,14 +727,16 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     ))
                   )}
                 </div>
-                <Button variant="link"
-                  type="button"
-                  onClick={() => setShowFxDrawer((v) => !v)}
-                >
-                  {showFxDrawer ? 'Ẩn chỉnh tỷ giá' : 'Cập nhật tỷ giá'}
-                </Button>
+                {editsFx && (
+                  <Button variant="link"
+                    type="button"
+                    onClick={() => setShowFxDrawer((v) => !v)}
+                  >
+                    {showFxDrawer ? 'Ẩn chỉnh tỷ giá' : 'Cập nhật tỷ giá'}
+                  </Button>
+                )}
               </div>
-              {showFxDrawer && (
+              {editsFx && showFxDrawer && (
                 <div className="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2">
                   <Select
                     value={fxDraftCurrency}

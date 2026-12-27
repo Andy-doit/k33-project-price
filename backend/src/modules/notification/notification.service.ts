@@ -4,6 +4,7 @@ import { OPEN_REQUIRED_QUESTIONS } from '@domain/required-question';
 import { vnToday } from '@modules/quote/customer-message';
 import { seesCost, type AuthUser } from '@modules/auth/roles';
 import { QuoteRequestService } from '@modules/quote/quote-request.service';
+import { REDUCED_VAT_RATE, REDUCED_VAT_UNTIL } from '@domain/vat-policy';
 
 export type NotificationLevel = 'danger' | 'warn' | 'info';
 
@@ -20,6 +21,12 @@ export interface AppNotification {
 
 /** Số ngày báo trước khi bảng giá đang dùng hết hạn */
 export const EXPIRY_WARN_DAYS = 7;
+
+/** Số ngày báo trước khi mức VAT giảm tạm thời (8%) hết hạn */
+export const VAT_WARN_DAYS = 14;
+
+/** Số tên bảng ghi trong một thông báo gộp */
+const MAX_NAMES_IN_NOTICE = 5;
 
 /** Số file chờ duyệt liệt kê riêng từng dòng trong chuông */
 const MAX_WAITING_LISTED = 50;
@@ -121,6 +128,39 @@ export class NotificationService {
     }
 
     if (!editsPrices) return out;
+
+    // VAT 8% giảm tạm thời: hàng gửi sau ngày hết mức giảm thì giá cộng 8% bị khóa chờ xác nhận VAT mới.
+    // Báo trước cho người sửa giá, gộp một dòng, kèm cách làm (F241)
+    if (daysBetween(today, REDUCED_VAT_UNTIL) <= VAT_WARN_DAYS) {
+      const vat8 = await this.prisma.candidateBatch.findMany({
+        where: {
+          batchStatus: { in: ['ACTIVE', 'SCHEDULED'] },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: REDUCED_VAT_UNTIL } }],
+          items: { some: { vatStatus: 'EXCL', vatRatePercent: REDUCED_VAT_RATE } },
+        },
+        include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (vat8.length > 0) {
+        const names = vat8.slice(0, MAX_NAMES_IN_NOTICE).map((b) => b.receipt?.partnerName || b.receipt?.sourceFilename || b.batchCode);
+        const more = vat8.length > names.length ? ` và ${vat8.length - names.length} bảng khác` : '';
+        const nextDay = ddmmyyyy(plusDays(REDUCED_VAT_UNTIL, 1));
+        const passed = today > REDUCED_VAT_UNTIL;
+        out.push({
+          id: `vat8:${passed ? 'locked' : 'soon'}:${vat8.length}`,
+          level: passed ? 'danger' : 'warn',
+          title: passed
+            ? `${vat8.length} bảng giá đang tạm khóa vì VAT ${REDUCED_VAT_RATE}% đã hết hạn`
+            : `${vat8.length} bảng giá cộng VAT ${REDUCED_VAT_RATE}% sẽ tạm khóa báo giá từ ${nextDay}`,
+          detail:
+            `Mức VAT ${REDUCED_VAT_RATE}% chỉ áp tới ${ddmmyyyy(REDUCED_VAT_UNTIL)}: ${names.join(', ')}${more}. ` +
+            'Nếu không gia hạn: mở từng bảng, tạo bản sửa, đổi VAT các sheet sang mức mới rồi duyệt với ngày hiệu lực ' +
+            `${nextDay}. Nếu có văn bản gia hạn: nhờ người quản lý hệ thống sửa ngày hết mức giảm.`,
+          nav: 'assistant',
+          batch_id: vat8.length === 1 ? vat8[0].id : null,
+        });
+      }
+    }
 
     // Bảng hẹn ngày đã tới ngày mà chưa lên dùng: máy chủ chưa kịp chạy, hoặc bảng hết hạn trước khi tới lượt
     const overdue = await this.prisma.candidateBatch.findMany({
