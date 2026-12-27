@@ -47,3 +47,17 @@ describe('F262: ghi chú phụ phí không hiện mã máy', () => {
     expect(ruleNoteText('[AI Rà Sheet] Ghi chú TEST')).toBe('[AI Rà Sheet] Ghi chú TEST');
   });
 });
+
+describe('F270: chữ viết hoa trong ngoặc không phải thẻ máy', () => {
+  it('ô sửa ghi chú giữ "[DDP]" như chữ, chỉ ẩn thẻ máy đã biết', () => {
+    const raw = 'Giao [DDP] tận nơi TEST [CONF:INFERRED_AI] [CONFLICT_AI_VAT: Code=EXCL vs AI=INCLUDED]';
+    expect(noteText(raw)).toBe('Giao [DDP] tận nơi TEST');
+    expect(noteWithTags('Giao [DDP] tận nơi nhanh TEST', raw)).toBe(
+      'Giao [DDP] tận nơi nhanh TEST [CONF:INFERRED_AI] [CONFLICT_AI_VAT: Code=EXCL vs AI=INCLUDED]',
+    );
+  });
+  it('ghi chú phụ phí giữ "[USD]" của file, chỉ bỏ [UNSUPPORTED_RULE]', async () => {
+    const { ruleNoteText } = await import('@/lib/labels');
+    expect(ruleNoteText('Ô B12 [UNSUPPORTED_RULE]: Phụ thu [USD] TEST')).toBe('Ô B12: Phụ thu [USD] TEST');
+  });
+});

@@ -3,7 +3,8 @@
  * Máy tính giá đọc lại các thẻ này (giá sàn, điều kiện VAT, giá do AI đoán), nên ô sửa chỉ cho sửa
  * phần chữ, còn thẻ thì giữ nguyên khi lưu.
  */
-const TAG = /\[[A-Z][A-Z0-9_]*(?::[^\]]*)?\]/g;
+// Chỉ các thẻ máy chủ ghi; chữ viết hoa trong ngoặc của người dùng hay của file ("[DDP]") vẫn là chữ (F270)
+const TAG = /\[(?:CONF|PRICE_FLOOR|PRICE_FLOOR_OK|TIER_CLIFF|VAT_COND|VAT_SRC|FUEL_SRC|FLAT_BAND|CONFLICT_AI_FUEL|CONFLICT_AI_VAT|UNSUPPORTED_RULE)(?::[^\]]*)?\]/g;
 
 /** Phần chữ người đọc được (bỏ thẻ máy). */
 export function noteText(raw?: string | null): string {

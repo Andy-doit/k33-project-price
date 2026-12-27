@@ -118,7 +118,7 @@ export function ruleNoteText(notes?: string | null): string {
       return `[Lần trước: ${value} · ${RULE_STATUS_LABEL[status] ?? status}]`;
     })
     .replace(/\s*·\s*INFERRED_AI\]/g, ']')
-    .replace(/ ?\[[A-Z_]+\]/g, '')
+    .replace(/ ?\[UNSUPPORTED_RULE\]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
