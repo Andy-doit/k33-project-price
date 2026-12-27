@@ -168,6 +168,12 @@ describe('cổng khách', () => {
 });
 
 describe('hộp yêu cầu của Sales', () => {
+  it('kích thước lẻ viết kiểu Việt: 30,5×20×10 cm', async () => {
+    stub((url) => (url.includes('/quote-requests') ? [{ ...REQ, length_cm: 30.5 }] : []));
+    wrap(<RequestsScreen onNotify={() => undefined} onQuote={() => undefined} onOpenSnapshot={() => undefined} />);
+    expect(await screen.findByText(/30,5×20×10 cm/)).toBeTruthy();
+  });
+
   it('bấm Báo giá chuyển yêu cầu đi; đóng phải ghi lý do', async () => {
     const sent = stub((url) => (url.includes('/quote-requests') ? [REQ] : []));
     const onQuote = vi.fn();

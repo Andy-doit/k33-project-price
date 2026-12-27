@@ -7,7 +7,7 @@ import { Button, Modal, ModalTitle, Select, TextArea } from '@/components/ui';
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { useCloseQuoteRequest, useQuoteRequests, type QuoteRequest, type RequestStatus } from '@/hooks/useQuoteRequests';
 import { formatDateTime } from '@/lib/datetime';
-import { formatKg } from '@/lib/weight';
+import { formatKg, kgNumber } from '@/lib/weight';
 import type { ToastNotice } from '@/types/pricing';
 
 const STATUS: Record<RequestStatus, { label: string; cls: string }> = {
@@ -20,7 +20,8 @@ const shipment = (r: QuoteRequest) =>
   [
     formatKg(r.weight_kg),
     r.package_count ? `${r.package_count} kiện` : null,
-    r.length_cm && r.width_cm && r.height_cm ? `${r.length_cm}×${r.width_cm}×${r.height_cm} cm` : null,
+    // Số kiểu Việt như cân nặng: 30,5×20×10 cm (F263)
+    r.length_cm && r.width_cm && r.height_cm ? `${kgNumber(r.length_cm)}×${kgNumber(r.width_cm)}×${kgNumber(r.height_cm)} cm` : null,
     r.destination_zip ? `mã bưu chính ${r.destination_zip}` : null,
   ]
     .filter(Boolean)
