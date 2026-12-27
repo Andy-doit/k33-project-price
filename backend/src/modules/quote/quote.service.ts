@@ -67,6 +67,11 @@ export function vatNote(breakdown: Array<{ code: string; labelVi: string; status
 }
 
 /** Cột giá mà ZIP chuyển sang chỉ còn dòng bị đánh lỗi: chặn, không quay về cột của vùng khác */
+/** Ngày gửi nằm trong hạn của bảng (không ghi ngày nào thì coi như không giới hạn phía đó) */
+function inEffect(batch: { effectiveFrom?: string | null; effectiveTo?: string | null } | null | undefined, date: string): boolean {
+  return (!batch?.effectiveFrom || batch.effectiveFrom <= date) && (!batch?.effectiveTo || batch.effectiveTo >= date);
+}
+
 function erroredColumn(destZone: string, sheetName?: string): string {
   return `Mã bưu chính này đi theo cột "${destZone}" trên sheet "${sheetName || ''}", nhưng giá cột đó đang bị đánh lỗi. Cần Ops kiểm lại bảng giá trước khi báo giá.`;
 }
@@ -321,7 +326,7 @@ export class QuoteService {
       include: {
         batch: {
           // parserVersion (ghi chú AI, có thể ~100 KB) không lấy theo từng dòng: đọc một lần ở dưới
-          select: { p0HandoffId: true, versionNumber: true, receiptId: true, batchStatus: true },
+          select: { p0HandoffId: true, versionNumber: true, receiptId: true, batchStatus: true, effectiveFrom: true, effectiveTo: true },
         },
       },
       orderBy: [{ batch: { versionNumber: 'desc' } }, { batch: { createdAt: 'desc' } }],
@@ -344,7 +349,8 @@ export class QuoteService {
     const firstBatchId = rawRates[0].batchId;
     const { rows: batchRowsOnly, tableCount: parallelTables } = newestTableOnly(rawRates);
     const p0HandoffId = batchRowsOnly[0].batch?.p0HandoffId || null;
-    const isOpsConfirmedBatch = batchRowsOnly[0].batch?.batchStatus === 'ACTIVE';
+    // Chọn đích danh một bảng đang dùng nhưng ngày gửi nằm ngoài hạn của bảng: chỉ tính thử (NHAP-), không ra phiếu chính thức
+    const isOpsConfirmedBatch = batchRowsOnly[0].batch?.batchStatus === 'ACTIVE' && inEffect(batchRowsOnly[0].batch, targetDate);
     const isPreviewMode = !isOpsConfirmedBatch;
     const targetReceiptId = batchRowsOnly[0].batch?.receiptId || undefined;
     let rates: CandidateItemModel[] = batchRowsOnly.map((r) => this.mapRawCandidateItem(r));
@@ -1335,9 +1341,9 @@ export class QuoteService {
 
     const previewBatchId = input.batchId?.trim() || undefined;
     const selectedBatch = previewBatchId
-      ? await this.prisma.candidateBatch.findUnique({ where: { id: previewBatchId }, select: { batchStatus: true } })
+      ? await this.prisma.candidateBatch.findUnique({ where: { id: previewBatchId }, select: { batchStatus: true, effectiveFrom: true, effectiveTo: true } })
       : null;
-    const isPreviewMode = Boolean(previewBatchId) && selectedBatch?.batchStatus !== 'ACTIVE';
+    const isPreviewMode = Boolean(previewBatchId) && !(selectedBatch?.batchStatus === 'ACTIVE' && inEffect(selectedBatch, targetDate));
 
     // Optional country -> zone lookup for MULTI_ZONE matching + unserviced / missing zone reporting
     const { countryTerms, matchedZones, carrierMatchedZones, czHits } =

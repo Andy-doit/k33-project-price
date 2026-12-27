@@ -2424,3 +2424,24 @@ test('F289: ghi nhớ tự điền PPXD/VAT ghi chữ (không ghi mã EXCL), ph�
     await prisma.partnerSkill.delete({ where: { id: skillId } });
   }
 });
+
+test('N44: chọn đích danh bảng đang dùng nhưng ngày gửi ngoài hạn của bảng: chỉ tính thử (NHAP-), không ra phiếu chính thức', async () => {
+  const id = await seedBatch('ACTIVE');
+  // Trong hạn: chọn đích danh vẫn là phiếu chính thức
+  const ok = await simulate(id, { batchId: id, shipDate: '2026-06-01' });
+  assert.equal(ok.is_preview_unconfirmed, false);
+  assert.doesNotMatch(ok.snapshot_code, /^NHAP-/);
+  await prisma.candidateBatch.update({ where: { id }, data: { effectiveTo: '2026-02-01' } });
+  const late = await simulate(id, { batchId: id, shipDate: '2026-06-01' });
+  assert.equal(late.is_preview_unconfirmed, true);
+  assert.match(late.snapshot_code, /^NHAP-/);
+  // Ngày gửi trước ngày bắt đầu hiệu lực cũng vậy
+  const early = await simulate(id, { batchId: id, shipDate: '2025-12-01' });
+  assert.equal(early.is_preview_unconfirmed, true);
+  // Không chọn bảng: bảng hết hạn không được dùng
+  await assert.rejects(() => simulate(id, { shipDate: '2026-06-01' }), /Không có bảng cước đang áp dụng/);
+  // So sánh giá trên đúng bảng đó: không cho gửi khách
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' });
+  assert.ok(cmp.options.length > 0);
+  assert.ok(cmp.options.every((o) => o.export_block_reason && !o.customer_message));
+});
