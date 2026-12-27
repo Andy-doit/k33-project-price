@@ -12,7 +12,7 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 |---|---|
 | Khách hàng | Chọn khách để áp mức lời riêng của khách và lưu phiếu vào lịch sử khách đó. Khách hỏi giá lẻ: để **Khách lẻ (chưa chọn khách)** |
 | Tuyến | Để **Tất cả tuyến**; chỉ chọn khi muốn giới hạn một tuyến |
-| Nước nhận | Gõ tên nước bằng tiếng Anh (VD: Japan, United States) hoặc tên tiếng Việt thường gặp: Mỹ (Hoa Kỳ), Anh, Úc, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Thái Lan, Ấn Độ, Campuchia, Lào, Ma Cao. Nước khác gõ tên tiếng Anh. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
+| Nước nhận | Gõ tên nước bằng tiếng Anh (VD: Japan, United States) hoặc tên tiếng Việt thường gặp: Mỹ (Hoa Kỳ), Anh, Úc, Tân Tây Lan, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Ma Cao, Thái Lan, Mã Lai, Miến Điện, Ấn Độ, Campuchia, Lào, Nga, Thổ Nhĩ Kỳ và các nước châu Âu (Đức, Pháp, Ý, Tây Ban Nha, Bồ Đào Nha, Hà Lan, Bỉ, Áo, Thụy Sĩ, Thụy Điển, Đan Mạch, Na Uy, Phần Lan, Ba Lan, Hy Lạp). Nước khác gõ tên tiếng Anh. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
 | Trọng lượng (kg) | Số từ 0,1 kg trở lên, VD: 0,5 hoặc 30,5 |
 | Số kiện | Số nguyên 1 đến 1000. Để trống = 1 |
 | Zipcode / Postcode | Có thì giá sát hơn (phí vùng xa) |

@@ -173,7 +173,7 @@ Một subagent đọc toàn bộ bản nháp, đối chiếu với mã nguồn f
 
 | Thay đổi trong app | Trang tài liệu | Ảnh |
 |---|---|---|
-| So sánh giá nhận tên nước tiếng Việt thường gặp (Mỹ, Anh, Úc, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Thái Lan, Ấn Độ, Campuchia, Lào, Ma Cao) (F314) | sale/02 (ô Nước nhận, Không ra kết quả), phu-luc B | 30 chụp lại (gõ "Nhật Bản") |
+| So sánh giá nhận tên nước tiếng Việt thường gặp (Mỹ, Anh, Úc, Nhật Bản…, thêm Nga, Thổ Nhĩ Kỳ, Mã Lai, Miến Điện, Tân Tây Lan; châu Âu có sẵn) (F314, F326); Tìm nhanh không AI nhận Hồng Kông, Ma Cao, Ấn Độ, Indonesia, Philippines (F325) | sale/02 (ô Nước nhận, Không ra kết quả), phu-luc B | 30 chụp lại (gõ "Nhật Bản") |
 | Cột giá ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR") chỉ dành cho các nước đó (F313, F322–F324) | sale/02 (Đọc kết quả), phu-luc B | — |
 | Câu tỷ giá chỉ hỏi loại tiền chưa có tỷ giá chung; ô đã gõ cho loại vừa có tỷ giá chung không gửi đi (F310, F311, F321) | quan-tri/02 (Bước 3) | — (cần tải file mẫu để có câu hỏi; lời đã đủ) |
 | Câu đã trả lời: "· hệ thống tự ghi", ngày kiểu Việt (F307, F309); ô của câu đổi sau đồng bộ (F312) | quan-tri/02 (Bước 3) | — |
