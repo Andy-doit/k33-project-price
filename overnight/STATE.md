@@ -1,11 +1,11 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 13:58 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 15:00)
+## MỚI NHẤT — 27/12/2026 14:20 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 15:00)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi".
-- Đã sửa: F245–F296 (xem FINDINGS). Sau 12:48 thêm F291–F292 (lịch sử sửa đọc đúng giá trị trả lời PPXD/VAT và giờ), F293–F296 (đường tính tiền, lỗi có từ trước: tin nhắn VAT, Basic All-in phí USD, DIM làm tròn lên, định tuyến ZIP bỏ dòng ERROR). Không đổi schema, gói, Docker, CI; API chỉ thêm DELETE /api/v1/pricing-policies/:id/note (F290).
-- Kiểm gần nhất (code cuối 86cb6b4, cây cổng cc87688): cổng checkout sạch cc87688 đạt (BE ci/tsc/test 0 lỗi/build, FE ci/tsc/test 352/352/build); BE đủ bộ có tn/ + golden trong worktree 570/570, 0 bỏ qua; quét diff 0; trình duyệt 4 vai sạch (build .next-d28t); luồng yêu cầu → Sales tạo phiếu → khách xem được.
-- Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N41, mới N43 (mức lời bảng đa vùng), N44 (batch_id bảng hết hạn qua API, sẽ sửa sau).
-- Đang chạy (máy em): BE mẫu 3014 (w28b, mật khẩu TEST), FE 3017 `.next-d28t`. Chrome: trang 1 admin, 2 sale27, 3 ops28, 5 cust28.
+- Đã sửa: F245–F297 (xem FINDINGS). Sau 12:48: F291–F292 (lịch sử sửa), F293–F297 (đường tính tiền và phần khách thấy, lỗi có từ trước: tin nhắn/link/phiếu in ghi VAT theo dòng VAT đã tính, Basic All-in phí USD, DIM làm tròn lên, định tuyến ZIP bỏ dòng ERROR). Để sau: F298, N44, N45; cần quyết: N43. Không đổi schema, gói, Docker, CI; API chỉ thêm DELETE /api/v1/pricing-policies/:id/note (F290) và trường vat_included trong customer_view (F297).
+- Kiểm gần nhất (cây cổng b0f63da = code cuối): cổng checkout sạch đạt (BE ci/tsc/test 0 lỗi/build, FE ci/tsc/test 353/353/build); BE đủ bộ có tn/ + golden trong worktree 571/571, 0 bỏ qua; quét diff 0; trình duyệt (build .next-d28u): 15 màn Quản trị, Ops, Sales, Khách sạch; phiếu in/cổng khách ghi VAT đúng. Production 14:18 (chỉ đọc): home 200, readiness 200, API không đăng nhập 401; chuỗi mới chưa có (đúng, chưa push).
+- Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N41, N43.
+- Đang chạy (máy em): BE mẫu 3014 (w28b, mật khẩu TEST), FE 3017 `.next-d28u`. Chrome: trang 1 admin, 2 sale27, 3 ops28, 5 cust28.
 
 ## Trước đó — 27/12/2026 05:07
 - 04:59 push e4133db lên main → Docker đỏ (bước "Chạy") → Deploy bỏ qua → 05:03 push hoàn tác b96e3d6 (cây = 6a69de2), xanh hết, production bình thường. Code đêm nay chưa lên production: xem NOTES N35 (đọc log Docker, rồi `git revert b96e3d6` + push nếu là lỗi chập chờn). Nhánh overnight/2026-12-27 có thêm tài liệu docs/huong-dan (9f4317a), chưa push. Còn: REPORT_0700.md.
