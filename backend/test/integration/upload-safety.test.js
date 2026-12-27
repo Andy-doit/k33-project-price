@@ -2534,8 +2534,17 @@ test('F323: nhãn cột — dấu ngăn lạ, nhãn bị cắt, mã viết thư�
   const cut = 'UPS WORLDWIDE EXPRESS SAVERS · Zone 3-JP/CN/TW/KR'.slice(0, 40);
   assert.equal(cut, 'UPS WORLDWIDE EXPRESS SAVERS · Zone 3-JP');
   assert.equal(labelCountryCodes(cut), null);
-  assert.equal(labelCountryCodes('Zone 3-JP/CN/TW/KR/SG/MY/TH/I · Bảng 2'), null);
-  assert.deepEqual(labelCountryCodes('UPS SAVER 1 · Zone 3-JP/CN · Bảng 2 dài hơn bốn mươi ký tự'), ['JP', 'CN']);
+  assert.equal(labelCountryCodes(`${cut} · gửi từ Hà Nội`), null, 'nhãn bị cắt rồi mới gắn nơi gửi');
+  assert.equal(labelCountryCodes('Zone 13 - JP /CN /TW /KR /SG · Bảng 1'), null, 'đoạn mã không phải đoạn cuối');
+  assert.equal(labelCountryCodes('Expres · Zone 3-JP/CN/TW/KR/SG · Bảng 1'), null);
+  // Tiêu đề nhiều dòng: dòng khác nhắc nước khác / "Others" thì danh sách mã chưa đủ
+  assert.equal(labelCountryCodes('Zone 1- HK · Macau'), null);
+  assert.equal(labelCountryCodes('Macau · Zone 1- HK'), null);
+  assert.equal(labelCountryCodes('Others · Zone 6-DE/FR'), null);
+  assert.equal(labelCountryCodes('Asia khác · Zone 1- HK'), null);
+  assert.equal(labelCountryCodes('EUROPE BY DE · Zone 6-FR'), null);
+  assert.deepEqual(labelCountryCodes('UPS SAVER 1 · Zone 1- HK · gửi từ Hà Nội'), ['HK']);
+  assert.deepEqual(labelCountryCodes('UPS EXPIDITED 1 · Zone 6-DE/FR/NL/IT/GB · gửi từ TP.HCM'), ['DE', 'FR', 'NL', 'IT', 'GB']);
   // Không nhận ra nước Sales gõ: không chắc, để bảng vùng quyết; "lao" không dấu vẫn là Lào
   assert.equal(labelServes('Zone 1- HK', 'Xứ lạ TEST'), undefined);
   assert.equal(labelServes('Zone 1- LA', 'lao'), true);

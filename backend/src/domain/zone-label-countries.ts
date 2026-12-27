@@ -73,29 +73,41 @@ export function countryCodeOf(input: string): string | null {
 
 /** Cả một đoạn nhãn (app ghép các phần bằng " · ") đúng dạng "Zone 1- HK", "Zone 3-JP/CN/TW/KR": mã viết hoa, không chữ nào khác */
 const LABEL_PART = /^(?:zone|Zone|ZONE)\s*\d{1,2}[A-Za-z]?\s*[-–—]\s*([A-Z]{2}(?:\s*[/,&]\s*[A-Z]{2})*)$/u;
-/**
- * Khi đọc file, nhãn có thể bị cắt bớt: cả nhãn ở 40/50/65 ký tự, phần tên dịch vụ ở 30 ký tự.
- * Đoạn có thể đã bị cắt thì danh sách mã có thể thiếu nước: không tin.
- */
-const PART_CUT_AT = 29;
-const LABEL_CUT_AT = 39;
+/** Phần "· gửi từ Hà Nội" app gắn vào sau khi đọc file */
+const ORIGIN_SUFFIX = / · gửi từ [^·]*$/u;
+/** Khi đọc file, cả nhãn bị cắt ở 40/50/65 ký tự: nhãn dài đúng chừng đó thì danh sách mã có thể thiếu nước */
+const CUT_LENGTHS = new Set([40, 50, 65]);
+/** Đoạn khác của nhãn nhắc nước khác hoặc "nước khác/others": danh sách mã có thể chưa đủ */
+const MORE_PLACES = /\b(?:others?|and|khác)\b|&/iu;
+
+const ANY_NAME = new RegExp(
+  `(?<![\\p{L}\\d])(?:${Object.values(NAMES)
+    .flat()
+    .sort((x, y) => y.length - x.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')})(?![\\p{L}\\d])`,
+  'u',
+);
+
+function namesPlace(part: string): boolean {
+  if (MORE_PLACES.test(part)) return true;
+  if ((part.match(/(?<![\p{L}\d])[A-Z]{2}(?![\p{L}\d])/gu) ?? []).some((c) => has(NAMES, c))) return true;
+  return ANY_NAME.test(plain(part));
+}
 
 /**
- * Các mã nước ghi trên nhãn cột; null nếu không chắc (nhãn có thêm chữ, mã viết thường, đoạn có thể bị cắt, mã lạ).
- * Không chắc thì giữ cách khớp theo bảng vùng như trước.
+ * Các mã nước ghi trên nhãn cột; null nếu không chắc: đoạn cuối của nhãn không đúng dạng chỉ có mã viết hoa,
+ * nhãn có thể đã bị cắt, đoạn khác nhắc nước khác, hoặc có mã lạ. Không chắc thì giữ cách khớp theo bảng vùng như trước.
  */
 export function labelCountryCodes(destZone: string): string[] | null {
-  const parts = destZone.normalize('NFC').split(' · ');
-  for (const [i, raw] of parts.entries()) {
-    const part = raw.trim();
-    if (part.length >= PART_CUT_AT) continue;
-    if (i === parts.length - 1 && destZone.length >= LABEL_CUT_AT) continue;
-    const hit = LABEL_PART.exec(part);
-    if (!hit) continue;
-    const codes = hit[1].split(/\s*[/,&]\s*/);
-    return codes.every((c) => has(NAMES, c)) ? codes : null;
-  }
-  return null;
+  const label = destZone.replace(ORIGIN_SUFFIX, '');
+  if (CUT_LENGTHS.has(label.length)) return null;
+  const parts = label.normalize('NFC').split(' · ');
+  const hit = LABEL_PART.exec(parts[parts.length - 1]);
+  if (!hit) return null;
+  if (parts.slice(0, -1).some(namesPlace)) return null;
+  const codes = hit[1].split(/\s*[/,&]\s*/);
+  return codes.every((c) => has(NAMES, c)) ? codes : null;
 }
 
 /** Cột này có dành cho nước đang tìm không; undefined = không chắc (nhãn không ghi mã rõ ràng hoặc không nhận ra nước), để cách khớp cũ quyết */
