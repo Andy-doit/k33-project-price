@@ -16,12 +16,6 @@ export interface ServiceScope {
 
 export const sheetKey = (name: string) => name.normalize('NFC').toLowerCase().trim();
 
-/**
- * Tên "sheet" máy tự đặt khi file không có sheet thật: mọi file CSV là "CSV", ảnh không đọc được tên bảng là
- * "Ảnh · trang 1". Trùng tên này không có nghĩa là cùng dịch vụ, nên phân biệt thêm bằng tên dịch vụ (F303).
- */
-const isPlaceholderSheet = (key: string) => key === 'csv' || /^ảnh · trang \d+$/.test(key);
-
 export function sameService(a: ServiceScope, b: ServiceScope): boolean {
   if (a.origin && b.origin && a.origin !== b.origin) return false;
   for (const sheet of a.sheets) if (b.sheets.has(sheet)) return true;
@@ -41,16 +35,14 @@ export async function serviceScopes(
   if (batches.length === 0) return scopes;
   // groupBy chạy GROUP BY trong SQLite; distinct của Prisma tải hết dòng giá lên rồi mới lọc
   const rows = await db.candidateItem.groupBy({
-    by: ['batchId', 'sourceSheetName', 'serviceName'],
+    by: ['batchId', 'sourceSheetName'],
     where: { batchId: { in: batches.map((b) => b.id) } },
   });
   for (const row of rows) {
     const scope = scopes.get(row.batchId);
-    const sheet = (row.sourceSheetName || '').trim();
-    const placeholder = isPlaceholderSheet(sheetKey(sheet)) && Boolean(row.serviceName?.trim());
-    const key = placeholder ? `${sheetKey(sheet)}#${sheetKey(row.serviceName!)}` : sheetKey(sheet);
+    const key = sheetKey(row.sourceSheetName || '');
     scope?.sheets.add(key);
-    if (scope && !scope.names.has(key)) scope.names.set(key, placeholder ? `${sheet} · ${row.serviceName!.trim()}` : sheet);
+    if (scope && !scope.names.has(key)) scope.names.set(key, (row.sourceSheetName || '').trim());
   }
   return scopes;
 }
