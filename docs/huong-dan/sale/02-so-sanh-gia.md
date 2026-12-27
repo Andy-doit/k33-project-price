@@ -31,7 +31,7 @@ Dưới ô có dòng **Mức lời tối thiểu theo chính sách** của khác
 - Chưa có mức nào: phải tự nhập % lớn hơn 0 ("Chưa có mức lời mặc định. Nhập mức lời (%) lớn hơn 0, hoặc nhờ Quản trị đặt mức lời mặc định.").
 - Muốn giá thấp hơn cho một khách: nhờ Quản trị đặt mức riêng cho khách đó.
 
-Đổi khách sau khi đã so sánh: màn nhắc "bạn vừa đổi khách, bấm "So sánh giá" lại để tính theo khách mới."
+Đổi khách sau khi đã so sánh: màn nhắc "bạn vừa đổi khách, bấm "So sánh giá" lại để tính theo khách mới." Đổi cân, số kiện, nước, mức lời… cũng vậy: màn nhắc "bạn vừa đổi thông số…, giá dưới đây là của lần so sánh trước". Bấm **So sánh giá** lại trước khi tạo phiếu.
 
 ## Đọc kết quả
 

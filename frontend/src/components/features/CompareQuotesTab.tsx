@@ -185,6 +185,23 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     }
   };
 
+  // Thông số đang nhập, đúng dạng gửi lên: dùng để gửi và để biết bảng đang hiện còn là giá của các ô này không
+  const currentRequest = {
+    region,
+    country: country.trim() || undefined,
+    weight_kg: weightKg,
+    package_count: packageCount,
+    ...(dimsComplete ? dimsPayload : {}),
+    destination_zip: destinationZip.trim() || undefined,
+    commodity_code: commodityCode,
+    require_vat: requireVat,
+    ...markupPayload,
+    ...customerPayload,
+  };
+  const { customer_id: _shownCustomer, ...shownInputs } = compareMutation.variables ?? {};
+  const { customer_id: _typedCustomer, ...typedInputs } = currentRequest;
+  const inputsChanged = Boolean(compareMutation.variables) && JSON.stringify(shownInputs) !== JSON.stringify(typedInputs);
+
   const handleCompare = async () => {
     if (weightInvalid) {
       onNotify({ type: 'error', message: WEIGHT_ERROR });
@@ -205,18 +222,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     setGoodsFilter('ALL');
     setRowLimit(PAGE_ROWS);
     try {
-      await compareMutation.mutateAsync({
-        region,
-        country: country.trim() || undefined,
-        weight_kg: weightKg,
-        package_count: packageCount,
-        ...(dimsComplete ? dimsPayload : {}),
-        destination_zip: destinationZip.trim() || undefined,
-        commodity_code: commodityCode,
-        require_vat: requireVat,
-        ...markupPayload,
-        ...customerPayload,
-      });
+      await compareMutation.mutateAsync({ ...currentRequest, weight_kg: weightKg });
     } catch (err) {
       onNotify({
         type: 'error',
@@ -545,7 +551,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
       {result && (
         <p className="text-xs text-slate-600" role="status">
           Giá cho: <strong>{comparedCustomer ? `${comparedCustomer.name} (${comparedCustomer.code})` : 'khách lẻ'}</strong>
-          {comparedCustomerId !== customerId ? ' — bạn vừa đổi khách, bấm "So sánh giá" lại để tính theo khách mới.' : ''}
+          {comparedCustomerId !== customerId
+            ? ' — bạn vừa đổi khách, bấm "So sánh giá" lại để tính theo khách mới.'
+            : inputsChanged
+              ? ' — bạn vừa đổi thông số (cân, kiện, nước, mức lời…), giá dưới đây là của lần so sánh trước: bấm "So sánh giá" lại để tính theo thông số mới.'
+              : ''}
         </p>
       )}
       {result && <TopServices options={shownOptions} showInternal={showInternal} />}
