@@ -843,3 +843,11 @@
 - 05:06:30 curl chỉ đọc production: `/` 200, `/api/v1/health/readiness` 200 READY, `/api/v1/intake/batches` 401.
 - Tìm nguyên nhân: log job cần đăng nhập (API trả 403); máy không có Docker. Chạy lại trên checkout sạch 7f8d065 (scratch clean27): `db-snapshot` + `prisma db push` trên data trống OK; `node dist/main.js` NODE_ENV=production cổng 3021 → readiness 200, chạy 45 s không lỗi; FE `next start` bản build sạch → `/` 200, chạy 30 s không lỗi (Docker hỏng ở giây 17, đúng lúc backend vừa báo khỏe lần đầu và frontend bắt đầu chạy). Các lượt Docker đỏ trước (26/12) là PR nâng node của dependabot, khác loại. Đêm nay không đổi Dockerfile/compose/next.config/package*.json/prisma. Chưa kết luận → NOTES N35.
 - 04:59 chép tài liệu vào docs/huong-dan (58 file, 35 ảnh) + overnight/DOCS_COVERAGE.md; quét 0; commit cục bộ 9f4317a, không push.
+
+## 27/12 ngày — nhánh fix/2026-12-27-day (rà soát tới 15:00, chưa push)
+- Sáng (trước 10:00): F245–F263, chụp lại ảnh hướng dẫn 02 (xem FINDINGS).
+- 10:01–10:07 F264 (phần trăm kiểu Việt), F265 (bỏ mã bảng ở dòng "So với bản cũ" và ô Tính thử). Trình duyệt: ma trận "0,5 kg", "So với bản 1" + tooltip mã, Tính thử hiện tên file + bản; console sạch.
+- 10:10–10:33 code-review (lần 1 chạy nhầm repo chính; lần 2 đúng nhánh) → F266 (nhãn Sales cũ khi danh sách tài khoản chưa tải), F267 (lời nhắc bảng chờ hiệu lực theo dịch vụ/tuyến), F268 (bảng thay phải cùng dịch vụ), F269 (làm mới danh sách hết hạn sau áp dụng), F270 (chỉ ẩn thẻ máy đã biết), F271 (sửa được tầng mức lời có sẵn). Mỗi test mới đều đỏ trên code cũ.
+- 10:36 code-review lần 3 (F268–F271): chỉ nêu lại đánh đổi N36 → sửa chú thích + N36 cho đúng, không đổi luồng tự áp dụng.
+- 10:40–10:45 F272 (nút "Mở bản v2 đang sửa" thay vì tạo bản trùng). Chụp lại ảnh 20, 23 (Ops, dữ liệu mẫu, 1600×960). Hướng dẫn 02/04/10 cập nhật.
+- 10:46 FE vitest 91/338. 10:47 cổng khách (tài khoản mẫu minhan): cân 0,05 / 2000 kiện báo lỗi, nút Gửi khóa; 0,5 / 1000 mở; phiếu của khách không lộ chữ nội bộ. Không gửi yêu cầu.
