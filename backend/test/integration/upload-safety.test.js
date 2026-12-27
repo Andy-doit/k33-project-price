@@ -550,6 +550,8 @@ test('bảng tra mã vùng cũ không chặn duyệt; vùng xa có tiền chưa 
   const { questions } = await skill.syncAndListClarifications(id);
   assert.equal(questions.filter((q) => q.category === 'REMOTE_ZIP' && q.status === 'OPEN').length, 1);
   const clone = await candidate.cloneRevision(id);
+  // F256: bản chỉnh sửa sửa được mọi ô, câu báo không nói riêng PPXD
+  assert.match(clone.message, /^Đã tạo Bản v\d+ \(Chờ duyệt\) với \d+ dòng để chỉnh sửa\.$/);
   const batch = await prisma.candidateBatch.findUnique({ where: { id: clone.id } });
   const copied = await prisma.surchargeRule.findFirst({ where: { receiptId: batch.receiptId, commodityCode: 'MAP' } });
   assert.equal(copied.ruleStatus, 'PENDING_REVIEW');

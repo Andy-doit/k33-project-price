@@ -1281,7 +1281,7 @@ export class CandidateService {
           batch_code: newBatchCode,
           version_number: nextVersion,
           total_rows: source.items.length,
-          message: `Đã tạo Bản v${nextVersion} (Chờ duyệt) với ${source.items.length} dòng để chỉnh sửa PPXD.`,
+          message: `Đã tạo Bản v${nextVersion} (Chờ duyệt) với ${source.items.length} dòng để chỉnh sửa.`,
         };
       }, { timeout: 30000 });
     } catch (err) {
