@@ -2505,6 +2505,22 @@ test('F317: nhãn cột — chữ thường sau danh sách mã không bỏ nhãn
   assert.deepEqual(await zonesFor('Singapore'), ['Zone 1- SG']);
 });
 
+test('F318: nhãn cột — tên nước đầy đủ sau mã thì danh sách chưa đóng; chữ thường ("in USD", "AT COST") không mở danh sách; chữ "quần áo" ở tên sheet không phải tên nước', () => {
+  const { labelCountryCodes, sheetMentionsCodes } = require('../../src/domain/zone-label-countries');
+  for (const open of ['Zone 1 - HK, Macau', 'Zone 1-HK/Macau', 'Zone 3 - JP-KR', 'Zone 6-DE/FR and others', 'Zone 6-DE/FR...']) {
+    assert.equal(labelCountryCodes(open), null, open);
+  }
+  assert.deepEqual(labelCountryCodes('Zone 1- HK in USD'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 1 - HK AT COST'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 3-JP/KR no fuel'), ['JP', 'KR']);
+  assert.deepEqual(labelCountryCodes('Zone 1- HK, gửi từ HN'), ['HK']);
+  assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
+  assert.equal(sheetMentionsCodes('Canada - quần áo', ['AT']), false);
+  assert.equal(sheetMentionsCodes('Úc - lưu ý', ['IT', 'AU']), false);
+  assert.equal(sheetMentionsCodes('SINGAPORE - MALAYSIA', ['SG']), true);
+  assert.equal(sheetMentionsCodes('UPS CHINA/HK/TW', ['HK']), true);
+});
+
 test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
