@@ -9,6 +9,7 @@ import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableS
 import { formatFuelRate, formatRegionName, perStepLabel } from '@/lib/labels';
 import type { RateExportItem, RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
+import { useMe } from '@/hooks/useAuth';
 import { csvCell } from '@/lib/csv';
 import { addPercent, moneyDecimals } from '@/lib/money';
 
@@ -40,6 +41,9 @@ interface RatesMatrixTabProps {
 }
 
 export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
+  const me = useMe().data;
+  // Chỉ Quản trị/Ops có màn nạp và duyệt bảng giá (R124)
+  const editsPrices = me?.role === 'ADMIN' || me?.role === 'OPS';
   const [selectedRegion, setSelectedRegion] = useState<string>('ALL');
   const [searchText, setSearchText] = useState<string>('');
   const [query, setQuery] = useState<string>('');
@@ -278,7 +282,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                 <Table.Cell colSpan={10} className="text-center text-slate-500 italic">
                   {query.trim()
                     ? `Không có dòng giá nào khớp "${query.trim()}".`
-                    : `Chưa có bảng giá đang áp dụng cho ${formatRegionName(selectedRegion)}. Hãy nạp và duyệt bảng giá ở mục Kiểm duyệt.`}
+                    : `Chưa có bảng giá đang áp dụng cho ${formatRegionName(selectedRegion)}. ${editsPrices ? 'Hãy nạp và duyệt bảng giá ở Trợ lý bảng giá.' : 'Nhờ Ops nạp và duyệt bảng giá.'}`}
                 </Table.Cell>
               </Table.Row>
             ) : (

@@ -359,7 +359,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
           <div className="p-4 text-xs text-amber-800 bg-amber-50 rounded-lg border border-amber-200">
             {draftBatchId
               ? 'Bảng đã chọn chưa có dòng giá nào dùng được.'
-              : 'Chưa có bảng giá nào đang áp dụng. Hãy duyệt và kích hoạt một bảng ở mục Kiểm duyệt, hoặc chọn bảng ở "Nguồn giá" để tính thử.'}
+              : `Chưa có bảng giá nào đang áp dụng. ${editsFx ? 'Hãy nạp và duyệt một bảng ở Trợ lý bảng giá' : 'Nhờ Ops nạp và duyệt bảng giá'}, hoặc chọn bảng ở "Nguồn giá" để tính thử.`}
           </div>
         ) : (
           <form

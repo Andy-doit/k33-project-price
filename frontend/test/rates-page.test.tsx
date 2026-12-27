@@ -50,7 +50,7 @@ describe('D12 bảng giá đang dùng chia trang ở máy chủ', () => {
     const urls = stubApi(250);
     mount();
     expect(await screen.findByText(/\/ 250 dòng giá/)).toBeTruthy();
-    expect(urls.every((u) => u.includes('/api/v1/rates/page?'))).toBe(true);
+    expect(urls.filter((u) => u.includes('/rates/')).every((u) => u.includes('/api/v1/rates/page?'))).toBe(true);
     expect(urls.some((u) => /max_weight=10000/.test(u))).toBe(false);
     expect(screen.getByText(/3 dòng phí giao nội địa/)).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Mỹ|USA/ }).length).toBeGreaterThan(0);
