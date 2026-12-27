@@ -325,7 +325,9 @@ export class QuoteService {
     if (rawRates.length === 0) {
       // Đại lý có bảng mới đã duyệt nhưng chưa tới ngày hiệu lực: nói rõ thay vì chỉ báo "không có bảng" (F232)
       const owner = await this.prisma.candidateItem.findFirst({ where: { serviceCode: req.serviceCode }, select: { partnerId: true } });
-      const waiting = owner ? (await this.scheduledTablesFor(targetDate, req.batchId?.trim())).find((t) => t.partner_id === owner.partnerId) : undefined;
+      const waiting = owner
+        ? (await this.scheduledTablesFor(targetDate, req.batchId?.trim(), { serviceCode: req.serviceCode })).find((t) => t.partner_id === owner.partnerId)
+        : undefined;
       const later = waiting
         ? ` Bảng mới của đại lý này đã duyệt, hiệu lực từ ${vnDateLabel(waiting.effective_from)}, nhưng tới ngày đó mới được dùng để báo giá: đợi tới ngày hiệu lực rồi tính lại, hoặc chọn ngày gửi sớm hơn.`
         : '';
@@ -849,24 +851,39 @@ export class QuoteService {
   /**
    * Bảng đã duyệt nhưng "Chờ hiệu lực" phủ ngày gửi đang hỏi (F232). Bảng này chưa được dùng để báo giá trước
    * (giá chỉ lấy từ bảng đang dùng), nên phải nói ra để đại lý không lặng lẽ biến mất khỏi danh sách.
+   * `itemWhere`: chỉ nêu bảng có dòng giá khớp câu đang hỏi (dịch vụ, tuyến, hãng), không nêu bảng của tuyến khác (F267).
    */
-  private async scheduledTablesFor(targetDate: string, previewBatchId?: string | null): Promise<Array<{ partner_id: string; partner_name: string; effective_from: string }>> {
+  private async scheduledTablesFor(
+    targetDate: string,
+    previewBatchId?: string | null,
+    itemWhere?: Prisma.CandidateItemWhereInput,
+  ): Promise<Array<{ partner_id: string; partner_name: string; effective_from: string }>> {
     if (previewBatchId || targetDate <= vnToday()) return [];
     const rows = await this.prisma.candidateBatch.findMany({
       where: {
         batchStatus: 'SCHEDULED',
         effectiveFrom: { not: null, lte: targetDate },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: targetDate } }],
+        ...(itemWhere ? { items: { some: itemWhere } } : {}),
       },
       select: { effectiveFrom: true, receipt: { select: { partnerId: true, partnerName: true } } },
       orderBy: { effectiveFrom: 'asc' },
       take: 20,
     });
-    return rows.map((r) => ({
-      partner_id: r.receipt.partnerId,
-      partner_name: PARTNER_CATALOG[r.receipt.partnerId] || r.receipt.partnerName?.trim() || r.receipt.partnerId,
-      effective_from: r.effectiveFrom ?? targetDate,
-    }));
+    // Một đại lý có nhiều bảng chờ cùng ngày (mỗi file một bảng) chỉ nêu một lần
+    const seen = new Set<string>();
+    return rows
+      .map((r) => ({
+        partner_id: r.receipt.partnerId,
+        partner_name: PARTNER_CATALOG[r.receipt.partnerId] || r.receipt.partnerName?.trim() || r.receipt.partnerId,
+        effective_from: r.effectiveFrom ?? targetDate,
+      }))
+      .filter((t) => {
+        const key = `${t.partner_id}|${t.effective_from}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   }
 
   /**
@@ -1726,6 +1743,8 @@ export class QuoteService {
     } else if (matchedZones.length > 0 && intent.country) {
       whereRates.regionCode = { in: ['MULTI_ZONE', intent.country.toUpperCase()] };
     }
+    // Cùng điều kiện dòng giá (tuyến, hãng) để chỉ nhắc bảng chờ hiệu lực của đúng tuyến đang hỏi (F267)
+    const { batch: _activeBatch, ...scheduledItemWhere } = whereRates;
 
     const allRates = await this.withBatchInfo(
       await this.prisma.candidateItem.findMany({
@@ -2004,7 +2023,10 @@ export class QuoteService {
       /** Loại hàng đã dùng để lọc; null khi câu hỏi không nêu hoặc không lọc được */
       goods_filter: goodsFilter,
       /** Bảng đã duyệt "Chờ hiệu lực" phủ ngày gửi: chưa dùng để báo trước, màn phải nhắc (F232) */
-      scheduled_tables: (await this.scheduledTablesFor(targetDate)).map(({ partner_name, effective_from }) => ({ partner_name, effective_from })),
+      scheduled_tables: (await this.scheduledTablesFor(targetDate, null, scheduledItemWhere)).map(({ partner_name, effective_from }) => ({
+        partner_name,
+        effective_from,
+      })),
       options: finalOptions,
     };
   }

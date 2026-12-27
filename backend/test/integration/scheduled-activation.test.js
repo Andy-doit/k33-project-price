@@ -259,3 +259,33 @@ test('F232: ngày gửi rơi vào bảng đã duyệt "Chờ hiệu lực": Tín
   // Ngày gửi hôm nay: không nhắc (bảng chờ luôn ở tương lai)
   assert.deepEqual(await quote.scheduledTablesFor(vnToday()), []);
 });
+
+test('F267: lời nhắc bảng chờ hiệu lực chỉ nêu bảng có đúng dịch vụ, tuyến đang hỏi, mỗi đại lý một lần', async () => {
+  const quote = new QuoteService(prisma, {});
+  const from = '2099-03-01';
+  const item = (id, batchId, serviceCode, regionCode) => prisma.candidateItem.create({ data: {
+    id, batchId, rowSequence: 1, partnerId: 'PF267', carrierCode: 'X', serviceCode, serviceName: 'S',
+    serviceType: 'FLAT', regionCode, destZone: 'Z1', weightFrom: 0.5, weightTo: 30, weightStep: 0.5, rateUnit: 'PER_KG',
+    baseRate: 100000, dimDivisor: 5000, fuelStatus: 'INCLUDED', vatStatus: 'INCLUDED', vatRatePercent: 0, currency: 'VND',
+    sourceSheetIndex: 0, sourceSheetName: 'AIR X', sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
+  } });
+  await receipt('R-F267', 'PF267');
+  // Bảng cũ (đã thay) có dịch vụ tuyến Mỹ; bảng chờ hiệu lực của cùng đại lý chỉ có tuyến Úc, tách hai file
+  await batch('B-F267-old', 'R-F267', { batchStatus: 'SUPERSEDED' });
+  await item('B-F267-old-i0', 'B-F267-old', 'S-F267-US', 'USA');
+  await batch('B-F267-au1', 'R-F267', { batchStatus: 'SCHEDULED', effectiveFrom: from });
+  await item('B-F267-au1-i0', 'B-F267-au1', 'S-F267-AU', 'AUSTRALIA');
+  await batch('B-F267-au2', 'R-F267', { batchStatus: 'SCHEDULED', effectiveFrom: from });
+  await item('B-F267-au2-i0', 'B-F267-au2', 'S-F267-AU2', 'AUSTRALIA');
+
+  // Tính giá dịch vụ Mỹ: bảng chờ không có dịch vụ này nên không bảo "đợi tới ngày hiệu lực"
+  await assert.rejects(quote.simulateQuote({ serviceCode: 'S-F267-US', destZone: 'Z1', actualWeightKg: 1, shipDate: '2099-03-05' }), (e) => {
+    assert.match(e.message, /Không có bảng cước đang áp dụng ngày 05\/03\/2099/);
+    assert.doesNotMatch(e.message, /hiệu lực từ/);
+    return true;
+  });
+  // Tìm nhanh hỏi tuyến Mỹ: không nêu bảng chờ tuyến Úc; hỏi tuyến Úc: nêu đại lý một lần dù có hai bảng chờ
+  const named = async (where) => (await quote.scheduledTablesFor('2099-03-05', null, where)).filter((t) => t.partner_id === 'PF267');
+  assert.deepEqual(await named({ regionCode: { in: ['USA'] } }), []);
+  assert.deepEqual(await named({ regionCode: { in: ['AUSTRALIA'] } }), [{ partner_id: 'PF267', partner_name: 'Đại lý PF267', effective_from: from }]);
+});
