@@ -23,7 +23,7 @@ const NAMES: Record<string, string[]> = {
   CA: ['canada'],
   MX: ['mexico'],
   AU: ['australia', 'úc'],
-  NZ: ['new zealand'],
+  NZ: ['new zealand', 'tân tây lan'],
   GB: ['uk', 'united kingdom', 'great britain', 'england', 'anh', 'vương quốc anh', 'anh quốc'],
   DE: ['germany', 'đức'],
   FR: ['france', 'pháp'],
@@ -114,7 +114,7 @@ export function labelCountryCodes(destZone: string): string[] | null {
 export function labelServes(destZone: string, country: string): boolean | undefined {
   const codes = labelCountryCodes(destZone);
   if (!codes) return undefined;
-  const code = countryCodeOf(country);
+  const code = countryCodeOf(country) ?? countryCodeOf(englishCountryName(country));
   return code ? codes.includes(code) : undefined;
 }
 

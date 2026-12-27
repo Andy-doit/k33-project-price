@@ -295,7 +295,7 @@ test('F325: hỏi nhanh khi không có AI nhận ra Hồng Kông, Ma Cao, Ấn �
   const { AiGatewayService } = dist('infrastructure/ai-gateway/ai-gateway.service');
   const parse = (q) => new AiGatewayService()['fallbackParseNaturalQuoteQuery'](q);
   for (const [q, country] of [
-    ['đi Hồng Kông 5kg', 'Hong Kong'], ['Hong Kong 3kg', 'Hong Kong'], ['HK 2kg', 'Hong Kong'],
+    ['đi Hồng Kông 5kg', 'Hong Kong'], ['Hong Kong 3kg', 'Hong Kong'],
     ['Ma Cao 1kg', 'Macau'], ['gửi Macau 4kg', 'Macau'],
     ['Ấn Độ 10kg', 'India'], ['India 2kg', 'India'],
     ['Indonesia 7kg', 'Indonesia'], ['Philippines 6kg', 'Philippines'],
@@ -303,6 +303,12 @@ test('F325: hỏi nhanh khi không có AI nhận ra Hồng Kông, Ma Cao, Ấn �
   // "in" tiếng Anh không phải Ấn Độ; câu có Trung Quốc vẫn là Trung Quốc
   assert.equal(parse('rates in USD 5kg').country, null);
   assert.equal(parse('Trung Quốc 5kg').country, 'China');
+  // "HK" đứng riêng hay là "hàng không"; câu nhắc cả nước đã có từ trước thì vẫn ra nước đó
+  assert.equal(parse('HK 2kg').country, null);
+  assert.equal(parse('gửi HK đi Đức 5kg').country, 'Germany');
+  assert.equal(parse('hk Hàn Quốc 3kg').country, 'Korea');
+  assert.equal(parse('Trung Quốc qua Hồng Kông 10kg').country, 'China');
+  assert.equal(parse('Đài Loan, Ma Cao 2kg').country, 'Taiwan');
 });
 
 test('khoảng phí viết tắt "100 - 300.000" là 100.000–300.000, không phải 100 đ', () => {

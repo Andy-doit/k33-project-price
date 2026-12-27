@@ -2576,6 +2576,12 @@ test('F326: So sánh giá nhận thêm tên Việt Nga, Thổ Nhĩ Kỳ, Mã Lai
   // Tuyến riêng New Zealand (mã NZ) cũng nhận "Tân Tây Lan"
   const { destinationMatch } = require('../../src/domain/destination');
   assert.equal(destinationMatch('Tân Tây Lan', { regionCode: 'NZ', destZone: 'New Zealand' }), 'OK');
+  // Cột ghi mã nước: tên Việt ra cùng kết quả như tên Anh
+  const { labelServes } = require('../../src/domain/zone-label-countries');
+  assert.equal(labelServes('Zone 3-AU', 'Tân Tây Lan'), false);
+  assert.equal(labelServes('Zone 3-AU', 'New Zealand'), false);
+  assert.equal(labelServes('Zone 3-NZ', 'Tân Tây Lan'), true);
+  assert.equal(labelServes('Zone 2- US', 'Hoa Kỳ'), true);
 });
 
 test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
