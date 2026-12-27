@@ -254,6 +254,8 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       });
       setQuoteResult(result);
     } catch (err) {
+      // Không để kết quả lần trước (ngày gửi, cân, dịch vụ khác) nằm cạnh câu báo lỗi, dễ đọc nhầm là giá vừa tính
+      setQuoteResult(null);
       onNotify({
         type: 'error',
         message: `Lỗi tính giá: ${err instanceof Error ? err.message : 'Không xác định'}`,
