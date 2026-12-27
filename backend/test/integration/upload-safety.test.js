@@ -1573,6 +1573,29 @@ test('tỷ giá nhập ở file này thì file khác không hỏi lại', async 
   assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'NZD' } })).isActive, 1);
 });
 
+test('F310: tỷ giá một loại tiền nhập ở bảng khác thì vẫn chọn được "giữ ngoại tệ" cho các loại còn thiếu', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { currency: 'CHF' } });
+  await addItem(id, { currency: 'SEK', rowSequence: 2 });
+  const fxOf = async () =>
+    (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key === 'BATCH_FOREIGN_CURRENCY');
+  const before = await fxOf();
+  assert.match(before.question_vi, /CHF/);
+  assert.match(before.question_vi, /SEK/);
+  // Ops nhập tỷ giá CHF ở một bảng khác (cấu hình chung): câu của bảng này chỉ còn hỏi SEK
+  await prisma.fxRateConfig.create({ data: { id: randomUUID(), currency: 'CHF', rateToVnd: 30000, isActive: 1, updatedBy: 'TEST' } });
+  try {
+    const after = await fxOf();
+    assert.equal(after.status, 'OPEN');
+    assert.doesNotMatch(after.question_vi, /CHF/);
+    assert.equal(after.target_cell_or_ref, 'SEK', 'danh sách loại tiền phải theo câu hỏi mới, không còn CHF');
+    await skill.answerClarification(id, after.id, { selected_option_value: 'FX_KEEP_FOREIGN', editor_name: 'QA' });
+    assert.equal((await fxOf()).status, 'ANSWERED');
+  } finally {
+    await prisma.fxRateConfig.deleteMany({ where: { currency: 'CHF' } });
+  }
+});
+
 // ---------- Khoản "duyệt khi cần" ----------
 test('phụ thu mặt hàng chưa duyệt không chặn chốt bảng, nhưng không bao giờ được tự dùng tiền', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');

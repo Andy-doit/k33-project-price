@@ -1113,6 +1113,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
     status: string;
     answerRaw: string | null;
     answeredAt: string | null;
+    targetCellOrRef: string | null;
   }> = [];
 
   for (const q of dedupedMap.values()) {
@@ -1151,11 +1152,15 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
         existing.status === 'OPEN' && q.isResolvedNow ? nowIso : existing.answeredAt;
       const nextOptsJson = JSON.stringify(q.suggestedOptions);
       const nextVi = q.isResolvedNow && q.fileVi && existing.answeredBy === 'SYSTEM_EXTRACTOR' ? q.fileVi : q.questionVi;
+      // Câu còn mở thì ô/danh sách đích theo lần đọc mới (vd. tỷ giá: bỏ loại tiền vừa có tỷ giá chung),
+      // để máy chủ và ô nhập khớp với chữ câu hỏi. Câu đã trả lời giữ nguyên: câu trả lời gắn với danh sách cũ.
+      const nextRef = nextStatus === 'OPEN' ? q.targetCellOrRef : existing.targetCellOrRef;
 
       if (
         existing.status !== nextStatus ||
         existing.questionVi !== nextVi ||
-        existing.suggestedOptionsJson !== nextOptsJson
+        existing.suggestedOptionsJson !== nextOptsJson ||
+        existing.targetCellOrRef !== nextRef
       ) {
         toUpdateIds.push({
           id: existing.id,
@@ -1166,6 +1171,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
           status: nextStatus,
           answerRaw: nextAnswerRaw,
           answeredAt: nextAnsweredAt,
+          targetCellOrRef: nextRef,
         });
       }
     }
@@ -1187,6 +1193,7 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
             status: u.status,
             answerRaw: u.answerRaw,
             answeredAt: u.answeredAt,
+            targetCellOrRef: u.targetCellOrRef,
           },
         }),
       ),
