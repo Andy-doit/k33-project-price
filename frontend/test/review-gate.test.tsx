@@ -129,8 +129,8 @@ describe('màn duyệt bảng giá', () => {
 });
 
 describe('F272: bản chỉnh sửa của cùng một file', () => {
-  const batch = (id: string, version: number, status: string) => ({
-    id, batch_code: `THU-${id}`, version_number: version, batch_status: status, total_rows_extracted: 0, valid_rows_count: 0,
+  const batch = (id: string, version: number, status: string, code = `THU-${id}`) => ({
+    id, batch_code: code, version_number: version, batch_status: status, total_rows_extracted: 0, valid_rows_count: 0,
     warning_rows_count: 0, partner_name: 'NCC thử', partner_id: 'p', source_filename: 'thu.xlsx', created_at: '2026-01-01T00:00:00Z',
   });
   function stubBatches(list: ReturnType<typeof batch>[]) {
@@ -165,7 +165,7 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     );
 
   it('đã có bản v2 chờ duyệt thì nút mở bản đó, không tạo thêm bản song song', async () => {
-    const writes = stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'PENDING_REVIEW')]);
+    const writes = stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'PENDING_REVIEW', 'THU-b1-REV2-ABC123')]);
     const selected: string[] = [];
     openWith((id) => selected.push(id));
     const [button] = await screen.findAllByRole('button', { name: 'Mở bản v2 đang sửa' });
@@ -173,6 +173,19 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     fireEvent.click(button);
     expect(selected).toContain('b2');
     expect(writes.filter((w) => w.includes('/clone'))).toEqual([]);
+  });
+
+  it('F274: bản nạp mới cùng file đang chờ duyệt không phải bản sửa của bảng này, vẫn tạo bản chỉnh sửa', async () => {
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'PENDING_REVIEW', 'THU-b2')]);
+    openWith(() => {});
+    expect((await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v3)' })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Mở bản v/ })).toBeNull();
+  });
+
+  it('F274: chỉ bản Chờ duyệt mới mở lại; bản AI chưa đọc được thì không', async () => {
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'AI_UNAVAILABLE', 'THU-b1-REV2-ABC123')]);
+    openWith(() => {});
+    expect((await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v3)' })).length).toBeGreaterThan(0);
   });
 
   it('chưa có bản đang sửa thì số bản mới là bản lớn nhất của file + 1, như máy chủ đánh số', async () => {

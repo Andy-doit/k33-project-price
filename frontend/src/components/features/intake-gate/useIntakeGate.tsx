@@ -145,13 +145,18 @@ export function useIntakeGate({
   const sameFile = currentBatch
     ? batches.filter((b) => b.partner_id === currentBatch.partner_id && (b.source_filename ?? '') === (currentBatch.source_filename ?? ''))
     : [];
+  // Bản sửa của chính bảng này là bản mã "<gốc>-REV<n>-<6 ký tự>", như máy chủ chặn (F274); bản nạp mới cùng file không tính
+  const revisionBase = currentBatch ? currentBatch.batch_code.split('-REV')[0] : '';
   const openRevision = currentBatch
-    ? sameFile.find(
-        (b) =>
-          b.id !== currentBatch.id &&
-          ['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(b.batch_status) &&
-          (b.version_number ?? 1) > (currentBatch.version_number ?? 1),
-      )
+    ? sameFile
+        .filter(
+          (b) =>
+            b.id !== currentBatch.id &&
+            b.batch_status === 'PENDING_REVIEW' &&
+            b.batch_code.startsWith(revisionBase) &&
+            /^-REV\d+-[A-Z0-9]{6}$/.test(b.batch_code.slice(revisionBase.length)),
+        )
+        .sort((a, b) => (b.version_number ?? 1) - (a.version_number ?? 1))[0]
     : undefined;
   const nextRevisionVersion = Math.max(1, ...sameFile.map((b) => b.version_number ?? 1)) + 1;
   const revisionLabel = openRevision

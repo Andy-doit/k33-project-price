@@ -594,6 +594,45 @@ test('nhân bản giữ nguyên HOLD, cần kiểm và các câu hỏi', async (
   assert.equal((await ruleOf(held.id)).ruleStatus, 'HOLD');
 });
 
+test('F274: bảng đã có bản chỉnh sửa đang chờ duyệt thì không tạo thêm bản song song', async () => {
+  const id = await seedBatch('ACTIVE');
+  const first = await candidate.cloneRevision(id);
+  const counts = async () => ({ receipts: await prisma.sourceReceipt.count(), batches: await prisma.candidateBatch.count(),
+    rules: await prisma.surchargeRule.count() });
+  const before = await counts();
+  await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v2 đang chờ duyệt/);
+  assert.deepEqual(await counts(), before, 'bị chặn thì không để lại phiếu nhận hay bảng nào');
+  // Bản nạp mới cùng file (mã không theo dạng <gốc>-REV<n>-<6 ký tự>) không chặn
+  const upload = randomUUID();
+  await prisma.sourceReceipt.create({ data: { id: upload, receiptCode: upload, partnerId: id, partnerName: 'TEST',
+    channel: 'TEST', receivedAt: '2026-12-06', sourceFilename: 'test.xlsx', fileSha256: upload, fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+  await prisma.candidateBatch.create({ data: { id: upload, receiptId: upload, batchCode: `${id}-REVIEW-TEST`, parserVersion: 'test',
+    batchStatus: 'PENDING_REVIEW', totalRowsExtracted: 1, versionNumber: 9 } });
+  await prisma.candidateBatch.update({ where: { id: first.id }, data: { batchStatus: 'REJECTED' } });
+  const again = await candidate.cloneRevision(id);
+  const made = await prisma.candidateBatch.findUnique({ where: { id: again.id } });
+  assert.match(made.batchCode, new RegExp(`^${id}-REV10-[A-Z0-9]{6}$`));
+  // Hai người bấm cùng lúc: người sau thấy bản người trước vừa tạo trong giao dịch cuối thì dừng và dọn phần đã chép
+  await prisma.candidateBatch.update({ where: { id: again.id }, data: { batchStatus: 'REJECTED' } });
+  const racer = randomUUID();
+  const original = prisma.$transaction;
+  prisma.$transaction = async (fn, opts) => {
+    await prisma.sourceReceipt.create({ data: { id: racer, receiptCode: racer, partnerId: id, partnerName: 'TEST', channel: 'TEST',
+      receivedAt: '2026-12-06', sourceFilename: 'test.xlsx', fileSha256: racer, fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+    await prisma.candidateBatch.create({ data: { id: racer, receiptId: racer, batchCode: `${id}-REV11-RACE01`, parserVersion: 'test',
+      batchStatus: 'PENDING_REVIEW', totalRowsExtracted: 1, versionNumber: 11 } });
+    return original.call(prisma, fn, opts);
+  };
+  const beforeRace = await counts();
+  try {
+    await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v11 đang chờ duyệt/);
+  } finally {
+    prisma.$transaction = original;
+  }
+  const after = await counts();
+  assert.deepEqual(after, { ...beforeRace, receipts: beforeRace.receipts + 1, batches: beforeRace.batches + 1 }, 'chỉ còn bản của người trước');
+});
+
 test('phụ phí nhiều bậc: chặn sửa một số đơn, sửa đúng từng bậc thì có tác dụng', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const rule = await addRule(id, {

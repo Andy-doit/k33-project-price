@@ -1087,6 +1087,27 @@ export class CandidateService {
   }
 
   /**
+   * Bản sao đang chờ duyệt của cùng bảng gốc (mã "<gốc>-REV<n>-<6 ký tự>", cùng đại lý): có rồi thì không tạo bản
+   * song song, hai bản nháp của một bảng mà duyệt sau đè duyệt trước (F274). Bản nạp mới cùng tên file không tính.
+   */
+  private async pendingRevision(db: Prisma.TransactionClient, batchCode: string, partnerId: string, excludeId: string) {
+    const base = batchCode.split('-REV')[0];
+    const shape = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-REV\\d+-[A-Z0-9]{6}$`);
+    const rows = await db.candidateBatch.findMany({
+      where: { id: { not: excludeId }, batchStatus: 'PENDING_REVIEW', batchCode: { startsWith: `${base}-REV` }, receipt: { partnerId } },
+      select: { batchCode: true, versionNumber: true },
+      orderBy: { versionNumber: 'desc' },
+    });
+    return rows.find((r) => shape.test(r.batchCode)) ?? null;
+  }
+
+  private revisionConflict(pending: { versionNumber: number | null }) {
+    return new ConflictException(
+      `Bảng này đã có bản v${pending.versionNumber ?? '?'} đang chờ duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.`,
+    );
+  }
+
+  /**
    * Clone an existing batch (e.g., APPROVED or SUPERSEDED) into a new PENDING_REVIEW revision
    * so Ops can fill missing PPXD % or fix rows without re-uploading the Excel file.
    */
@@ -1103,6 +1124,8 @@ export class CandidateService {
       throw new NotFoundException('Không tìm thấy đợt bóc tách nguồn!');
     }
     const receipt = source.receipt;
+    const pending = await this.pendingRevision(this.prisma, source.batchCode, receipt.partnerId, id);
+    if (pending) throw this.revisionConflict(pending);
     const [surcharges, reviews, questions] = await Promise.all([
       this.prisma.surchargeRule.findMany({ where: { receiptId: receipt.id } }),
       this.prisma.findingReview.findMany({ where: { batchId: id } }),
@@ -1151,6 +1174,9 @@ export class CandidateService {
         });
         const nextVersion = Math.max(agg._max.versionNumber ?? 1, source.versionNumber ?? 1) + 1;
         const newBatchCode = `${source.batchCode.split('-REV')[0]}-REV${nextVersion}-${suffix}`;
+        // Hai người bấm cùng lúc: người sau thấy bản người trước vừa tạo thì dừng (phần đã chép được dọn ở catch)
+        const raced = await this.pendingRevision(tx, source.batchCode, receipt.partnerId, id);
+        if (raced) throw this.revisionConflict(raced);
 
         await tx.sourceReceipt.update({
           where: { id: newReceiptId },

@@ -173,8 +173,9 @@ test('đang lưu file vừa nạp (bảng hiện "nạp dở"): bấm đọc l�
 });
 
 /** D32: "Tạo bản chỉnh sửa" chép mọi giá, phụ phí, dòng sheet; không được giữ khoá ghi một mạch suốt lúc chép */
-async function batchWithLongLists(file, rules, sheetRows) {
-  const res = await intakeWith(() => Array.from({ length: rules }, (_, i) => zipRule(i))).processUpload(CSV(9), file, 'text/csv', `NCC TEST ${file}`);
+async function batchWithLongLists(file, rules, sheetRows, tag) {
+  // Mỗi test một nội dung file: trùng nội dung thì nạp ra lại bảng cũ, mà bảng đã có bản chỉnh sửa chờ duyệt thì không nhân bản thêm (F274)
+  const res = await intakeWith(() => Array.from({ length: rules }, (_, i) => zipRule(i))).processUpload(CSV(tag), file, 'text/csv', `NCC TEST ${file}`);
   assert.equal(res.batchStatus, 'PENDING_REVIEW');
   await sqliteChild('insert-rows', res.receiptId, sheetRows).wait('done', 120000);
   return res;
@@ -183,7 +184,7 @@ async function batchWithLongLists(file, rules, sheetRows) {
 test('tạo bản chỉnh sửa của bảng có 20.000 phụ phí + 60.000 dòng sheet: khoá ghi được nhả giữa các đợt, bản mới chỉ hiện khi đủ', async () => {
   const { CandidateService } = require('../../src/modules/candidate/candidate.service');
   const N = 20000, ROWS = 60000;
-  const src = await batchWithLongLists('TEST-clone-dai.csv', N, ROWS);
+  const src = await batchWithLongLists('TEST-clone-dai.csv', N, ROWS, 9);
   const srcItems = await prisma.candidateItem.count({ where: { batchId: src.batchId } });
   const srcQuestions = await prisma.clarificationQuestion.count({ where: { batchId: src.batchId } });
   const candidate = new CandidateService(prisma);
@@ -227,7 +228,7 @@ test('tạo bản chỉnh sửa của bảng có 20.000 phụ phí + 60.000 dòn
 
 test('tạo bản chỉnh sửa bị lỗi giữa chừng: không để lại bảng, phiếu nhận hay dòng chép dở', async () => {
   const { CandidateService } = require('../../src/modules/candidate/candidate.service');
-  const src = await batchWithLongLists('TEST-clone-dut.csv', 8000, 30000);
+  const src = await batchWithLongLists('TEST-clone-dut.csv', 8000, 30000, 10);
   const before = {
     receipts: await prisma.sourceReceipt.count(),
     batches: await prisma.candidateBatch.count(),
