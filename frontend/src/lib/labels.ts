@@ -17,7 +17,7 @@ export function formatBatchStatus(status: string, dates?: BatchDates, today = vn
   }
   switch (status) {
     case 'ACTIVE':
-      return 'Đang áp dụng (P0)';
+      return 'Đang áp dụng';
     case 'APPROVED':
       return 'Đã duyệt (Chờ kích hoạt)';
     case 'SCHEDULED':

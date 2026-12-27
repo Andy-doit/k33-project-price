@@ -7,8 +7,8 @@ describe('nhãn trạng thái bảng giá', () => {
   it('bảng đã hết hạn không được ghi "Đang áp dụng"', () => {
     expect(formatBatchStatus('ACTIVE', { effective_to: '2026-12-14' }, today)).toBe('Hết hạn từ 14/12/2026, không dùng báo giá');
     expect(formatBatchStatus('ACTIVE', { effective_from: '2026-12-20' }, today)).toBe('Chờ hiệu lực từ 20/12/2026');
-    expect(formatBatchStatus('ACTIVE', { effective_from: '2026-12-01', effective_to: '2026-12-15' }, today)).toBe('Đang áp dụng (P0)');
-    expect(formatBatchStatus('ACTIVE')).toBe('Đang áp dụng (P0)');
+    expect(formatBatchStatus('ACTIVE', { effective_from: '2026-12-01', effective_to: '2026-12-15' }, today)).toBe('Đang áp dụng');
+    expect(formatBatchStatus('ACTIVE')).toBe('Đang áp dụng');
   });
 });
 
