@@ -305,7 +305,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <h2 className="text-base font-bold text-slate-800">Thông Số Lô Hàng Báo Giá</h2>
         <p className="text-xs text-slate-500">
-          Dịch vụ được lấy tự động từ các bảng giá đang hiệu lực. Mỗi lần tính sẽ lưu mã đối chiếu (Snapshot).
+          Dịch vụ được lấy tự động từ các bảng giá đang hiệu lực. Mỗi lần tính sẽ lưu một phiếu (mã QT-…) ở Lịch sử báo giá.
         </p>
 
         <label className="block space-y-1 text-xs">
