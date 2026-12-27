@@ -67,7 +67,11 @@
 | Sale không thấy một khách | Khách chưa giao, hoặc giao cho Sale khác. Nhờ Quản trị giao ở màn Khách hàng |
 | Sale nghỉ việc, khách của họ thì sao | Quản trị khóa tài khoản, khách hiện "(đã khóa, nên giao lại)"; giao cho Sale khác |
 | Nạp ảnh hoặc PDF mà không có giá | Chưa có AI nên file chờ đọc lại. Khi Quản trị lưu Key, bấm **Cho AI đọc cả N file** ở Trợ lý bảng giá |
-| File không nhận ra đại lý | Chọn đại lý trong danh sách, hoặc **Đại lý mới…** rồi gõ tên. Lần sau dùng đúng tên đó để máy nhớ câu trả lời |
+| File không nhận ra đại lý | Chọn đại lý trong danh sách, hoặc **Đại lý mới…** rồi gõ tên. Lần sau dùng đúng tên đó để máy dùng lại câu trả lời (khi ghi nhớ của đại lý đã kích hoạt) |
+| File mới của đại lý cũ không được điền sẵn câu trả lời | Ghi nhớ của đại lý đó chưa được kích hoạt. Ghi nhớ lưu sau khi duyệt luôn ở trạng thái **Nháp, chưa dùng**: vào **Ghi nhớ theo đại lý**, thẻ **Hệ thống tự ghi nhớ**, chọn ghi nhớ mới nhất của đại lý, bấm **Kích hoạt**. File nạp sau đó mới được điền sẵn |
+| Đại lý đổi cách tính (VD PPXD) mà file mới vẫn được điền theo cách cũ | Ghi nhớ cũ đang dùng. Sửa câu trả lời ở mục **Đã trả lời** trước khi duyệt; duyệt xong thì kích hoạt ghi nhớ mới, hoặc **Lưu trữ** ghi nhớ cũ |
+| Gõ cân 1.200 thì máy không nhận | Máy không đoán "1.200" là 1.200 kg hay 1,2 kg (đoán sai là lệch gấp nghìn lần) nên bắt gõ lại. Số nghìn viết liền (1200), số lẻ dùng dấu phẩy (30,5) |
+| Có nên tải tài liệu hướng dẫn AI không | Chỉ khi đã có AI Key và đại lý có cách trình bày riêng khó đọc. Tài liệu không tự điền giá, PPXD hay VAT. Xem [Ghi nhớ theo đại lý](quan-tri/02-nap-va-duyet-bang-gia.md#thẻ-hướng-dẫn-bạn-tải-lên) |
 | Đã duyệt mà muốn đổi PPXD, VAT | Mở bảng, **Tạo bản chỉnh sửa**, sửa, duyệt lại. Bản cũ vẫn giữ |
 | Link báo giá khách mở không được | Link đã hết hạn hoặc đã bị thu hồi. Tạo phiếu mới rồi tạo link mới |
 | Mất link vừa tạo | Link chỉ hiện một lần. Tạo link mới |

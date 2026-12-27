@@ -13,13 +13,13 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 | Khách hàng | Chọn khách để áp mức lời riêng của khách và lưu phiếu vào lịch sử khách đó. Khách hỏi giá lẻ: để **Khách lẻ (chưa chọn khách)** |
 | Tuyến | Để **Tất cả tuyến**; chỉ chọn khi muốn giới hạn một tuyến |
 | Nước nhận | Gõ tên nước bằng tiếng Anh (VD: Japan, United States) hoặc tên tiếng Việt thường gặp: Mỹ (Hoa Kỳ), Anh, Úc, Tân Tây Lan, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Ma Cao, Thái Lan, Mã Lai, Miến Điện, Ấn Độ, Campuchia, Lào, Nga, Thổ Nhĩ Kỳ và các nước châu Âu (Đức, Pháp, Ý, Tây Ban Nha, Bồ Đào Nha, Hà Lan, Bỉ, Áo, Thụy Sĩ, Thụy Điển, Đan Mạch, Na Uy, Phần Lan, Ba Lan, Hy Lạp). Nước khác gõ tên tiếng Anh. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
-| Trọng lượng (kg) | Số từ 0,1 kg trở lên, VD: 0,5 hoặc 30,5 |
+| Trọng lượng (kg) | Số từ 0,1 kg trở lên, VD: 0,5 hoặc 30,5. Số lẻ dùng dấu phẩy (30,5); số nghìn viết liền (1200), **không viết 1.200** |
 | Số kiện | Số nguyên 1 đến 1000. Để trống = 1 |
 | Zipcode / Postcode | Có thì giá sát hơn (phí vùng xa) |
 | Loại hàng & phụ thu | Mặc định **Hàng thường** |
 | Biên lãi (%) | Bấm **0%**, **+8%**, **+15%**, **+20%** hoặc gõ số khác. Xem dưới |
 | Xuất hóa đơn VAT | Tích sẵn. Bỏ tích nếu khách không lấy hóa đơn. Bảng giá của đại lý đã gồm VAT sẵn thì bỏ tích cũng không trừ được VAT: giá vẫn là giá đã gồm VAT, tin nhắn và phiếu gửi khách ghi "Đã gồm VAT" |
-| Kích thước mỗi kiện (cm) | Dài, Rộng, Cao, các kiện cùng cỡ. Có đủ cả ba thì máy tính **cân quy đổi** và giá không còn là tạm tính. Điền thiếu thì báo "Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba." |
+| Kích thước mỗi kiện (cm) | Dài, Rộng, Cao, các kiện cùng cỡ. Gõ số cm, không kèm chữ. Có đủ cả ba thì máy tính **cân quy đổi** và giá không còn là tạm tính. Điền thiếu thì báo "Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba." |
 
 Bấm **So sánh giá**.
 
@@ -35,7 +35,11 @@ Dưới ô có dòng **Mức lời tối thiểu theo chính sách** của khác
 
 ## Đọc kết quả
 
-Phía trên bảng có khung tóm tắt theo đường vận chuyển, VD "Đường bay: 2 dịch vụ rẻ nhất", và dòng "Đã tự động nhận diện nước … thuộc: ZONE …".
+Phía trên bảng có dòng "Đã tự động nhận diện nước … thuộc: ZONE …" và khung tóm tắt theo đường vận chuyển (**Đường bay**, **Đường biển**, **Đường bộ**), VD "Đường bay: 2 dịch vụ rẻ nhất":
+- Mỗi dòng: thứ hạng, tên hãng, thời gian giao (hoặc "chưa rõ thời gian") và giá bán. Đây là cách gọi khách sẽ thấy, nên dùng được ngay khi trả lời khách nhanh.
+- Hai phương án cùng tên thì ghi "(phương án 1)", "(phương án 2)" để phân biệt hai giá khác nhau.
+- Giá là một khoảng (VD "1.200.000 đ – 1.450.000 đ") kèm "N vùng giá, tùy địa chỉ nhận": nước nhận có nhiều vùng giá. Hỏi địa chỉ hoặc mã bưu chính của khách để ra giá đúng.
+- Dòng chữ đỏ "Giá chỉ áp dụng cho một khu vực nhận hoặc loại hàng nhất định, cần xác nhận theo địa chỉ và hàng thực tế": hỏi lại khách địa chỉ và loại hàng trước khi chốt giá.
 
 Kết quả xếp từ rẻ nhất. Dòng đầu ghi **#1** và **Tốt nhất**.
 
@@ -58,6 +62,7 @@ Sale thường không thấy cột Đại lý, Cước gốc, Giá mua. Sale đ�
 ### Không ra kết quả
 
 - "Chưa có giá đi "…" trong các bảng giá đang dùng.": kiểm tên nước (tên tiếng Anh như Japan, hoặc tên tiếng Việt trong danh sách ở ô Nước nhận). Xóa ô Nước nhận để xem các tuyến đang có, hoặc hỏi Ops.
+- "Chưa có giá cho tuyến này trong các bảng giá đang dùng.": đang chọn một tuyến ở ô **Tuyến**. Chọn **Tất cả tuyến** để xem các tuyến đang có, hoặc báo Ops.
 - Cân nằm ngoài các mốc cân của bảng giá.
 - Bảng mới đã duyệt nhưng **Chờ hiệu lực**: tới ngày đó mới dùng.
 

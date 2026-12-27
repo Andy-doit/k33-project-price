@@ -180,3 +180,15 @@ Một subagent đọc toàn bộ bản nháp, đối chiếu với mã nguồn f
 | Nút "Xóa ghi chú" ở Mức lời (F283/F290, phiên ngày) | quan-tri/05 | 42 chụp lại |
 
 Ảnh chụp lại dùng dữ liệu mẫu (Công ty Mẫu Minh An, Đại lý mẫu, tài khoản demo), không có dữ liệu thật. PDF: ghép README + Luồng tổng quan + trang của vai + Phân quyền + Phụ lục thành 2 file (Quản trị & Ops, Sale).
+
+## 9. Bổ sung 27/12 tối muộn (22:30–23:00, chủ dự án: "bổ sung toàn bộ tài liệu pdf")
+
+Rà từng màn so với tài liệu (script đếm chuỗi giao diện chưa có trong tài liệu, scratch docs28/miss.py), bổ sung chỗ thiếu ý (không chép từng câu báo lỗi):
+- quan-tri/02: khung **Nạp bảng giá mới** (chọn đại lý, model AI, dữ liệu nào gửi AI, file trùng, ảnh/PDF khi chưa có AI, danh sách file vừa nạp) + Hình 19 mới; khung **Tiến độ đọc file** (bảng trạng thái, nút); các khung khác trong bảng (sheet khóa báo giá, câu AI còn mở, điểm nên xem, bảng chưa có giá, đọc lại bằng AI); trả lời bằng lời, chọn ngày, ô chưa đọc; **Ghi nhớ theo đại lý** viết lại (ghi nhớ mới luôn Nháp, phải Kích hoạt; trạng thái; xem/tải/lưu trữ/xóa; tài liệu hướng dẫn AI: phạm vi, tóm tắt 4.000 ký tự, tổng 8.000, bản mới, tắt/xóa) + Hình 21 chụp lại, Hình 24 mới.
+- quan-tri/10: thêm 11 loại điểm "Cần kiểm tra", cách đánh dấu Đúng rồi/Hoàn tác, Tra file gốc, cửa sổ sửa một ô cước.
+- sale/02: khung tóm tắt kết quả (đường bay/biển/bộ, phương án, khoảng giá theo vùng, dòng chữ đỏ), cách gõ số cân (dấu phẩy, không viết 1.200), lọc tuyến không ra giá. sale/05: dòng "Đang báo giá cho yêu cầu", nút Báo giá thường.
+- phu-luc B: 4 câu hỏi mới (ghi nhớ chưa kích hoạt, đại lý đổi cách tính, gõ 1.200, tài liệu hướng dẫn AI).
+- Sửa lời sai: tài liệu cũ viết như thể file sau tự được điền sẵn sau khi duyệt; thật ra phải kích hoạt ghi nhớ (ghi N54).
+- Ảnh chụp trên bản sao dữ liệu mẫu w28d (tên đại lý mẫu, file chọn thử tên TEST, tài liệu hướng dẫn TEST). Không mở danh sách đại lý khi chụp.
+- PDF: Ops 60 link/28 ảnh, Sale 41 link/12 ảnh, 0 link hỏng, 0 bảng tràn. Quét diff: 0 bí mật/tên thật.
+

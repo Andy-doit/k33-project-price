@@ -81,6 +81,44 @@ Danh sách điểm máy thấy lạ, chia **Phải xử lý trước khi chốt 
 | Không rõ hệ số DIM | Chọn hệ số của hãng ở Trợ lý. Đang tạm chia 5000 |
 | Tuyến đang tạm ngưng (OFF) | Không cần sửa; báo giá tuyến này bị chặn |
 | Ô công thức chưa có kết quả | Mở file bằng Excel, lưu lại rồi nạp lại |
+| Ô giá đứng một mình | Mở file gốc xem đây là giá cước hay khoản phí, rồi trả lời ở Trợ lý. Là phí thì chọn "bỏ khỏi bảng giá" |
+| Bảng ghi ngày áp dụng đã cũ | Hỏi hãng bảng này còn dùng không |
+| Câu về VAT trong file bị cụt | Hỏi hãng nội dung đầy đủ. Máy đang tạm tính là chưa gồm VAT |
+| Tỷ giá không ghi loại ngoại tệ | Chọn đúng loại tiền (VD CAD hay USD) ở Trợ lý |
+| Phụ phí hở đúng mốc ranh giới | Hỏi hãng đúng mốc đó tính theo mức nào |
+| Một số nước chưa có giá | Không cần sửa nếu không gửi tới các nước đó |
+| Giá nhảy bậc khi qua mốc cân | Chỉ để biết. Máy báo đúng như bảng |
+| Giá viết bằng chữ "/kg" | Chỉ để biết. Máy đã đọc thành giá theo kg |
+| Ảnh hoặc khung chữ hệ thống không đọc | Tải file gốc, mở sheet đó xem có phụ phí hay mã vùng cần nhớ không |
+| Ô trong file CSV không đọc thành giá | Xem các dòng được nêu. Là giá thật (VD "Liên hệ") thì hỏi hãng, sửa file rồi nạp lại; không phải giá thì bấm **Đúng rồi** |
+| Ô gộp để trống | Chỉ để biết. Máy không tự điền giá |
+
+Cách xử lý từng điểm:
+- Đầu mục ghi "Còn N chỗ cần xem, đã xong N. Bấm một dòng để biết phải làm gì." Bấm một dòng để mở ra lời khuyên và các nút.
+- **Đúng rồi ✓**: đánh dấu đã kiểm, số trong file là đúng. Điểm đó chuyển sang nhóm đã xong; bấm **Xem N chỗ đã xong** rồi **Hoàn tác** nếu bấm nhầm.
+- **Mở trong bảng giá →**: nhảy tới đúng ô trong lưới giá để sửa. **Trả lời câu hỏi ở Trợ lý →**: điểm cần trả lời bằng câu hỏi ở Trợ lý bảng giá; trả lời xong điểm ghi "đã trả lời ở Trợ lý".
+- Bảng đã duyệt và đang dùng: "Bảng này đã duyệt và đang dùng, còn N lưu ý chưa ai đánh dấu đã kiểm." Cần sửa thì bấm **Tạo bản chỉnh sửa để xử lý**, sửa trên bản đó rồi duyệt lại.
+
+### Tra file gốc
+
+Nút **Tra file gốc** ở đầu màn mở khung tìm chữ trong file đại lý gửi, dùng khi cần xem ghi chú, điều khoản hay một mã vùng nằm ở đâu.
+
+1. Gõ chữ cần tìm (VD: container, phí phát, tên một vùng). Chọn sheet hoặc để **Mọi sheet**.
+2. Kết quả liệt kê **Sheet · dòng** chứa đủ các từ đã gõ. Bấm một kết quả để mở sheet tại dòng đó và xem các dòng xung quanh. **← Trước** / **Sau →** để chuyển trang.
+3. "Không dòng nào chứa đủ các từ này.": bớt từ, hoặc chọn **Mọi sheet**. **Bỏ từ khóa** để xóa ô tìm.
+
+File lớn có thể mất vài giây để đọc ("Đang đọc file gốc…").
+
+### Cửa sổ sửa một ô cước
+
+Bấm **Sửa** ở một dòng (hoặc bấm một ô trong lưới) để mở cửa sổ **Chỉnh Sửa Ô Cước**:
+
+- Bên trái là file gốc quanh ô đó: thẻ **Ô Excel** (**Lưới Excel thật quanh ô**, "Chữ gốc ô …") hoặc **Ảnh / AI OCR** với file ảnh/PDF (**Ảnh bảng giá gốc**, **Chữ AI đọc trên ảnh**; nút **Phóng to ảnh gốc** / **Thu nhỏ ảnh gốc**). Không mở được ảnh thì bấm **Tải file gốc**.
+- **Vì sao ô này cần kiểm**: lý do máy đánh dấu ô.
+- **Hệ thống đọc (Cước gốc)** và **Giá All-In dự kiến (Lần 1)**: số máy đọc và giá trọn gói tính thử.
+- **Phụ phí xăng dầu (PPXD)**: **Đã gồm PPXD**, **Chưa gồm PPXD (cộng thêm %)** (gõ **Tỷ lệ % PPXD áp dụng**, VD 8 hoặc 10), hoặc **Chưa rõ PPXD — bảng chưa duyệt được**. **Thuế GTGT (VAT)** chọn tương tự (**Đã gồm VAT**, **Chưa gồm VAT (cộng thêm %)**, **Chưa rõ VAT — bảng chưa duyệt được**).
+- **Ghi Chú Kiểm Duyệt**: ghi lý do sửa (VD "đại lý xác nhận qua Zalo ngày …").
+- Bấm **Lưu Thay Đổi**. Lịch sử sửa của ô xem ở **Xem lịch sử chỉnh sửa**; ô chưa sửa lần nào ghi "Ô cước này chưa có chỉnh sửa thủ công nào (giữ nguyên 100% giá trị bóc tách từ file)."
 
 ## Bước 3. Đưa vào dùng
 

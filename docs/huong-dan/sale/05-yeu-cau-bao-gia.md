@@ -17,7 +17,7 @@ Màn **Yêu cầu báo giá**: "Yêu cầu khách gửi từ cổng khách; báo
 
 ## Báo giá một yêu cầu
 
-1. Bấm **Báo giá**. App mở **So sánh giá**, đã điền sẵn khách, nước nhận, cân, số kiện, kích thước, mã bưu chính. Phía trên ghi yêu cầu của khách nào, kèm hàng và ghi chú.
+1. Bấm **Báo giá**. App mở **So sánh giá**, đã điền sẵn khách, nước nhận, cân, số kiện, kích thước, mã bưu chính. Phía trên ghi "Đang báo giá cho yêu cầu YC… của …", kèm hàng, ghi chú và "Phiếu bạn tạo sẽ hiện ở cổng của khách." Muốn báo giá bình thường (không gắn vào yêu cầu), bấm **Báo giá thường** ở dòng đó.
 2. Bấm **So sánh giá**, chọn dòng phù hợp, bấm **Tạo phiếu**.
 3. Kết quả: "Đã lưu phiếu QT-… và gửi cho khách qua cổng khách (yêu cầu YC…)." Yêu cầu thành **Đã báo giá**; khách thấy **Đã có báo giá** ở cổng khách.
 
