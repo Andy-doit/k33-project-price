@@ -856,3 +856,9 @@
 - 11:05 trình duyệt (build .next-d28l, BE mẫu w28b): gọi thẳng tạo bản trên bản 1 → 409 đúng câu, không thêm bảng; bấm "Mở bản v2 đang sửa" → chuyển bản 2 + lời báo, không có POST. (404 trong network là em gõ sai đường dẫn lúc thử.)
 - 11:08 code-review F272–F274 → F275: mã đại lý có chữ REV cắt sai gốc, nhân bản chính bản sửa chờ duyệt, 409 không tải lại danh sách. Điểm còn lại (bản sửa đã duyệt/hẹn ngày) ghi N39. Phụ lục hướng dẫn thêm 2 câu báo mới.
 - 11:18 FE vitest đủ bộ 91/341. BE đủ bộ đang chạy (máy chủ mẫu đã dừng).
+- 11:25 BE đủ bộ `npm test` 270/12/142/138 + golden (máy chủ mẫu đã dừng trước khi chạy). Quét bí mật/tên thật diff 26a4079: 0; schema, gói, Docker, CI không đổi.
+- 11:30 đi nhanh mọi tab Quản trị (15) và Sales (4) trên build .next-d28m: không lỗi console, mọi yêu cầu 200, không lộ mã máy/giá vốn.
+- 11:35 code-review cả ngày (26a4079..HEAD) → F276 (bản sửa đang đọc lại); review ngắn F276 → F277 (bản kẹt INGESTING không từ chối được thì không chặn, N40).
+- 11:47 trình duyệt F267: ngày gửi 05/01/2027 cho Alpha DHL → câu "Bảng mới của đại lý này đã duyệt, hiệu lực từ 01/01/2027…" đúng. Phát hiện F278 (kết quả cũ nằm cạnh lỗi) → sửa.
+- 11:53 So sánh giá: F279 (đổi thông số sau khi so sánh không có gì báo giá cũ) → sửa; trình duyệt Sales mẫu đúng. Lịch sử báo giá: Sales không thấy mã dịch vụ (máy chủ lọc), bản in sạch.
+- 12:00 FE vitest đủ bộ 93/343. Code-review F278–F279: không có phát hiện quan trọng.
