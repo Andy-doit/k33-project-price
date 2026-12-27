@@ -23,3 +23,15 @@ describe('F257: sửa ghi chú ô giá không làm mất thẻ máy', () => {
     expect(noteWithTags('Ghi chú TEST', null)).toBe('Ghi chú TEST');
   });
 });
+
+describe('F258: lịch sử sửa ô không hiện mã thô', () => {
+  it('mã PPXD/VAT thành chữ, ghi chú bỏ thẻ máy, trống thì (rỗng)', async () => {
+    const { formatEditValue } = await import('@/lib/labels');
+    expect(formatEditValue('fuel_status', 'EXCL')).toBe('Chưa gồm PPXD');
+    expect(formatEditValue('vat_status', 'UNKNOWN')).toBe('Chưa rõ VAT');
+    expect(formatEditValue('footnote_text', RAW)).toBe('Ô B6 · Sheet TEST');
+    expect(formatEditValue('footnote_text', '[CONF:FROM_FILE]')).toBe('(rỗng)');
+    expect(formatEditValue('base_rate', null)).toBe('(rỗng)');
+    expect(formatEditValue('fuel_rate_percent', '25')).toBe('25');
+  });
+});

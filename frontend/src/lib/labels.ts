@@ -1,4 +1,5 @@
 import { vnTodayIso } from './datetime';
+import { noteText } from './note-tags';
 
 type BatchDates = { effective_from?: string | null; effective_to?: string | null };
 
@@ -154,6 +155,15 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
 /** Tên trường trong lịch sử sửa (máy ghi tên kỹ thuật) */
 export function formatEditField(field: string): string {
   return EDIT_FIELD_LABELS[field] ?? field;
+}
+
+/** Giá trị cũ/mới trong lịch sử sửa: mã trạng thái thành chữ, ghi chú bỏ thẻ máy. Trống thì "(rỗng)". */
+export function formatEditValue(field: string, value?: string | null): string {
+  if (value === null || value === undefined || value === '') return '(rỗng)';
+  if (field === 'fuel_status') return formatFuelStatus(value);
+  if (field === 'vat_status') return formatVatStatus(value);
+  if (field === 'footnote_text') return noteText(value) || '(rỗng)';
+  return value;
 }
 
 /** Lý do máy ghi sẵn trong lịch sử sửa (tiếng Anh, tên kỹ thuật) → chữ cho người đọc */

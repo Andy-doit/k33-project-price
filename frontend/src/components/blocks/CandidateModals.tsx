@@ -7,7 +7,7 @@ import { Eye, History, Image as ImageIcon, Download, Edit2 } from 'lucide-react'
 import { useSheetPreview } from '@/hooks/usePricingQueries';
 import type { CandidateItem, CandidateEditLog } from '@/types/pricing';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
-import { formatEditField, formatEditReason, perStepLabel } from '@/lib/labels';
+import { formatEditField, formatEditReason, formatEditValue, perStepLabel } from '@/lib/labels';
 import { formatStoredUtc } from '@/lib/datetime';
 import { formatAmount } from '@/lib/money';
 
@@ -472,8 +472,8 @@ export function AuditLogModal({
                   <span className="text-slate-500 text-[11px] tabular-nums">{formatStoredUtc(log.editedAt)}</span>
                 </div>
                 <div className="text-slate-600">
-                  <span className="line-through text-rose-600">{log.oldValue ?? '(rỗng)'}</span> →{' '}
-                  <span className="font-bold text-emerald-700">{log.newValue ?? '(rỗng)'}</span>
+                  <span className="line-through text-rose-600">{formatEditValue(log.fieldName, log.oldValue)}</span> →{' '}
+                  <span className="font-bold text-emerald-700">{formatEditValue(log.fieldName, log.newValue)}</span>
                 </div>
                 <div className="text-[11px] text-slate-500">
                   Người sửa: {log.editedBy} · Lý do: {formatEditReason(log.reason)}
