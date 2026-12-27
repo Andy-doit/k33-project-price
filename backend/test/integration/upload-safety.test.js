@@ -1662,6 +1662,29 @@ test('ZIP đích loại vùng giá không phục vụ, ở cả so sánh lẫn b
   assert.equal((await simulate(id + 'z90', { destinationZip: '90001' })).level3_final_allin, 100000);
 });
 
+test('F296: ZIP chuyển sang cột Ngoài Cali không dùng dòng giá bị đánh lỗi', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: 'ACTIVE' }, data: { batchStatus: 'SUPERSEDED' } });
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  await prisma.surchargeRule.deleteMany({ where: { ruleCategory: 'REMOTE_ZIPCODE' } });
+  const air = { sourceSheetName: 'AIR US' };
+  await addItem(id, { ...air, serviceCode: id + 'cali', destZone: 'UST CALI', weightFrom: 0.5, weightTo: 30 });
+  await addItem(id, { ...air, serviceCode: id + 'out', destZone: 'UST NGOÀI CALI', weightFrom: 0.5, weightTo: 5, baseRate: 150000 });
+  const bad = await addItem(id, { ...air, serviceCode: id + 'out', destZone: 'UST NGOÀI CALI', weightFrom: 5.01, weightTo: 30, baseRate: 1, ruleCheckStatus: 'ERROR' });
+  // 3 kg: cột Ngoài Cali có dòng tốt → giá của cột đó
+  assert.equal((await simulate(id + 'cali', { destinationZip: '10001', weightKg: 3 })).level3_final_allin, 150000);
+  // 7 kg chỉ có dòng lỗi: không được ra giá 1 đ
+  const seven = await simulate(id + 'cali', { destinationZip: '10001', weightKg: 7 });
+  assert.equal(seven.is_quotable, false);
+  assert.notEqual(seven.level3_final_allin, 1);
+  // Cả cột Ngoài Cali bị lỗi: chặn, không quay về giá cột Cali
+  await prisma.candidateItem.updateMany({ where: { batchId: id, serviceCode: id + 'out' }, data: { ruleCheckStatus: 'ERROR' } });
+  const all = await simulate(id + 'cali', { destinationZip: '10001', weightKg: 3 });
+  assert.equal(all.is_quotable, false);
+  assert.match(all.unquotable_reason, /đang bị đánh lỗi/);
+  assert.ok(bad);
+});
+
 test('duyệt nhóm vùng xa trong lúc màn hình đang đọc lại: câu hỏi vẫn đóng, câu bị kẹt cũ tự đóng', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   for (const zip of ['10001', '10002', '10003']) {

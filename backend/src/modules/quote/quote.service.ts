@@ -66,6 +66,11 @@ export function vatNote(breakdown: Array<{ code: string; labelVi: string; status
   return null;
 }
 
+/** Cột giá mà ZIP chuyển sang chỉ còn dòng bị đánh lỗi: chặn, không quay về cột của vùng khác */
+function erroredColumn(destZone: string, sheetName?: string): string {
+  return `Mã bưu chính này đi theo cột "${destZone}" trên sheet "${sheetName || ''}", nhưng giá cột đó đang bị đánh lỗi. Cần Ops kiểm lại bảng giá trước khi báo giá.`;
+}
+
 function storedUnquotableReason(requestPayload: string | null): string | null {
   return (JSON.parse(requestPayload || '{}') as { unquotableReason?: string }).unquotableReason ?? null;
 }
@@ -761,10 +766,14 @@ export class QuoteService {
               : /NGOÀI\s*CALI/i.test(dz);
           });
           if (targetRow && targetRow.serviceCode !== effectiveServiceCode) {
-            effectiveServiceCode = targetRow.serviceCode;
-            switchedRates = allAirUsItems
-              .filter((it) => it.serviceCode === targetRow.serviceCode)
-              .map((it) => this.mapRawCandidateItem(it));
+            // Như báo giá thường: dòng bị đánh lỗi (ERROR) không được dùng để tính giá (F296)
+            const usable = allAirUsItems.filter((it) => it.serviceCode === targetRow.serviceCode && it.ruleCheckStatus !== 'ERROR');
+            if (usable.length === 0) {
+              blockReason = erroredColumn(targetRow.destZone, first.provenance.sheetName);
+            } else {
+              effectiveServiceCode = targetRow.serviceCode;
+              switchedRates = usable.map((it) => this.mapRawCandidateItem(it));
+            }
           }
         }
       }
@@ -802,11 +811,14 @@ export class QuoteService {
               return samePartner && it.destZone.toUpperCase().includes(targetZoneLabel);
             });
             if (targetCol) {
-              effectiveServiceCode = targetCol.serviceCode;
-              switchedRates = allAirUc
-                .filter((it) => it.serviceCode === targetCol.serviceCode)
-                .map((it) => this.mapRawCandidateItem(it));
-              skipRemoteZipCheck = true;
+              const usable = allAirUc.filter((it) => it.serviceCode === targetCol.serviceCode && it.ruleCheckStatus !== 'ERROR');
+              if (usable.length === 0) {
+                blockReason = erroredColumn(targetCol.destZone, first.provenance.sheetName);
+              } else {
+                effectiveServiceCode = targetCol.serviceCode;
+                switchedRates = usable.map((it) => this.mapRawCandidateItem(it));
+                skipRemoteZipCheck = true;
+              }
             }
           }
         } else {
