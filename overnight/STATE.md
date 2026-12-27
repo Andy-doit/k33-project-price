@@ -1,7 +1,7 @@
 # STATE
 
 ## MỚI NHẤT — 27/12/2026 22:25: production = 7c08f4b (F307–F327 + tài liệu), deploy 22:21 xanh
-- 22:17 chủ đồng ý → push 7c08f4b (DEPLOY_CHECKLIST lần 3 7/7) → CI, Docker, Deploy xanh; kiểm chỉ đọc 200/200/401, JS khớp code mới. 2 PDF cuối ở D:\\work\\freelance\\k33\\tai-lieu-pdf\\2026-12-27\\ (22:23).
+- 22:17 chủ đồng ý → push 7c08f4b (DEPLOY_CHECKLIST lần 3 7/7) → CI, Docker, Deploy xanh; kiểm chỉ đọc 200/200/401, JS khớp code mới. 2 PDF cuối ở D:\work\freelance\k33\tai-lieu-pdf\2026-12-27\ (22:23).
 
 ## Trước đó — 27/12/2026 20:15 (nhánh fix/2026-12-27-day; production 6d1463c từ 17:31)
 - Chủ dự án (sau 17:34): "chạy be fe skill giống bản prompt tối qua, tới 22h00 thì ngừng làm docs và xuất pdf … tự quyết (test dữ liệu trong tn)".
