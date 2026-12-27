@@ -116,6 +116,9 @@ test('có chính sách: Sales thấy giá bán theo chính sách, hạ % thấp 
   assert.equal((await call('ops1', 'PUT', '/api/v1/pricing-policies', { markup_percent: 20 })).status, 403);
   assert.equal((await call('quantri', 'PUT', '/api/v1/pricing-policies', { markup_percent: 20 })).status, 200);
   assert.equal((await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'USA', markup_percent: 25 })).status, 200);
+  const ghost = await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'TUYEN_TEST_KHONG_CO', markup_percent: 30 });
+  assert.equal(ghost.status, 400, 'R120: tuyến không có trong bảng giá nào thì không đặt được mức lời');
+  assert.match(ghost.body.message, /Không có tuyến này/);
   assert.equal((await call('quantri', 'PUT', '/api/v1/pricing-policies', { markup_percent: 500 })).status, 400);
   const tiers = await call('sale1', 'GET', '/api/v1/pricing-policies');
   assert.deepEqual(tiers.body.map((t) => [t.region, t.markup_percent]).sort(), [[null, 20], ['USA', 25]]);

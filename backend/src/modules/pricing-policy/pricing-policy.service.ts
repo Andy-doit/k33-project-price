@@ -89,6 +89,10 @@ export class PricingPolicyService {
     }
     const customerId = typeof input.customerId === 'string' && input.customerId.trim() ? input.customerId.trim() : null;
     const region = normRegion(input.region);
+    // Tuyến phải là mã có trong một bảng giá đã nạp (kể cả bảng cũ), để không có tầng "mồ côi" không ai dùng tới (R120)
+    if (region && !(await this.prisma.candidateItem.findFirst({ where: { regionCode: region }, select: { id: true } }))) {
+      throw new BadRequestException('Không có tuyến này trong bảng giá nào.');
+    }
     const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
     // SQLite coi hai NULL là khác nhau nên tự tìm dòng cũ thay vì dựa vào ràng buộc unique
     const existing = await this.prisma.pricingPolicy.findFirst({ where: { customerId, region } });
