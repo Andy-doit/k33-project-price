@@ -97,7 +97,7 @@ Câu hỏi chia theo từng sheet, phần **Việc chung của file** ở đầu
 
 *Hình 14. Câu hỏi của một sheet.*
 
-Câu hỏi chia **Cần trả lời (N)**, **Chờ đại lý**, **Đã trả lời**. Với PPXD chọn **Đã gồm trong giá**, **Cộng thêm %** (gõ mức % đại lý báo, 0–100) hoặc **Chưa rõ – hỏi đại lý, giữ khóa**. Câu mức phí: nhập **Mức phí**, **Loại tiền**, **Đơn vị tính** (mỗi lô, mỗi kiện, mỗi kg). Câu tỷ giá: nhập số lớn hơn 0, VD 25.450.
+Câu hỏi chia **Cần trả lời (N)**, **Chờ đại lý**, **Đã trả lời**. Với PPXD chọn **Đã gồm trong giá**, **Cộng thêm %** (gõ mức % đại lý báo, 0–100) hoặc **Chưa rõ – hỏi đại lý, giữ khóa**. Câu mức phí: nhập **Mức phí**, **Loại tiền**, **Đơn vị tính** (mỗi lô, mỗi kiện, mỗi kg). Câu tỷ giá: nhập số lớn hơn 0, VD 25.450. Câu chỉ hỏi những loại tiền chưa có tỷ giá chung: đã có tỷ giá chung cho một loại tiền (kể cả vừa nhập ở bảng khác) thì loại đó tự rời khỏi câu, ô đã gõ cho loại đó không được gửi đi.
 
 Chọn câu trả lời rồi bấm **Xác nhận và tiếp tục**. Nhiều gợi ý cùng lúc: **Xác nhận N/N câu**. Cũng gõ được câu trả lời bằng lời ("Gõ câu trả lời của đại lý"): máy đọc lại và ghi "Chưa lưu gì. Đúng thì bấm lưu; sai thì sửa lại câu."
 
@@ -105,7 +105,8 @@ Chọn câu trả lời rồi bấm **Xác nhận và tiếp tục**. Nhiều g�
 - Gợi ý ghi "tự điền theo lần trước" là câu trả lời lần trước của cùng đại lý (máy nhớ, không phải AI). Vẫn cần bấm xác nhận.
 - Gợi ý ghi **AI gợi ý** là AI đoán từ file. Kiểm rồi mới xác nhận.
 - Số lạ so với thường lệ: máy hỏi "… Vẫn lưu số này?". Bấm **Vẫn lưu** nếu chắc.
-- **Xem ô** để mở đúng ô trong file gốc.
+- **Xem ô** để mở đúng ô trong file gốc. Danh sách ô của câu đổi sau khi máy đồng bộ lại thì máy tự chọn ô đầu còn trong danh sách.
+- Câu đã trả lời ghi "Đang ghi: … · tên người trả lời. Chọn lại bên dưới để sửa."; câu máy tự điền theo file ghi "· hệ thống tự ghi". Ngày trong câu trả lời hiện kiểu Việt Nam, VD 01/01/2027.
 
 ![Hình 15. Đã chọn câu trả lời](../anh/15-tra-loi.jpg)
 

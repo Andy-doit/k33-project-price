@@ -1,6 +1,12 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 15:15 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 17:00)
+## MỚI NHẤT — 27/12/2026 20:15 (nhánh fix/2026-12-27-day; production 6d1463c từ 17:31)
+- Chủ dự án (sau 17:34): "chạy be fe skill giống bản prompt tối qua, tới 22h00 thì ngừng làm docs và xuất pdf … tự quyết (test dữ liệu trong tn)".
+- Đã sửa sau 6d1463c: F307–F324 (xem FINDINGS): trợ lý (ngày tiếng Việt, "hệ thống tự ghi", nút AI không tràn, câu tỷ giá/ô sửa sau đồng bộ), So sánh giá/Tìm nhanh (cột ghi mã nước chỉ cho nước đó; tên nước tiếng Việt; Hàn Quốc không lấy vùng Triều Tiên). Code cuối 668978e.
+- Kiểm: cổng sạch clean40 đạt; bản sao tn 73 ca: chỉ thêm/bớt cột đúng nhãn, 0 giá đổi; trình duyệt 4 vai sạch; quét diff 0. DEPLOY_CHECKLIST tối 27/12 đủ 7/7.
+- Kế tiếp: bộ BE có tn/ trong worktree → `git fetch` (origin/main phải còn 6d1463c) → `git push origin HEAD:main` → theo dõi CI/Docker/Deploy → curl chỉ đọc production. 21:00–22:00 làm lại docs/huong-dan, 22:00 xuất 2 PDF.
+
+## Trước đó — 27/12/2026 15:15 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 17:00)
 - 14:43 chủ dự án: "làm tới 5h chiều cho tôi nhé" → sửa tiếp tới ~16:25, kiểm, push main một lần lúc 17:00.
 - Sau 14:43 đã sửa: F298 (260c9f8, đơn vị "Chi phí có thể phát sinh"), F301 (d0e323b, áp dụng gửi kèm expected_status → 409 nếu người khác vừa hẹn ngày; API thêm trường không bắt buộc), F304 = N44 (64bc015, bảng đang dùng ngoài hạn chọn đích danh chỉ tính thử), F305 = N47(3) (a65f53b, yêu cầu đã đóng không bị mở lại). Đã thử F299 (fcb3f9b) và F303 (8e2915b) nhưng code-review chỉ ra cách sửa gây lỗi khác → đã hoàn tác (16dc9b2, 252c0de); F299/F300/F302/F303 để đợt sau (cần lưu thêm thông tin lúc hẹn/thay bảng).
 - 15:30 code-review cả diff so với production → F306 (bảng hẹn chỉ thay một phần vẫn bị coi là bảng thay, mất nhắc hết hạn) → sửa 8a991a5.

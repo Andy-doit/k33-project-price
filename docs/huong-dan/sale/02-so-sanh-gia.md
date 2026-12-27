@@ -12,7 +12,7 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 |---|---|
 | Khách hàng | Chọn khách để áp mức lời riêng của khách và lưu phiếu vào lịch sử khách đó. Khách hỏi giá lẻ: để **Khách lẻ (chưa chọn khách)** |
 | Tuyến | Để **Tất cả tuyến**; chỉ chọn khi muốn giới hạn một tuyến |
-| Nước nhận | Gõ tên nước bằng tiếng Anh, VD: Japan, United States. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
+| Nước nhận | Gõ tên nước bằng tiếng Anh (VD: Japan, United States) hoặc tên tiếng Việt thường gặp: Mỹ (Hoa Kỳ), Anh, Úc, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Thái Lan, Ấn Độ, Campuchia, Lào, Ma Cao. Nước khác gõ tên tiếng Anh. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
 | Trọng lượng (kg) | Số từ 0,1 kg trở lên, VD: 0,5 hoặc 30,5 |
 | Số kiện | Số nguyên 1 đến 1000. Để trống = 1 |
 | Zipcode / Postcode | Có thì giá sát hơn (phí vùng xa) |
@@ -48,6 +48,7 @@ Kết quả xếp từ rẻ nhất. Dòng đầu ghi **#1** và **Tốt nhất**
 | Thao Tác | **Copy**, **Tạo phiếu** |
 
 - Phần "Lưu ý chung cho các giá dưới đây" ở trên bảng: điều áp cho mọi dòng (VD: gửi từ kho nào).
+- Bảng giá có cột ghi rõ mã nước (VD "Zone 1- HK", "Zone 3-JP/CN/TW/KR") thì cột đó chỉ ra giá cho các nước ghi trên cột, dù bảng vùng của hãng xếp nước khác cùng zone. VD cột "Zone 1- HK" không ra giá cho Singapore.
 - Bảng có giá riêng theo loại hàng thì hiện **Lọc theo loại hàng**: "Bảng giá có giá riêng theo loại hàng. Chọn đúng loại hàng của khách". Chọn **Tất cả** để xem hết.
 - Nhiều dòng: bấm **Xem tất cả (N)**; **Thu gọn về 100 dòng** để gọn lại.
 - Trên điện thoại, mỗi dòng là một thẻ.
@@ -56,7 +57,7 @@ Sale thường không thấy cột Đại lý, Cước gốc, Giá mua. Sale đ�
 
 ### Không ra kết quả
 
-- "Chưa có giá đi "…" trong các bảng giá đang dùng.": kiểm tên nước (tiếng Anh, VD: Japan). Xóa ô Nước nhận để xem các tuyến đang có, hoặc hỏi Ops.
+- "Chưa có giá đi "…" trong các bảng giá đang dùng.": kiểm tên nước (tên tiếng Anh như Japan, hoặc tên tiếng Việt trong danh sách ở ô Nước nhận). Xóa ô Nước nhận để xem các tuyến đang có, hoặc hỏi Ops.
 - Cân nằm ngoài các mốc cân của bảng giá.
 - Bảng mới đã duyệt nhưng **Chờ hiệu lực**: tới ngày đó mới dùng.
 

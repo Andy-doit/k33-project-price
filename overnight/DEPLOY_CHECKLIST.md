@@ -1,4 +1,20 @@
-# DEPLOY_CHECKLIST — ngày 27/12/2026, đẩy main lúc 17:00 (nhánh fix/2026-12-27-day từ main 26a4079)
+# DEPLOY_CHECKLIST — 27/12/2026 tối, đẩy main lần 2 (nhánh fix/2026-12-27-day, production đang 6d1463c)
+
+Push thường `HEAD:main` (không force) = CI + Docker + Deploy tự chạy. Chỉ push khi cả 7 dòng đạt. Code cuối: 668978e (sau đó chỉ đổi overnight/).
+
+| # | Điều kiện | Kết quả | Bằng chứng |
+|---|---|---|---|
+| 1 | Không còn phát hiện nghiêm trọng/cao mở do nhánh này gây ra | Đạt | FINDINGS F307–F324 đều fixed. Lỗi do chính nhánh (F311, F312, F315–F324) đã sửa và review lại; lần review cuối (F323 → F324) chỉ còn ca giả định, đã xử lý theo hướng "không chắc thì như production". Còn chờ chủ quyết: N43, N45, N46, N47, N48–N52 (không chặn) |
+| 2 | Typecheck + test + build xanh trên checkout sạch | Đạt | `git archive 668978e` → scratch clean40 (20:04–20:09): BE ci + tsc + test 0 lỗi (12/157/138, phần cần tn/ bỏ qua như CI) + build; FE ci + tsc + 95 file 357 test + build |
+| 3 | Luồng chính các vai trên local, không lỗi console/4xx-5xx ngoài dự kiến | Đạt | FE build .next-d28y + BE mẫu w28b (20:08–20:12): Ops So sánh giá "Mỹ" → Tạo phiếu → Tạo link → mở link không đăng nhập (không lộ đại lý/giá mua); Sales "Nhật Bản" (không thấy thông tin nội bộ); Khách hàng vào cổng khách; Quản trị màn Người dùng; Trợ lý bảng giá không tràn ngang. Mạng sau lần tải cuối: 200/201 hết (lỗi kết nối chỉ ở lần tải trước, lúc FE khởi động lại) |
+| 4 | Quét secret trên diff sạch; không dữ liệu thật/file riêng tư | Đạt | Quét 514 dòng thêm của `6d1463c..668978e` (mẫu bí mật/IP + tên đại lý/tên file thật lấy từ DB thử, không in ra): 0. Không file tn/, data/, ảnh |
+| 5 | Migration: chỉ cộng thêm / không có | Đạt | `git diff 6d1463c..HEAD -- backend/prisma` rỗng; không đổi API (chỉ đổi cách lọc cột theo nước trong So sánh giá/Tìm nhanh và đồng bộ câu hỏi) |
+| 6 | Cơ chế deploy + kế hoạch hoàn tác rõ | Đạt | Deploy tự chạy sau CI + Docker xanh; k33.sh tự quay lại nếu readiness hỏng. Hoàn tác: `git revert --no-edit 6d1463c..<sha>` + push. Docker đỏ → Deploy bỏ qua, production giữ 6d1463c, báo chủ dự án |
+| 7 | Diff chỉ gồm thay đổi của nhánh, đã đọc | Đạt | 16 file: 3 BE src (zone-label-countries.ts mới, quote.service.ts, clarification-sync.ts), 1 BE test, 6 FE src (assistant), 3 FE test, overnight/. Không đổi package, prisma, .github, deploy, Docker. Dữ liệu thật (bản sao tn, 73 ca): chỉ thêm/bớt cột đúng nhãn, 0 giá đổi |
+
+Kết luận 20:14: đủ 7/7. Thêm: bộ BE đủ có tn/ trong worktree (20:10–20:13) 585/585, 0 bỏ qua. Lời tài liệu docs/huong-dan (sale/02, quan-tri/02) sửa theo F307–F324 đi cùng lần đẩy.
+
+## Trước đó — ngày 27/12/2026, đẩy main lúc 17:00 (nhánh fix/2026-12-27-day từ main 26a4079)
 
 Push thường `HEAD:main` (không force) = CI + Docker + Deploy tự chạy. Chỉ push khi cả 7 dòng đạt. Code cuối: dc26a81 (sau đó chỉ đổi overnight/).
 
