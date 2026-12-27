@@ -181,7 +181,7 @@ Một subagent đọc toàn bộ bản nháp, đối chiếu với mã nguồn f
 
 Ảnh chụp lại dùng dữ liệu mẫu (Công ty Mẫu Minh An, Đại lý mẫu, tài khoản demo), không có dữ liệu thật. PDF: ghép README + Luồng tổng quan + trang của vai + Phân quyền + Phụ lục thành 2 file (Quản trị & Ops, Sale).
 
-## 9. Bổ sung 27/12 tối muộn (22:30–23:00, chủ dự án: "bổ sung toàn bộ tài liệu pdf")
+## 9. Bổ sung 27/12 tối muộn (22:27–22:40, chủ dự án: "bổ sung toàn bộ tài liệu pdf")
 
 Rà từng màn so với tài liệu (script đếm chuỗi giao diện chưa có trong tài liệu, scratch docs28/miss.py), bổ sung chỗ thiếu ý (không chép từng câu báo lỗi):
 - quan-tri/02: khung **Nạp bảng giá mới** (chọn đại lý, model AI, dữ liệu nào gửi AI, file trùng, ảnh/PDF khi chưa có AI, danh sách file vừa nạp) + Hình 19 mới; khung **Tiến độ đọc file** (bảng trạng thái, nút); các khung khác trong bảng (sheet khóa báo giá, câu AI còn mở, điểm nên xem, bảng chưa có giá, đọc lại bằng AI); trả lời bằng lời, chọn ngày, ô chưa đọc; **Ghi nhớ theo đại lý** viết lại (ghi nhớ mới luôn Nháp, phải Kích hoạt; trạng thái; xem/tải/lưu trữ/xóa; tài liệu hướng dẫn AI: phạm vi, tóm tắt 4.000 ký tự, tổng 8.000, bản mới, tắt/xóa) + Hình 21 chụp lại, Hình 24 mới.
