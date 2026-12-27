@@ -8,7 +8,7 @@ import { CustomerQuoteView } from '@/components/features/PublicQuote';
 import { usePortalQuote, usePortalSummary, useSendQuoteRequest, type QuoteRequest } from '@/hooks/useQuoteRequests';
 import type { CurrentUser } from '@/hooks/useAuth';
 import { formatDateTime } from '@/lib/datetime';
-import { formatKg, parseSizeCm, parseWeightKg, WEIGHT_HINT } from '@/lib/weight';
+import { formatKg, MAX_PACKAGES, MIN_WEIGHT_KG, parsePackageCount, parseSizeCm, parseWeightKg, WEIGHT_HINT } from '@/lib/weight';
 import type { ToastNotice } from '@/types/pricing';
 
 const STATUS: Record<QuoteRequest['status'], { label: string; cls: string }> = {
@@ -18,11 +18,6 @@ const STATUS: Record<QuoteRequest['status'], { label: string; cls: string }> = {
 };
 
 /** Số kiện: chỉ nhận số nguyên viết liền ("1000"); "1.000" hay "2,5" không đoán mà bắt gõ lại */
-const parseCount = (v: string): number | undefined => {
-  const t = v.trim();
-  return /^\d+$/.test(t) && Number(t) > 0 ? Number(t) : undefined;
-};
-
 const EMPTY = { country: '', zip: '', weight: '', length: '', width: '', height: '', packages: '', goods: '', note: '' };
 
 /** Cổng khách: gửi yêu cầu báo giá và xem báo giá K33 đã trả lời. Không có giá vốn, không có màn nội bộ. */
@@ -38,15 +33,17 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
   const set = (k: keyof typeof EMPTY, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const weight = parseWeightKg(form.weight) ?? undefined;
   /** Đã gõ mà không đọc được thành số > 0 thì nói ngay cạnh ô, không chỉ khóa nút */
-  const weightBad = form.weight.trim() !== '' && !weight;
+  // Cùng giới hạn với màn tính giá của Sales: gửi được thì báo giá được đúng số đó
+  const weightBad = form.weight.trim() !== '' && (!weight || weight < MIN_WEIGHT_KG);
   const dimTexts = [form.length, form.width, form.height];
   const dims = dimTexts.map((t) => parseSizeCm(t) ?? undefined);
   /** Đã gõ mà không đọc được ("50cm", "1.200") thì báo, không gửi thiếu kích thước mà không nói */
   const dimsBad = dimTexts.some((t, i) => t.trim() !== '' && !dims[i]);
   const dimsPartial = !dimsBad && dims.some(Boolean) && !dims.every(Boolean);
-  const packages = parseCount(form.packages);
-  const packagesBad = form.packages.trim() !== '' && !packages;
-  const canSend = Boolean(form.country.trim()) && Boolean(weight) && !dimsBad && !dimsPartial && !packagesBad && !send.isPending;
+  const parsedPackages = parsePackageCount(form.packages);
+  const packages = parsedPackages ?? undefined;
+  const packagesBad = parsedPackages === null;
+  const canSend = Boolean(form.country.trim()) && Boolean(weight) && !weightBad && !dimsBad && !dimsPartial && !packagesBad && !send.isPending;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,7 +141,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               />
               {weightBad && (
                 <p id="req-weight-error" className="text-[11px] text-rose-700">
-                  Cân nặng phải là số lớn hơn 0. {WEIGHT_HINT}
+                  Cân nặng phải là số từ 0,1 kg trở lên. {WEIGHT_HINT}
                 </p>
               )}
             </PortalField>
@@ -159,7 +156,7 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
               />
               {packagesBad && (
                 <p id="req-packages-error" className="text-[11px] text-rose-700">
-                  Số kiện là số nguyên lớn hơn 0, viết liền (1000), không viết 1.000.
+                  Số kiện là số nguyên từ 1 đến {MAX_PACKAGES}, viết liền (1000), không viết 1.000.
                 </p>
               )}
             </PortalField>

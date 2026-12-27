@@ -23,7 +23,7 @@ import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
-import { parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
+import { MAX_PACKAGES, MIN_WEIGHT_KG, parsePackageCount, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 
 /** Kích thước một kiện (cm): cùng luật với ô cân ("30,5" được, "1.200" hay "50cm" phải gõ lại) */
 const cm = (v: string) => parseSizeCm(v) ?? undefined;
@@ -77,7 +77,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   // Giữ chữ người gõ: xoá trắng ô để gõ số mới không tự nhảy thành 0,5 kg; nhận cả 30,5 và 30.5
   const [weightInput, setWeightInput] = useState<string>(weightText(fromRequest?.weight_kg ?? 5));
   const weightKg = parseWeightKg(weightInput);
-  const weightInvalid = weightKg === null || weightKg < 0.1;
+  const weightInvalid = weightKg === null || weightKg < MIN_WEIGHT_KG;
   const [destinationZip, setDestinationZip] = useState<string>(fromRequest?.destination_zip ?? '');
   const [commodityCode, setCommodityCode] = useState<string>('GENERAL');
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của từng tuyến */
@@ -126,7 +126,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const comparedCustomerId = compareMutation.variables?.customer_id ?? '';
   const comparedCustomer = customers.find((c) => c.id === comparedCustomerId);
   const [packageCountInput, setPackageCountInput] = useState(fromRequest?.package_count ? String(fromRequest.package_count) : '');
-  const packageCount = Math.min(Math.max(Math.trunc(Number(packageCountInput)) || 0, 0), 1000) || undefined;
+  // Không tự cắt: 2000 kiện mà tính 1000 kiện là thiếu phụ phí theo kiện
+  const parsedPackages = parsePackageCount(packageCountInput);
+  const packageCount = parsedPackages ?? undefined;
   const simulateMutation = useSimulateQuoteMutation();
 
   const handleCreateSnapshot = async (opt: CompareQuoteOption) => {
@@ -190,6 +192,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     }
     if (dimsBad) {
       onNotify({ type: 'error', message: DIMS_ERROR });
+      return;
+    }
+    if (parsedPackages === null) {
+      onNotify({ type: 'error', message: `Số kiện là số nguyên từ 1 đến ${MAX_PACKAGES}, viết liền. Để trống nếu là 1 kiện.` });
       return;
     }
     if (dimsPartial) {

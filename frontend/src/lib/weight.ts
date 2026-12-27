@@ -6,6 +6,19 @@ export function isAmbiguousThousands(text: string): boolean {
   return /^\d{1,3}(\.\d{3})+$/.test(text.trim());
 }
 
+/** Giới hạn chung của form khách và các màn tính giá (máy chủ cũng chặn ở 0,1 kg và 1000 kiện) */
+export const MIN_WEIGHT_KG = 0.1;
+export const MAX_PACKAGES = 1000;
+
+/** Số kiện người dùng gõ: số nguyên 1..1000 viết liền. Trống trả undefined (= 1 kiện), sai trả null. */
+export function parsePackageCount(text: string): number | undefined | null {
+  const t = text.trim();
+  if (t === '') return undefined;
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= MAX_PACKAGES ? n : null;
+}
+
 /** Lời nhắc chung khi cân nặng gõ chưa đọc được */
 export const WEIGHT_HINT = 'Số lẻ dùng dấu phẩy (30,5); số nghìn viết liền (1200), không viết 1.200.';
 

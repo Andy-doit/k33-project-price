@@ -14,7 +14,7 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 | Tuyến | Để **Tất cả tuyến**; chỉ chọn khi muốn giới hạn một tuyến |
 | Nước nhận | Gõ tên nước bằng tiếng Anh, VD: Japan, United States. Máy ghi "Đã tự động nhận diện nước … thuộc: ZONE …" |
 | Trọng lượng (kg) | Số từ 0,1 kg trở lên, VD: 0,5 hoặc 30,5 |
-| Số kiện | Để trống = 1 |
+| Số kiện | Số nguyên 1 đến 1000. Để trống = 1 |
 | Zipcode / Postcode | Có thì giá sát hơn (phí vùng xa) |
 | Loại hàng & phụ thu | Mặc định **Hàng thường** |
 | Biên lãi (%) | Bấm **0%**, **+8%**, **+15%**, **+20%** hoặc gõ số khác. Xem dưới |

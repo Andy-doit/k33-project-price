@@ -75,14 +75,14 @@ describe('cổng khách', () => {
     fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: 'Mỹ' } });
     fireEvent.change(screen.getByLabelText('Cân nặng (kg) *'), { target: { value: '5' } });
     const button = screen.getByRole('button', { name: /Gửi yêu cầu/ });
-    for (const bad of ['1.000', '2,5', 'abc', '0']) {
+    for (const bad of ['1.000', '2,5', 'abc', '0', '1001']) {
       fireEvent.change(packages, { target: { value: bad } });
       expect(button).toHaveProperty('disabled', true);
-      expect(screen.getByText(/Số kiện là số nguyên lớn hơn 0/)).toBeTruthy();
+      expect(screen.getByText(/Số kiện là số nguyên từ 1 đến 1000/)).toBeTruthy();
       expect(packages.getAttribute('aria-invalid')).toBe('true');
     }
     fireEvent.change(packages, { target: { value: '1000' } });
-    expect(screen.queryByText(/Số kiện là số nguyên lớn hơn 0/)).toBeNull();
+    expect(screen.queryByText(/Số kiện là số nguyên từ 1 đến 1000/)).toBeNull();
     for (const [l, w, h] of [['50cm', '40cm', '30cm'], ['1.200', '40', '30']]) {
       fireEvent.change(screen.getByLabelText('Dài (cm)'), { target: { value: l } });
       fireEvent.change(screen.getByLabelText('Rộng (cm)'), { target: { value: w } });
@@ -106,15 +106,15 @@ describe('cổng khách', () => {
     const weight = await screen.findByLabelText('Cân nặng (kg) *');
     fireEvent.change(screen.getByLabelText('Nước nhận *'), { target: { value: 'Mỹ' } });
     // F97: 1.200 là một nghìn hai trăm hay một phẩy hai? Không đoán, bắt viết lại
-    for (const bad of ['-3', '0', 'abc', '1.200', '12.500']) {
+    for (const bad of ['-3', '0', 'abc', '1.200', '12.500', '0,05']) {
       fireEvent.change(weight, { target: { value: bad } });
-      expect(screen.getByText(/Cân nặng phải là số lớn hơn 0/)).toBeTruthy();
+      expect(screen.getByText(/Cân nặng phải là số từ 0,1 kg trở lên/)).toBeTruthy();
       expect(weight.getAttribute('aria-invalid')).toBe('true');
     }
     fireEvent.change(weight, { target: { value: '' } });
-    expect(screen.queryByText(/Cân nặng phải là số lớn hơn 0/)).toBeNull();
+    expect(screen.queryByText(/Cân nặng phải là số từ 0,1 kg trở lên/)).toBeNull();
     fireEvent.change(weight, { target: { value: '2,5' } });
-    expect(screen.queryByText(/Cân nặng phải là số lớn hơn 0/)).toBeNull();
+    expect(screen.queryByText(/Cân nặng phải là số từ 0,1 kg trở lên/)).toBeNull();
     expect(screen.getByRole('button', { name: /Gửi yêu cầu/ })).toHaveProperty('disabled', false);
   });
 
@@ -234,5 +234,24 @@ describe('hộp yêu cầu của Sales', () => {
     compare();
     await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));
     expect(sent.find((r) => r.url.endsWith('/quotes/compare'))!.body).toMatchObject({ length_cm: 120.5, width_cm: 20, height_cm: 10 });
+  });
+
+  it('F261 So sánh giá: yêu cầu 2000 kiện thì báo lỗi, không tự tính thành 1000 kiện (thiếu phụ phí theo kiện)', async () => {
+    const sent = stub((url) => {
+      if (url.endsWith('/auth/me')) return { user: { ...customerMe, id: 's1', username: 'sale1', role: 'SALES', sees_cost: false, customer_id: null } };
+      if (url.endsWith('/quotes/compare')) return { target_date: '2026-12-20', matched_zones: [], markup_percent: 20, total_options: 0, options: [] };
+      return [];
+    });
+    const notices: string[] = [];
+    wrap(<CompareQuotesTab fromRequest={{ ...REQ, package_count: 2000 }} onLeaveRequest={() => undefined} onNotify={(n) => notices.push(n.message)} />);
+    expect(await screen.findByText(/Đang báo giá cho yêu cầu/)).toBeTruthy();
+    const compare = () => fireEvent.click(screen.getAllByRole('button', { name: 'So sánh giá' })[0]);
+    compare();
+    await waitFor(() => expect(notices.at(-1)).toMatch(/Số kiện là số nguyên từ 1 đến 1000/));
+    expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(false);
+    fireEvent.change(screen.getByLabelText('Số kiện:'), { target: { value: '1000' } });
+    compare();
+    await waitFor(() => expect(sent.some((r) => r.url.endsWith('/quotes/compare'))).toBe(true));
+    expect(sent.find((r) => r.url.endsWith('/quotes/compare'))!.body).toMatchObject({ package_count: 1000 });
   });
 });

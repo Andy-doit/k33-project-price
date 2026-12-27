@@ -379,4 +379,5 @@ Trích từ mã nguồn máy chủ, chép nguyên văn. Dấu "…" là chỗ m�
 | Nhật ký | 200 thao tác gần nhất |
 | So sánh giá | Hiện tối đa 100 dòng, bấm Xem tất cả để xem thêm |
 | Logo phiếu | PNG, JPG, WebP, tối đa 300 KB |
-| Số kiện ở Tính giá nhanh | 1 đến 1000 |
+| Số kiện (Tính giá nhanh, So sánh giá, yêu cầu của khách) | 1 đến 1000 |
+| Cân nặng (So sánh giá, yêu cầu của khách) | Từ 0,1 kg |
