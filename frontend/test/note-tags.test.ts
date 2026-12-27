@@ -34,6 +34,21 @@ describe('F258: lịch sử sửa ô không hiện mã thô', () => {
     expect(formatEditValue('base_rate', null)).toBe('(rỗng)');
     expect(formatEditValue('fuel_rate_percent', '25')).toBe('25');
   });
+
+  it('F291: trả lời câu hỏi ghi "EXCL (8%)" thì đọc đúng trạng thái và %, "null" là (rỗng)', async () => {
+    const { formatEditValue, formatEditField } = await import('@/lib/labels');
+    expect(formatEditValue('vat_status', 'EXCL (8%)')).toBe('Chưa gồm VAT 8%');
+    expect(formatEditValue('vat_status', 'INCLUDED (null%)')).toBe('Đã gồm VAT');
+    expect(formatEditValue('vat_status', 'INCLUDED (0%)')).toBe('Đã gồm VAT');
+    expect(formatEditValue('vat_status', 'INCLUDED (8%)')).toBe('Đã gồm VAT 8%');
+    expect(formatEditValue('vat_status', 'UNKNOWN (null%)')).toBe('Chưa rõ VAT');
+    expect(formatEditValue('vat_status', 'null (null%)')).toBe('Chưa rõ VAT');
+    expect(formatEditValue('fuel_status', 'EXCL (22.5%)')).toBe('Chưa gồm PPXD 22,5%');
+    expect(formatEditValue('fuel_status', 'INCLUDED (null%)')).toBe('Đã gồm PPXD');
+    expect(formatEditValue('weight_step', 'null')).toBe('(rỗng)');
+    expect(formatEditValue('weight_step', '0.5')).toBe('0.5');
+    expect(formatEditField('min_billable_weight')).toBe('Cân tối thiểu');
+  });
 });
 
 describe('F262: ghi chú phụ phí không hiện mã máy', () => {

@@ -178,6 +178,7 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
   currency: 'Loại tiền',
   dim_divisor: 'Hệ số DIM',
   weight_step: 'Bước làm tròn cân',
+  min_billable_weight: 'Cân tối thiểu',
 };
 
 /** Tên trường trong lịch sử sửa (máy ghi tên kỹ thuật) */
@@ -185,11 +186,27 @@ export function formatEditField(field: string): string {
   return EDIT_FIELD_LABELS[field] ?? field;
 }
 
+/**
+ * Trả lời câu hỏi PPXD/VAT ghi trạng thái kèm % ("EXCL (8%)", "INCLUDED (null%)"): đọc trạng thái thành chữ,
+ * % viết kiểu Việt ("Chưa gồm VAT 8%"). "Đã gồm" với 0% là số giữ chỗ nên không ghi %.
+ * Sửa tay chỉ ghi mã ("EXCL") thì đọc như cũ.
+ */
+function statusWithPct(value: string, label: (status: string) => string): string {
+  const m = value.match(/^(\w+)\s*\(([^)%]*)%?\)$/);
+  if (!m) return label(value);
+  const status = m[1] === 'null' ? 'UNKNOWN' : m[1];
+  const raw = m[2].trim();
+  const pct = raw === '' || raw === 'null' ? null : Number(raw);
+  if (pct === null || !Number.isFinite(pct) || (status === 'INCLUDED' && pct === 0)) return label(status);
+  return `${label(status)} ${pct.toLocaleString('vi-VN')}%`;
+}
+
 /** Giá trị cũ/mới trong lịch sử sửa: mã trạng thái thành chữ, ghi chú bỏ thẻ máy. Trống thì "(rỗng)". */
 export function formatEditValue(field: string, value?: string | null): string {
-  if (value === null || value === undefined || value === '') return '(rỗng)';
-  if (field === 'fuel_status') return formatFuelStatus(value);
-  if (field === 'vat_status') return formatVatStatus(value);
+  // Máy ghi "null" khi ô chưa có giá trị (vd. bước làm tròn cân chưa đặt)
+  if (value === null || value === undefined || value === '' || value === 'null') return '(rỗng)';
+  if (field === 'fuel_status') return statusWithPct(value, formatFuelStatus);
+  if (field === 'vat_status') return statusWithPct(value, formatVatStatus);
   if (field === 'footnote_text') return noteText(value) || '(rỗng)';
   return value;
 }
