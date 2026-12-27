@@ -1770,7 +1770,11 @@ export class QuoteService {
       whereRates.regionCode =
         matchedZones.length > 0 ? { in: [...targetRegions, 'MULTI_ZONE'] } : { in: targetRegions };
     } else if (matchedZones.length > 0 && intent.country) {
-      whereRates.regionCode = { in: ['MULTI_ZONE', intent.country.toUpperCase()] };
+      // "Mỹ" tra như "USA": giữ cả bảng riêng tuyến của nước đó, không chỉ bảng theo zone
+      const named = englishCountryName(intent.country);
+      const home = this.mapCountryInputToRegionCode(named);
+      const homeRegions = !home || home === 'OTHER_COUNTRY' ? [] : home === 'UK' ? ['UK', 'EU'] : [home];
+      whereRates.regionCode = { in: ['MULTI_ZONE', named.toUpperCase(), ...homeRegions] };
     }
     // Cùng điều kiện dòng giá (tuyến, hãng) để chỉ nhắc bảng chờ hiệu lực của đúng tuyến đang hỏi (F267)
     const { batch: _activeBatch, ...scheduledItemWhere } = whereRates;

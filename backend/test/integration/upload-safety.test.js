@@ -2483,6 +2483,15 @@ test('F315: nhãn cột ghi mã nước — nước không có tên trong nhãn 
   assert.equal(labelServes('Zone 1- HK', 'Brunei'), false);
 });
 
+test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
+  const id = await seedBatch('ACTIVE');
+  await prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'DHL', countryName: 'United States', zoneCode: 'Zone 5', sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  const smart = new QuoteService(prisma, { parseNaturalQuoteQuery: async () => ({ country: 'Mỹ', region: 'ALL', weight_kg: 1 }) });
+  const found = (await smart.smartQueryQuotes({ query: 'TEST', requireVat: false })).options.filter((o) => o.service_code === id);
+  assert.equal(found.length, 1, 'bảng tuyến USA phải có trong kết quả');
+});
+
 test('F314: gõ tên nước tiếng Việt ("Mỹ", "Nhật Bản", "Anh") cũng tra được bảng vùng tiếng Anh của hãng', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.candidateItem.deleteMany({ where: { batchId: id } });
