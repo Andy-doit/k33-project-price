@@ -330,11 +330,14 @@ test('F283: xoá ghi chú theo mã tầng: giữ mức lời người khác vừ
     // Người khác đổi 25% → 30% sau khi màn của mình đã tải
     await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'TUYEN_XOA_GHI_CHU_TEST', markup_percent: 30 });
     assert.equal((await call('sale1', 'DELETE', '/api/v1/pricing-policies/pp-f283/note')).status, 403);
+    await prisma.pricingPolicy.update({ where: { id: 'pp-f283' }, data: { updatedAt: new Date('2026-01-01T00:00:00Z') } });
     const cleared = await call('quantri', 'DELETE', '/api/v1/pricing-policies/pp-f283/note');
     assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
     assert.deepEqual([cleared.body.markup_percent, cleared.body.note], [30, null]);
     const row = await prisma.pricingPolicy.findUnique({ where: { id: 'pp-f283' } });
-    assert.deepEqual([row.markupPercent, row.note], [30, null]);
+    assert.deepEqual([row.markupPercent, row.note, row.updatedBy], [30, null, 'quantri']);
+    // Cột "Sửa lần cuối" phải đổi theo lần xoá ghi chú
+    assert.ok(row.updatedAt > new Date('2026-06-01T00:00:00Z'), String(row.updatedAt));
     await prisma.pricingPolicy.delete({ where: { id: 'pp-f283' } });
     const gone = await call('quantri', 'DELETE', '/api/v1/pricing-policies/pp-f283/note');
     assert.equal(gone.status, 404);

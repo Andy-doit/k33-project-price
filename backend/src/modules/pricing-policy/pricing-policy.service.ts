@@ -114,10 +114,13 @@ export class PricingPolicyService {
    * tầng vừa bị xoá thì báo lỗi chứ không tạo lại (F283)
    */
   async clearNote(id: string, by: string): Promise<PolicyTier> {
-    const found = await this.prisma.pricingPolicy.findUnique({ where: { id } });
-    if (!found) throw new NotFoundException('Không thấy mức lời này, có thể vừa bị xóa. Tải lại trang để xem danh sách mới.');
-    await this.prisma.pricingPolicy.update({ where: { id }, data: { note: null, updatedBy: by } });
-    return (await this.list()).find((t) => t.id === id)!;
+    const gone = () => new NotFoundException('Không thấy mức lời này, có thể vừa bị xóa. Tải lại trang để xem danh sách mới.');
+    // Một lệnh ghi có điều kiện: tầng bị xoá giữa chừng thì count = 0 → 404, không lỗi 500
+    const { count } = await this.prisma.pricingPolicy.updateMany({ where: { id }, data: { note: null, updatedBy: by } });
+    if (count === 0) throw gone();
+    const saved = (await this.list()).find((t) => t.id === id);
+    if (!saved) throw gone();
+    return saved;
   }
 
   /** Xóa một tầng; trả tầng đã xóa để nhật ký ghi được tên (khách, tuyến) thay vì mã */
