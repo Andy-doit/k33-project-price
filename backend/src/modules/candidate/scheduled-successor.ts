@@ -24,7 +24,9 @@ const nextDayIso = (iso: string) => {
  * Bảng hẹn ngày sẽ thay một bảng đang dùng sắp hết hạn: cùng đại lý, cùng dịch vụ (sameService, như lúc áp dụng
  * thay bảng), áp dụng đúng ngày sau ngày hết hạn. Lúc hẹn ngày, bảng cũ được gắn hết hạn ngày trước ngày hiệu lực
  * (activateDueScheduled dựa vào dấu này), nên lời nhắc "xin bảng mới" không còn đúng với các bảng này.
- * Bảng khác dịch vụ tình cờ hết hạn cùng ngày thì không có bảng thay: vẫn nhắc xin file mới (F268).
+ * Bảng khác dịch vụ hết hạn cùng ngày (tình cờ, hoặc do hẹn ngày kiểu thay tất cả) vẫn được nhắc xin file mới (F268),
+ * dù tới ngày activateDueScheduled vẫn đánh dấu nó đã bị thay theo dấu hết hạn: nhắc thừa còn hơn im lặng khi một
+ * dịch vụ sắp hết giá (ghi chú cho chủ N36).
  */
 export async function scheduledSuccessors(db: Prisma.TransactionClient, rows: ExpiringRow[]): Promise<Map<string, ScheduledSuccessor>> {
   const out = new Map<string, ScheduledSuccessor>();
