@@ -66,7 +66,7 @@ Phía trên lưới máy liệt kê các điểm lạ: khoảng hở mốc cân 
 
 - **Lọc dòng giá**: **Mọi dòng**, **Chỉ dòng cần kiểm**, **Chỉ dòng đạt**, **Chỉ dòng lỗi**. **Tìm trong bảng giá**: "Tìm dịch vụ, tuyến…".
 - **Đổi nhanh PPXD**: chọn dòng (hoặc **Chọn tất cả dòng trên trang này**), đặt tỷ lệ % PPXD / % VAT hàng loạt ("Đã cập nhật hàng loạt N dòng…"). Nhập % dạng 18 hoặc 8,5.
-- Sửa một ô: cửa sổ **Đối Chiếu Lưới Excel Gốc ↔ Dữ Liệu Bóc Tách** (với ảnh: **Đối chiếu ảnh gốc ↔ giá đọc được**), chọn trạng thái PPXD (**Đã gồm / Chưa gồm / Chưa rõ — Khóa báo giá**) và VAT, sửa cước gốc, bấm **Lưu Thay Đổi** ("Đã lưu chỉnh sửa và ghi nhận lịch sử."). Số lệch xa giá cũ thì máy hỏi "Vẫn lưu số này?".
+- Sửa một ô: cửa sổ **Đối Chiếu Lưới Excel Gốc ↔ Dữ Liệu Bóc Tách** (với ảnh: **Đối chiếu ảnh gốc ↔ giá đọc được**), chọn trạng thái PPXD và VAT (**Đã gồm / Chưa gồm / Chưa rõ**; còn dòng "Chưa rõ" thì bảng chưa duyệt được), sửa cước gốc, bấm **Lưu Thay Đổi** ("Đã lưu chỉnh sửa và ghi nhận lịch sử."). Số lệch xa giá cũ thì máy hỏi "Vẫn lưu số này?".
 
 ### Mục "Cần kiểm tra"
 

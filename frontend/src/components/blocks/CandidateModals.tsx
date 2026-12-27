@@ -104,9 +104,9 @@ export function EditCandidateModal({
               onChange={(e) => onChangeFuel(e.target.value)}
               className="w-full"
             >
-              <option value="INCLUDED">Đã gồm PPXD (INCLUDED)</option>
-              <option value="EXCL">Chưa gồm PPXD (EXCL)</option>
-              <option value="UNKNOWN">Chưa rõ PPXD — Khóa báo giá (UNKNOWN)</option>
+              <option value="INCLUDED">Đã gồm PPXD</option>
+              <option value="EXCL">Chưa gồm PPXD (cộng thêm %)</option>
+              <option value="UNKNOWN">Chưa rõ PPXD — bảng chưa duyệt được</option>
             </Select>
           </div>
 
@@ -137,9 +137,9 @@ export function EditCandidateModal({
               onChange={(e) => onChangeVat(e.target.value)}
               className="w-full"
             >
-              <option value="INCLUDED">Đã gồm VAT (INCLUDED)</option>
-              <option value="EXCL">Chưa gồm VAT (EXCL)</option>
-              <option value="UNKNOWN">Chưa rõ VAT — Khóa khi xuất HĐ (UNKNOWN)</option>
+              <option value="INCLUDED">Đã gồm VAT</option>
+              <option value="EXCL">Chưa gồm VAT (cộng thêm %)</option>
+              <option value="UNKNOWN">Chưa rõ VAT — bảng chưa duyệt được</option>
             </Select>
           </div>
 
