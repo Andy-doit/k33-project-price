@@ -5,7 +5,7 @@
 - Đã sửa sau 6d1463c: F307–F324 (xem FINDINGS): trợ lý (ngày tiếng Việt, "hệ thống tự ghi", nút AI không tràn, câu tỷ giá/ô sửa sau đồng bộ), So sánh giá/Tìm nhanh (cột ghi mã nước chỉ cho nước đó; tên nước tiếng Việt; Hàn Quốc không lấy vùng Triều Tiên). Code cuối 668978e.
 - Kiểm: cổng sạch clean40 đạt; bản sao tn 73 ca: chỉ thêm/bớt cột đúng nhãn, 0 giá đổi; trình duyệt 4 vai sạch; quét diff 0. DEPLOY_CHECKLIST tối 27/12 đủ 7/7.
 - 20:13 đã push 501b538 lên main: CI xanh, **Docker đỏ ở bước "Chạy"** (giống N35) → Deploy bỏ qua, **production vẫn 6d1463c**. Chạy lại bước Docker trên máy em: đạt. Chờ chủ dự án bấm "Re-run failed jobs" (NOTES N53). Không đẩy lại, không hoàn tác.
-- Kế tiếp: tài liệu docs/huong-dan (đã thay ảnh 30, 42), 22:00 xuất 2 PDF. Sửa tài liệu sau 501b538 chỉ commit trên nhánh, chưa đẩy.
+- Sau push: F325–F327 + ảnh 30, 42 + câu hỏi thường gặp chỉ ở nhánh (HEAD 6b3c4fc, cổng sạch clean41 đạt 20:49), chưa đẩy. 2 PDF xuất ra D:\work\freelance\k33\tai-lieu-pdf\2026-12-27\ (ngoài repo).
 
 ## Trước đó — 27/12/2026 15:15 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 17:00)
 - 14:43 chủ dự án: "làm tới 5h chiều cho tôi nhé" → sửa tiếp tới ~16:25, kiểm, push main một lần lúc 17:00.
