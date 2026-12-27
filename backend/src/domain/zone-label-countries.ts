@@ -73,48 +73,32 @@ export function countryCodeOf(input: string): string | null {
 
 const LABEL = /(?<![\p{L}\d])zone\s*\d{1,2}[a-z]?\s*[-–—]\s*([a-z]{2}(?:\s*[/,&]\s*[a-z]{2})*)(?![\p{L}\d])([\s\S]*)$/iu;
 
-/** Chữ báo còn nước khác ngoài các mã đã ghi */
-const OPEN_WORD = /^(?:others?|and others|etc|rest|khác|còn lại|các nước)/iu;
-/** Tên nước đầy đủ từ 4 chữ trở lên: "áo", "ý", "anh" trong chữ thường không bị hiểu là tên nước */
-const FULL_NAMES = Object.values(NAMES).flat().filter((name) => name.length >= 4);
-const startsWithCountry = (text: string) => {
-  const t = plain(text);
-  return FULL_NAMES.some((name) => new RegExp(`^${escape(name)}(?![\\p{L}\\d])`, 'u').test(t));
-};
-
 /**
- * Sau danh sách mã còn nước khác thì danh sách chưa đóng: "…/Others", ", các nước khác", "…", ", Macau", "-KR",
- * hoặc thêm mã viết hoa cách bằng dấu cách ("JP CN"). Chữ thường ("in USD", "AT COST", ", gửi từ HN") không tính.
+ * Danh sách mã chỉ coi là đóng khi sau nó hết nhãn hoặc là dấu ngăn rõ ràng ("· gửi từ Hà Nội", "(…)", "> 71kg", số).
+ * Mọi chữ khác (", Macau", "/Others", " JP CN", " in USD") thì không chắc: trả về null để cách khớp theo bảng vùng quyết như trước.
  */
-function openList(rest: string): boolean {
-  if (/^\s*(?:\.\.\.|…)/u.test(rest) || /^\s+and others/iu.test(rest)) return true;
-  const sep = /^\s*[/,&\-–—]\s*([\s\S]*)$/u.exec(rest);
-  if (sep) {
-    const next = sep[1];
-    const code = /^([A-Z]{2})(?![\p{L}\d])/u.exec(next);
-    return OPEN_WORD.test(next) || Boolean(code && has(NAMES, code[1])) || startsWithCountry(next);
-  }
-  const word = /^\s+([A-Z]{2})(?=$|\s*[/,&]|\s+[A-Z]{2}(?![\p{L}\d]))/u.exec(rest);
-  return Boolean(word && has(NAMES, word[1]));
-}
+const CLOSED_TAIL = /^\s*(?:$|[·•([|<>:;]|\d)/u;
 
 /** Các mã nước ghi trên nhãn cột; null nếu nhãn không ghi, có chữ không phải mã nước đã biết, hoặc danh sách chưa đóng ("DE/FR/Others") */
 export function labelCountryCodes(destZone: string): string[] | null {
   const hit = LABEL.exec(destZone.normalize('NFC'));
   if (!hit) return null;
-  if (openList(hit[2])) return null;
+  if (!CLOSED_TAIL.test(hit[2])) return null;
   const codes = hit[1].split(/\s*[/,&]\s*/).map((c) => c.trim().toUpperCase());
   return codes.every((c) => has(NAMES, c)) ? codes : null;
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Tên sheet có nhắc nước nào trong các mã này không: chính mã viết hoa đứng riêng ("CHINA/HK/TW"), hoặc tên nước từ 4 chữ */
+/** "QUẦN ÁO", "LƯU Ý" không phải tên nước (như europe.ts) */
+const AMBIGUOUS = new Set(['áo', 'ý']);
+
+/** Tên sheet có nhắc nước nào trong các mã này không: chính mã viết hoa đứng riêng ("CHINA/HK/TW") hoặc tên nước */
 export function sheetMentionsCodes(sheetName: string, codes: string[]): boolean {
   const raw = sheetName.normalize('NFC');
   const text = plain(sheetName);
   const word = (name: string) => new RegExp(`(?<![\\p{L}\\d])${escape(name)}(?![\\p{L}\\d])`, 'u');
-  return codes.some((c) => word(c).test(raw) || (has(NAMES, c) ? NAMES[c] : []).some((name) => name.length >= 4 && word(name).test(text)));
+  return codes.some((c) => word(c).test(raw) || (has(NAMES, c) ? NAMES[c] : []).some((name) => !AMBIGUOUS.has(name) && word(name).test(text)));
 }
 
 /**

@@ -2503,12 +2503,13 @@ test('F315: nhãn cột ghi mã nước — nước không có tên trong nhãn 
   assert.equal(labelServes('Zone 1- HK', 'Brunei'), false);
 });
 
-test('F317: nhãn cột — chữ thường sau danh sách mã không bỏ nhãn; sheet ghi nhiều nước không lấn nhãn', async () => {
+test('F317: nhãn cột — chỉ tin danh sách mã khi sau nó là dấu ngăn rõ ràng; sheet ghi nhiều nước không lấn nhãn', async () => {
   const { labelCountryCodes } = require('../../src/domain/zone-label-countries');
-  assert.deepEqual(labelCountryCodes('Zone 1- HK, gửi từ HN'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 1- HK / 0.5-20kg'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 1- HK to HN'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 5- US/CA by air'), ['US', 'CA']);
+  // Sau mã là chữ khác: không chắc danh sách đã hết, giữ cách khớp cũ (null); dấu ngăn rõ ràng thì tin danh sách
+  for (const unsure of ['Zone 1- HK, gửi từ HN', 'Zone 1- HK / 0.5-20kg', 'Zone 1- HK to HN', 'Zone 5- US/CA by air']) assert.equal(labelCountryCodes(unsure), null, unsure);
+  assert.deepEqual(labelCountryCodes('UPS SAVER 1 · Zone 1- HK · gửi từ Hà Nội'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 5- US/CA (lô > 71kg)'), ['US', 'CA']);
+  assert.deepEqual(labelCountryCodes('Zone 3-JP/CN/TW/KR'), ['JP', 'CN', 'TW', 'KR']);
   assert.equal(labelCountryCodes('Zone 6-DE/FR/Others'), null);
   assert.equal(labelCountryCodes('Zone 6-DE/FR, các nước khác'), null);
   assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
@@ -2525,18 +2526,17 @@ test('F317: nhãn cột — chữ thường sau danh sách mã không bỏ nhãn
   assert.deepEqual(await zonesFor('Singapore'), ['Zone 1- SG']);
 });
 
-test('F318: nhãn cột — tên nước đầy đủ sau mã thì danh sách chưa đóng; chữ thường ("in USD", "AT COST") không mở danh sách; chữ "quần áo" ở tên sheet không phải tên nước', () => {
+test('F318: nhãn cột — sau mã còn chữ khác thì không chắc danh sách đã hết (giữ cách khớp cũ); "quần áo", "lưu ý" ở tên sheet không phải tên nước', () => {
   const { labelCountryCodes, sheetMentionsCodes } = require('../../src/domain/zone-label-countries');
   for (const open of ['Zone 1 - HK, Macau', 'Zone 1-HK/Macau', 'Zone 3 - JP-KR', 'Zone 6-DE/FR and others', 'Zone 6-DE/FR...']) {
     assert.equal(labelCountryCodes(open), null, open);
   }
-  assert.deepEqual(labelCountryCodes('Zone 1- HK in USD'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 1 - HK AT COST'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 3-JP/KR no fuel'), ['JP', 'KR']);
-  assert.deepEqual(labelCountryCodes('Zone 1- HK, gửi từ HN'), ['HK']);
-  assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
+  for (const unsure of ['Zone 1- HK in USD', 'Zone 1 - HK AT COST', 'Zone 3-JP/KR no fuel', 'Zone 1- HK - Hong Kong', 'Zone 3- JP CN · gửi từ Hà Nội']) {
+    assert.equal(labelCountryCodes(unsure), null, unsure);
+  }
   assert.equal(sheetMentionsCodes('Canada - quần áo', ['AT']), false);
-  assert.equal(sheetMentionsCodes('Úc - lưu ý', ['IT', 'AU']), false);
+  assert.equal(sheetMentionsCodes('Úc - lưu ý', ['IT']), false);
+  assert.equal(sheetMentionsCodes('LÀO - THÁI LAN', ['LA']), true, 'tên ngắn "Lào" vẫn tính');
   assert.equal(sheetMentionsCodes('SINGAPORE - MALAYSIA', ['SG']), true);
   assert.equal(sheetMentionsCodes('UPS CHINA/HK/TW', ['HK']), true);
 });
