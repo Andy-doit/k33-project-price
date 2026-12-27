@@ -159,7 +159,8 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                     'File gốc đã được lưu bất biến an toàn (0 dòng giả được sinh). Hãy cấp AI Key rồi bấm "Cho AI đọc lại".'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* min-w-0 thay shrink-0: màn hẹp thì các nút xuống dòng trong khung, không tràn ra ngoài (như LockBanners) */}
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Button variant="softDanger"
                 type="button"
                 onClick={onOpenAiConfig}
