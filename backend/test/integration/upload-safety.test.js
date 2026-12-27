@@ -2333,3 +2333,26 @@ test('F259: nhật ký ghi sửa dòng giá / phụ phí kèm tên ô và tên p
   assert.equal(names[itemId], `ô C9 (TEST SHEET) của bảng ${batchId}`);
   assert.equal(names[rule.id], 'phụ phí "Phí TEST F259"');
 });
+
+test('F289: ghi nhớ tự điền PPXD/VAT ghi chữ (không ghi mã EXCL), phần trăm kiểu Việt; gợi ý "giống lần trước" cũng vậy', async () => {
+  const skillId = randomUUID();
+  await prisma.partnerSkill.create({ data: { id: skillId, partnerId: randomUUID(), partnerName: 'TEST', skillCode: 'SKILL_F289_TEST', status: 'ACTIVE',
+    sheetSignatureJson: '[]', skillMarkdown: '', createdAt: '2026-12-27', updatedAt: '2026-12-27',
+    defaultsJson: JSON.stringify({ fuelStatus: 'UNKNOWN', vatStatus: 'UNKNOWN' }),
+    sheetOverridesJson: JSON.stringify([{ sheetName: 'AIR F289', fuelStatus: 'EXCL', fuelRatePercent: 22.5, vatStatus: 'INCLUDED', vatRatePercent: 0 }]),
+    surchargeTemplatesJson: '[]', qaHistoryJson: '[]' } });
+  try {
+    const output = { items: [{ sourceSheetOrPage: 'AIR F289', fuelStatus: 'UNKNOWN', vatStatus: 'UNKNOWN' }], surcharges: [] };
+    const result = await skill.applySkillToParsedData(skillId, output);
+    assert.equal(output.items[0].fuelRatePercent, 22.5);
+    assert.deepEqual(result.autoResolvedEntries.map((e) => e.answerSummary).sort(), [
+      'Ghi nhớ SKILL_F289_TEST tự điền: cộng PPXD 22,5%',
+      'Ghi nhớ SKILL_F289_TEST tự điền: giá đã gồm VAT',
+    ]);
+    const { withPreviousAnswer } = require('../../src/modules/skill/lib/previous-answer');
+    const [first] = withPreviousAnswer('FUEL', [], { status: 'EXCL', ratePercent: 22.5, filename: 'a.xlsx', answeredOn: '27/12/2026' }, false);
+    assert.equal(first.label, 'Chưa gồm, cộng 22,5% (giống lần trước: a.xlsx, 27/12/2026)');
+  } finally {
+    await prisma.partnerSkill.delete({ where: { id: skillId } });
+  }
+});

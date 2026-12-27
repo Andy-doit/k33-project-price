@@ -4,6 +4,13 @@ import { SkillAutoApplyResult, SkillSheetOverride, SkillSurchargeTemplate } from
 import { safeJsonParse, normalizeSheetKey } from './shared';
 import { remoteGroupKeys, remoteGroupId, ruleMemoryKey } from '../rule-memory';
 
+/** Câu Ops đọc ở "Câu đã trả lời": chữ thay mã EXCL/INCLUDED, phần trăm kiểu Việt (22,5%) */
+function filledText(name: 'PPXD' | 'VAT', status: string, pct: number | null | undefined): string {
+  if (status === 'INCLUDED') return `giá đã gồm ${name}`;
+  if (status === 'EXCL') return pct !== null && pct !== undefined ? `cộng ${name} ${pct.toLocaleString('vi-VN')}%` : `chưa gồm ${name}`;
+  return `${name} ${status}`;
+}
+
 export async function findActiveSkillForPartner(ctx: SkillContext, partnerId: string) {
   return ctx.prisma.partnerSkill.findFirst({
     where: { partnerId, status: 'ACTIVE' },
@@ -54,7 +61,7 @@ export async function applySkillToParsedData(ctx: SkillContext,
         category: 'FUEL',
         targetSheet: sheetName,
         questionVi: `Sheet "${sheetName}" — PPXD`,
-        answerSummary: `Skill ${skill.skillCode} tự điền: ${targetFuel}${item.fuelRatePercent !== null && item.fuelRatePercent !== undefined ? ` (${item.fuelRatePercent}%)` : ''}`,
+        answerSummary: `Ghi nhớ ${skill.skillCode} tự điền: ${filledText('PPXD', targetFuel, item.fuelRatePercent)}`,
         payload: { fuel_status: targetFuel, fuel_rate_percent: item.fuelRatePercent },
       });
     }
@@ -73,7 +80,7 @@ export async function applySkillToParsedData(ctx: SkillContext,
         category: 'VAT',
         targetSheet: sheetName,
         questionVi: `Sheet "${sheetName}" — VAT`,
-        answerSummary: `Skill ${skill.skillCode} tự điền: ${targetVat}${item.vatRatePercent !== null && item.vatRatePercent !== undefined ? ` (${item.vatRatePercent}%)` : ''}`,
+        answerSummary: `Ghi nhớ ${skill.skillCode} tự điền: ${filledText('VAT', targetVat, item.vatRatePercent)}`,
         payload: { vat_status: targetVat, vat_rate_percent: item.vatRatePercent },
       });
     }

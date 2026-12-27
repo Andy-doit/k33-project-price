@@ -61,7 +61,7 @@ export function withPreviousAnswer(
     return payload[statusKey] === previous.status && payload[rateKey] === previous.ratePercent;
   });
   const base: SuggestedOption = same ?? {
-    label: previous.status === 'INCLUDED' ? 'Đã bao gồm' : `Chưa gồm, cộng ${previous.ratePercent}%`,
+    label: previous.status === 'INCLUDED' ? 'Đã bao gồm' : `Chưa gồm, cộng ${previous.ratePercent.toLocaleString('vi-VN')}%`,
     value: `${category}_PREVIOUS`,
     action: category === 'FUEL' ? 'SET_FUEL' : 'SET_VAT',
     payload: { [statusKey]: previous.status, [rateKey]: previous.ratePercent },
