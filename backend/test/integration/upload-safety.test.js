@@ -2530,6 +2530,17 @@ test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "
   assert.equal(found.length, 1, 'bảng tuyến USA phải có trong kết quả');
 });
 
+test('F319: tìm nhanh — AI trả "Anh" với "Tất cả tuyến": giữ bảng tuyến UK, không kéo thêm bảng châu Âu', async () => {
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { regionCode: 'UK', destZone: 'UK', serviceCode: `${id}-uk` } });
+  await addItem(id, { regionCode: 'EU', destZone: 'Germany', serviceCode: `${id}-eu`, rowSequence: 2 });
+  await prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'DHL', countryName: 'United Kingdom', zoneCode: 'Zone 6', sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  const smart = new QuoteService(prisma, { parseNaturalQuoteQuery: async () => ({ country: 'Anh', region: 'ALL', weight_kg: 1 }) });
+  const codes = (await smart.smartQueryQuotes({ query: 'TEST', requireVat: false })).options.map((o) => o.service_code).filter((c) => c.startsWith(id));
+  assert.deepEqual(codes, [`${id}-uk`], 'giá cột Germany không phải giá đi Anh');
+});
+
 test('F314: gõ tên nước tiếng Việt ("Mỹ", "Nhật Bản", "Anh") cũng tra được bảng vùng tiếng Anh của hãng', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.candidateItem.deleteMany({ where: { batchId: id } });
