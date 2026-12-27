@@ -94,7 +94,8 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
         </Button>
       </form>
       <p className="text-[11px] text-slate-500">
-        Thứ tự dùng: mức của khách + tuyến → của khách → của tuyến → mặc định. Mức riêng của khách được dùng cả khi thấp hơn mức mặc định.
+        Thứ tự dùng: mức của khách + tuyến → của khách → của tuyến → mặc định. Mức riêng của khách được dùng cả khi thấp hơn mức mặc định. Lưu
+        lại một tầng đã có mà để trống ô ghi chú thì giữ ghi chú cũ; muốn bỏ ghi chú thì bấm &quot;Xóa ghi chú&quot; ở dòng đó.
       </p>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -126,7 +127,31 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
                 <Table.Row key={t.id}>
                   <Table.Cell className="font-semibold text-slate-800">{scope}</Table.Cell>
                   <Table.Cell className="text-right font-bold tabular-nums">{formatPercent(t.markup_percent)}</Table.Cell>
-                  <Table.Cell className="text-xs text-slate-600">{t.note ?? '—'}</Table.Cell>
+                  <Table.Cell className="text-xs text-slate-600">
+                    {t.note ?? '—'}
+                    {t.note && (
+                      <Button
+                        variant="link"
+                        size="1"
+                        type="button"
+                        className="ml-2"
+                        aria-label={`Xóa ghi chú của mức lời ${scope}`}
+                        disabled={save.isPending}
+                        onClick={() =>
+                          // Chuỗi rỗng mới xoá ghi chú; không gửi ghi chú thì máy chủ giữ ghi chú cũ (F282)
+                          save.mutate(
+                            { customer_id: t.customer_id ?? undefined, region: t.region ?? undefined, markup_percent: t.markup_percent, note: '' },
+                            {
+                              onSuccess: () => onNotify({ type: 'success', message: `Đã xóa ghi chú của mức lời ${scope}.` }),
+                              onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
+                            },
+                          )
+                        }
+                      >
+                        Xóa ghi chú
+                      </Button>
+                    )}
+                  </Table.Cell>
                   <Table.Cell className="text-xs text-slate-500">
                     {formatDateTime(t.updated_at)}
                     {t.updated_by ? ` · ${t.updated_by}` : ''}

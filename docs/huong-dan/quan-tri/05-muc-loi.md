@@ -16,7 +16,7 @@ Mức lời là % cộng vào giá vốn để ra giá bán: **Giá bán khách 
 4. **Ghi chú (không bắt buộc)**.
 5. Bấm **Lưu mức lời**: "Đã đặt mức lời 20% cho Mọi khách, mọi tuyến (mặc định)."
 
-Đặt lại cùng phạm vi thì số mới thay số cũ; để trống ô ghi chú thì giữ ghi chú cũ, gõ ghi chú mới thì thay. Bấm biểu tượng xóa ở cột **Thao tác** để xóa ("Xóa mức lời …").
+Đặt lại cùng phạm vi thì số mới thay số cũ; để trống ô ghi chú thì giữ ghi chú cũ, gõ ghi chú mới thì thay. Muốn bỏ ghi chú của một dòng thì bấm **Xóa ghi chú** ngay cạnh ghi chú đó (mức lời giữ nguyên). Bấm biểu tượng xóa ở cột **Thao tác** để xóa ("Xóa mức lời …").
 
 **Nên đặt mức mặc định (Mọi khách, mọi tuyến) trước tiên.** Chưa có mức nào khớp thì Sale không xem giá vốn phải tự nhập % lớn hơn 0 mỗi lần báo giá.
 
