@@ -2,6 +2,7 @@
 
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import type { UploadJob, UploadResponse } from '@/types/pricing';
+import { needsPartner, supersededAsk } from '@/components/features/UploadTray';
 
 export const LIVE_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
 /** Bảng còn duyệt được (nút "Mở để duyệt"); bảng đã duyệt, đã thay hay đã hủy thì chỉ mở xem */
@@ -28,7 +29,11 @@ const seconds = (from: string, to: number) => Math.max(0, Math.round((to - Date.
 function describe(job: UploadJob, now: number): string {
   if (job.status === 'QUEUED') return 'Đang chờ đến lượt';
   if (job.status === 'RUNNING') return `Đang đọc… ${seconds(job.started_at ?? job.created_at, now)} giây`;
-  if (job.status === 'FAILED') return job.error ?? 'Không đọc được file';
+  if (job.status === 'FAILED') {
+    const reason = job.error ?? 'Không đọc được file';
+    // Gửi xong thì ô chọn file đã trống: nói rõ phải chọn lại file sau khi chọn nhà cung cấp
+    return needsPartner(job) ? `${reason} Chọn xong thì chọn lại file này và bấm "Phân tích file".` : reason;
+  }
   if (waitingAi(job)) return 'Chưa đọc được giá vì AI không chạy được. Mở để cho AI đọc lại.';
   if (job.result?.isDuplicate) {
     const state = job.result.batchStatus ? ` (${duplicateState(job.result.batchStatus)})` : '';
@@ -54,10 +59,12 @@ interface UploadJobListProps {
 }
 
 export function UploadJobList({ jobs, now, onOpen }: UploadJobListProps) {
-  if (jobs.length === 0) return null;
+  // Lần hỏi nhà cung cấp mà cùng file đã nạp lại sau đó thì không hiện nữa (giống khay góc dưới)
+  const shown = jobs.filter((j) => !supersededAsk(j, jobs));
+  if (shown.length === 0) return null;
   // File của lần nạp mới nhất lên đầu và nổi bật; file của các lần trước chỉ là "Mở lại" để không bấm nhầm.
   // Nạp nhiều file một lần thì các file tạo cách nhau vài giây: cùng một lần nạp.
-  const sorted = [...jobs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const sorted = [...shown].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const latest = Date.parse(sorted[0].created_at);
   const isCurrent = (job: UploadJob) => latest - Date.parse(job.created_at) <= SAME_ROUND_MS;
   return (

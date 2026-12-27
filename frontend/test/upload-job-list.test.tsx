@@ -149,3 +149,19 @@ describe('file trùng nội dung lần nạp trước', () => {
     Array.from(document.querySelectorAll("li")).forEach((li) => expect(li.className).not.toMatch(/opacity-/));
   });
 });
+
+describe('F287: khung nạp file, lần hỏi nhà cung cấp', () => {
+  const ask = job({ id: 'ask', filename: 'gamma.xlsx', file_sha256: 'x', status: 'FAILED', created_at: '2026-12-11T00:00:00Z',
+    error: 'Không nhận ra nhà cung cấp từ file. Hãy chọn nhà cung cấp, hoặc chọn "Nhà cung cấp mới" và nhập tên.' });
+  it('nói rõ phải chọn lại file sau khi chọn nhà cung cấp', () => {
+    render(<UploadJobList now={Date.parse('2026-12-11T00:00:05Z')} onOpen={vi.fn()} jobs={[ask]} />);
+    expect(screen.getByText(/nhập tên\. Chọn xong thì chọn lại file này và bấm "Phân tích file"\.$/)).toBeTruthy();
+  });
+  it('cùng file đã nạp lại xong thì không còn dòng hỏi cũ', () => {
+    const redo = job({ id: 'redo', filename: 'gamma.xlsx', file_sha256: 'x', status: 'DONE', created_at: '2026-12-11T00:01:00Z',
+      result: { batchId: 'B7', totalRows: 54 } as UploadResponse });
+    render(<UploadJobList now={Date.parse('2026-12-11T00:01:05Z')} onOpen={vi.fn()} jobs={[ask, redo]} />);
+    expect(screen.getByText('Đã đọc xong: 54 dòng cước')).toBeTruthy();
+    expect(screen.queryByText(/Không nhận ra nhà cung cấp/)).toBeNull();
+  });
+});

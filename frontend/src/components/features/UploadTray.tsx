@@ -18,7 +18,7 @@ type Kind = 'reading' | 'queued' | 'done' | 'noAi' | 'partner' | 'failed';
 const seconds = (from: string, now: number) => Math.max(0, Math.round((now - Date.parse(from)) / 1000));
 const isReading = (j: UploadJob) => j.status === 'QUEUED' || j.status === 'RUNNING';
 /** Máy chủ không nhận ra đại lý: hỏi rồi đọc lại bằng file còn giữ */
-const needsPartner = (j: UploadJob) => j.status === 'FAILED' && /chọn nhà cung cấp/i.test(j.error ?? '');
+export const needsPartner = (j: UploadJob) => j.status === 'FAILED' && /chọn nhà cung cấp/i.test(j.error ?? '');
 
 /** Lần hỏi đại lý đã cũ: cùng file đã được nạp lại sau đó (đang đọc hoặc đã xong) */
 export function supersededAsk(j: UploadJob, jobs: UploadJob[]): boolean {

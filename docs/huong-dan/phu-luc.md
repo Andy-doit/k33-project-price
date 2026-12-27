@@ -104,7 +104,7 @@ Lỗi khác hoặc app không mở được: chụp màn hình, ghi lại giờ 
 | Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg. | Đổi định dạng file |
 | Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. … | Mở bằng Excel, bỏ mật khẩu, lưu thành .xlsx |
 | File CSV không lưu dạng UTF-8 … | Mở bằng Excel, lưu thành "CSV UTF-8" |
-| Không nhận ra đại lý từ file. … (khung **Nạp bảng giá mới** ghi "nhà cung cấp") | Chọn đại lý, hoặc **Đại lý mới…** (khung nạp: **Nhà cung cấp mới…**) rồi gõ tên |
+| Không nhận ra đại lý từ file. … (khung **Nạp bảng giá mới** ghi "nhà cung cấp") | Chọn đại lý, hoặc **Đại lý mới…** (khung nạp: **Nhà cung cấp mới…**) rồi gõ tên. Trong khung **Nạp bảng giá mới**: chọn lại file rồi bấm **Phân tích file** |
 | "…" gần giống nhà cung cấp đã có (…). … | Chọn đại lý có sẵn trong danh sách, trừ khi đúng là đại lý mới |
 | Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó. | Bấm Tạo bản chỉnh sửa |
 | Bảng này đã có bản vN đang sửa, chưa duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới. | Người khác vừa tạo bản sửa: nút đổi thành **Mở bản vN đang sửa**, bấm để mở |
