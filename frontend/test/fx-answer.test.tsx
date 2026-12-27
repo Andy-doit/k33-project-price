@@ -35,4 +35,17 @@ describe('câu hỏi tỷ giá', () => {
     expect(onError.mock.calls[0][0]).toContain('JPY');
     expect(onSend).not.toHaveBeenCalled();
   });
+
+  it('F311: loại tiền vừa có tỷ giá chung (bảng khác nhập) rời khỏi câu hỏi thì số đã gõ cho nó không được gửi', async () => {
+    const onSend = vi.fn(async () => true);
+    const two = { ...question, target_cell_or_ref: 'CHF,SEK' } as ClarificationQuestionItem;
+    const view = render(<Theme><TypedAnswerForms question={two} busy={false} onSend={onSend} onError={vi.fn()} /></Theme>);
+    fireEvent.change(screen.getByLabelText('1 CHF = ? đ'), { target: { value: '29.000' } });
+    fireEvent.change(screen.getByLabelText('1 SEK = ? đ'), { target: { value: '2.400' } });
+    view.rerender(<Theme><TypedAnswerForms question={{ ...two, target_cell_or_ref: 'SEK' }} busy={false} onSend={onSend} onError={vi.fn()} /></Theme>);
+    expect(screen.queryByLabelText('1 CHF = ? đ')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu tỷ giá' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend).toHaveBeenCalledWith({ rates: { SEK: 2400 } }, expect.any(String));
+  });
 });

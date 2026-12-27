@@ -34,8 +34,9 @@ function FxForm({ question, busy, onSend, onError }: Props) {
   const currencies = (question.target_cell_or_ref || '').split(',').map((c) => c.trim()).filter(Boolean);
   const submit = async () => {
     // Đọc kiểu Việt như ô tỷ giá ở Tính giá nhanh: "25.450" là hai mươi lăm nghìn, "165,5" là một trăm sáu lăm rưỡi
+    // Chỉ gửi loại tiền câu hỏi đang hỏi: loại vừa có tỷ giá chung (bảng khác nhập) đã rời khỏi câu thì bỏ số đã gõ, không ghi đè tỷ giá chung
     const typed = Object.entries(draft)
-      .filter(([, text]) => text.trim() !== '')
+      .filter(([cur, text]) => currencies.includes(cur) && text.trim() !== '')
       .map(([cur, text]) => [cur, parseMoney(text)] as const);
     const bad = typed.find(([, value]) => !(value > 0));
     if (bad) return onError(`Tỷ giá ${bad[0]} không đọc được. Nhập số lớn hơn 0, VD: 25.450 hoặc 165,5.`);
