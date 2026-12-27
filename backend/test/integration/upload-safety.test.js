@@ -2503,42 +2503,58 @@ test('F315: nhãn cột ghi mã nước — nước không có tên trong nhãn 
   assert.equal(labelServes('Zone 1- HK', 'Brunei'), false);
 });
 
-test('F317: nhãn cột — chỉ tin danh sách mã khi sau nó là dấu ngăn rõ ràng; sheet ghi nhiều nước không lấn nhãn', async () => {
+test('F317: nhãn cột — chỉ tin danh sách mã khi cả đoạn nhãn chỉ có mã', () => {
   const { labelCountryCodes } = require('../../src/domain/zone-label-countries');
   // Sau mã là chữ khác: không chắc danh sách đã hết, giữ cách khớp cũ (null); dấu ngăn rõ ràng thì tin danh sách
   for (const unsure of ['Zone 1- HK, gửi từ HN', 'Zone 1- HK / 0.5-20kg', 'Zone 1- HK to HN', 'Zone 5- US/CA by air']) assert.equal(labelCountryCodes(unsure), null, unsure);
   assert.deepEqual(labelCountryCodes('UPS SAVER 1 · Zone 1- HK · gửi từ Hà Nội'), ['HK']);
-  assert.deepEqual(labelCountryCodes('Zone 5- US/CA (lô > 71kg)'), ['US', 'CA']);
+  assert.equal(labelCountryCodes('Zone 5- US/CA (lô > 71kg)'), null);
   assert.deepEqual(labelCountryCodes('Zone 3-JP/CN/TW/KR'), ['JP', 'CN', 'TW', 'KR']);
   assert.equal(labelCountryCodes('Zone 6-DE/FR/Others'), null);
   assert.equal(labelCountryCodes('Zone 6-DE/FR, các nước khác'), null);
   assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
-  const id = await seedBatch('ACTIVE');
-  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
-  const col = (destZone, seq, sheet) => addItem(id, { regionCode: 'MULTI_ZONE', destZone, rowSequence: seq,
-    serviceCode: `${id}-${seq}`, carrierCode: 'UPS', sourceSheetName: sheet });
-  await col('Zone 1- SG', 1, 'SINGAPORE - MALAYSIA');
-  await col('Zone 2- MY', 2, 'SINGAPORE - MALAYSIA');
-  const zonesFor = async (country) =>
-    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
-      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone);
-  assert.deepEqual(await zonesFor('Malaysia'), ['Zone 2- MY'], 'sheet ghi cả Singapore lẫn Malaysia: cột SG không phải giá đi Malaysia');
-  assert.deepEqual(await zonesFor('Singapore'), ['Zone 1- SG']);
 });
 
-test('F318: nhãn cột — sau mã còn chữ khác thì không chắc danh sách đã hết (giữ cách khớp cũ); "quần áo", "lưu ý" ở tên sheet không phải tên nước', () => {
-  const { labelCountryCodes, sheetMentionsCodes } = require('../../src/domain/zone-label-countries');
+test('F318: nhãn cột — sau mã còn chữ khác thì không chắc danh sách đã hết (giữ cách khớp cũ)', () => {
+  const { labelCountryCodes } = require('../../src/domain/zone-label-countries');
   for (const open of ['Zone 1 - HK, Macau', 'Zone 1-HK/Macau', 'Zone 3 - JP-KR', 'Zone 6-DE/FR and others', 'Zone 6-DE/FR...']) {
     assert.equal(labelCountryCodes(open), null, open);
   }
   for (const unsure of ['Zone 1- HK in USD', 'Zone 1 - HK AT COST', 'Zone 3-JP/KR no fuel', 'Zone 1- HK - Hong Kong', 'Zone 3- JP CN · gửi từ Hà Nội']) {
     assert.equal(labelCountryCodes(unsure), null, unsure);
   }
-  assert.equal(sheetMentionsCodes('Canada - quần áo', ['AT']), false);
-  assert.equal(sheetMentionsCodes('Úc - lưu ý', ['IT']), false);
-  assert.equal(sheetMentionsCodes('LÀO - THÁI LAN', ['LA']), true, 'tên ngắn "Lào" vẫn tính');
-  assert.equal(sheetMentionsCodes('SINGAPORE - MALAYSIA', ['SG']), true);
-  assert.equal(sheetMentionsCodes('UPS CHINA/HK/TW', ['HK']), true);
+});
+
+test('F323: nhãn cột — dấu ngăn lạ, nhãn bị cắt, mã viết thường thì không tin; sheet ghi tên nước vẫn quyết như trước', async () => {
+  const { labelCountryCodes, labelServes } = require('../../src/domain/zone-label-countries');
+  for (const unsure of ['Zone 1- HK (incl. Macau)', 'Zone 1- HK; MO', 'Zone 1- HK: Macau', 'Zone 1- HK • MO', 'Zone 2 - in (USD)', 'Zone 2 - it', 'zone 1- hk']) {
+    assert.equal(labelCountryCodes(unsure), null, unsure);
+  }
+  // Nhãn bị cắt khi đọc file (40/50/65 ký tự; tên dịch vụ 30 ký tự): danh sách mã có thể thiếu nước
+  const cut = 'UPS WORLDWIDE EXPRESS SAVERS · Zone 3-JP/CN/TW/KR'.slice(0, 40);
+  assert.equal(cut, 'UPS WORLDWIDE EXPRESS SAVERS · Zone 3-JP');
+  assert.equal(labelCountryCodes(cut), null);
+  assert.equal(labelCountryCodes('Zone 3-JP/CN/TW/KR/SG/MY/TH/I · Bảng 2'), null);
+  assert.deepEqual(labelCountryCodes('UPS SAVER 1 · Zone 3-JP/CN · Bảng 2 dài hơn bốn mươi ký tự'), ['JP', 'CN']);
+  // Không nhận ra nước Sales gõ: không chắc, để bảng vùng quyết; "lao" không dấu vẫn là Lào
+  assert.equal(labelServes('Zone 1- HK', 'Xứ lạ TEST'), undefined);
+  assert.equal(labelServes('Zone 1- LA', 'lao'), true);
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const col = (destZone, seq, sheet) => addItem(id, { regionCode: 'MULTI_ZONE', destZone, rowSequence: seq,
+    serviceCode: `${id}-${seq}`, carrierCode: 'UPS', sourceSheetName: sheet });
+  await col('Zone 1- HK', 1, 'THÁI LAN - MỸ PHẨM');
+  await col('Zone 1- LA', 2, 'LÀO - TRUCK');
+  await col('Zone 1- HK (incl. Macau)', 3, 'UPS');
+  const zone = (countryName, zoneCode) => prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'UPS', countryName, zoneCode, sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  await zone('Macau', 'Zone 1');
+  const zonesFor = async (country) =>
+    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
+      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone).sort();
+  assert.deepEqual(await zonesFor('Thái Lan'), ['Zone 1- HK'], 'sheet riêng Thái Lan (có chữ "mỹ phẩm"): cột HK là điểm trung chuyển, vẫn lấy giá');
+  assert.deepEqual(await zonesFor('lao'), ['Zone 1- LA']);
+  assert.deepEqual(await zonesFor('Macau'), ['Zone 1- HK (incl. Macau)'], 'nhãn có thêm chữ: bảng vùng quyết như trước');
 });
 
 test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
