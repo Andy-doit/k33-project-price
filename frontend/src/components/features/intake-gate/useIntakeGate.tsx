@@ -13,6 +13,7 @@ import { buildInterview } from '@/lib/interview';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
 import { saveWithUnusualConfirm } from '@/lib/unusual-confirm';
 import { vnTodayIso } from '@/lib/datetime';
+import { noteText, noteWithTags } from '@/lib/note-tags';
 
 export interface IntakeGateTabProps {
   selectedBatchId: string;
@@ -418,7 +419,7 @@ export function useIntakeGate({
     setEditVatPercent(
       it.vat_rate_percent !== null && it.vat_rate_percent !== undefined ? String(it.vat_rate_percent) : '',
     );
-    setEditNotes(it.footnote_text || '');
+    setEditNotes(noteText(it.footnote_text));
     setEditError(null);
   };
 
@@ -464,7 +465,7 @@ export function useIntakeGate({
         fuel_rate_percent: parsedPct,
         vat_status: editVat as 'INCLUDED' | 'EXCL' | 'UNKNOWN',
         vat_rate_percent: Number.isFinite(parsedVatPct as number) ? parsedVatPct : null,
-        notes: editNotes,
+        notes: noteWithTags(editNotes, editingItem.footnote_text),
         // giá trị lúc mở ô: người khác vừa đổi thì máy chủ từ chối, không ghi đè
         expected: {
           base_rate: editingItem.base_rate,

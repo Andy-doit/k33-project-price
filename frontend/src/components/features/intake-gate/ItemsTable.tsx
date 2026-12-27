@@ -4,6 +4,7 @@ import { Checkbox, Button } from '@/components/ui';
 import { QueryErrorRow, TableSkeletonRows } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName, formatFuelStatus, formatVatStatus, formatRuleStatus, perStepLabel } from '@/lib/labels';
 import { addPercent, moneyDecimals } from '@/lib/money';
+import { noteText } from '@/lib/note-tags';
 import { Sparkles, AlertTriangle, Eye, Edit2, History } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
 
@@ -313,7 +314,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                               ? String(item.vat_rate_percent)
                               : '',
                           );
-                          setEditNotes(item.footnote_text || '');
+                          setEditNotes(noteText(item.footnote_text));
                           setEditError(null);
                         }}
                       >
