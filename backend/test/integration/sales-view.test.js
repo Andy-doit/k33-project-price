@@ -294,3 +294,16 @@ test('F237: lỗi đã che vẫn giữ dạng { statusCode, message } (bộ lọ
   assert.equal(out.getStatus(), 404);
   assert.deepEqual(out.getResponse(), { statusCode: 404, message: 'Không có bảng cước đang áp dụng ngày 01/01/2002 cho dịch vụ này.' });
 });
+
+test('F271: tầng mức lời đã có vẫn sửa được dù tuyến không còn dòng giá nào; tạo tầng mới cho tuyến đó thì vẫn bị chặn', async () => {
+  await prisma.pricingPolicy.create({ data: { id: 'pp-f271', customerId: null, region: 'TUYEN_CU_TEST', markupPercent: 25, updatedBy: 'TEST' } });
+  try {
+    const edit = await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'TUYEN_CU_TEST', markup_percent: 30 });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    assert.equal((await prisma.pricingPolicy.findUnique({ where: { id: 'pp-f271' } })).markupPercent, 30);
+    const fresh = await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'TUYEN_MOI_TEST', markup_percent: 30 });
+    assert.equal(fresh.status, 400);
+  } finally {
+    await prisma.pricingPolicy.deleteMany({ where: { id: 'pp-f271' } });
+  }
+});
