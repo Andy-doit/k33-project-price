@@ -633,6 +633,30 @@ test('F274: bảng đã có bản chỉnh sửa đang chờ duyệt thì không 
   assert.deepEqual(after, { ...beforeRace, receipts: beforeRace.receipts + 1, batches: beforeRace.batches + 1 }, 'chỉ còn bản của người trước');
 });
 
+test('F274: không nhân bản chính bản sửa đang chờ duyệt; đại lý mã có chữ REV: file này không chặn file kia', async () => {
+  const id = await seedBatch('ACTIVE');
+  const draft = await candidate.cloneRevision(id);
+  await assert.rejects(() => candidate.cloneRevision(draft.id), /Bản v2 đang chờ duyệt: sửa thẳng trên bản này/);
+  // Mã đại lý bắt đầu bằng REV: mã gốc vẫn là cả mã bảng, không cắt còn "BAT"
+  const table = async (file) => {
+    const t = randomUUID();
+    await prisma.sourceReceipt.create({ data: { id: t, receiptCode: t, partnerId: 'REVO_TEST', partnerName: 'TEST',
+      channel: 'TEST', receivedAt: '2026-12-05', sourceFilename: file, fileSha256: t, fileSizeBytes: 1, intakeStatus: 'PARSED' } });
+    await prisma.candidateBatch.create({ data: { id: t, receiptId: t, batchCode: `BAT-REVO_TEST-V1-${file}`, parserVersion: 'test',
+      batchStatus: 'ACTIVE', totalRowsExtracted: 1, versionNumber: 1 } });
+    await addItem(t, {});
+    return t;
+  };
+  const a = await table('TEST-a.xlsx');
+  const b = await table('TEST-b.xlsx');
+  const ra = await candidate.cloneRevision(a);
+  const rb = await candidate.cloneRevision(b);
+  const codeOf = async (x) => (await prisma.candidateBatch.findUnique({ where: { id: x } })).batchCode;
+  assert.match(await codeOf(ra.id), /^BAT-REVO_TEST-V1-TEST-a\.xlsx-REV2-[A-Z0-9]{6}$/);
+  assert.match(await codeOf(rb.id), /^BAT-REVO_TEST-V1-TEST-b\.xlsx-REV2-[A-Z0-9]{6}$/);
+  await assert.rejects(() => candidate.cloneRevision(a), /đã có bản v2 đang chờ duyệt/);
+});
+
 test('phụ phí nhiều bậc: chặn sửa một số đơn, sửa đúng từng bậc thì có tác dụng', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const rule = await addRule(id, {

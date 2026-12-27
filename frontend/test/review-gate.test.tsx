@@ -133,12 +133,13 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     id, batch_code: code, version_number: version, batch_status: status, total_rows_extracted: 0, valid_rows_count: 0,
     warning_rows_count: 0, partner_name: 'NCC thử', partner_id: 'p', source_filename: 'thu.xlsx', created_at: '2026-01-01T00:00:00Z',
   });
-  function stubBatches(list: ReturnType<typeof batch>[]) {
+  function stubBatches(list: ReturnType<typeof batch>[], onClone?: () => Response) {
     const writes: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (init?.method && init.method !== 'GET') writes.push(`${init.method} ${url}`);
       const path = url.split('?')[0];
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (onClone && path.endsWith('/clone-revision')) return onClone();
       if (path.endsWith('/intake/batches')) return json(list);
       if (path.endsWith('/summary'))
         return json({ batch_id: 'b1', batch_code: 'THU-b1', batch_status: 'ACTIVE', effective_from: null, effective_note: null,
@@ -186,6 +187,18 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'AI_UNAVAILABLE', 'THU-b1-REV2-ABC123')]);
     openWith(() => {});
     expect((await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v3)' })).length).toBeGreaterThan(0);
+  });
+
+  it('F274: người khác vừa tạo bản sửa (máy chủ chặn 409) thì tải lại danh sách, nút thành "Mở bản v2 đang sửa"', async () => {
+    const list = [batch('b1', 1, 'ACTIVE')];
+    stubBatches(list, () => {
+      list.push(batch('b2', 2, 'PENDING_REVIEW', 'THU-b1-REV2-ABC123'));
+      return new Response(JSON.stringify({ statusCode: 409, message: 'Bảng này đã có bản v2 đang chờ duyệt.' }), { status: 409 });
+    });
+    openWith(() => {});
+    const [create] = await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v2)' });
+    fireEvent.click(create);
+    expect((await screen.findAllByRole('button', { name: 'Mở bản v2 đang sửa' })).length).toBeGreaterThan(0);
   });
 
   it('chưa có bản đang sửa thì số bản mới là bản lớn nhất của file + 1, như máy chủ đánh số', async () => {

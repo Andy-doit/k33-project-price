@@ -1086,24 +1086,33 @@ export class CandidateService {
     }
   }
 
+  /** Mã gốc của bảng: bỏ đuôi "-REV<n>-<6 ký tự>" của bản sửa; mã đại lý có chữ REV (BAT-REVO-…) vẫn giữ nguyên */
+  private revisionBase(batchCode: string) {
+    return batchCode.replace(/-REV\d+-[A-Z0-9]{6}$/, '');
+  }
+
   /**
-   * Bản sao đang chờ duyệt của cùng bảng gốc (mã "<gốc>-REV<n>-<6 ký tự>", cùng đại lý): có rồi thì không tạo bản
-   * song song, hai bản nháp của một bảng mà duyệt sau đè duyệt trước (F274). Bản nạp mới cùng tên file không tính.
+   * Bản sửa đang chờ duyệt của cùng bảng gốc (mã "<gốc>-REV<n>-<6 ký tự>", cùng đại lý, cùng file), kể cả chính bản
+   * đang nhân bản: có rồi thì không tạo bản song song, hai bản nháp của một bảng mà duyệt sau đè duyệt trước (F274).
+   * Bản nạp mới cùng tên file không tính.
    */
-  private async pendingRevision(db: Prisma.TransactionClient, batchCode: string, partnerId: string, excludeId: string) {
-    const base = batchCode.split('-REV')[0];
+  private async pendingRevision(db: Prisma.TransactionClient, batchCode: string, partnerId: string, sourceFilename: string) {
+    const base = this.revisionBase(batchCode);
     const shape = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-REV\\d+-[A-Z0-9]{6}$`);
     const rows = await db.candidateBatch.findMany({
-      where: { id: { not: excludeId }, batchStatus: 'PENDING_REVIEW', batchCode: { startsWith: `${base}-REV` }, receipt: { partnerId } },
-      select: { batchCode: true, versionNumber: true },
+      where: { batchStatus: 'PENDING_REVIEW', batchCode: { startsWith: `${base}-REV` }, receipt: { partnerId, sourceFilename } },
+      select: { id: true, batchCode: true, versionNumber: true },
       orderBy: { versionNumber: 'desc' },
     });
     return rows.find((r) => shape.test(r.batchCode)) ?? null;
   }
 
-  private revisionConflict(pending: { versionNumber: number | null }) {
+  private revisionConflict(pending: { id: string; versionNumber: number | null }, sourceId: string) {
+    const v = pending.versionNumber ?? '?';
     return new ConflictException(
-      `Bảng này đã có bản v${pending.versionNumber ?? '?'} đang chờ duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.`,
+      pending.id === sourceId
+        ? `Bản v${v} đang chờ duyệt: sửa thẳng trên bản này, không cần tạo bản mới.`
+        : `Bảng này đã có bản v${v} đang chờ duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.`,
     );
   }
 
@@ -1124,8 +1133,8 @@ export class CandidateService {
       throw new NotFoundException('Không tìm thấy đợt bóc tách nguồn!');
     }
     const receipt = source.receipt;
-    const pending = await this.pendingRevision(this.prisma, source.batchCode, receipt.partnerId, id);
-    if (pending) throw this.revisionConflict(pending);
+    const pending = await this.pendingRevision(this.prisma, source.batchCode, receipt.partnerId, receipt.sourceFilename);
+    if (pending) throw this.revisionConflict(pending, id);
     const [surcharges, reviews, questions] = await Promise.all([
       this.prisma.surchargeRule.findMany({ where: { receiptId: receipt.id } }),
       this.prisma.findingReview.findMany({ where: { batchId: id } }),
@@ -1173,10 +1182,10 @@ export class CandidateService {
           _max: { versionNumber: true },
         });
         const nextVersion = Math.max(agg._max.versionNumber ?? 1, source.versionNumber ?? 1) + 1;
-        const newBatchCode = `${source.batchCode.split('-REV')[0]}-REV${nextVersion}-${suffix}`;
+        const newBatchCode = `${this.revisionBase(source.batchCode)}-REV${nextVersion}-${suffix}`;
         // Hai người bấm cùng lúc: người sau thấy bản người trước vừa tạo thì dừng (phần đã chép được dọn ở catch)
-        const raced = await this.pendingRevision(tx, source.batchCode, receipt.partnerId, id);
-        if (raced) throw this.revisionConflict(raced);
+        const raced = await this.pendingRevision(tx, source.batchCode, receipt.partnerId, receipt.sourceFilename);
+        if (raced) throw this.revisionConflict(raced, id);
 
         await tx.sourceReceipt.update({
           where: { id: newReceiptId },

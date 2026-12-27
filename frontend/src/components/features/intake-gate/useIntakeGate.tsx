@@ -146,7 +146,7 @@ export function useIntakeGate({
     ? batches.filter((b) => b.partner_id === currentBatch.partner_id && (b.source_filename ?? '') === (currentBatch.source_filename ?? ''))
     : [];
   // Bản sửa của chính bảng này là bản mã "<gốc>-REV<n>-<6 ký tự>", như máy chủ chặn (F274); bản nạp mới cùng file không tính
-  const revisionBase = currentBatch ? currentBatch.batch_code.split('-REV')[0] : '';
+  const revisionBase = currentBatch ? currentBatch.batch_code.replace(/-REV\d+-[A-Z0-9]{6}$/, '') : '';
   const openRevision = currentBatch
     ? sameFile
         .filter(
