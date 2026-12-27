@@ -32,6 +32,6 @@ Số đỏ là số việc mới. Bấm để xem **Việc cần để ý**, b�
 | Thông báo | Ghi chú |
 |---|---|
 | "N yêu cầu báo giá của khách đang chờ" | Chỉ yêu cầu của khách mình |
-| Bảng giá sắp hết hạn, đã hết hạn | Sale thường thấy **số** bảng ("N bảng giá hết hạn trong … ngày tới"), Sale được xem giá vốn thấy tên đại lý |
+| Bảng giá sắp hết hạn, đã hết hạn | Sale thường thấy **số** bảng ("N bảng giá hết hạn trong … ngày tới"; bảng đã có bảng thay hẹn ngày thì không đếm), Sale được xem giá vốn thấy tên đại lý |
 
 Khi bảng giá hết hạn, Sale báo Quản trị hoặc Ops xin đại lý file mới.

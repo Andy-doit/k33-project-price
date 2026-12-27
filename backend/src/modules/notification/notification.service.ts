@@ -5,6 +5,7 @@ import { vnToday } from '@modules/quote/customer-message';
 import { seesCost, type AuthUser } from '@modules/auth/roles';
 import { QuoteRequestService } from '@modules/quote/quote-request.service';
 import { REDUCED_VAT_RATE, REDUCED_VAT_UNTIL } from '@domain/vat-policy';
+import { scheduledSuccessors } from '@modules/candidate/scheduled-successor';
 
 export type NotificationLevel = 'danger' | 'warn' | 'info';
 
@@ -71,15 +72,29 @@ export class NotificationService {
 
     const expiring = await this.prisma.candidateBatch.findMany({
       where: { batchStatus: 'ACTIVE', effectiveTo: { not: null, lte: plusDays(today, EXPIRY_WARN_DAYS) } },
-      include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
+      include: { receipt: { select: { partnerId: true, partnerName: true, sourceFilename: true } } },
       orderBy: { effectiveTo: 'asc' },
     });
+    // Bảng đã có bảng hẹn ngày nối tiếp: không nhắc "xin bảng mới" / "sẽ tạm khóa" (F254)
+    const successors = await scheduledSuccessors(this.prisma, expiring);
 
     if (showNames) {
       for (const b of expiring) {
         const to = b.effectiveTo as string;
         const name = b.receipt?.partnerName || b.receipt?.sourceFilename || b.batchCode;
         const left = daysBetween(today, to);
+        const next = successors.get(b.id);
+        if (to >= today && next) {
+          out.push({
+            id: `expiring-replaced:${b.id}:${to}:${next.batch_id}`,
+            level: 'info',
+            title: `Bảng giá ${name} hết hạn ${left === 0 ? 'hôm nay' : `sau ${left} ngày`} (${ddmmyyyy(to)}), đã có bảng thay từ ${ddmmyyyy(next.effective_from)}`,
+            detail: `Bảng hẹn ngày "${next.source_filename ?? next.batch_code}" sẽ tự thay bảng này từ ${ddmmyyyy(next.effective_from)}. Chỉ cần xin bảng mới nếu bảng đó thiếu dịch vụ.`,
+            nav: editsPrices ? 'assistant' : 'rates',
+            batch_id: b.id,
+          });
+          continue;
+        }
         out.push(
           to < today
             ? {
@@ -102,7 +117,8 @@ export class NotificationService {
       }
     } else {
       const expired = expiring.filter((b) => (b.effectiveTo as string) < today).length;
-      const soon = expiring.length - expired;
+      // Bảng sắp hết hạn mà đã có bảng thay thì tuyến không bị khóa: không đếm vào lời nhắc
+      const soon = expiring.filter((b) => (b.effectiveTo as string) >= today && !successors.has(b.id)).length;
       if (expired > 0) {
         out.push({
           id: `expired-count:${today}:${expired}`,

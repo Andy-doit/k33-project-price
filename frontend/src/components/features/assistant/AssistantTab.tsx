@@ -175,12 +175,22 @@ function AssistantHome({
                 ) : (
                   <span>
                     hết hạn {formatPlainDate(t.effective_to)} (còn {t.days_left} ngày)
+                    {t.successor && (
+                      <span className="text-emerald-800">
+                        {' '}· đã có bảng thay từ {formatPlainDate(t.successor.effective_from)} (
+                        {t.successor.source_filename ?? t.successor.batch_code})
+                      </span>
+                    )}
                   </span>
                 )}
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-xs text-slate-600">Xin đại lý file mới rồi thả vào ô ở trên.</p>
+          <p className="mt-1.5 text-xs text-slate-600">
+            {expiring.every((t) => !t.expired && t.successor)
+              ? 'Bảng hẹn ngày tự thay khi tới ngày. Chỉ cần xin file mới nếu bảng đó thiếu dịch vụ.'
+              : 'Xin đại lý file mới rồi thả vào ô ở trên.'}
+          </p>
         </section>
       )}
 

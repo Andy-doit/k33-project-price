@@ -53,6 +53,7 @@ Quản trị (và Ops) nhận:
 | Thông báo | Khi nào |
 |---|---|
 | "Bảng giá … hết hạn sau N ngày", "Bảng giá … đã hết hạn ngày …" | Bảng có ngày **Hết hạn** sắp tới hoặc đã qua |
+| "Bảng giá … hết hạn sau N ngày (…), đã có bảng thay từ …" | Đã có bảng hẹn ngày của cùng đại lý áp dụng ngay hôm sau; không cần xin bảng mới, trừ khi bảng đó thiếu dịch vụ |
 | "File … còn N câu phải trả lời", "File … đã trả lời đủ, chờ duyệt", "File … chưa đọc được" | Có bảng vừa đọc mà chưa duyệt |
 | "Bảng giá … tới ngày áp dụng (…) nhưng chưa được dùng" | Bảng Chờ hiệu lực đã tới ngày mà chưa chuyển sang dùng |
 | "N yêu cầu báo giá của khách đang chờ" | Khách gửi từ cổng khách |

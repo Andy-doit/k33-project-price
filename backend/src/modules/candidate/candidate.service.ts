@@ -4,6 +4,7 @@ import { assertPlausibleEdit } from '@domain/price-edit-sanity';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { assertIsoDate } from '@domain/iso-date';
 import { activeSiblings, newerThan, olderFileMessage, ReplaceMode, scheduledSiblings, type ReplaceCandidate } from './replace-scope';
+import { scheduledSuccessors } from './scheduled-successor';
 import { findingKey, findingQuestionKey, mustConfirm } from '@domain/finding-key';
 import { decodeParserMeta } from '@modules/intake/intake.service';
 import { DIFF_FIELDS, loadBaseline, loadPriceChanges, summarizeDiff } from './price-change';
@@ -407,9 +408,10 @@ export class CandidateService {
     const until = limit.toISOString().slice(0, 10);
     const rows = await this.prisma.candidateBatch.findMany({
       where: { batchStatus: 'ACTIVE', effectiveTo: { not: null, lte: until } },
-      include: { receipt: { select: { partnerName: true, sourceFilename: true } } },
+      include: { receipt: { select: { partnerId: true, partnerName: true, sourceFilename: true } } },
       orderBy: { effectiveTo: 'asc' },
     });
+    const successors = await scheduledSuccessors(this.prisma, rows);
     return rows.map((b) => ({
       batch_id: b.id,
       batch_code: b.batchCode,
@@ -418,6 +420,8 @@ export class CandidateService {
       effective_to: b.effectiveTo,
       expired: (b.effectiveTo as string) < today,
       days_left: Math.round((Date.parse(`${b.effectiveTo}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000),
+      /** Bảng hẹn ngày sẽ thay bảng này đúng ngày sau khi hết hạn (không có thì null) */
+      successor: successors.get(b.id) ?? null,
     }));
   }
 

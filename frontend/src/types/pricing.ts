@@ -931,6 +931,8 @@ export interface ExpiringTable {
   effective_to: string;
   expired: boolean;
   days_left: number;
+  /** Bảng hẹn ngày sẽ thay bảng này ngay hôm sau ngày hết hạn (máy chủ cũ không gửi) */
+  successor?: { batch_id: string; batch_code: string; effective_from: string; source_filename: string | null } | null;
 }
 
 /** Basic All-in của một dịch vụ trong bảng giá (giá vốn): cước gốc + PPXD + phụ phí bắt buộc đã duyệt + VAT */

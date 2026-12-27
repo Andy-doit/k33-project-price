@@ -31,7 +31,7 @@ Các nhãn trong danh sách:
 | Đang áp dụng | Đang dùng để báo giá |
 | Chưa đọc được | Ảnh/PDF khi chưa có AI, hoặc file lỗi. File gốc vẫn còn, bấm **Đọc lại** |
 
-Mục **Bảng giá sắp hết hạn** liệt kê bảng có ngày hết hạn sắp tới: "Xin đại lý file mới rồi thả vào ô ở trên."
+Mục **Bảng giá sắp hết hạn** liệt kê bảng có ngày hết hạn sắp tới: "Xin đại lý file mới rồi thả vào ô ở trên." Bảng nào đã có bảng hẹn ngày của cùng đại lý áp dụng ngay hôm sau thì dòng đó ghi thêm "đã có bảng thay từ …" (bảng hẹn ngày tự thay khi tới ngày).
 
 ## Bước 2. Mở bảng, đọc tóm tắt
 

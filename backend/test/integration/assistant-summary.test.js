@@ -35,7 +35,7 @@ after(async () => {
 });
 
 let seq = 0;
-async function seed({ partner = `P${++seq}`, status = 'PENDING_REVIEW', version = 1, effectiveTo = null, rows = [] } = {}) {
+async function seed({ partner = `P${++seq}`, status = 'PENDING_REVIEW', version = 1, effectiveTo = null, effectiveFrom = null, rows = [] } = {}) {
   const id = `b-${++seq}`;
   const now = '2026-12-01 00:00:00';
   await prisma.sourceReceipt.create({ data: {
@@ -44,7 +44,7 @@ async function seed({ partner = `P${++seq}`, status = 'PENDING_REVIEW', version 
   } });
   await prisma.candidateBatch.create({ data: {
     id, receiptId: `r-${id}`, batchCode: id, versionNumber: version, batchStatus: status, parserVersion: '{}', createdAt: now,
-    totalRowsExtracted: rows.length, effectiveTo,
+    totalRowsExtracted: rows.length, effectiveTo, effectiveFrom,
   } });
   for (const [n, r] of rows.entries()) {
     await prisma.candidateItem.create({ data: {
@@ -157,4 +157,18 @@ test('bảng sắp hết hạn trong 7 ngày và đã hết hạn được liệ
     ['Đại lý HET', true, -6],
     ['Đại lý SAP', false, 3],
   ]);
+});
+
+test('F254: bảng sắp hết hạn có bảng hẹn ngày cùng đại lý áp dụng ngay hôm sau thì kèm successor; lệch ngày hay khác đại lý thì không', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: { in: ['ACTIVE', 'SCHEDULED'] } }, data: { batchStatus: 'SUPERSEDED' } });
+  await seed({ partner: 'NOI', status: 'ACTIVE', effectiveTo: '2026-12-31', rows: [{ rate: 1 }] });
+  const next = await seed({ partner: 'NOI', status: 'SCHEDULED', effectiveFrom: '2027-01-01', rows: [{ rate: 1 }] });
+  await seed({ partner: 'LECH', status: 'ACTIVE', effectiveTo: '2026-12-31', rows: [{ rate: 1 }] });
+  await seed({ partner: 'LECH', status: 'SCHEDULED', effectiveFrom: '2027-01-05', rows: [{ rate: 1 }] });
+  await seed({ partner: 'KHAC', status: 'ACTIVE', effectiveTo: '2026-12-31', rows: [{ rate: 1 }] });
+  const list = await service.listExpiringTables(7, '2026-12-27');
+  const by = Object.fromEntries(list.map((r) => [r.partner_name, r.successor]));
+  assert.deepEqual(by['Đại lý NOI'], { batch_id: next.id, batch_code: next.id, effective_from: '2027-01-01', source_filename: `${next.id}.xlsx` });
+  assert.equal(by['Đại lý LECH'], null);
+  assert.equal(by['Đại lý KHAC'], null);
 });

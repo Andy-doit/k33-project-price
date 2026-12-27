@@ -120,6 +120,33 @@ test('thông báo: Ops thấy bảng hết hạn/sắp hết hạn có tên và 
   assert.ok(after.body.some((n) => n.level === 'info' && n.title === 'File omega.xlsx đã trả lời đủ, chờ duyệt'));
 });
 
+test('F254: bảng sắp hết hạn đã có bảng hẹn ngày nối tiếp (cùng đại lý, ngày sau hết hạn): Ops thấy "đã có bảng thay", Sales không bị nhắc', async () => {
+  // b2 (OMEGA) hết hạn sau 3 ngày; hẹn bảng mới của OMEGA từ ngày thứ 4
+  await prisma.sourceReceipt.create({ data: { id: 'r-next', receiptCode: 'R-NEXT', partnerId: 'OMEGA', partnerName: 'OMEGA EXPRESS', channel: 'UPLOAD', receivedAt: 'x', sourceFilename: 'omega-2027.xlsx', fileSha256: 's-next', fileSizeBytes: 1, intakeStatus: 'RECEIVED' } });
+  await prisma.candidateBatch.create({ data: { id: 'b-next', receiptId: 'r-next', batchCode: 'B-NEXT', batchStatus: 'SCHEDULED', parserVersion: 'v1', effectiveFrom: vnDay(4) } });
+  try {
+    const ops = await call('ops1', 'GET', '/api/v1/notifications');
+    const b2 = ops.body.filter((n) => n.batch_id === 'b2');
+    assert.equal(b2.length, 1, JSON.stringify(b2));
+    assert.equal(b2[0].level, 'info');
+    assert.match(b2[0].title, /^Bảng giá OMEGA EXPRESS hết hạn sau 3 ngày \(.+\), đã có bảng thay từ /);
+    assert.match(b2[0].detail, /omega-2027\.xlsx/);
+    assert.ok(!/tạm khóa/.test(b2[0].detail));
+
+    const sale = await call('sale1', 'GET', '/api/v1/notifications');
+    assert.ok(!sale.body.some((n) => /hết hạn trong 7 ngày/.test(n.title)), JSON.stringify(sale.body));
+    assert.ok(sale.body.some((n) => n.title === '1 bảng giá đã hết hạn'), 'bảng đã hết hạn vẫn báo');
+
+    // Bảng hẹn lệch ngày (có khoảng trống) thì vẫn nhắc như cũ
+    await prisma.candidateBatch.update({ where: { id: 'b-next' }, data: { effectiveFrom: vnDay(6) } });
+    const gap = await call('ops1', 'GET', '/api/v1/notifications');
+    assert.ok(gap.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)));
+  } finally {
+    await prisma.candidateBatch.delete({ where: { id: 'b-next' } });
+    await prisma.sourceReceipt.delete({ where: { id: 'r-next' } });
+  }
+});
+
 test('F241: bảng đang dùng có giá cộng VAT 8%: báo trước 14 ngày cho Quản trị/Ops, sau ngày hết mức giảm thì báo đang khóa; Sales không nhận', async () => {
   const { NotificationService } = dist('modules/notification/notification.service');
   const notifications = app.get(NotificationService);
