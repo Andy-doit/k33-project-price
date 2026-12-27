@@ -18,6 +18,17 @@ interface Props {
 }
 
 /**
+ * Câu máy chủ gọi đại lý là "nhà cung cấp" (khung nạp file cũ dùng chữ đó); thẻ này dùng "đại lý"
+ * và mục "Đại lý mới…", nên đổi chữ cho khớp lựa chọn đang thấy. Không phải "nhà cung cấp AI".
+ */
+export function partnerReasonText(reason: string): string {
+  return reason
+    .replace(/"Nhà cung cấp mới"/g, '"Đại lý mới…"')
+    .replace(/nhà cung cấp(?! AI)/g, 'đại lý')
+    .replace(/Nhà cung cấp(?! AI)/g, 'Đại lý');
+}
+
+/**
  * File không tự nhận ra đại lý (thường là ảnh, PDF): hỏi ngay ở màn đầu, giữ sẵn file để đọc lại
  * mà không phải chọn file lần nữa.
  */
@@ -35,7 +46,7 @@ export function PartnerPickCard({ file, reason, busy, onSend, onDrop, compact }:
           {fileName}
         </span>
       </p>
-      <p className="text-xs text-slate-700">{reason}</p>
+      <p className="text-xs text-slate-700">{partnerReasonText(reason)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={partnerId} onChange={(e) => setPartnerId(e.target.value)} aria-label={`Đại lý của file ${fileName}`}>
           <option value="">Chọn đại lý…</option>

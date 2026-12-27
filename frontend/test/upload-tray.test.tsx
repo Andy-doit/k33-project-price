@@ -79,7 +79,8 @@ describe('F81 khay: lý do hỏi lại đại lý lấy đúng câu máy chủ',
     const error = '"NCC Thử B" gần giống nhà cung cấp đã có (NCC Thử). Hãy chọn nhà cung cấp đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.';
     trackUpload('f81', new File(['x'], 'b.xlsx'));
     mount([job({ id: 'f81', status: 'FAILED', filename: 'b.xlsx', error })]);
-    await screen.findByText(error);
+    // Cùng câu máy chủ, chỉ gọi "nhà cung cấp" là "đại lý" cho khớp thẻ
+    await screen.findByText('"NCC Thử B" gần giống đại lý đã có (NCC Thử). Hãy chọn đại lý đó, hoặc đặt tên khác hẳn nếu đúng là đơn vị mới.');
     expect(screen.queryByText(/Không nhận ra đại lý/)).toBeNull();
   });
 });
