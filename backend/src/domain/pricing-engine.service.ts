@@ -48,6 +48,11 @@ function formatMoney(amount: number, currency: string): string {
   return `${amount.toLocaleString('vi-VN')} ${currency === 'VND' ? 'đ' : currency}`;
 }
 
+/** Phần trăm trong nhãn phiếu viết kiểu Việt (22.5 → "22,5%"), như màn hình nhân viên; chỉ đổi chữ, không đổi số dùng để tính */
+function formatPct(value: number): string {
+  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}%`;
+}
+
 const UK_FULL_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/;
 
 export function isUkPostcode(rawZip: string): boolean {
@@ -428,12 +433,12 @@ export class DomainPricingEngine {
         level2Baseline = roundMoney(level1Raw + fuelFee, rateCurrency);
         breakdown.push({
           code: 'FUEL_SURCHARGE',
-          labelVi: `Phụ phí nhiên liệu xăng dầu (PPXD ${selectedRate.fuelRatePercent}%)`,
+          labelVi: `Phụ phí nhiên liệu xăng dầu (PPXD ${formatPct(selectedRate.fuelRatePercent)})`,
           amount: fuelFee,
           status: 'CHARGED',
           confidence: rateConfidence,
           sourceRef: fuelSrcRef,
-          notes: `Tính ${selectedRate.fuelRatePercent}% trên cước cơ bản`,
+          notes: `Tính ${formatPct(selectedRate.fuelRatePercent)} trên cước cơ bản`,
         });
       } else {
         setLockReason(
@@ -1111,7 +1116,7 @@ export class DomainPricingEngine {
             status: 'CHARGED',
             notes:
               mf.notes ||
-              `Phụ phí bắt buộc (${mf.surchargeAmount}%) từ sheet ${mf.sourceSheetName || ''}`,
+              `Phụ phí bắt buộc (${formatPct(mf.surchargeAmount)}) từ sheet ${mf.sourceSheetName || ''}`,
           });
           continue;
         }
@@ -1239,22 +1244,22 @@ export class DomainPricingEngine {
         vatNote = `Kế thừa chính sách chung (${vatSrcRef}) — chờ Ops xác nhận phạm vi`;
         assumptions.push({
           code: 'VAT_COMPANY_DEFAULT_SCOPE',
-          messageVi: `VAT ${vatPct}% kế thừa Điều 4 Chính Sách Đền Bù (${vatSrcRef}); chờ Ops xác nhận phạm vi chính thức.`,
+          messageVi: `VAT ${formatPct(vatPct)} kế thừa Điều 4 Chính Sách Đền Bù (${vatSrcRef}); chờ Ops xác nhận phạm vi chính thức.`,
           priceImpact: 'NEUTRAL',
           sourceRef: vatSrcRef,
         });
       } else if (vatCond === 'TRUNCATED_NEU_LAY') {
-        vatNote = `Câu VAT bị cụt "...nếu lấy" (${vatSrcRef}) — tạm tính VAT ${vatPct}%`;
+        vatNote = `Câu VAT bị cụt "...nếu lấy" (${vatSrcRef}) — tạm tính VAT ${formatPct(vatPct)}`;
         assumptions.push({
           code: 'VAT_TRUNCATED_NEU_LAY',
-          messageVi: `Ghi chú VAT trên sheet "${selectedRate.provenance.sheetName || ''}" kết thúc ở "...nếu lấy" chưa rõ vế sau; tạm cộng VAT ${vatPct}%.`,
+          messageVi: `Ghi chú VAT trên sheet "${selectedRate.provenance.sheetName || ''}" kết thúc ở "...nếu lấy" chưa rõ vế sau; tạm cộng VAT ${formatPct(vatPct)}.`,
           priceImpact: 'NEUTRAL',
           sourceRef: vatSrcRef,
         });
       }
       breakdown.push({
         code: 'TAX_VAT',
-        labelVi: `Thuế GTGT (VAT ${vatPct}%)`,
+        labelVi: `Thuế GTGT (VAT ${formatPct(vatPct)})`,
         amount: vatAmount,
         status: 'CHARGED',
         confidence: vatConf,

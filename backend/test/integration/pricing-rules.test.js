@@ -321,3 +321,14 @@ test('F127 phí cao điểm USD/kg trên bảng giá VND đổi qua tỷ giá, k
   assert.equal(noFx.breakdown.find((b) => b.code === 'MANDATORY_X_PEAK_AMERICAS').status, 'UNKNOWN');
   assert.equal(noFx.isQuotable, false);
 });
+
+test('F288: nhãn PPXD/VAT trên phiếu viết phần trăm kiểu Việt (22,5%), số tiền không đổi', () => {
+  const r = quote([rate({ fuelStatus: 'EXCL', fuelRatePercent: 22.5, vatStatus: 'EXCL', vatRatePercent: 8 })], 20, { requireVat: true });
+  const fuel = r.breakdown.find((b) => b.code === 'FUEL_SURCHARGE');
+  assert.equal(fuel.labelVi, 'Phụ phí nhiên liệu xăng dầu (PPXD 22,5%)');
+  assert.equal(fuel.notes, 'Tính 22,5% trên cước cơ bản');
+  assert.equal(fuel.amount, 450000);
+  const vat = r.breakdown.find((b) => b.code === 'TAX_VAT');
+  assert.equal(vat.labelVi, 'Thuế GTGT (VAT 8%)');
+  assert.equal(vat.amount, 196000);
+});
