@@ -28,7 +28,8 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
                 Bộ phận bán hàng chưa thấy bảng giá này cho tới khi bạn bấm <strong>Áp dụng bảng giá</strong>.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* min-w-0 thay shrink-0: màn hẹp thì các nút xuống dòng trong khung, không tràn ra ngoài */}
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2 bg-white/80 border border-blue-200 px-2.5 py-1.5 rounded-lg">
                 <label htmlFor="act-eff-from" className="text-[11px] font-semibold text-slate-600">
                   Hiệu lực từ:
