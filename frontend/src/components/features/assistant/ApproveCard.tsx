@@ -61,7 +61,8 @@ export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [],
         // Ghi nhớ cách trả lời cho file sau của đại lý; lỗi ở đây không chặn việc áp dụng
         saveSkill.mutate({ batchId: summary.batch_id, created_by: name }, { onError: () => undefined });
       }
-      const res = await activate.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name });
+      // Vừa duyệt ở đây hoặc màn hình thấy "đã duyệt": người khác hẹn ngày trong lúc đó thì báo, không ghi đè
+      const res = await activate.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name, expectedStatus: 'APPROVED' });
       onNotify({ type: 'success', message: res.handoff_message });
       onActivated();
     } catch (err) {

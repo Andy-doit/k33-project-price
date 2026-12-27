@@ -706,6 +706,7 @@ export class CandidateService {
     replaceMode: ReplaceMode = 'REPLACE_SAME',
     effectiveFromInput?: string,
     effectiveToInput?: string,
+    expectedStatus?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const batch = await tx.candidateBatch.findUnique({
@@ -729,6 +730,8 @@ export class CandidateService {
           `Không thể kích hoạt đợt đang ở trạng thái ${batchStatusLabel(batch.batchStatus)}.`,
         );
       }
+      // Màn hình còn thấy "đã duyệt" mà người khác vừa hẹn ngày (hoặc ngược lại): không ghi đè ngày và cách thay của họ
+      if (expectedStatus && expectedStatus !== batch.batchStatus) throw new ConflictException(RACE_MESSAGE);
 
       const now = new Date();
       const today = vnToday(now);

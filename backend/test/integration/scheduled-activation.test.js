@@ -327,3 +327,14 @@ test('F299: hẹn lại bảng đang chờ sang ngày muộn hơn: bảng cũ d�
   await service.activateBatch('F299-X', 'Ops', 'REPLACE_ALL', '2098-05-01', '');
   assert.equal(await effTo('F299-O'), '2098-02-28');
 });
+
+test('F301: màn hình còn thấy "đã duyệt" mà người khác vừa hẹn ngày: áp dụng báo 409, không ghi đè ngày của họ', async () => {
+  await receipt('R-F301', 'P301');
+  await batch('F301', 'R-F301', { batchStatus: 'APPROVED', effectiveFrom: '2099-09-01' });
+  assert.equal((await service.activateBatch('F301', 'Ops A', 'REPLACE_ALL', undefined, undefined, 'APPROVED')).status, 'SCHEDULED');
+  await assert.rejects(service.activateBatch('F301', 'Ops B', 'KEEP_OLD', '2099-10-01', undefined, 'APPROVED'), (e) => e.getStatus() === 409);
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F301' } })).effectiveFrom, '2099-09-01');
+  // Người thấy đúng "chờ hiệu lực" thì vẫn hẹn lại được
+  assert.equal((await service.activateBatch('F301', 'Ops B', 'REPLACE_ALL', '2099-10-01', undefined, 'SCHEDULED')).status, 'SCHEDULED');
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: 'F301' } })).effectiveFrom, '2099-10-01');
+});

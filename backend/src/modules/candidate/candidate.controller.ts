@@ -98,6 +98,12 @@ export class ApproveBatchDto {
   @IsString()
   @MaxLength(40)
   effective_to?: string;
+
+  /** Áp dụng: trạng thái bảng màn hình đang thấy lúc bấm. Khác trạng thái thật (người khác vừa hẹn ngày/áp dụng) thì báo 409 */
+  @ApiProperty({ required: false, enum: ['APPROVED', 'SCHEDULED'] })
+  @IsOptional()
+  @IsIn(['APPROVED', 'SCHEDULED'])
+  expected_status?: 'APPROVED' | 'SCHEDULED';
 }
 
 export class BulkEditItemsDto {
@@ -344,6 +350,7 @@ export class CandidateController {
       dto?.replace_mode,
       dto?.effective_from,
       dto?.effective_to,
+      dto?.expected_status,
     );
   }
 

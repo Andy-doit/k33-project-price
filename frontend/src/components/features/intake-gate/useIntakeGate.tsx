@@ -560,6 +560,8 @@ export function useIntakeGate({
         effectiveFrom: effectiveFrom || undefined,
         effectiveTo: effectiveTo || undefined,
         reviewerName: signer,
+        // Màn hình đang thấy trạng thái nào thì gửi kèm: người khác vừa hẹn ngày/áp dụng thì máy chủ báo, không ghi đè
+        expectedStatus: currentBatch?.batch_status === 'APPROVED' || currentBatch?.batch_status === 'SCHEDULED' ? currentBatch.batch_status : undefined,
       });
       rememberReviewer(signer);
       setConfirmAction(null);

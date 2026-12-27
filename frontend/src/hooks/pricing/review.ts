@@ -263,12 +263,15 @@ export function useActivateBatchMutation() {
       effectiveFrom,
       effectiveTo,
       reviewerName,
+      expectedStatus,
     }: {
       batchId: string;
       replaceMode: ReplaceMode;
       effectiveFrom?: string;
       effectiveTo?: string;
       reviewerName: string;
+      /** Trạng thái bảng màn hình đang thấy; người khác vừa đổi thì máy chủ báo 409 thay vì ghi đè */
+      expectedStatus?: 'APPROVED' | 'SCHEDULED';
     }) =>
       fetchApi<{ status: string; handoff_message: string }>(`/api/v1/intake/batches/${batchId}/activate`, {
         method: 'POST',
@@ -277,6 +280,7 @@ export function useActivateBatchMutation() {
           replace_mode: replaceMode,
           effective_from: effectiveFrom || undefined,
           effective_to: effectiveTo || undefined,
+          expected_status: expectedStatus,
         }),
       }),
     onError: (err) => {

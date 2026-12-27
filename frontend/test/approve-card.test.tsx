@@ -18,9 +18,11 @@ afterEach(() => {
 describe('nút "Duyệt & áp dụng"', () => {
   it('bấm đúp chỉ gửi một lệnh duyệt và một lệnh áp dụng', async () => {
     const calls: string[] = [];
+    const activateBodies: Array<Record<string, unknown>> = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === 'POST') calls.push(url.replace(/^.*\/batches\/[^/]+\//, ''));
+      if (init?.method === 'POST' && url.endsWith('/activate')) activateBodies.push(JSON.parse(String(init.body)));
       const body = url.includes('/auth/me')
         ? { username: 'ops', display_name: 'Ops Thử', role: 'OPS' }
         : url.endsWith('/activate')
@@ -50,6 +52,8 @@ describe('nút "Duyệt & áp dụng"', () => {
     await waitFor(() => expect(onActivated).toHaveBeenCalled());
     expect(calls.filter((c) => c === 'approve')).toHaveLength(1);
     expect(calls.filter((c) => c === 'activate')).toHaveLength(1);
+    // F301: gửi kèm trạng thái đang thấy để người khác vừa hẹn ngày thì máy chủ báo, không ghi đè
+    expect(activateBodies[0].expected_status).toBe('APPROVED');
   });
 });
 
