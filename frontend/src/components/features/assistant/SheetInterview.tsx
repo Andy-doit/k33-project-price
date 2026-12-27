@@ -18,6 +18,7 @@ import {
   holdValue,
   taxSourceRef,
 } from '@/lib/interview';
+import { answerText } from '@/lib/assistant';
 import type { ClarificationQuestionItem, RuleAnswer, SheetRulesView, ToastNotice } from '@/types/pricing';
 import { QuestionCard } from './QuestionCard';
 
@@ -185,7 +186,7 @@ function SheetRow({ batchId, step, similar, open, showNew, editable, busy, onTog
               <ul className="list-disc space-y-0.5 pl-5">
                 {step.answered.map((q) => (
                   <li key={q.id}>
-                    {shortTitle(q)}: <b>{q.answer_raw || 'đã xác nhận'}</b>
+                    {shortTitle(q)}: <b>{answerText(q)}</b>
                   </li>
                 ))}
               </ul>

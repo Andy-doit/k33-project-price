@@ -113,6 +113,24 @@ describe('câu gõ tay phải được xác nhận', () => {
   });
 });
 
+describe('F307: câu đã trả lời đọc ngày theo kiểu Việt Nam', () => {
+  it('câu trả lời lưu ngày dạng 2026-12-27 thì hiện 27/12/2026, như nút đã bấm', () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    const answered = q({
+      id: 'd',
+      category: 'EFFECTIVE_DATE',
+      target_sheet: null,
+      status: 'ANSWERED',
+      answer_raw: 'Áp dụng từ hôm nay (2026-12-27)',
+      answered_by: 'TEST',
+      answered_at: '2026-12-27 11:00:00',
+    });
+    wrap(<QuestionCard batchId="b1" question={answered} index={1} onNotify={() => undefined} />);
+    expect(screen.getByText('Áp dụng từ hôm nay (27/12/2026)')).toBeTruthy();
+    expect(screen.queryByText(/2026-12-27/)).toBeNull();
+  });
+});
+
 describe('ô chưa đọc: đối chiếu trong hội thoại', () => {
   it('không có ô gõ tay; bấm lựa chọn thì ghi và không lưu làm kinh nghiệm', async () => {
     const bodies: Array<Record<string, unknown>> = [];

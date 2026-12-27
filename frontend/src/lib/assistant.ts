@@ -23,6 +23,14 @@ export function cellsOf(q: Pick<ClarificationQuestionItem, 'context_vi' | 'targe
 /** Câu trả lời gõ tay được: cần AI diễn giải và người dùng bấm xác nhận */
 export const acceptsFreeText = (q: ClarificationQuestionItem) => q.category !== 'EFFECTIVE_DATE' && !isCheckOnly(q);
 
+/** Ngày máy chủ ghi dạng 2026-12-18 (nhãn lựa chọn, câu trả lời đã lưu): đọc theo kiểu Việt Nam */
+export function readableDates(text: string): string {
+  return text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => `${d}/${m}/${y}`);
+}
+
+/** Câu trả lời đã lưu để đọc lại: ngày theo kiểu Việt Nam; câu chỉ xác nhận, không có chữ thì ghi "đã xác nhận" */
+export const answerText = (q: Pick<ClarificationQuestionItem, 'answer_raw'>) => readableDates(q.answer_raw || 'đã xác nhận');
+
 /** Câu đã trả lời (người hoặc tự điền theo lần trước), mới nhất trước, để xem lại và sửa trước khi duyệt; quy tắc tính giá xem ở thẻ riêng theo sheet */
 export function answeredQuestions(questions: ClarificationQuestionItem[]): ClarificationQuestionItem[] {
   return questions

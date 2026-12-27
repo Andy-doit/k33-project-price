@@ -6,7 +6,7 @@ import { Button, Input } from '@/components/ui';
 import { useAnswerClarificationMutation } from '@/hooks/usePricingQueries';
 import { SourceGrid } from '@/components/blocks/SourceGrid';
 import { TypedAnswerForms } from './TypedAnswerForms';
-import { acceptsFreeText, answeredByText, cellsOf, isAiQuestion, isCheckOnly } from '@/lib/assistant';
+import { acceptsFreeText, answeredByText, answerText, cellsOf, isAiQuestion, isCheckOnly, readableDates } from '@/lib/assistant';
 import { vnTodayIso } from '@/lib/datetime';
 import type { ClarificationQuestionItem, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
@@ -97,7 +97,7 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       {question.context_vi && <Context text={question.context_vi} />}
       {question.status !== 'OPEN' && (
         <p className="text-xs text-slate-700">
-          Đang ghi: <b>{question.answer_raw || 'đã xác nhận'}</b>
+          Đang ghi: <b>{answerText(question)}</b>
           {question.answered_by ? ` · ${answeredByText(question.answered_by)}` : ''}. Chọn lại bên dưới để sửa.
         </p>
       )}
@@ -253,11 +253,6 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
       )}
     </div>
   );
-}
-
-/** Nhãn lựa chọn do máy chủ ghi ngày dạng 2026-12-18: đọc theo kiểu Việt Nam */
-function readableDates(label: string): string {
-  return label.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => `${d}/${m}/${y}`);
 }
 
 /** Chỗ trong file: ô thật (B7) thì ghi "ô B7"; còn lại là tên vùng chữ, không gọi là "ô" */
