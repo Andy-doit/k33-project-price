@@ -2087,6 +2087,8 @@ export class QuoteService {
       surchargeAmount: f.surchargeAmount,
       surchargeUnit: (f.surchargeUnit as MandatoryFeeModel['surchargeUnit']) || 'PER_KG',
       minSurchargeAmount: f.minSurchargeAmount ?? null,
+      // Như báo giá chi tiết: phí ghi USD phải quy đổi, không được coi là VND (F294)
+      currency: f.currency || 'VND',
       sourceSheetName: f.sourceSheetName || undefined,
       sourceRowIndex: f.sourceRowIndex || undefined,
       notes: f.notes || undefined,

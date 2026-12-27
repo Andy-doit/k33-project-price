@@ -1027,6 +1027,26 @@ test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có 
   assert.match(locked.lock_reason, /VAT/);
 });
 
+test('F294: Basic All-in quy đổi phụ phí bắt buộc ghi USD, không coi là VND', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  const before = await prisma.fxRateConfig.findUnique({ where: { currency: 'USD' } });
+  await prisma.fxRateConfig.upsert({
+    where: { currency: 'USD' },
+    create: { id: randomUUID(), currency: 'USD', rateToVnd: 25000, isActive: 1, updatedBy: 'TEST' },
+    update: { rateToVnd: 25000, isActive: 1 },
+  });
+  try {
+    await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'APPROVED', commodityCode: 'DOC', commodityNameVi: 'Phí chứng từ TEST', surchargeAmount: 2, currency: 'USD' });
+    const [row] = (await quote.basicAllin(id)).rows;
+    assert.equal(row.other, 50000, '2 USD × 25.000 = 50.000 đ, không phải 2 đ');
+    assert.equal(row.allin, Math.round((100000 + 50000) * 1.08));
+  } finally {
+    if (before) await prisma.fxRateConfig.update({ where: { currency: 'USD' }, data: { rateToVnd: before.rateToVnd, isActive: before.isActive } });
+    else await prisma.fxRateConfig.delete({ where: { currency: 'USD' } });
+  }
+});
+
 test('vùng xa đọc được tiền vẫn phải có người duyệt cả nhóm', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   const remote = await addRule(id, { ruleStatus: 'PENDING_REVIEW', ruleCategory: 'REMOTE_ZIPCODE', commodityCode: 'ZIP', surchargeAmount: 200000, zoneType: 'DAS', sourceSheetName: 'TEST' });
