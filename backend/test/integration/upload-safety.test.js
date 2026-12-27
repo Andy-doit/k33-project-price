@@ -2450,6 +2450,39 @@ test('F313: cột vùng ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR") ch�
   assert.deepEqual(await zonesFor('Japan'), ['UPS SAVER 1 · Zone 3-JP/CN/TW/KR'], 'cột ghi JP thì Nhật có giá');
 });
 
+test('F315: nhãn cột ghi mã nước — nước không có tên trong nhãn không lấy giá, dấu phẩy/"Others", sheet riêng một nước, chữ lạ', async () => {
+  const { labelCountryCodes, labelServes, englishCountryName, countryCodeOf } = require('../../src/domain/zone-label-countries');
+  // Danh sách ngăn bằng dấu phẩy, gạch dài; "Others" ở cuối thì không coi là danh sách đóng
+  assert.deepEqual(labelCountryCodes('UPS SAVER · Zone 3-JP,CN,TW,KR'), ['JP', 'CN', 'TW', 'KR']);
+  assert.deepEqual(labelCountryCodes('Zone 1 – HK & MO'), ['HK', 'MO']);
+  assert.equal(labelCountryCodes('Zone 6-DE/FR/Others'), null);
+  assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
+  // Chữ trùng tên thuộc tính của object không làm sập
+  for (const odd of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.equal(englishCountryName(odd), odd);
+    assert.equal(countryCodeOf(odd), null);
+  }
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const col = (destZone, seq, sheet = 'UPS') => addItem(id, { regionCode: 'MULTI_ZONE', destZone, rowSequence: seq,
+    serviceCode: `${id}-${seq}`, carrierCode: 'UPS', sourceSheetName: sheet });
+  await col('Zone 6-DE/FR/NL/IT/GB', 1);
+  await col('Zone 1- HK', 2, 'UPS THAILAND');
+  const zone = (countryName, zoneCode) => prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'UPS', countryName, zoneCode, sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  await zone('Norway', 'Zone 6');
+  await zone('Germany', 'Zone 6');
+  const zonesFor = async (country) =>
+    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
+      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone);
+  assert.deepEqual(await zonesFor('Norway'), [], 'cột chỉ ghi DE/FR/NL/IT/GB: Na Uy cùng Zone 6 vẫn không lấy giá');
+  assert.deepEqual(await zonesFor('Germany'), ['Zone 6-DE/FR/NL/IT/GB']);
+  // Sheet riêng của một nước: tên cột là điểm trung chuyển, không phải nước nhận
+  assert.deepEqual(await zonesFor('Thailand'), ['Zone 1- HK']);
+  await assert.doesNotReject(() => zonesFor('constructor'));
+  assert.equal(labelServes('Zone 1- HK', 'Brunei'), false);
+});
+
 test('F314: gõ tên nước tiếng Việt ("Mỹ", "Nhật Bản", "Anh") cũng tra được bảng vùng tiếng Anh của hãng', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.candidateItem.deleteMany({ where: { batchId: id } });

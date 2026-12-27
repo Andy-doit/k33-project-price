@@ -41,7 +41,24 @@ const NAMES: Record<string, string[]> = {
   CZ: ['czech republic', 'czech', 'séc'],
   IE: ['ireland'],
   AE: ['united arab emirates', 'uae'],
+  NO: ['norway', 'na uy'],
+  FI: ['finland', 'phần lan'],
+  GR: ['greece', 'hy lạp'],
+  RO: ['romania'],
+  BG: ['bulgaria'],
+  HR: ['croatia'],
+  SK: ['slovakia'],
+  SI: ['slovenia'],
+  LU: ['luxembourg'],
+  VN: ['vietnam', 'việt nam'],
+  MM: ['myanmar', 'miến điện'],
+  BN: ['brunei'],
+  RU: ['russia', 'nga'],
+  TR: ['turkey', 'thổ nhĩ kỳ'],
+  BR: ['brazil'],
 };
+
+const has = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
 
 const plain = (text: string) => text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -50,26 +67,30 @@ export function countryCodeOf(input: string): string | null {
   const text = plain(input);
   if (!text) return null;
   const code = text.toUpperCase();
-  if (NAMES[code]) return code;
+  if (has(NAMES, code)) return code;
   return Object.keys(NAMES).find((c) => NAMES[c].includes(text)) ?? null;
 }
 
-const LABEL = /(?<![\p{L}\d])zone\s*\d{1,2}[a-z]?\s*-\s*([a-z]{2}(?:\s*\/\s*[a-z]{2})*)(?![\p{L}\d])/iu;
+const LABEL = /(?<![\p{L}\d])zone\s*\d{1,2}[a-z]?\s*[-–—]\s*([a-z]{2}(?:\s*[/,&]\s*[a-z]{2})*)(?![\p{L}\d])([\s\S]*)$/iu;
 
-/** Các mã nước ghi trên nhãn cột; null nếu nhãn không ghi (hoặc có chữ không phải mã nước đã biết) */
+/** Các mã nước ghi trên nhãn cột; null nếu nhãn không ghi, có chữ không phải mã nước đã biết, hoặc danh sách chưa đóng ("DE/FR/Others") */
 export function labelCountryCodes(destZone: string): string[] | null {
   const hit = LABEL.exec(destZone.normalize('NFC'));
   if (!hit) return null;
-  const codes = hit[1].split('/').map((c) => c.trim().toUpperCase());
-  return codes.every((c) => NAMES[c]) ? codes : null;
+  if (/^\s*[/,&]/.test(hit[2]) || /^\s+[a-z]{2}(?![\p{L}\d])/iu.test(hit[2])) return null;
+  const codes = hit[1].split(/\s*[/,&]\s*/).map((c) => c.trim().toUpperCase());
+  return codes.every((c) => has(NAMES, c)) ? codes : null;
 }
 
-/** Cột này có dành cho nước đang tìm không; undefined = nhãn không ghi mã nước hoặc không nhận ra nước, để cách khớp cũ quyết */
+/**
+ * Cột này có dành cho nước đang tìm không; undefined = nhãn không ghi mã nước, để cách khớp cũ quyết.
+ * Nhãn đã ghi rõ các nước mà không nhận ra nước đang tìm thì không lấy cột (thà thiếu lựa chọn hơn báo giá cột của nước khác).
+ */
 export function labelServes(destZone: string, country: string): boolean | undefined {
   const codes = labelCountryCodes(destZone);
   if (!codes) return undefined;
   const code = countryCodeOf(country);
-  return code ? codes.includes(code) : undefined;
+  return code ? codes.includes(code) : false;
 }
 
 /** Tên nước tiếng Việt → tên tiếng Anh như trong bảng vùng của hãng (tên nước châu Âu đã có ở europe.ts) */
@@ -84,5 +105,6 @@ const VI_TO_EN: Record<string, string> = {
 
 /** Chữ Sales gõ, đổi tên tiếng Việt sang tên tiếng Anh để tra bảng vùng; không nhận ra thì giữ nguyên */
 export function englishCountryName(input: string): string {
-  return VI_TO_EN[plain(input)] ?? input;
+  const key = plain(input);
+  return has(VI_TO_EN, key) ? VI_TO_EN[key] : input;
 }

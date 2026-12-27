@@ -1296,11 +1296,12 @@ export class QuoteService {
       return true;
     }
 
-    // Cột ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR"): chỉ dành cho các nước đó, dù bảng vùng xếp nước khác cùng zone
+    if (sheetNamesCountry(r.sourceSheetName, country)) return true;
+
+    // Cột ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR"): chỉ dành cho các nước đó, dù bảng vùng xếp nước khác cùng zone.
+    // Sau tên sheet: sheet riêng một nước thì mã trên cột là điểm trung chuyển, không phải nước nhận
     const listed = labelServes(r.destZone, country);
     if (listed !== undefined) return listed;
-
-    if (sheetNamesCountry(r.sourceSheetName, country)) return true;
 
     const destUpper = r.destZone.toUpperCase();
     const partnerCarrierZones =
