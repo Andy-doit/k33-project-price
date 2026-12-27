@@ -168,3 +168,15 @@ Một subagent đọc toàn bộ bản nháp, đối chiếu với mã nguồn f
 | 14 | Thiếu: báo trước 7 ngày khi bảng giá sắp hết hạn; link tối đa 30 ngày | phu-luc D |
 
 Ảnh: subagent xác nhận mọi ảnh dùng dữ liệu mẫu; nêu thêm ảnh 34 là màn của Quản trị (đã thêm ảnh 46 cho Sale) và ảnh 36 lộ mã link trên máy thử (đã chụp lại và che mã).
+
+## 8. Cập nhật tối 27/12/2026 (theo F307–F324)
+
+| Thay đổi trong app | Trang tài liệu | Ảnh |
+|---|---|---|
+| So sánh giá nhận tên nước tiếng Việt thường gặp (Mỹ, Anh, Úc, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Thái Lan, Ấn Độ, Campuchia, Lào, Ma Cao) (F314) | sale/02 (ô Nước nhận, Không ra kết quả), phu-luc B | 30 chụp lại (gõ "Nhật Bản") |
+| Cột giá ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR") chỉ dành cho các nước đó (F313, F322–F324) | sale/02 (Đọc kết quả), phu-luc B | — |
+| Câu tỷ giá chỉ hỏi loại tiền chưa có tỷ giá chung; ô đã gõ cho loại vừa có tỷ giá chung không gửi đi (F310, F311, F321) | quan-tri/02 (Bước 3) | — (cần tải file mẫu để có câu hỏi; lời đã đủ) |
+| Câu đã trả lời: "· hệ thống tự ghi", ngày kiểu Việt (F307, F309); ô của câu đổi sau đồng bộ (F312) | quan-tri/02 (Bước 3) | — |
+| Nút "Xóa ghi chú" ở Mức lời (F283/F290, phiên ngày) | quan-tri/05 | 42 chụp lại |
+
+Ảnh chụp lại dùng dữ liệu mẫu (Công ty Mẫu Minh An, Đại lý mẫu, tài khoản demo), không có dữ liệu thật. PDF: ghép README + Luồng tổng quan + trang của vai + Phân quyền + Phụ lục thành 2 file (Quản trị & Ops, Sale).

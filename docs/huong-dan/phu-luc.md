@@ -58,7 +58,9 @@
 | Đang dùng thì bị đưa về màn đăng nhập | Phiên đã hết (7 ngày không dùng), hoặc Quản trị vừa đổi vai, khóa tài khoản, đặt lại mật khẩu. Đăng nhập lại; không được thì hỏi Quản trị |
 | Trang báo "Chưa kết nối được máy chủ" | Máy chủ đang khởi động lại sau khi cập nhật. Trang tự thử lại, chờ một lát |
 | Bảng giá vừa nạp không có trong So sánh giá | Bảng chưa duyệt, hoặc đang Chờ hiệu lực. Quản trị, Ops xem trạng thái ở Phiên bản & vùng giá; Sale hỏi Ops |
-| So sánh giá không ra kết quả | Kiểm tên nước (tiếng Anh, VD: Japan) và cân. Xóa ô Nước nhận để xem các tuyến đang có; vẫn không có thì hỏi Ops |
+| So sánh giá không ra kết quả | Kiểm tên nước (tiếng Anh như Japan, hoặc tên tiếng Việt thường gặp như Nhật Bản, Mỹ, Hàn Quốc) và cân. Xóa ô Nước nhận để xem các tuyến đang có; vẫn không có thì hỏi Ops |
+| Gõ tên nước tiếng Việt có được không | Ở So sánh giá được với các nước thường gặp: Mỹ (Hoa Kỳ), Anh, Úc, Nhật Bản, Hàn Quốc, Trung Quốc, Đài Loan, Hồng Kông, Thái Lan, Ấn Độ, Campuchia, Lào, Ma Cao. Nước khác gõ tên tiếng Anh. Ở Tìm nhanh, gõ "Hong Kong" thay cho "Hồng Kông" |
+| Singapore không ra giá ở cột "Zone 1- HK" dù cùng Zone 1 | Đúng thiết kế: cột ghi rõ mã nước chỉ dành cho các nước ghi trên cột. Cột không ghi mã rõ ràng thì máy theo bảng vùng của hãng như trước |
 | Dòng kết quả báo chưa xác nhận hệ số DIM | Nhờ Ops xác nhận hệ số DIM cho bảng giá đó. Trong lúc chờ, bỏ trống kích thước để có giá tạm tính |
 | Không chọn được biên lãi thấp hơn | Mức lời tối thiểu của khách do Quản trị đặt ở màn Mức lời. Muốn giảm thì nhờ Quản trị đặt mức riêng cho khách |
 | Sale không thấy giá vốn, tên đại lý | Đúng thiết kế. Quản trị bật ô **Xem giá vốn** cho người cần |

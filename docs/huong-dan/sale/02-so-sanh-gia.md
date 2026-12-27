@@ -4,7 +4,7 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 
 ![Hình 30. Kết quả so sánh giá](../anh/30-so-sanh-gia.jpg)
 
-*Hình 30. Kết quả so sánh giá đi Nhật 5 kg cho Công ty Mẫu Minh An (Sale thường, không thấy giá mua).*
+*Hình 30. Kết quả so sánh giá đi Nhật 5 kg cho Công ty Mẫu Minh An, gõ tên nước tiếng Việt "Nhật Bản" (Sale thường, không thấy giá mua).*
 
 ## Điền thông tin
 

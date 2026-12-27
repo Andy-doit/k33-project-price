@@ -6,7 +6,7 @@ Mức lời là % cộng vào giá vốn để ra giá bán: **Giá bán khách 
 
 ![Hình 42. Màn Mức lời](../anh/42-muc-loi.jpg)
 
-*Hình 42. Đã đặt mức lời mặc định 20%.*
+*Hình 42. Đã đặt mức lời mặc định 20% kèm ghi chú; nút **Xóa ghi chú** ngay cạnh ghi chú.*
 
 ## Đặt mức lời
 
