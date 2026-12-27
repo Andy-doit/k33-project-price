@@ -862,3 +862,6 @@
 - 11:47 trình duyệt F267: ngày gửi 05/01/2027 cho Alpha DHL → câu "Bảng mới của đại lý này đã duyệt, hiệu lực từ 01/01/2027…" đúng. Phát hiện F278 (kết quả cũ nằm cạnh lỗi) → sửa.
 - 11:53 So sánh giá: F279 (đổi thông số sau khi so sánh không có gì báo giá cũ) → sửa; trình duyệt Sales mẫu đúng. Lịch sử báo giá: Sales không thấy mã dịch vụ (máy chủ lọc), bản in sạch.
 - 11:55 FE vitest đủ bộ 93/343. Code-review F278–F279: không có phát hiện quan trọng.
+- 11:57 trọn luồng yêu cầu báo giá (dữ liệu mẫu, ghi TEST): khách gửi → Sales mở từ yêu cầu (ô điền sẵn đúng, không báo thừa) → tạo phiếu → khách xem phiếu sạch. F280 (cổng khách không hiện số kiện), F281 (kích thước 30.5 → 30,5).
+- 12:01 Mức lời: F282 (lưu đè mà để trống ghi chú thì mất ghi chú cũ) → máy chủ giữ ghi chú. Đã trả mức lời mẫu về 20%.
+- 12:03 chạy bản mới (dist sau F282) trên bản sao dữ liệu thật ở máy (data/r1227, cổng 3024, chỉ máy em): 16 API đọc của Quản trị, 7 API chi tiết × 25 bảng (175 lệnh), tính thử 19 bảng có dòng giá, 8 API của Sales: không có lỗi 500, không lệnh nào quá 2 giây; Sales bị chặn đúng chỗ (403). Không in nội dung dữ liệu; đã dừng máy chủ, xoá file phiên tạm.
