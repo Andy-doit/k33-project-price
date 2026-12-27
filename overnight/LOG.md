@@ -851,3 +851,8 @@
 - 10:36 code-review lần 3 (F268–F271): chỉ nêu lại đánh đổi N36 → sửa chú thích + N36 cho đúng, không đổi luồng tự áp dụng.
 - 10:40–10:45 F272 (nút "Mở bản v2 đang sửa" thay vì tạo bản trùng). Chụp lại ảnh 20, 23 (Ops, dữ liệu mẫu, 1600×960). Hướng dẫn 02/04/10 cập nhật.
 - 10:46 FE vitest 91/338. 10:47 cổng khách (tài khoản mẫu minhan): cân 0,05 / 2000 kiện báo lỗi, nút Gửi khóa; 0,5 / 1000 mở; phiếu của khách không lộ chữ nội bộ. Không gửi yêu cầu.
+- 10:50–11:00 F273 (ô chọn bảng: đại lý · bản · trạng thái · tên file). Ảnh 20 chụp lại.
+- 10:55–11:04 F274 (code-review F272): máy chủ từ chối (409) bản sửa thứ hai khi bảng đã có bản sửa chờ duyệt, kiểm trước khi chép + trong giao dịch cuối; nút chỉ mở bản sửa Chờ duyệt của chính bảng. ingest-lock: test thứ hai trước đó nạp trùng nội dung nên nhân bản một bảng hai lần, nay mỗi test một file. Test mới đỏ trên code cũ.
+- 11:05 trình duyệt (build .next-d28l, BE mẫu w28b): gọi thẳng tạo bản trên bản 1 → 409 đúng câu, không thêm bảng; bấm "Mở bản v2 đang sửa" → chuyển bản 2 + lời báo, không có POST. (404 trong network là em gõ sai đường dẫn lúc thử.)
+- 11:08 code-review F272–F274 → F275: mã đại lý có chữ REV cắt sai gốc, nhân bản chính bản sửa chờ duyệt, 409 không tải lại danh sách. Điểm còn lại (bản sửa đã duyệt/hẹn ngày) ghi N39. Phụ lục hướng dẫn thêm 2 câu báo mới.
+- 11:18 FE vitest đủ bộ 91/341. BE đủ bộ đang chạy (máy chủ mẫu đã dừng).

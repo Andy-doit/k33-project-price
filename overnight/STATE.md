@@ -1,11 +1,11 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 10:50 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
+## MỚI NHẤT — 27/12/2026 11:20 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi". Kế hoạch: rà tới ~13:30 → cổng 13:30–14:30 → push main 15:00.
-- Đã sửa: F245–F272 (xem FINDINGS). Hôm nay có cả backend (F256, F259, F267, F268, F271), không đổi schema (`git diff 26a4079..HEAD -- backend/prisma` rỗng).
-- Kiểm gần nhất: FE tsc 0, vitest 91/338 (10:46); BE các file liên quan xanh (scheduled-activation 13, notifications 5, assistant-summary 10, sales-view 13, priority-fixes 43, quote-currency 6); BE đủ bộ chạy lúc 09:xx (557) trước F267–F271: chạy lại ở cổng. Quét bí mật/tên thật diff 26a4079: 0.
-- Đang chạy (máy em): BE mẫu 3014 `node scripts/demo.js --dir=w28b` (mật khẩu TEST), FE 3017 `.next-d28j` (BACKEND_URL 3014 nướng vào bản build). Chrome: trang 1 admin, 2 sale (sale27), 3 ops (ops28).
-- Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N38 mới (ghi nhận).
+- Đã sửa: F245–F275 (xem FINDINGS). Backend có F256, F259, F267, F268, F271, F274, F275; không đổi schema, gói, Docker, CI (`git diff 26a4079..HEAD` chỉ .ts/.tsx/.js + docs/overnight).
+- Kiểm gần nhất: FE tsc 0, vitest 91/341 (11:18); BE upload-safety 142, ingest-lock 5, finding-reviews 5; BE đủ bộ đang chạy. Quét bí mật/tên thật: chạy lại ở cổng.
+- Máy chủ mẫu đã dừng để chạy test; FE 3017 `.next-d28l`. Chrome: trang 1 admin, 2 sale (sale27), 3 ops (ops28).
+- Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N39 (ghi nhận).
 
 ## Trước đó — 27/12/2026 05:07
 - 04:59 push e4133db lên main → Docker đỏ (bước "Chạy") → Deploy bỏ qua → 05:03 push hoàn tác b96e3d6 (cây = 6a69de2), xanh hết, production bình thường. Code đêm nay chưa lên production: xem NOTES N35 (đọc log Docker, rồi `git revert b96e3d6` + push nếu là lỗi chập chờn). Nhánh overnight/2026-12-27 có thêm tài liệu docs/huong-dan (9f4317a), chưa push. Còn: REPORT_0700.md.
