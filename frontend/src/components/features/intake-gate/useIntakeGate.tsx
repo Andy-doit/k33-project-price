@@ -145,14 +145,15 @@ export function useIntakeGate({
   const sameFile = currentBatch
     ? batches.filter((b) => b.partner_id === currentBatch.partner_id && (b.source_filename ?? '') === (currentBatch.source_filename ?? ''))
     : [];
-  // Bản sửa của chính bảng này là bản mã "<gốc>-REV<n>-<6 ký tự>", như máy chủ chặn (F274); bản nạp mới cùng file không tính
+  // Bản sửa của chính bảng này là bản mã "<gốc>-REV<n>-<6 ký tự>" chưa duyệt (kể cả đang đọc lại), như máy chủ chặn (F274);
+  // bản nạp mới cùng file không tính
   const revisionBase = currentBatch ? currentBatch.batch_code.replace(/-REV\d+-[A-Z0-9]{6}$/, '') : '';
   const openRevision = currentBatch
     ? sameFile
         .filter(
           (b) =>
             b.id !== currentBatch.id &&
-            b.batch_status === 'PENDING_REVIEW' &&
+            ['PENDING_REVIEW', 'INGESTING', 'AI_UNAVAILABLE'].includes(b.batch_status) &&
             b.batch_code.startsWith(revisionBase) &&
             /^-REV\d+-[A-Z0-9]{6}$/.test(b.batch_code.slice(revisionBase.length)),
         )
@@ -283,7 +284,7 @@ export function useIntakeGate({
     if (!selectedBatchId) return;
     if (openRevision) {
       onSelectBatch(openRevision.id);
-      onNotify({ type: 'info', message: `Đã mở bản v${openRevision.version_number ?? ''} đang chờ duyệt của file này để sửa tiếp.` });
+      onNotify({ type: 'info', message: `Đã mở bản v${openRevision.version_number ?? ''} đang sửa (chưa duyệt) của file này để sửa tiếp.` });
       return;
     }
     try {

@@ -183,8 +183,12 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     expect(screen.queryByRole('button', { name: /Mở bản v/ })).toBeNull();
   });
 
-  it('F274: chỉ bản Chờ duyệt mới mở lại; bản AI chưa đọc được thì không', async () => {
-    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'AI_UNAVAILABLE', 'THU-b1-REV2-ABC123')]);
+  it('F274: bản sửa đang đọc lại vẫn là bản đang sửa; bản sửa đã từ chối thì không', async () => {
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'INGESTING', 'THU-b1-REV2-ABC123')]);
+    const first = openWith(() => {});
+    expect((await screen.findAllByRole('button', { name: 'Mở bản v2 đang sửa' })).length).toBeGreaterThan(0);
+    first.unmount();
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'REJECTED', 'THU-b1-REV2-ABC123')]);
     openWith(() => {});
     expect((await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v3)' })).length).toBeGreaterThan(0);
   });
@@ -193,7 +197,7 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     const list = [batch('b1', 1, 'ACTIVE')];
     stubBatches(list, () => {
       list.push(batch('b2', 2, 'PENDING_REVIEW', 'THU-b1-REV2-ABC123'));
-      return new Response(JSON.stringify({ statusCode: 409, message: 'Bảng này đã có bản v2 đang chờ duyệt.' }), { status: 409 });
+      return new Response(JSON.stringify({ statusCode: 409, message: 'Bảng này đã có bản v2 đang sửa, chưa duyệt.' }), { status: 409 });
     });
     openWith(() => {});
     const [create] = await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v2)' });
