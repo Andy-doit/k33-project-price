@@ -106,9 +106,11 @@ export class PricingPolicyService {
     return saved!;
   }
 
-  async remove(id: string): Promise<void> {
+  /** Xóa một tầng; trả tầng đã xóa để nhật ký ghi được tên (khách, tuyến) thay vì mã */
+  async remove(id: string): Promise<{ customer_id: string | null; region: string | null }> {
     const found = await this.prisma.pricingPolicy.findUnique({ where: { id } });
     if (!found) throw new NotFoundException('Không thấy mức lời này.');
     await this.prisma.pricingPolicy.delete({ where: { id } });
+    return { customer_id: found.customerId, region: found.region };
   }
 }

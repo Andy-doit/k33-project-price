@@ -357,6 +357,8 @@ before(async () => {
 test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xem được', async () => {
   const admin = await loginAs('quantri');
   await call('PUT', '/api/v1/pricing-policies', { cookie: admin, body: { markup_percent: 12 } });
+  const tier = (await call('GET', '/api/v1/pricing-policies', { cookie: admin })).body.find((t) => t.customer_id === null && t.region === null);
+  assert.equal((await call('DELETE', `/api/v1/pricing-policies/${tier.id}`, { cookie: admin })).status, 200);
   const logs = await call('GET', '/api/v1/audit?limit=200', { cookie: admin });
   assert.equal(logs.status, 200);
   const actions = logs.body.map((l) => `${l.username}|${l.action}`);
@@ -373,6 +375,7 @@ test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xe
   assert.match(reset.target, /^[0-9a-f-]{36}$/);
   assert.match(reset.names[reset.target], /^tài khoản /);
   assert.ok(logs.body.every((l) => l.names && typeof l.names === 'object'));
+  assert.equal(logs.body.find((l) => l.action === 'Xóa mức lời').target, 'mặc định', 'xóa mức lời ghi tầng bằng chữ, không ghi mã');
   const text = JSON.stringify(logs.body);
   for (const secret of [PASSWORD, 'mat-khau-moi-2', 'mat-khau-moi-3', 'sai-mat-khau']) assert.equal(text.includes(secret), false, `lộ ${secret}`);
   assert.equal((await call('GET', '/api/v1/audit', { cookie: await loginAs('ops1') })).status, 403);

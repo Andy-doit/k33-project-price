@@ -71,8 +71,11 @@ export class PricingPolicyController {
   @Roles('ADMIN')
   @Delete(':id')
   async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    await this.policies.remove(id);
-    await this.audit.record({ userId: user.id, username: user.username, action: 'Xóa mức lời', target: id, status: 200 });
+    const gone = await this.policies.remove(id);
+    const customerName = gone.customer_id ? await this.customers.findName(gone.customer_id) : null;
+    // Ghi tầng bằng chữ như lúc đặt (R123); khách đã xóa thì giữ mã
+    const target = [gone.customer_id ? `khách ${customerName ?? gone.customer_id}` : null, gone.region ? `tuyến ${gone.region}` : null].filter(Boolean).join(', ') || 'mặc định';
+    await this.audit.record({ userId: user.id, username: user.username, action: 'Xóa mức lời', target, status: 200 });
     return { deleted: true };
   }
 }
