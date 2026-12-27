@@ -6,7 +6,7 @@ import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zip
 import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { codeSpellings, zonedColumn, zoneTableServesSheet } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
-import { englishCountryName, labelServes } from '@domain/zone-label-countries';
+import { englishCountryName, labelCountryCodes, labelServes, sheetMentionsCodes } from '@domain/zone-label-countries';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -1296,10 +1296,10 @@ export class QuoteService {
       return true;
     }
 
-    if (sheetNamesCountry(r.sourceSheetName, country)) return true;
-
     // Cột ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR"): chỉ dành cho các nước đó, dù bảng vùng xếp nước khác cùng zone.
-    // Sau tên sheet: sheet riêng một nước thì mã trên cột là điểm trung chuyển, không phải nước nhận
+    // Sheet riêng một nước (tên sheet không nhắc nước nào trên nhãn) thì mã trên cột là điểm trung chuyển: tên sheet quyết
+    const labelCodes = labelCountryCodes(r.destZone);
+    if (sheetNamesCountry(r.sourceSheetName, country) && !(labelCodes && sheetMentionsCodes(r.sourceSheetName, labelCodes))) return true;
     const listed = labelServes(r.destZone, country);
     if (listed !== undefined) return listed;
 

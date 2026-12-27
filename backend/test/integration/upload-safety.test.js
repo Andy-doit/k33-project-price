@@ -2483,6 +2483,28 @@ test('F315: nhãn cột ghi mã nước — nước không có tên trong nhãn 
   assert.equal(labelServes('Zone 1- HK', 'Brunei'), false);
 });
 
+test('F317: nhãn cột — chữ thường sau danh sách mã không bỏ nhãn; sheet ghi nhiều nước không lấn nhãn', async () => {
+  const { labelCountryCodes } = require('../../src/domain/zone-label-countries');
+  assert.deepEqual(labelCountryCodes('Zone 1- HK, gửi từ HN'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 1- HK / 0.5-20kg'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 1- HK to HN'), ['HK']);
+  assert.deepEqual(labelCountryCodes('Zone 5- US/CA by air'), ['US', 'CA']);
+  assert.equal(labelCountryCodes('Zone 6-DE/FR/Others'), null);
+  assert.equal(labelCountryCodes('Zone 6-DE/FR, các nước khác'), null);
+  assert.equal(labelCountryCodes('Zone 3- JP CN'), null);
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const col = (destZone, seq, sheet) => addItem(id, { regionCode: 'MULTI_ZONE', destZone, rowSequence: seq,
+    serviceCode: `${id}-${seq}`, carrierCode: 'UPS', sourceSheetName: sheet });
+  await col('Zone 1- SG', 1, 'SINGAPORE - MALAYSIA');
+  await col('Zone 2- MY', 2, 'SINGAPORE - MALAYSIA');
+  const zonesFor = async (country) =>
+    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
+      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone);
+  assert.deepEqual(await zonesFor('Malaysia'), ['Zone 2- MY'], 'sheet ghi cả Singapore lẫn Malaysia: cột SG không phải giá đi Malaysia');
+  assert.deepEqual(await zonesFor('Singapore'), ['Zone 1- SG']);
+});
+
 test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,

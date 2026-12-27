@@ -73,13 +73,31 @@ export function countryCodeOf(input: string): string | null {
 
 const LABEL = /(?<![\p{L}\d])zone\s*\d{1,2}[a-z]?\s*[-–—]\s*([a-z]{2}(?:\s*[/,&]\s*[a-z]{2})*)(?![\p{L}\d])([\s\S]*)$/iu;
 
+/** Sau danh sách mã: "…/Others", ", các nước khác", hoặc thêm một mã nước cách bằng dấu cách ("JP CN") thì danh sách chưa đóng */
+const OPEN_TAIL = /^\s*[/,&]\s*(?:others?|etc|rest|khác|còn lại|các nước)/iu;
+function openList(rest: string): boolean {
+  if (OPEN_TAIL.test(rest)) return true;
+  const word = /^\s+([a-z]{2})(?![\p{L}\d])/iu.exec(rest);
+  return Boolean(word && has(NAMES, word[1].toUpperCase()));
+}
+
 /** Các mã nước ghi trên nhãn cột; null nếu nhãn không ghi, có chữ không phải mã nước đã biết, hoặc danh sách chưa đóng ("DE/FR/Others") */
 export function labelCountryCodes(destZone: string): string[] | null {
   const hit = LABEL.exec(destZone.normalize('NFC'));
   if (!hit) return null;
-  if (/^\s*[/,&]/.test(hit[2]) || /^\s+[a-z]{2}(?![\p{L}\d])/iu.test(hit[2])) return null;
+  if (openList(hit[2])) return null;
   const codes = hit[1].split(/\s*[/,&]\s*/).map((c) => c.trim().toUpperCase());
   return codes.every((c) => has(NAMES, c)) ? codes : null;
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Tên sheet có nhắc nước nào trong các mã này không (tên nước hoặc chính mã, đứng riêng) */
+export function sheetMentionsCodes(sheetName: string, codes: string[]): boolean {
+  const text = plain(sheetName);
+  return codes.some((c) =>
+    [c.toLowerCase(), ...(has(NAMES, c) ? NAMES[c] : [])].some((name) => new RegExp(`(?<![\\p{L}\\d])${escape(name)}(?![\\p{L}\\d])`, 'u').test(text)),
+  );
 }
 
 /**
