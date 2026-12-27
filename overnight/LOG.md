@@ -865,3 +865,4 @@
 - 11:57 trọn luồng yêu cầu báo giá (dữ liệu mẫu, ghi TEST): khách gửi → Sales mở từ yêu cầu (ô điền sẵn đúng, không báo thừa) → tạo phiếu → khách xem phiếu sạch. F280 (cổng khách không hiện số kiện), F281 (kích thước 30.5 → 30,5).
 - 12:01 Mức lời: F282 (lưu đè mà để trống ghi chú thì mất ghi chú cũ) → máy chủ giữ ghi chú. Đã trả mức lời mẫu về 20%.
 - 12:03 chạy bản mới (dist sau F282) trên bản sao dữ liệu thật ở máy (data/r1227, cổng 3024, chỉ máy em): 16 API đọc của Quản trị, 7 API chi tiết × 25 bảng (175 lệnh), tính thử 19 bảng có dòng giá, 8 API của Sales: không có lỗi 500, không lệnh nào quá 2 giây; Sales bị chặn đúng chỗ (403). Không in nội dung dữ liệu; đã dừng máy chủ, xoá file phiên tạm.
+- 12:08 trình duyệt Ops (dữ liệu mẫu): bản 2 của Beta → Chốt duyệt → Áp dụng: bản 1 tự sang "Đã thay thế", danh sách bảng và chuông thông báo tải lại sau khi áp dụng (F269), không lỗi console, mọi yêu cầu 2xx.
