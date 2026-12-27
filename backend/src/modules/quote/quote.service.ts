@@ -6,6 +6,7 @@ import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zip
 import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { codeSpellings, zonedColumn, zoneTableServesSheet } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
+import { labelServes } from '@domain/zone-label-countries';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -1293,6 +1294,10 @@ export class QuoteService {
       }
       return true;
     }
+
+    // Cột ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR"): chỉ dành cho các nước đó, dù bảng vùng xếp nước khác cùng zone
+    const listed = labelServes(r.destZone, country);
+    if (listed !== undefined) return listed;
 
     if (sheetNamesCountry(r.sourceSheetName, country)) return true;
 

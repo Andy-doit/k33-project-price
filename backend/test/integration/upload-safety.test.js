@@ -2426,6 +2426,30 @@ test('F289: ghi nhớ tự điền PPXD/VAT ghi chữ (không ghi mã EXCL), ph�
   }
 });
 
+test('F313: cột vùng ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR") chỉ dành cho các nước đó', async () => {
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const col = (destZone, baseRate, seq) => addItem(id, { regionCode: 'MULTI_ZONE', destZone, baseRate, rowSequence: seq,
+    serviceCode: `${id}-${seq}`, carrierCode: 'UPS', serviceName: 'UPS SAVER 1' });
+  await col('UPS SAVER 1 · Zone 1- HK', 800000, 1);
+  await col('UPS SAVER 1 · Zone 1- SG', 810000, 2);
+  await col('UPS SAVER 1 · Zone 3-JP/CN/TW/KR', 1400000, 3);
+  const zone = (countryName, zoneCode) => prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'UPS', countryName, zoneCode, sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  // Bảng vùng chung của hãng: Hồng Kông, Singapore, Thái Lan cùng Zone 1; Nhật ở Zone 0
+  await zone('Hong Kong', 'Zone 1');
+  await zone('Singapore', 'Zone 1');
+  await zone('Thailand', 'Zone 1');
+  await zone('Japan', 'Zone 0');
+  const zonesFor = async (country) =>
+    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
+      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone).sort();
+  assert.deepEqual(await zonesFor('Hong Kong'), ['UPS SAVER 1 · Zone 1- HK'], 'Hồng Kông không được lấy giá cột Singapore');
+  assert.deepEqual(await zonesFor('Singapore'), ['UPS SAVER 1 · Zone 1- SG']);
+  assert.deepEqual(await zonesFor('Thailand'), [], 'Thái Lan không có cột riêng: không lấy giá cột HK/SG');
+  assert.deepEqual(await zonesFor('Japan'), ['UPS SAVER 1 · Zone 3-JP/CN/TW/KR'], 'cột ghi JP thì Nhật có giá');
+});
+
 test('N44: chọn đích danh bảng đang dùng nhưng ngày gửi ngoài hạn của bảng: chỉ tính thử (NHAP-), không ra phiếu chính thức', async () => {
   const id = await seedBatch('ACTIVE');
   // Trong hạn: chọn đích danh vẫn là phiếu chính thức
