@@ -119,6 +119,19 @@ test('tin nhắn gửi khách không có tên đại lý, giá mua và ghi rõ g
   assert.doesNotMatch(message, /PARTNERX|1\.000\.000|CALIFORNIA/);
 });
 
+test('F293: tin nhắn gửi khách ghi VAT theo giá thật, file đã gồm VAT thì không ghi "Chưa VAT"', () => {
+  const option = (vat_note) => ({
+    service_name: 'TEST UPS', chargeable_weight_kg: 5, currency: 'VND', sell_price: 1080000, level3_final_allin: 1000000, vat_note,
+  });
+  // Bỏ tick "Xuất hóa đơn VAT" nhưng file ghi giá đã gồm VAT: máy không trừ VAT ra được
+  assert.match(buildCustomerMessage(option('VAT đã gồm trong giá file'), [], { requireVat: false }), /Tổng cước \(Đã gồm VAT\): 1\.080\.000 đ/);
+  assert.match(buildCustomerMessage(option('Chưa gồm VAT'), [], { requireVat: false }), /Tổng cước \(Chưa VAT\)/);
+  assert.match(buildCustomerMessage(option('Gồm VAT 8%'), [], { requireVat: true }), /Tổng cước \(Đã gồm VAT\)/);
+  // Lựa chọn không có vat_note (máy chủ cũ): theo tick như trước
+  assert.match(buildCustomerMessage(option(undefined), [], { requireVat: false }), /Tổng cước \(Chưa VAT\)/);
+  assert.match(buildCustomerMessage(option(undefined), [], {}), /Tổng cước \(Đã gồm VAT\)/);
+});
+
 test('tin nhắn gửi khách nói rõ kho đến kho hay giao tận nơi', () => {
   const option = (service_name) => ({ service_name, chargeable_weight_kg: 30, currency: 'VND', sell_price: 1000, level3_final_allin: 1000 });
   const message = (name) => buildCustomerMessage(option(name), [], {});

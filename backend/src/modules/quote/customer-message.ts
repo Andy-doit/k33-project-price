@@ -85,6 +85,9 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
   const deliveryTime = publicDeliveryTime(option.dest_zone);
   const scope = publicDeliveryScope([option.dest_zone, option.sheet_name, option.service_name]);
   const commodity = publicCommodity(option.dest_zone);
+  // Ghi VAT theo giá thật (vatNote của lựa chọn): file ghi giá đã gồm VAT thì bỏ tick "Xuất hóa đơn VAT"
+  // cũng không trừ được VAT ra, nên không được báo khách "Chưa VAT" (F293)
+  const vatIncluded = option.vat_note ? option.vat_note !== 'Chưa gồm VAT' : request.requireVat !== false;
 
   return [
     '[K33 EXPRESS — BÁO GIÁ VẬN CHUYỂN]',
@@ -96,7 +99,7 @@ export function buildCustomerMessage(option: MessageOption, all: MessageOption[]
     `• Trọng lượng tính cước: ${option.chargeable_weight_kg.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg`,
     country ? `• Quốc gia nhận: ${country}` : null,
     zip ? `• Mã bưu chính: ${zip}` : null,
-    `• Tổng cước (${request.requireVat !== false ? 'Đã gồm VAT' : 'Chưa VAT'}): ${
+    `• Tổng cước (${vatIncluded ? 'Đã gồm VAT' : 'Chưa VAT'}): ${
       price ? `${price.toLocaleString('vi-VN')} ${unit}` : 'Liên hệ'
     }`,
     missing.length > 0 ? `• GIÁ TẠM TÍNH: có thể thay đổi sau khi có ${missing.join(', ')}.` : null,
