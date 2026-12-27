@@ -44,7 +44,7 @@ Phần chưa có nguyên văn trong tài liệu chủ yếu là:
 - nhãn cho trình đọc màn hình (aria-label), chú thích khi rê chuột;
 - các dạng câu của cùng một thông báo (số ít/số nhiều, có/không tên);
 - chi tiết sâu của màn Kiểm duyệt (đã mô tả theo ý, không chép từng câu);
-- 2 file không được màn nào dùng: GuidedIntakeWizard.tsx, ClarificationChecklistPanel.tsx (không mô tả, vì tài liệu không tả tính năng không có trên màn).
+- 2 file không được màn nào dùng (GuidedIntakeWizard.tsx, ClarificationChecklistPanel.tsx) đã xóa sáng 27/12 (N31).
 
 Bảng theo file (script: docs27/cover.py, chạy lại khi sửa tài liệu):
 
@@ -64,8 +64,6 @@ Bảng theo file (script: docs27/cover.py, chạy lại khi sửa tài liệu):
 | (chú thích thuật ngữ) | `components/ui/index.tsx` | 1/8 |
 | (hộp xác nhận chung) | `components/blocks/ConfirmDialog.tsx` | 1/2 |
 | (khung chờ tải) | `components/primitives/TableSkeletonRows.tsx` | 0/2 |
-| (không dùng ở màn nào) | `components/features/ClarificationChecklistPanel.tsx` | 2/14 |
-| (không dùng ở màn nào) | `components/features/GuidedIntakeWizard.tsx` | 10/49 |
 | (tiêu đề trang) | `app/layout.tsx` | 0/2 |
 | (trang lỗi) | `app/error.tsx` | 0/1 |
 | (trang lỗi) | `app/global-error.tsx` | 0/2 |
