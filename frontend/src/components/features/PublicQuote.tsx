@@ -84,7 +84,8 @@ export function CustomerQuoteView({ q, actions }: { q: PublicQuoteData; actions?
 
   return (
     <article className="mx-auto flex max-w-2xl flex-col gap-5 bg-white p-6 sm:my-6 sm:rounded-xl sm:border sm:border-slate-200 print:my-0 print:border-0">
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+      {/* Điện thoại: nút In xuống dưới phần đầu phiếu, để tiêu đề và mã phiếu không bị ép vào nửa màn hình */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <QuoteLetterhead doc={q.document} />
           <h1 className="mt-3 text-lg font-bold text-slate-900">PHIẾU BÁO GIÁ VẬN CHUYỂN QUỐC TẾ</h1>
