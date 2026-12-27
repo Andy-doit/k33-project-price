@@ -3,7 +3,10 @@
 ## MỚI NHẤT — 27/12/2026 15:15 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 17:00)
 - 14:43 chủ dự án: "làm tới 5h chiều cho tôi nhé" → sửa tiếp tới ~16:25, kiểm, push main một lần lúc 17:00.
 - Sau 14:43 đã sửa: F298 (260c9f8, đơn vị "Chi phí có thể phát sinh"), F301 (d0e323b, áp dụng gửi kèm expected_status → 409 nếu người khác vừa hẹn ngày; API thêm trường không bắt buộc), F304 = N44 (64bc015, bảng đang dùng ngoài hạn chọn đích danh chỉ tính thử), F305 = N47(3) (a65f53b, yêu cầu đã đóng không bị mở lại). Đã thử F299 (fcb3f9b) và F303 (8e2915b) nhưng code-review chỉ ra cách sửa gây lỗi khác → đã hoàn tác (16dc9b2, 252c0de); F299/F300/F302/F303 để đợt sau (cần lưu thêm thông tin lúc hẹn/thay bảng).
-- Đang kiểm (15:15): cổng checkout sạch 6b06314 (scratch clean33, gate33-out.txt); BE đủ bộ có tn/ + golden (overnight/betest-d28v.txt); FE build .next-d28v xong; sau đó BE mẫu 3014 w28b + FE 3017 .next-d28v để đi lại luồng.
+- 15:30 code-review cả diff so với production → F306 (bảng hẹn chỉ thay một phần vẫn bị coi là bảng thay, mất nhắc hết hạn) → sửa 8a991a5.
+- Kiểm trên code cuối dc26a81 (15:41–15:50): cổng checkout sạch đạt (scratch clean34); BE đủ bộ có tn/ + golden 574/574, 0 bỏ qua; trình duyệt build .next-d28v + BE mẫu w28b sạch. DEPLOY_CHECKLIST ngày 27/12 đủ 7/7.
+- 17:00: `git fetch` → origin/main còn 26a4079 → kiểm chỉ overnight/ đổi sau dc26a81 → `git push origin HEAD:main` → theo dõi CI/Docker/Deploy (scratch watch-runs28.sh) → prod-check29.sh (chỉ đọc).
+- Đang chạy (máy em): BE mẫu 3014 (w28b, mật khẩu TEST), FE 3017 `.next-d28v`.
 
 ## Trước đó — 27/12/2026 14:20 (push dự kiến 15:00, đã dời 17:00)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi".
