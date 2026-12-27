@@ -1,5 +1,5 @@
 import { isRequiredRule } from '@/lib/rule-review';
-import { ambiguousForeignAmount, parseMoney, parsePercent } from '@/lib/money';
+import { ambiguousForeignAmount, formatPercent, parseMoney, parsePercent } from '@/lib/money';
 import { type ToastNotice, type ReplaceMode, type CandidateItem } from '@/types/pricing';
 import { useBatches, useAiConfig, useGeneratePartnerSkillMutation, useBatchSheets, useBatchSummary, useBatchDiff, useBatchItems, useAllSheetItems, useSheetHeaders, useItemLogs, useEditItemMutation, useBulkEditItemsMutation, useReviewSurchargeRuleMutation, useBatchClarifications, useApproveBatchMutation, useActivateBatchMutation, useRejectBatchMutation, useCloneRevisionMutation, useReparseBatchMutation, useFindingReviewMutation, type ItemExpectedValues } from '@/hooks/usePricingQueries';
 import { useState, useRef, useEffect } from 'react';
@@ -329,13 +329,13 @@ export function useIntakeGate({
       const parts: string[] = [];
       if (fuelStatus) {
         parts.push(
-          `PPXD "${formatFuelStatus(fuelStatus)}"${fuelRatePercent ? ` (+${fuelRatePercent}%)` : ''}`,
+          `PPXD "${formatFuelStatus(fuelStatus)}"${fuelRatePercent ? ` (+${formatPercent(fuelRatePercent)})` : ''}`,
         );
       }
       if (vatStatus) {
         parts.push(
           `VAT "${formatVatStatus(vatStatus)}"${
-            vatRatePercent !== undefined && vatRatePercent !== null ? ` (${vatRatePercent}%)` : ''
+            vatRatePercent !== undefined && vatRatePercent !== null ? ` (${formatPercent(vatRatePercent)})` : ''
           }`,
         );
       }

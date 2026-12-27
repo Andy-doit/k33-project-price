@@ -13,7 +13,7 @@ import {
 import { TableSkeletonRows, QueryErrorRow } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName } from '@/lib/labels';
 import { vnTodayIso } from '@/lib/datetime';
-import { parsePercent } from '@/lib/money';
+import { formatPercent, parsePercent } from '@/lib/money';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800' },
@@ -334,7 +334,7 @@ export function FuelSurchargePanel() {
                       </div>
                     </Table.Cell>
                     <Table.Cell className="text-right font-bold text-blue-700 tabular-nums whitespace-nowrap">
-                      +{r.surcharge_amount}%
+                      +{formatPercent(r.surcharge_amount)}
                     </Table.Cell>
                     <Table.Cell className="text-[11px] text-slate-600 tabular-nums whitespace-nowrap">
                       {r.effective_from || '—'} → {r.effective_to || 'Chưa đặt'}

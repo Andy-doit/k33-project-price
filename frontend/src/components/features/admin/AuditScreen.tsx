@@ -5,6 +5,7 @@ import { Table } from '@radix-ui/themes';
 import { Button, Input } from '@/components/ui';
 import { AUDIT_LIMIT, useAuditLog } from '@/hooks/useAdmin';
 import { formatDateTime, formatPlainDate } from '@/lib/datetime';
+import { formatPercent } from '@/lib/money';
 
 const ROLE_NAMES: Record<string, string> = { ADMIN: 'Quản trị', OPS: 'Vận hành (Ops)', SALES: 'Kinh doanh (Sales)', CUSTOMER: 'Khách hàng' };
 const DETAIL_LABELS: Record<string, string> = {
@@ -20,7 +21,7 @@ export function auditDetailText(detail: Record<string, unknown>, names: Record<s
       if (k === 'active') return v === false ? 'khóa tài khoản' : v === true ? 'mở khóa' : '';
       const label = DETAIL_LABELS[k] ?? k;
       if (k === 'role' && typeof v === 'string') return `${label}: ${ROLE_NAMES[v] ?? v}`;
-      if (k === 'markup_percent' && typeof v === 'number') return `${label}: ${v}%`;
+      if (k === 'markup_percent' && typeof v === 'number') return `${label}: ${formatPercent(v)}`;
       if (k === 'effective_from' && typeof v === 'string') return `${label}: ${formatPlainDate(v)}`;
       if (typeof v === 'boolean') return `${label}: ${v ? 'có' : 'không'}`;
       if (v === null || v === undefined || v === '') return k === 'customer_id' ? '' : `${label}: không`;

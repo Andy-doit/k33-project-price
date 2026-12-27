@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input, Select } from '@/components/ui';
-import { ambiguousForeignAmount, parseMoney } from '@/lib/money';
+import { ambiguousForeignAmount, formatPercent, parseMoney } from '@/lib/money';
 import type { ClarificationQuestionItem } from '@/types/pricing';
 
 type Payload = Record<string, unknown>;
@@ -74,7 +74,7 @@ function PercentForm({ question, busy, onSend, onError }: Props) {
         e.preventDefault();
         const rate = Number(value.replace(',', '.'));
         if (!value.trim() || !(rate >= 0 && rate <= 100)) return onError('Nhập mức % từ 0 đến 100, đúng số đại lý báo.');
-        void onSend({ [`${key}_status`]: 'EXCL', [`${key}_rate_percent`]: rate }, `Đã ghi: chưa gồm, cộng thêm ${rate}%.`);
+        void onSend({ [`${key}_status`]: 'EXCL', [`${key}_rate_percent`]: rate }, `Đã ghi: chưa gồm, cộng thêm ${formatPercent(rate)}.`);
       }}
     >
       <span className="text-xs text-slate-700">Chưa gồm, cộng thêm</span>

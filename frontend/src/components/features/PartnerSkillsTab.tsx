@@ -21,6 +21,7 @@ import {
 import type { PartnerSkillItem, ToastNotice } from '@/types/pricing';
 import { formatDateTime } from '@/lib/datetime';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
+import { formatPercent } from '@/lib/money';
 
 interface PartnerSkillsTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -269,7 +270,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                     <div className="font-bold text-slate-900 mt-0.5">
                       {formatFuelStatus(selectedSkill.defaults.fuelStatus)}
                       {selectedSkill.defaults.fuelRatePercent !== null
-                        ? ` (${selectedSkill.defaults.fuelRatePercent}%)`
+                        ? ` (${formatPercent(selectedSkill.defaults.fuelRatePercent)})`
                         : ''}
                     </div>
                   </div>
@@ -278,7 +279,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                     <div className="font-bold text-slate-900 mt-0.5">
                       {formatVatStatus(selectedSkill.defaults.vatStatus)}
                       {selectedSkill.defaults.vatRatePercent !== null
-                        ? ` (${selectedSkill.defaults.vatRatePercent}%)`
+                        ? ` (${formatPercent(selectedSkill.defaults.vatRatePercent)})`
                         : ''}
                     </div>
                   </div>
@@ -317,11 +318,11 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                             <Table.Cell className="text-slate-600">{ov.carrierCode || '—'}</Table.Cell>
                             <Table.Cell className="tabular-nums">
                               {formatFuelStatus(ov.fuelStatus)}
-                              {ov.fuelRatePercent !== null ? ` (${ov.fuelRatePercent}%)` : ''}
+                              {ov.fuelRatePercent !== null ? ` (${formatPercent(ov.fuelRatePercent)})` : ''}
                             </Table.Cell>
                             <Table.Cell className="tabular-nums">
                               {formatVatStatus(ov.vatStatus)}
-                              {ov.vatRatePercent !== null ? ` (${ov.vatRatePercent}%)` : ''}
+                              {ov.vatRatePercent !== null ? ` (${formatPercent(ov.vatRatePercent)})` : ''}
                             </Table.Cell>
                           </Table.Row>
                         ))}

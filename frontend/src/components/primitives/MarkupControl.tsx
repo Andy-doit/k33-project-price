@@ -3,7 +3,7 @@
 import { SegmentedControl } from '@radix-ui/themes';
 import { Input } from '@/components/ui';
 import React, { useEffect, useRef, useState } from 'react';
-import { parsePercent } from '@/lib/money';
+import { formatPercent, parsePercent } from '@/lib/money';
 
 const PRESETS = [
   { label: '0%', value: 0 },
@@ -115,7 +115,7 @@ export function MarkupPolicyNote({ policyPercent, restricted, chosen }: { policy
   const below = chosen < policyPercent;
   return (
     <p className={`text-[11px] ${below ? 'text-amber-800' : 'text-slate-500'}`}>
-      {restricted ? 'Mức lời tối thiểu theo chính sách' : 'Mức lời theo chính sách'}: {policyPercent}%
+      {restricted ? 'Mức lời tối thiểu theo chính sách' : 'Mức lời theo chính sách'}: {formatPercent(policyPercent)}
       {below ? (restricted ? ' — giá sẽ tính theo mức này.' : ' — bạn đang chọn thấp hơn mức này.') : ''}
     </p>
   );

@@ -3,7 +3,7 @@ import { Table } from '@radix-ui/themes';
 import { Checkbox, Button } from '@/components/ui';
 import { QueryErrorRow, TableSkeletonRows } from '@/components/primitives/TableSkeletonRows';
 import { formatRegionName, formatFuelStatus, formatVatStatus, formatRuleStatus, perStepLabel } from '@/lib/labels';
-import { addPercent, moneyDecimals } from '@/lib/money';
+import { addPercent, formatPercent, moneyDecimals } from '@/lib/money';
 import { noteText } from '@/lib/note-tags';
 import { Sparkles, AlertTriangle, Eye, Edit2, History } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
@@ -177,7 +177,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                               {item.currency && item.currency !== 'VND' ? item.currency : 'đ'}
                             </span>
                             {item.fuel_status === 'EXCL' && item.fuel_rate_percent ? (
-                              <div className="text-[11px] text-blue-600">+{item.fuel_rate_percent}% PPXD</div>
+                              <div className="text-[11px] text-blue-600">+{formatPercent(item.fuel_rate_percent)} PPXD</div>
                             ) : null}
                           </div>
                         ) : (
@@ -195,13 +195,13 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                           if (d.changeType === 'UP') {
                             return (
                               <span className="text-rose-700">
-                                +{d.diffAmount.toLocaleString('vi-VN')} (+{d.diffPercent}%)
+                                +{d.diffAmount.toLocaleString('vi-VN')} (+{formatPercent(d.diffPercent)})
                               </span>
                             );
                           }
                           return (
                             <span className="text-emerald-700">
-                              {d.diffAmount.toLocaleString('vi-VN')} ({d.diffPercent}%)
+                              {d.diffAmount.toLocaleString('vi-VN')} ({formatPercent(d.diffPercent)})
                             </span>
                           );
                         })()}
@@ -241,7 +241,7 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                         >
                           {formatVatStatus(item.vat_status)}
                           {item.vat_status === 'EXCL' && item.vat_rate_percent
-                            ? ` (${item.vat_rate_percent}%)`
+                            ? ` (${formatPercent(item.vat_rate_percent)})`
                             : ''}
                         </div>
                       )}

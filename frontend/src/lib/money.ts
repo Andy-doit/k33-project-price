@@ -58,6 +58,17 @@ export const moneyDecimals = (currency: string | null | undefined): number => (c
 
 export const SURCHARGE_UNITS: Record<string, string> = { PER_SHIPMENT: '/lô', PER_KG: '/kg', PER_PACKAGE: '/kiện', PER_ITEM: '/món, kiện' };
 
+/** Số % viết kiểu Việt Nam: 12,3 (không phải 12.3). Không phải số thì trả "—". */
+export function percentNumber(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return value.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+}
+
+/** Tỷ lệ % kèm dấu: "12,3%". Không phải số thì trả "—". */
+export function formatPercent(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${percentNumber(value)}%` : '—';
+}
+
 /**
  * Mức phụ phí kèm đơn vị: "15 AUD/lô", "2.000 đ/kg", "40.000 đ/kiện", "5%". Không rõ loại tiền thì nói rõ,
  * không mặc định là đồng; đơn vị lạ thì ghi nguyên mã, không đoán là "lô".

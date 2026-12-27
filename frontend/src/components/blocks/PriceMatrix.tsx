@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { BatchItemDiff, CandidateItem } from '@/types/pricing';
 import { perStepLabel } from '@/lib/labels';
+import { formatPercent, percentNumber } from '@/lib/money';
 import { formatKg, kgNumber } from '@/lib/weight';
 
 /** Mã lý do cảnh báo của một dòng giá. */
@@ -324,12 +325,12 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
   const facts: string[] = [];
   facts.push(`tiền tệ ${currencies.filter((c) => c !== 'UNKNOWN').join('/') || '—'}`);
   if (vatUnknown === 0) {
-    const vp = Array.from(new Set(items.filter((i) => i.vat_status === 'EXCL').map((i) => i.vat_rate_percent ?? '?')));
+    const vp = Array.from(new Set(items.filter((i) => i.vat_status === 'EXCL').map((i) => (typeof i.vat_rate_percent === 'number' ? percentNumber(i.vat_rate_percent) : '?'))));
     const incl = items.some((i) => i.vat_status === 'INCLUDED');
     facts.push(`VAT ${[incl ? 'đã gồm' : '', vp.length ? `chưa gồm ${vp.join('/')}%` : ''].filter(Boolean).join(' · ') || '—'}`);
   }
   if (fuelUnknown === 0) {
-    const fp = Array.from(new Set(items.filter((i) => i.fuel_status === 'EXCL').map((i) => i.fuel_rate_percent ?? '?')));
+    const fp = Array.from(new Set(items.filter((i) => i.fuel_status === 'EXCL').map((i) => (typeof i.fuel_rate_percent === 'number' ? percentNumber(i.fuel_rate_percent) : '?'))));
     const incl = items.some((i) => i.fuel_status === 'INCLUDED');
     facts.push(`PPXD ${[incl ? 'đã gồm' : '', fp.length ? `chưa gồm ${fp.join('/')}%` : ''].filter(Boolean).join(' · ') || '—'}`);
   }
@@ -511,7 +512,7 @@ export function PriceMatrix({ sheetName, items, isLoading, columnHeaders, findin
                             {unitSuffix && <span className="ml-0.5 text-[11px] font-medium text-indigo-700">{unitSuffix}</span>}
                             {diff && (diff.changeType === 'UP' || diff.changeType === 'DOWN') && (
                               <span className={`block text-[11px] font-bold ${diff.changeType === 'UP' ? 'text-rose-700' : 'text-emerald-700'}`}>
-                                {diff.changeType === 'UP' ? '▲' : '▼'} {Math.abs(diff.diffAmount ?? 0).toLocaleString('vi-VN')} ({Math.abs(diff.diffPercent ?? 0)}%)
+                                {diff.changeType === 'UP' ? '▲' : '▼'} {Math.abs(diff.diffAmount ?? 0).toLocaleString('vi-VN')} ({formatPercent(Math.abs(diff.diffPercent ?? 0))})
                               </span>
                             )}
                             {diff?.changeType === 'NEW' && <span className="block text-[11px] font-bold text-blue-700">mới</span>}

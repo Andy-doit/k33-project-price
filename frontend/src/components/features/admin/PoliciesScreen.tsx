@@ -9,6 +9,7 @@ import { usePricingPolicies, useQuoteRegions } from '@/hooks/usePricingQueries';
 import { useCustomers } from '@/hooks/useCustomers';
 import { formatRegionName } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
+import { formatPercent } from '@/lib/money';
 import type { ToastNotice } from '@/types/pricing';
 import { Field } from './UsersScreen';
 
@@ -44,7 +45,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
       { customer_id: customerId || undefined, region: region || undefined, markup_percent: value, note: note.trim() || undefined },
       {
         onSuccess: (t) => {
-          onNotify({ type: 'success', message: `Đã đặt mức lời ${t.markup_percent}% cho ${scopeOf(t)}.` });
+          onNotify({ type: 'success', message: `Đã đặt mức lời ${formatPercent(t.markup_percent)} cho ${scopeOf(t)}.` });
           setPercent('');
           setNote('');
         },
@@ -124,7 +125,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
               return (
                 <Table.Row key={t.id}>
                   <Table.Cell className="font-semibold text-slate-800">{scope}</Table.Cell>
-                  <Table.Cell className="text-right font-bold tabular-nums">{t.markup_percent}%</Table.Cell>
+                  <Table.Cell className="text-right font-bold tabular-nums">{formatPercent(t.markup_percent)}</Table.Cell>
                   <Table.Cell className="text-xs text-slate-600">{t.note ?? '—'}</Table.Cell>
                   <Table.Cell className="text-xs text-slate-500">
                     {formatDateTime(t.updated_at)}

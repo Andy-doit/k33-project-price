@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus, ruleNoteText } from '@/lib/labels';
 import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
-import { formatSurcharge } from '@/lib/money';
+import { formatPercent, formatSurcharge } from '@/lib/money';
 import { formatKg } from '@/lib/weight';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
@@ -127,7 +127,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                   </div>
                   <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
                     <div className="text-[11px] font-bold text-emerald-700 uppercase">
-                      {quoteResult.markup_percent ? `Giá Bán (+${quoteResult.markup_percent}%)` : 'Cấp 3: ALL-IN Cuối'}
+                      {quoteResult.markup_percent ? `Giá Bán (+${formatPercent(quoteResult.markup_percent)})` : 'Cấp 3: ALL-IN Cuối'}
                     </div>
                     <div className="font-extrabold text-base text-emerald-700 mt-1 tabular-nums">
                       {(quoteResult.sell_price ?? quoteResult.level3_final_allin)

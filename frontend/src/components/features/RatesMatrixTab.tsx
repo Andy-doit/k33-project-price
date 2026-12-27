@@ -11,7 +11,7 @@ import type { RateExportItem, RateItem } from '@/types/pricing';
 import { vnTodayIso } from '@/lib/datetime';
 import { useMe } from '@/hooks/useAuth';
 import { csvCell } from '@/lib/csv';
-import { addPercent, moneyDecimals } from '@/lib/money';
+import { addPercent, formatPercent, moneyDecimals } from '@/lib/money';
 import { formatKg } from '@/lib/weight';
 
 const PAGE_SIZE = 100;
@@ -27,7 +27,7 @@ function unitLabel(r: RateExportItem): string {
 
 function vatLabel(r: RateExportItem): string {
   if (r.vat_status === 'INCLUDED') return 'Đã gồm VAT';
-  if (r.vat_status === 'EXCL') return r.vat_rate_percent === null || r.vat_rate_percent === undefined ? 'Thiếu % VAT' : `VAT +${r.vat_rate_percent}%`;
+  if (r.vat_status === 'EXCL') return r.vat_rate_percent === null || r.vat_rate_percent === undefined ? 'Thiếu % VAT' : `VAT +${formatPercent(r.vat_rate_percent)}`;
   return 'Chưa rõ VAT';
 }
 /** Giá trọn gói, hoặc lý do bị khóa */
@@ -103,7 +103,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
       'PPXD',
       'VAT',
       'Đơn giá trọn gói (gồm PPXD + VAT)',
-      exportMarkup ? `Giá bán (+${exportMarkup}%)` : 'Giá bán',
+      exportMarkup ? `Giá bán (+${formatPercent(exportMarkup)})` : 'Giá bán',
       'Tiền tệ',
       'Ghi chú',
       'Vị trí trong file',

@@ -11,7 +11,7 @@ describe('F236: Nhật ký ghi chi tiết bằng chữ, không tên trường n�
     expect(auditDetailText({ active: true })).toBe('mở khóa');
   });
   it('đặt mức lời và tự áp dụng bảng hẹn ngày', () => {
-    expect(auditDetailText({ markup_percent: 12.5 })).toBe('mức lời: 12.5%');
+    expect(auditDetailText({ markup_percent: 12.5 })).toBe('mức lời: 12,5%');
     expect(auditDetailText({ partner_name: 'Đại lý TEST', effective_from: '2099-03-01', superseded_batches_count: 1 })).toBe(
       'đại lý: Đại lý TEST, hiệu lực từ: 01/03/2099, số bảng cũ được thay: 1',
     );

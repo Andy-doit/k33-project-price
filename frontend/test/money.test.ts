@@ -52,3 +52,16 @@ describe('F156: tiền ngoại tệ gõ tay có một dấu tách và đúng 3 c
     expect(ambiguousForeignAmount('4500', 'USD')).toBeNull();
   });
 });
+
+describe('F264: phần trăm viết kiểu Việt Nam', () => {
+  it('số lẻ dùng dấu phẩy, số nguyên giữ nguyên, không phải số thì là gạch', async () => {
+    const { formatPercent, percentNumber } = await import('@/lib/money');
+    expect(formatPercent(12.3)).toBe('12,3%');
+    expect(formatPercent(-4.5)).toBe('-4,5%');
+    expect(formatPercent(8)).toBe('8%');
+    expect(formatPercent(23.125)).toBe('23,125%');
+    expect(formatPercent(null)).toBe('—');
+    expect(formatPercent(undefined)).toBe('—');
+    expect(percentNumber(26.25)).toBe('26,25');
+  });
+});

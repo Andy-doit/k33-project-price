@@ -1,7 +1,7 @@
 import { Sparkles, ChevronUp, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { IntakeGateModel } from './useIntakeGate';
-import { formatSurcharge } from '@/lib/money';
+import { formatPercent, formatSurcharge } from '@/lib/money';
 import type { BatchSummaryResponse } from '@/types/pricing';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 
@@ -176,7 +176,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                                   }`}
                                 >
                                   {formatVatStatus(insight.vat_status)}
-                                  {insight.vat_percent ? ` ${insight.vat_percent}%` : ''}
+                                  {insight.vat_percent ? ` ${formatPercent(insight.vat_percent)}` : ''}
                                 </span>
                                 {insight.dim_divisor_hint && (
                                   <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800">

@@ -1,3 +1,4 @@
+import { formatPercent } from './money';
 import type { AiSheetCoverage, AssistantReading, ApprovalBlocker, AssistantDiffCounts, BatchSummaryResponse, ClarificationQuestionItem } from '@/types/pricing';
 
 /**
@@ -56,7 +57,7 @@ export function diffChips(diff: AssistantDiffCounts | null): Array<{ text: strin
   if (diff.down) chips.push({ text: `${n(diff.down)} giá giảm`, tone: 'ok' });
   const normalUp = diff.up - diff.up_strong;
   if (normalUp) chips.push({ text: `${n(normalUp)} giá tăng`, tone: 'info' });
-  if (diff.up_strong) chips.push({ text: `${n(diff.up_strong)} giá tăng từ ${diff.strong_threshold_percent}%`, tone: 'warn' });
+  if (diff.up_strong) chips.push({ text: `${n(diff.up_strong)} giá tăng từ ${formatPercent(diff.strong_threshold_percent)}`, tone: 'warn' });
   if (diff.added) chips.push({ text: `${n(diff.added)} dòng mới`, tone: 'info' });
   if (diff.removed) chips.push({ text: `${n(diff.removed)} dòng không còn`, tone: 'warn' });
   if (diff.currency_changed) chips.push({ text: `${n(diff.currency_changed)} giá đổi loại tiền`, tone: 'warn' });
