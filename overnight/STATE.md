@@ -1,6 +1,11 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 14:20 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 15:00)
+## MỚI NHẤT — 27/12/2026 15:15 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push; push main 17:00)
+- 14:43 chủ dự án: "làm tới 5h chiều cho tôi nhé" → sửa tiếp tới ~16:25, kiểm, push main một lần lúc 17:00.
+- Sau 14:43 đã sửa: F298 (260c9f8, đơn vị "Chi phí có thể phát sinh"), F301 (d0e323b, áp dụng gửi kèm expected_status → 409 nếu người khác vừa hẹn ngày; API thêm trường không bắt buộc), F304 = N44 (64bc015, bảng đang dùng ngoài hạn chọn đích danh chỉ tính thử), F305 = N47(3) (a65f53b, yêu cầu đã đóng không bị mở lại). Đã thử F299 (fcb3f9b) và F303 (8e2915b) nhưng code-review chỉ ra cách sửa gây lỗi khác → đã hoàn tác (16dc9b2, 252c0de); F299/F300/F302/F303 để đợt sau (cần lưu thêm thông tin lúc hẹn/thay bảng).
+- Đang kiểm (15:15): cổng checkout sạch 6b06314 (scratch clean33, gate33-out.txt); BE đủ bộ có tn/ + golden (overnight/betest-d28v.txt); FE build .next-d28v xong; sau đó BE mẫu 3014 w28b + FE 3017 .next-d28v để đi lại luồng.
+
+## Trước đó — 27/12/2026 14:20 (push dự kiến 15:00, đã dời 17:00)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi".
 - Đã sửa: F245–F297 (xem FINDINGS). Sau 12:48: F291–F292 (lịch sử sửa), F293–F297 (đường tính tiền và phần khách thấy, lỗi có từ trước: tin nhắn/link/phiếu in ghi VAT theo dòng VAT đã tính, Basic All-in phí USD, DIM làm tròn lên, định tuyến ZIP bỏ dòng ERROR). Để sau: F298, N44, N45; cần quyết: N43. Không đổi schema, gói, Docker, CI; API chỉ thêm DELETE /api/v1/pricing-policies/:id/note (F290) và trường vat_included trong customer_view (F297).
 - Kiểm gần nhất (cây cổng b0f63da = code cuối): cổng checkout sạch đạt (BE ci/tsc/test 0 lỗi/build, FE ci/tsc/test 353/353/build); BE đủ bộ có tn/ + golden trong worktree 571/571, 0 bỏ qua; quét diff 0; trình duyệt (build .next-d28u): 15 màn Quản trị, Ops, Sales, Khách sạch; phiếu in/cổng khách ghi VAT đúng. Production 14:18 (chỉ đọc): home 200, readiness 200, API không đăng nhập 401; chuỗi mới chưa có (đúng, chưa push).
