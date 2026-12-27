@@ -1573,6 +1573,26 @@ test('tỷ giá nhập ở file này thì file khác không hỏi lại', async 
   assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'NZD' } })).isActive, 1);
 });
 
+test('F321: câu tỷ giá đã trả lời "giữ ngoại tệ" cũng bỏ loại tiền vừa có tỷ giá chung, ô sửa không ghi đè tỷ giá chung', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { currency: 'DKK' } });
+  await addItem(id, { currency: 'NOK', rowSequence: 2 });
+  const fxOf = async () =>
+    (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key === 'BATCH_FOREIGN_CURRENCY');
+  const first = await fxOf();
+  await skill.answerClarification(id, first.id, { selected_option_value: 'FX_KEEP_FOREIGN', editor_name: 'QA' });
+  await prisma.fxRateConfig.create({ data: { id: randomUUID(), currency: 'DKK', rateToVnd: 3600, isActive: 1, updatedBy: 'TEST' } });
+  try {
+    const after = await fxOf();
+    assert.equal(after.status, 'ANSWERED');
+    assert.equal(after.target_cell_or_ref, 'NOK', 'ô sửa tỷ giá chỉ còn loại chưa có tỷ giá chung');
+    // Chọn lại "giữ ngoại tệ" không bị từ chối vì DKK
+    await skill.answerClarification(id, after.id, { selected_option_value: 'FX_KEEP_FOREIGN', editor_name: 'QA', expected_answered_at: after.answered_at });
+  } finally {
+    await prisma.fxRateConfig.deleteMany({ where: { currency: 'DKK' } });
+  }
+});
+
 test('F310: tỷ giá một loại tiền nhập ở bảng khác thì vẫn chọn được "giữ ngoại tệ" cho các loại còn thiếu', async () => {
   const id = await seedBatch('PENDING_REVIEW');
   await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { currency: 'CHF' } });

@@ -1153,8 +1153,9 @@ export async function syncAndListClarifications(ctx: SkillContext, batchId: stri
       const nextOptsJson = JSON.stringify(q.suggestedOptions);
       const nextVi = q.isResolvedNow && q.fileVi && existing.answeredBy === 'SYSTEM_EXTRACTOR' ? q.fileVi : q.questionVi;
       // Câu còn mở thì ô/danh sách đích theo lần đọc mới (vd. tỷ giá: bỏ loại tiền vừa có tỷ giá chung),
-      // để máy chủ và ô nhập khớp với chữ câu hỏi. Câu đã trả lời giữ nguyên: câu trả lời gắn với danh sách cũ.
-      const nextRef = nextStatus === 'OPEN' ? q.targetCellOrRef : existing.targetCellOrRef;
+      // để máy chủ và ô nhập khớp với chữ câu hỏi. Câu đã trả lời giữ nguyên (câu trả lời gắn với danh sách cũ),
+      // trừ câu tỷ giá: chữ câu đã theo danh sách mới, ô sửa mà còn loại đã có tỷ giá chung thì sẽ ghi đè tỷ giá chung
+      const nextRef = nextStatus === 'OPEN' || q.questionKey === 'BATCH_FOREIGN_CURRENCY' ? q.targetCellOrRef : existing.targetCellOrRef;
 
       if (
         existing.status !== nextStatus ||
