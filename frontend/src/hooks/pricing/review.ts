@@ -310,8 +310,8 @@ export function useCloneRevisionMutation() {
       void queryClient.invalidateQueries({ queryKey: ['batch-sheets'] });
     },
     // Bị chặn vì người khác vừa tạo bản sửa (F274): tải lại danh sách để nút chuyển thành "Mở bản vN đang sửa"
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: pricingKeys.batches });
+    onError: (err) => {
+      if (isEditConflict(err)) refreshBatchData(queryClient);
     },
   });
 }
