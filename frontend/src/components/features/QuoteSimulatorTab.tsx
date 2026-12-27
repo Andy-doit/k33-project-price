@@ -373,7 +373,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
               <label htmlFor="quote-smart-search" className="font-bold text-slate-700 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>Tìm nhanh dịch vụ / Hỏi AI lọc đại lý từ bảng giá đang dùng (chỉ dữ liệu thật):</span>
+                <span>Tìm nhanh dịch vụ / Hỏi AI lọc đại lý từ bảng giá đang dùng:</span>
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
