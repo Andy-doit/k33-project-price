@@ -3,6 +3,7 @@ import { Button } from '@/components/ui';
 import type { IntakeGateModel } from './useIntakeGate';
 import { formatSurcharge } from '@/lib/money';
 import type { BatchSummaryResponse } from '@/types/pricing';
+import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 
 type ZipGroup = NonNullable<BatchSummaryResponse['remote_zip_groups']>[number];
 
@@ -165,7 +166,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                                         : 'bg-slate-100 text-slate-600'
                                   }`}
                                 >
-                                  PPXD: {insight.fuel_status}
+                                  {formatFuelStatus(insight.fuel_status)}
                                 </span>
                                 <span
                                   className={`px-1.5 py-0.5 rounded ${
@@ -174,7 +175,7 @@ export function SheetInspector({ model }: { model: IntakeGateModel }) {
                                       : 'bg-blue-50 text-blue-800'
                                   }`}
                                 >
-                                  VAT: {insight.vat_status}
+                                  {formatVatStatus(insight.vat_status)}
                                   {insight.vat_percent ? ` ${insight.vat_percent}%` : ''}
                                 </span>
                                 {insight.dim_divisor_hint && (
