@@ -322,6 +322,22 @@ test('F127 phí cao điểm USD/kg trên bảng giá VND đổi qua tỷ giá, k
   assert.equal(noFx.isQuotable, false);
 });
 
+test('F295: cân quy đổi vừa vượt một nấc thì sang nấc kế, không bị làm tròn xuống', () => {
+  const perKg = [rate({ weightFrom: 0.5, weightTo: 45, rateUnit: 'PER_KG', baseRate: 100000, weightStep: 0.5 })];
+  // 10 × 73 × 137 = 100.010 cm³ ÷ 5000 = 20,002 kg → hãng tính 20,5 kg
+  const over = quote(perKg, 5, { lengthCm: 10, widthCm: 73, heightCm: 137 });
+  assert.equal(over.dimWeightKg, 20.01);
+  assert.equal(over.chargeableWeightKg, 20.5);
+  // Đúng mốc thì giữ mốc: 100 × 50 × 20 = 100.000 cm³ → 20 kg
+  const exact = quote(perKg, 5, { lengthCm: 100, widthCm: 50, heightCm: 20 });
+  assert.equal(exact.dimWeightKg, 20);
+  assert.equal(exact.chargeableWeightKg, 20);
+  // Số lẻ của kích thước không đẩy nhầm lên: 30,5 × 20 × 10 = 6.100 cm³ → 1,22 kg → 1,5 kg
+  const odd = quote(perKg, 1, { lengthCm: 30.5, widthCm: 20, heightCm: 10 });
+  assert.equal(odd.dimWeightKg, 1.22);
+  assert.equal(odd.chargeableWeightKg, 1.5);
+});
+
 test('F288: nhãn PPXD/VAT trên phiếu viết phần trăm kiểu Việt (22,5%), số tiền không đổi', () => {
   const r = quote([rate({ fuelStatus: 'EXCL', fuelRatePercent: 22.5, vatStatus: 'EXCL', vatRatePercent: 8 })], 20, { requireVat: true });
   const fuel = r.breakdown.find((b) => b.code === 'FUEL_SURCHARGE');

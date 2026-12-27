@@ -188,7 +188,9 @@ export class DomainPricingEngine {
     if (req.lengthCm && req.widthCm && req.heightCm) {
       // Kích thước nhập cho MỖI kiện, còn weightKg là tổng cân: thể tích phải nhân theo số kiện
       const pieces = req.packageCount && req.packageCount > 1 ? req.packageCount : 1;
-      dimWeightKg = Math.round(((req.lengthCm * req.widthCm * req.heightCm * pieces) / defaultDivisor) * 100) / 100;
+      // Làm tròn LÊN 0,01 kg (bỏ sai số dấu phẩy động): 20,002 kg phải sang nấc 20,5 kg như hãng tính,
+      // làm tròn gần nhất về 20,00 kg thì bị tính thiếu một nấc (F295)
+      dimWeightKg = Math.ceil(((req.lengthCm * req.widthCm * req.heightCm * pieces) / defaultDivisor) * 100 - 1e-9) / 100;
       // Hệ số đọc từ chữ trong file: luôn nói ra con số đang dùng để người báo giá đối chiếu
       assumptions.push({
         code: 'DIM_DIVISOR_UNVERIFIED',
