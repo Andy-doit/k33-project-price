@@ -107,6 +107,7 @@ Lỗi khác hoặc app không mở được: chụp màn hình, ghi lại giờ 
 | Không nhận ra đại lý từ file. … (khung **Nạp bảng giá mới** ghi "nhà cung cấp") | Chọn đại lý, hoặc **Đại lý mới…** (khung nạp: **Nhà cung cấp mới…**) rồi gõ tên |
 | "…" gần giống nhà cung cấp đã có (…). … | Chọn đại lý có sẵn trong danh sách, trừ khi đúng là đại lý mới |
 | Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó. | Bấm Tạo bản chỉnh sửa |
+| Bảng này đã có bản vN đang chờ duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới. | Người khác vừa tạo bản sửa: nút đổi thành **Mở bản vN đang sửa**, bấm để mở |
 | Bảng giá này đã hết hạn ngày …. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng. | Sửa ngày Hết hạn, hoặc nạp file mới |
 | Giá bất thường: … Kiểm tra lại số vừa gõ (thừa hoặc thiếu số 0?). | Kiểm số; đúng thì bấm Vẫn lưu |
 | Tỷ giá bất thường: … | Kiểm số tỷ giá; đúng thì bấm Vẫn lưu |
@@ -255,6 +256,8 @@ Trích từ mã nguồn máy chủ, chép nguyên văn. Dấu "…" là chỗ m�
 - Bảng giá này đã hết hạn ngày …. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng.
 - Đợt bóc tách đang ở trạng thái …, không thể từ chối.
 - Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó.
+- Bảng này đã có bản vN đang chờ duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.
+- Bản vN đang chờ duyệt: sửa thẳng trên bản này, không cần tạo bản mới.
 - Có cảnh báo không thuộc bảng giá này. Hãy tải lại trang.
 - Không tìm thấy đợt bóc tách nguồn!
 - Không tìm thấy đợt bảng giá này.
