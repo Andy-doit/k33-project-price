@@ -11,7 +11,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
   const {
     selectedBatchId, onSelectBatch, onOpenAiConfig, onNotify, batches, aiConfig, setStep, stepSetFor,
     currentBatch, isBatchLocked, batchSummary, reviewRuleMutation, requiredCount, mustConfirmCount,
-    activeStep, rejectMutation, cloneMutation, reparseMutation, handleReparseBatch, handleCloneRevision,
+    activeStep, rejectMutation, cloneMutation, reparseMutation, handleReparseBatch, handleCloneRevision, revisionLabel,
     handleReviewRule, handleRejectBatch, onOpenAssistant, rulesToCheckCount, assistantQuestionCount,
   } = model;
   const [browsing, setBrowsing] = useState(false);
@@ -65,7 +65,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                   disabled={cloneMutation.isPending}
                   onClick={() => void handleCloneRevision()}
                 >
-                  {cloneMutation.isPending ? 'Đang tạo bản nháp...' : `Tạo bản chỉnh sửa (v${(currentBatch.version_number ?? 1) + 1})`}
+                  {cloneMutation.isPending ? 'Đang tạo bản nháp...' : revisionLabel}
                 </Button>
               </div>
             )}

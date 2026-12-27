@@ -140,6 +140,23 @@ export function useIntakeGate({
 
   const currentBatch = batches.find((b) => b.id === selectedBatchId);
   const isBatchLocked = currentBatch ? currentBatch.batch_status !== 'PENDING_REVIEW' : false;
+  // Cùng một file (đại lý + tên file): bản sửa đang chờ duyệt thì mở lại, không tạo thêm bản song song.
+  // Số bản mới tính như máy chủ: bản lớn nhất của file + 1 (F272)
+  const sameFile = currentBatch
+    ? batches.filter((b) => b.partner_id === currentBatch.partner_id && (b.source_filename ?? '') === (currentBatch.source_filename ?? ''))
+    : [];
+  const openRevision = currentBatch
+    ? sameFile.find(
+        (b) =>
+          b.id !== currentBatch.id &&
+          ['PENDING_REVIEW', 'AI_UNAVAILABLE'].includes(b.batch_status) &&
+          (b.version_number ?? 1) > (currentBatch.version_number ?? 1),
+      )
+    : undefined;
+  const nextRevisionVersion = Math.max(1, ...sameFile.map((b) => b.version_number ?? 1)) + 1;
+  const revisionLabel = openRevision
+    ? `Mở bản v${openRevision.version_number ?? nextRevisionVersion - 1} đang sửa`
+    : `Tạo bản chỉnh sửa (v${nextRevisionVersion})`;
 
   // Bảng vừa lưu xong (hết INGESTING): giá, sheet, câu hỏi đã tải lúc đang lưu là bản dở, tải lại
   const queryClient = useQueryClient();
@@ -259,6 +276,11 @@ export function useIntakeGate({
 
   const handleCloneRevision = async () => {
     if (!selectedBatchId) return;
+    if (openRevision) {
+      onSelectBatch(openRevision.id);
+      onNotify({ type: 'info', message: `Đã mở bản v${openRevision.version_number ?? ''} đang chờ duyệt của file này để sửa tiếp.` });
+      return;
+    }
     try {
       const res = await cloneMutation.mutateAsync(selectedBatchId);
       onSelectBatch(res.id);
@@ -586,7 +608,7 @@ export function useIntakeGate({
     matrixItems, isLoadingMatrix, sheetHeaders, itemLogs, isLoadingLogs, editMutation, bulkMutation,
     reviewRuleMutation, clarificationData, requiredQuestionCount, rulesToCheckCount, requiredCount, assistantQuestionCount,
     mustConfirmCount, activeStep, approveMutation, activateMutation, rejectMutation, cloneMutation,
-    reparseMutation, handleReparseBatch, handleCloneRevision, candidateItems, totalItems, totalPages,
+    reparseMutation, handleReparseBatch, handleCloneRevision, revisionLabel, candidateItems, totalItems, totalPages,
     allOnPageSelected, toggleSelectAllPage, toggleRow, handleBulkUpdate, handleReviewRule,
     handleBulkReview, reviewMutation, handleReview, openEdit, pendingEdit, setPendingEdit,
     editSheetItems, handleSaveEdit, handleApproveBatch, handleActivateBatch, handleRejectBatch,

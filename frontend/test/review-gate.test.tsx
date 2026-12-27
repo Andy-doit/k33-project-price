@@ -127,3 +127,57 @@ describe('màn duyệt bảng giá', () => {
     expect(sent).not.toContain('Trưởng phòng');
   });
 });
+
+describe('F272: bản chỉnh sửa của cùng một file', () => {
+  const batch = (id: string, version: number, status: string) => ({
+    id, batch_code: `THU-${id}`, version_number: version, batch_status: status, total_rows_extracted: 0, valid_rows_count: 0,
+    warning_rows_count: 0, partner_name: 'NCC thử', partner_id: 'p', source_filename: 'thu.xlsx', created_at: '2026-01-01T00:00:00Z',
+  });
+  function stubBatches(list: ReturnType<typeof batch>[]) {
+    const writes: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method && init.method !== 'GET') writes.push(`${init.method} ${url}`);
+      const path = url.split('?')[0];
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (path.endsWith('/intake/batches')) return json(list);
+      if (path.endsWith('/summary'))
+        return json({ batch_id: 'b1', batch_code: 'THU-b1', batch_status: 'ACTIVE', effective_from: null, effective_note: null,
+          country_zones_count: 0, variant_breakdown: [{ service_group: 'AIR', sheet_name: 'S1', rows_count: 1 }],
+          validator_findings: [], surcharge_rules: [], policies: [], mandatory_surcharges: [] });
+      if (path.endsWith('/clarifications'))
+        return json({ batch_id: 'b1', batch_code: 'THU-b1', batch_status: 'ACTIVE', partner_id: 'p', partner_name: 'NCC thử',
+          applied_skill: null, questions: [], summary: { total: 0, open: 0, blocker_open: 0, answered: 0, auto_resolved: 0, ready_to_approve: true } });
+      if (path.endsWith('/items')) return json({ items: [], total: 0 });
+      if (path.endsWith('/sheets')) return json([]);
+      if (path.endsWith('/replace-preview')) return json({ same: [], other: [] });
+      return json({});
+    });
+    return writes;
+  }
+  const openWith = (onSelectBatch: (id: string) => void) =>
+    render(
+      <Theme>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IntakeGateTab selectedBatchId="b1" onSelectBatch={onSelectBatch} onOpenUpload={() => {}}
+            onOpenAiConfig={() => {}} onNotify={() => {}} onOpenRates={() => {}} onOpenQuote={() => {}} onOpenAssistant={() => {}} />
+        </QueryClientProvider>
+      </Theme>,
+    );
+
+  it('đã có bản v2 chờ duyệt thì nút mở bản đó, không tạo thêm bản song song', async () => {
+    const writes = stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'PENDING_REVIEW')]);
+    const selected: string[] = [];
+    openWith((id) => selected.push(id));
+    const [button] = await screen.findAllByRole('button', { name: 'Mở bản v2 đang sửa' });
+    expect(screen.queryByRole('button', { name: /Tạo bản chỉnh sửa/ })).toBeNull();
+    fireEvent.click(button);
+    expect(selected).toContain('b2');
+    expect(writes.filter((w) => w.includes('/clone'))).toEqual([]);
+  });
+
+  it('chưa có bản đang sửa thì số bản mới là bản lớn nhất của file + 1, như máy chủ đánh số', async () => {
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b3', 2, 'REJECTED')]);
+    openWith(() => {});
+    expect((await screen.findAllByRole('button', { name: 'Tạo bản chỉnh sửa (v3)' })).length).toBeGreaterThan(0);
+  });
+});

@@ -159,7 +159,7 @@ Dùng khi cần xem kỹ từng ô giá. Giá hiện dạng bảng: mỗi cột 
 - Bấm một ô để xem đúng chỗ đó trong file gốc hoặc sửa.
 - Nền vàng: ô cần kiểm. Dấu "—": file không ghi giá.
 - Ba bước trên cùng: **1. Duyệt phụ phí**, **2. Xem giá**, **3. Đưa vào dùng**.
-- Bảng đang dùng muốn sửa: bấm **Tạo bản chỉnh sửa**. Máy tạo phiên bản mới, bản cũ giữ nguyên.
+- Bảng đang dùng muốn sửa: bấm **Tạo bản chỉnh sửa**. Máy tạo phiên bản mới, bản cũ giữ nguyên. File đã có bản sửa đang chờ duyệt thì nút ghi **Mở bản vN đang sửa** và mở bản đó, không tạo thêm bản thứ hai.
 
 ![Hình 20. Màn Kiểm duyệt](../anh/20-kiem-duyet.jpg)
 

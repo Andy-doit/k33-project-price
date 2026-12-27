@@ -9,7 +9,7 @@ import { ReviewerFields } from '@/components/blocks/ReviewerFields';
 export function LockBanners({ model }: { model: IntakeGateModel }) {
   const {
     replaceMode, setReplaceMode, effectiveFrom, setEffectiveFrom, confirmAction, setConfirmAction,
-    currentBatch, isBatchLocked, activateMutation, cloneMutation, handleCloneRevision,
+    currentBatch, isBatchLocked, activateMutation, cloneMutation, handleCloneRevision, revisionLabel,
     handleActivateBatch, reviewerName, setReviewerName, signer,
   } = model;
   return (
@@ -85,7 +85,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
               >
                 {cloneMutation.isPending
                   ? 'Đang tạo bản nháp...'
-                  : `Tạo bản chỉnh sửa (v${(currentBatch.version_number ?? 1) + 1})`}
+                  : revisionLabel}
               </Button>
             </div>
           </div>
@@ -109,7 +109,7 @@ export function LockBanners({ model }: { model: IntakeGateModel }) {
             >
               {cloneMutation.isPending
                 ? 'Đang tạo bản nháp...'
-                : `Tạo bản chỉnh sửa (v${(currentBatch.version_number ?? 1) + 1})`}
+                : revisionLabel}
             </Button>
           </div>
         )}
