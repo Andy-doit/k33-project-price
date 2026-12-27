@@ -109,6 +109,17 @@ export class PricingPolicyService {
     return saved!;
   }
 
+  /**
+   * Chỉ xoá ghi chú của một tầng theo mã, không gửi lại mức lời: người khác vừa đổi % thì không bị ghi đè,
+   * tầng vừa bị xoá thì báo lỗi chứ không tạo lại (F283)
+   */
+  async clearNote(id: string, by: string): Promise<PolicyTier> {
+    const found = await this.prisma.pricingPolicy.findUnique({ where: { id } });
+    if (!found) throw new NotFoundException('Không thấy mức lời này, có thể vừa bị xóa. Tải lại trang để xem danh sách mới.');
+    await this.prisma.pricingPolicy.update({ where: { id }, data: { note: null, updatedBy: by } });
+    return (await this.list()).find((t) => t.id === id)!;
+  }
+
   /** Xóa một tầng; trả tầng đã xóa để nhật ký ghi được tên (khách, tuyến) thay vì mã */
   async remove(id: string): Promise<{ customer_id: string | null; region: string | null }> {
     const found = await this.prisma.pricingPolicy.findUnique({ where: { id } });

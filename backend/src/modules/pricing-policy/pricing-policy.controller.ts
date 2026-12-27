@@ -68,6 +68,17 @@ export class PricingPolicyController {
     return saved;
   }
 
+  /** Xoá ghi chú của một tầng, giữ nguyên mức lời đang lưu (nút "Xóa ghi chú" trên màn Mức lời) */
+  @Roles('ADMIN')
+  @Delete(':id/note')
+  async clearNote(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    const saved = await this.policies.clearNote(id, user.username);
+    const customerName = saved.customer_id ? await this.customers.findName(saved.customer_id) : null;
+    const target = [saved.customer_id ? `khách ${customerName ?? saved.customer_id}` : null, saved.region ? `tuyến ${saved.region}` : null].filter(Boolean).join(', ') || 'mặc định';
+    await this.audit.record({ userId: user.id, username: user.username, action: 'Xóa ghi chú mức lời', target, status: 200 });
+    return saved;
+  }
+
   @Roles('ADMIN')
   @Delete(':id')
   async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {

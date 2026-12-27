@@ -323,3 +323,24 @@ test('F282: sửa mức lời của tầng có sẵn mà không gửi ghi chú t
     await prisma.pricingPolicy.deleteMany({ where: { id: 'pp-f282' } });
   }
 });
+
+test('F283: xoá ghi chú theo mã tầng: giữ mức lời người khác vừa đổi, tầng đã xoá thì 404 chứ không tạo lại', async () => {
+  await prisma.pricingPolicy.create({ data: { id: 'pp-f283', customerId: null, region: 'TUYEN_XOA_GHI_CHU_TEST', markupPercent: 25, note: 'Ghi chú TEST', updatedBy: 'TEST' } });
+  try {
+    // Người khác đổi 25% → 30% sau khi màn của mình đã tải
+    await call('quantri', 'PUT', '/api/v1/pricing-policies', { region: 'TUYEN_XOA_GHI_CHU_TEST', markup_percent: 30 });
+    assert.equal((await call('sale1', 'DELETE', '/api/v1/pricing-policies/pp-f283/note')).status, 403);
+    const cleared = await call('quantri', 'DELETE', '/api/v1/pricing-policies/pp-f283/note');
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+    assert.deepEqual([cleared.body.markup_percent, cleared.body.note], [30, null]);
+    const row = await prisma.pricingPolicy.findUnique({ where: { id: 'pp-f283' } });
+    assert.deepEqual([row.markupPercent, row.note], [30, null]);
+    await prisma.pricingPolicy.delete({ where: { id: 'pp-f283' } });
+    const gone = await call('quantri', 'DELETE', '/api/v1/pricing-policies/pp-f283/note');
+    assert.equal(gone.status, 404);
+    assert.match(gone.body.message, /có thể vừa bị xóa/);
+    assert.equal(await prisma.pricingPolicy.count({ where: { region: 'TUYEN_XOA_GHI_CHU_TEST' } }), 0);
+  } finally {
+    await prisma.pricingPolicy.deleteMany({ where: { id: 'pp-f283' } });
+  }
+});

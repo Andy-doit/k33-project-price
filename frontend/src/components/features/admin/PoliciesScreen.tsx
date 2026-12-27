@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Table } from '@radix-ui/themes';
 import { Trash2 } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui';
-import { useDeletePolicy, useSavePolicy } from '@/hooks/useAdmin';
+import { useClearPolicyNote, useDeletePolicy, useSavePolicy } from '@/hooks/useAdmin';
 import { usePricingPolicies, useQuoteRegions } from '@/hooks/usePricingQueries';
 import { useCustomers } from '@/hooks/useCustomers';
 import { formatRegionName } from '@/lib/labels';
@@ -25,6 +25,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
   const { data: regions = [] } = useQuoteRegions();
   const save = useSavePolicy();
   const remove = useDeletePolicy();
+  const clearNote = useClearPolicyNote();
   const confirm = useConfirm();
   const { data: customers = [] } = useCustomers(true);
   const customerName = (id: string) => customers.find((c) => c.id === id)?.name ?? 'khách đã xóa';
@@ -138,16 +139,13 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
                         type="button"
                         className="ml-2"
                         aria-label={`Xóa ghi chú của mức lời ${scope}`}
-                        disabled={save.isPending}
+                        disabled={clearNote.isPending}
                         onClick={() =>
-                          // Chuỗi rỗng mới xoá ghi chú; không gửi ghi chú thì máy chủ giữ ghi chú cũ (F282)
-                          save.mutate(
-                            { customer_id: t.customer_id ?? undefined, region: t.region ?? undefined, markup_percent: t.markup_percent, note: '' },
-                            {
-                              onSuccess: () => onNotify({ type: 'success', message: `Đã xóa ghi chú của mức lời ${scope}.` }),
-                              onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
-                            },
-                          )
+                          // Xoá theo mã tầng, không gửi lại % đang hiện: người khác vừa đổi % hay xoá tầng thì không bị ghi đè
+                          clearNote.mutate(t.id, {
+                            onSuccess: () => onNotify({ type: 'success', message: `Đã xóa ghi chú của mức lời ${scope}.` }),
+                            onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
+                          })
                         }
                       >
                         Xóa ghi chú

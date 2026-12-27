@@ -78,6 +78,16 @@ export function useSavePolicy() {
   });
 }
 
+/** Xoá ghi chú theo mã tầng, không gửi lại mức lời (tránh ghi đè % người khác vừa đổi) */
+export function useClearPolicyNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<PricingPolicyTier>(`/api/v1/pricing-policies/${encodeURIComponent(id)}/note`, { method: 'DELETE' }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: pricingPolicyKey }),
+  });
+}
+
 export function useDeletePolicy() {
   const queryClient = useQueryClient();
   return useMutation({
