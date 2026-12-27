@@ -25,8 +25,15 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
   // Chỉ Quản trị xem được danh sách tài khoản để giao khách
-  const { data: users = [] } = useUsers(isAdmin);
+  const { data: users = [], isSuccess: usersLoaded } = useUsers(isAdmin);
   const salesUsers = users.filter((u) => u.role === 'SALES' && u.active);
+  // Người phụ trách không còn trong danh sách Sales: chỉ nói lý do khi đã tải xong danh sách tài khoản
+  const formerSalesLabel = (id: string, name: string | null | undefined) => {
+    const shown = name ?? 'Tài khoản cũ';
+    if (!usersLoaded) return shown;
+    const u = users.find((x) => x.id === id);
+    return u && u.active ? `${shown} (không còn là Sales, nên giao lại)` : `${shown} (đã khóa, nên giao lại)`;
+  };
 
   const shown = useMemo(() => {
     const q = fold(query.trim());
@@ -132,7 +139,7 @@ export function CustomersScreen({ onNotify, onOpenQuotes }: { onNotify: (n: Toas
                         ))}
                         {/* Người phụ trách đã khóa (hoặc không còn là Sales) vẫn hiện để không đổi nhầm, kèm lời nhắc giao lại */}
                         {c.sales_user_id && !salesUsers.some((u) => u.id === c.sales_user_id) && (
-                          <option value={c.sales_user_id}>{`${c.sales_name ?? 'Tài khoản cũ'} (đã khóa, nên giao lại)`}</option>
+                          <option value={c.sales_user_id}>{formerSalesLabel(c.sales_user_id, c.sales_name)}</option>
                         )}
                       </Select>
                     ) : (

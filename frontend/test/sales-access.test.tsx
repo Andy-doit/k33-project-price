@@ -178,6 +178,31 @@ describe('khách của Sales đã khóa (Quản trị)', () => {
     const trigger = await screen.findByLabelText('Sales phụ trách An Bình');
     await waitFor(() => expect(trigger.textContent).toBe('Sales Cũ (đã khóa, nên giao lại)'));
   });
+
+  const adminCustomers = (users: () => unknown) =>
+    stub((url) => {
+      if (url.endsWith('/auth/me')) return { user: { id: 'a1', username: 'admin', display_name: 'Quản trị', role: 'ADMIN', role_label: 'Quản trị', sees_cost: true } };
+      if (url.includes('/api/v1/customers')) return [{ id: 'kh1', code: 'KH1', name: 'An Bình', contact_name: null, phone: null, email: null, note: null, sales_user_id: 'old', sales_name: 'Sales Cũ', active: true, created_at: '2026-12-20T00:00:00Z' }];
+      if (url.includes('/api/v1/users')) return users();
+      return [];
+    });
+
+  it('F266: người phụ trách chỉ đổi vai trò (vẫn hoạt động) thì không gọi là đã khóa', async () => {
+    adminCustomers(() => [{ id: 'old', username: 'sale-cu', display_name: 'Sales Cũ', role: 'OPS', active: true, can_see_cost: false }]);
+    wrap(<CustomersScreen onNotify={() => undefined} />);
+    const trigger = await screen.findByLabelText('Sales phụ trách An Bình');
+    await waitFor(() => expect(trigger.textContent).toBe('Sales Cũ (không còn là Sales, nên giao lại)'));
+  });
+
+  it('F266: chưa tải được danh sách tài khoản thì chỉ ghi tên, không kết luận đã khóa', async () => {
+    adminCustomers(() => {
+      throw new Error('máy chủ lỗi');
+    });
+    wrap(<CustomersScreen onNotify={() => undefined} />);
+    const trigger = await screen.findByLabelText('Sales phụ trách An Bình');
+    await waitFor(() => expect(trigger.textContent).toBe('Sales Cũ'));
+    expect(trigger.textContent).not.toMatch(/đã khóa/);
+  });
 });
 
 describe('ô cân ở So sánh giá', () => {
