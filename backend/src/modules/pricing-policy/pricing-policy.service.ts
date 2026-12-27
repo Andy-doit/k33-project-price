@@ -99,7 +99,9 @@ export class PricingPolicyService {
     const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
     const markupPercent = Math.round(pct * 100) / 100;
     if (existing) {
-      await this.prisma.pricingPolicy.update({ where: { id: existing.id }, data: { markupPercent, note, updatedBy: by } });
+      // Màn Mức lời để trống ô ghi chú là không gửi ghi chú: chỉ đổi mức lời, giữ ghi chú cũ. Gửi chuỗi rỗng thì mới xoá
+      const keptNote = input.note === undefined ? existing.note : note;
+      await this.prisma.pricingPolicy.update({ where: { id: existing.id }, data: { markupPercent, note: keptNote, updatedBy: by } });
     } else {
       await this.prisma.pricingPolicy.create({ data: { id: uuidv4(), customerId, region, markupPercent, note, updatedBy: by } });
     }
