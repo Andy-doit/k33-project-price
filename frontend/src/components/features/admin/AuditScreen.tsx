@@ -14,7 +14,7 @@ const DETAIL_LABELS: Record<string, string> = {
 };
 
 /** Chi tiết nhật ký bằng chữ thường dùng ("khóa", "vai trò: Kinh doanh (Sales)"), không hiện tên trường nội bộ */
-export function auditDetailText(detail: Record<string, unknown>): string {
+export function auditDetailText(detail: Record<string, unknown>, names: Record<string, string> = {}): string {
   return Object.entries(detail)
     .map(([k, v]) => {
       if (k === 'active') return v === false ? 'khóa tài khoản' : v === true ? 'mở khóa' : '';
@@ -24,10 +24,17 @@ export function auditDetailText(detail: Record<string, unknown>): string {
       if (k === 'effective_from' && typeof v === 'string') return `${label}: ${formatPlainDate(v)}`;
       if (typeof v === 'boolean') return `${label}: ${v ? 'có' : 'không'}`;
       if (v === null || v === undefined || v === '') return k === 'customer_id' ? '' : `${label}: không`;
+      if (typeof v === 'string' && names[v]) return `${label}: ${names[v].replace(/^khách /, '')}`;
       return `${label}: ${String(v)}`;
     })
     .filter(Boolean)
     .join(', ');
+}
+
+/** Cột Đối tượng: thay mã máy (UUID) bằng tên máy chủ gửi kèm, mã gốc vẫn xem được khi rê chuột (R123) */
+export function auditTargetText(target: string | null, names: Record<string, string> = {}): string {
+  if (!target) return '—';
+  return target.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (id) => names[id] ?? id);
 }
 
 /** Nhật ký thao tác: 200 dòng gần nhất, lọc theo tên đăng nhập. Không có nội dung gửi lên (mật khẩu, giá). */
@@ -88,10 +95,10 @@ export function AuditScreen() {
                   <Table.Cell className="font-mono text-xs">{r.username}</Table.Cell>
                   <Table.Cell className="text-xs">
                     {r.action}
-                    {r.detail && <span className="ml-1 text-slate-500">{auditDetailText(r.detail)}</span>}
+                    {r.detail && <span className="ml-1 text-slate-500">{auditDetailText(r.detail, r.names)}</span>}
                   </Table.Cell>
                   <Table.Cell className="max-w-xs truncate font-mono text-[11px] text-slate-500" title={r.target ?? undefined}>
-                    {r.target ?? '—'}
+                    {auditTargetText(r.target, r.names)}
                   </Table.Cell>
                   <Table.Cell className={`text-xs font-semibold ${failed ? 'text-rose-700' : 'text-emerald-700'}`}>
                     {r.status === null ? '—' : failed ? `Lỗi ${r.status}` : 'Xong'}

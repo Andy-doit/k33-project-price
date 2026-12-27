@@ -368,6 +368,11 @@ test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xe
   assert.ok(actions.includes('sale1|Đổi mật khẩu của mình'));
   // Thao tác tự ghi nhật ký riêng cũng có kết quả, không để trống
   assert.ok(logs.body.filter((l) => l.action === 'Đặt mức lời').every((l) => l.status === 200));
+  // R123: mã máy ở cột Đối tượng có tên đi kèm (đặt lại mật khẩu ghi mã tài khoản)
+  const reset = logs.body.find((l) => l.action === 'Đặt lại mật khẩu');
+  assert.match(reset.target, /^[0-9a-f-]{36}$/);
+  assert.match(reset.names[reset.target], /^tài khoản /);
+  assert.ok(logs.body.every((l) => l.names && typeof l.names === 'object'));
   const text = JSON.stringify(logs.body);
   for (const secret of [PASSWORD, 'mat-khau-moi-2', 'mat-khau-moi-3', 'sai-mat-khau']) assert.equal(text.includes(secret), false, `lộ ${secret}`);
   assert.equal((await call('GET', '/api/v1/audit', { cookie: await loginAs('ops1') })).status, 403);

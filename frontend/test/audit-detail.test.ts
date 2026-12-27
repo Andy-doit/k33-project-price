@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditDetailText } from '@/components/features/admin/AuditScreen';
+import { auditDetailText, auditTargetText } from '@/components/features/admin/AuditScreen';
 
 // Dữ liệu tự tạo (TEST): chi tiết nhật ký đúng dạng máy chủ ghi
 describe('F236: Nhật ký ghi chi tiết bằng chữ, không tên trường nội bộ', () => {
@@ -18,5 +18,21 @@ describe('F236: Nhật ký ghi chi tiết bằng chữ, không tên trường n�
   });
   it('trường lạ vẫn hiện, không mất', () => {
     expect(auditDetailText({ new_field: 'x' })).toBe('new_field: x');
+  });
+});
+
+describe('R123: Nhật ký hiện tên thay cho mã máy', () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  it('cột Đối tượng: mã có tên thì hiện tên, không có thì giữ mã', () => {
+    expect(auditTargetText(id, { [id]: 'tài khoản sale.test' })).toBe('tài khoản sale.test');
+    expect(auditTargetText(`${id}, 7`, { [id]: 'bảng TEST-01' })).toBe('bảng TEST-01, 7');
+    expect(auditTargetText(id, {})).toBe(id);
+    expect(auditTargetText(null)).toBe('—');
+    expect(auditTargetText('QT-TEST-1', undefined)).toBe('QT-TEST-1');
+  });
+  it('chi tiết "thuộc khách" hiện tên khách', () => {
+    expect(auditDetailText({ role: 'CUSTOMER', customer_id: id }, { [id]: 'khách Công ty TEST (KH0001)' })).toBe(
+      'vai trò: Khách hàng, thuộc khách: Công ty TEST (KH0001)',
+    );
   });
 });

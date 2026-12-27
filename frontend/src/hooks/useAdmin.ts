@@ -27,6 +27,8 @@ export interface AuditRow {
   target: string | null;
   status: number | null;
   detail: Record<string, unknown> | null;
+  /** Tên dễ đọc của mã máy trong target/detail (máy chủ cũ không gửi) */
+  names?: Record<string, string>;
 }
 
 const usersKey = ['admin', 'users'] as const;
