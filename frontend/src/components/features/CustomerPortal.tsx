@@ -214,7 +214,9 @@ export function CustomerPortal({ me, onLogout }: { me: CurrentUser; onLogout: ()
                       <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATUS[r.status].cls}`}>{STATUS[r.status].label}</span>
                     </div>
                     <div className="text-slate-700">
-                      Đi {r.country} · {formatKg(r.weight_kg)}{r.goods ? ` · ${r.goods}` : ''}
+                      Đi {r.country} · {formatKg(r.weight_kg)}
+                      {r.package_count ? ` · ${r.package_count} kiện` : ''}
+                      {r.goods ? ` · ${r.goods}` : ''}
                     </div>
                     <div className="text-[11px] text-slate-500 tabular-nums">Gửi {formatDateTime(r.created_at)}</div>
                     {r.status === 'CLOSED' && r.close_reason && <div className="text-slate-600">Lý do: {r.close_reason}</div>}

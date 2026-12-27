@@ -138,6 +138,8 @@ describe('cổng khách', () => {
     });
     wrap(<CustomerPortal me={customerMe} onLogout={() => undefined} />);
     expect(await screen.findByText('Lý do: Chưa có tuyến')).toBeTruthy();
+    // Khách thấy lại số kiện đã gửi, như Sales thấy
+    expect(screen.getAllByText((_, el) => el?.textContent === 'Đi Mỹ · 5 kg · 2 kiện · Quần áo').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Xem báo giá' }));
     expect(await screen.findByText('756.000 đ')).toBeTruthy();
     expect(screen.queryByText(/Link này mở được/)).toBeNull();
