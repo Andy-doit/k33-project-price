@@ -62,7 +62,7 @@ Quản trị (và Ops) nhận:
 
 ![Hình 2. Chuông báo bảng giá VAT 8%](../anh/02-thong-bao-vat.jpg)
 
-*Hình 2. Chuông báo các bảng giá cộng VAT 8% sắp tạm khóa.*
+*Hình 2. Chuông: một bảng sắp hết hạn đã có bảng hẹn ngày thay (dòng xanh, chỉ để biết) và các bảng giá cộng VAT 8% sắp tạm khóa.*
 
 ## Đổi mật khẩu
 
