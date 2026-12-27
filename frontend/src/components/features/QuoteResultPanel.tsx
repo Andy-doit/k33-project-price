@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
-import { readableCellRefs } from '@/lib/cell-ref';
+import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
 import { formatSurcharge } from '@/lib/money';
 
@@ -237,8 +237,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           </div>
                           {(item.source_ref || item.notes) && (
                             <div className="text-[11px] text-slate-500 mt-0.5">
-                              {item.source_ref ? `[${readableCellRefs(item.source_ref)}] ` : ''}
-                              {item.notes && readableCellRefs(item.notes)}
+                              {breakdownSourceLine(item.source_ref, item.notes)}
                             </div>
                           )}
                         </div>
