@@ -9,9 +9,14 @@ const VN_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
   hour12: false,
 });
 
-/** "2026-12-15 10:55:51" (UTC) → "15/12/2026 17:55". Chuỗi không đọc được thì trả nguyên văn. */
+/**
+ * "2026-12-15 10:55:51" (UTC) → "15/12/2026 17:55". Giờ đã ghi múi ("…T05:27:36.464Z", một số nhật ký máy ghi)
+ * thì đọc thẳng, không gắn thêm Z. Chuỗi không đọc được thì trả nguyên văn.
+ */
 export function formatStoredUtc(stored: string): string {
-  const d = new Date(`${stored.trim().replace(' ', 'T')}Z`);
+  const text = stored.trim().replace(' ', 'T');
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(text);
+  const d = new Date(zoned ? text : `${text}Z`);
   if (Number.isNaN(d.getTime())) return stored;
   const part = (type: Intl.DateTimeFormatPartTypes) => VN_DATE_TIME.formatToParts(d).find((p) => p.type === type)?.value ?? '';
   return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
