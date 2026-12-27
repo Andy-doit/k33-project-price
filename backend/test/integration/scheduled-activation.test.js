@@ -289,3 +289,41 @@ test('F267: lời nhắc bảng chờ hiệu lực chỉ nêu bảng có đúng 
   assert.deepEqual(await named({ regionCode: { in: ['USA'] } }), []);
   assert.deepEqual(await named({ regionCode: { in: ['AUSTRALIA'] } }), [{ partner_id: 'PF267', partner_name: 'Đại lý PF267', effective_from: from }]);
 });
+
+test('F299: hẹn lại bảng đang chờ sang ngày muộn hơn: bảng cũ dùng tới hôm trước ngày mới, tới ngày mới thì bị thay', async () => {
+  const effTo = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).effectiveTo;
+  await receipt('R-F299-OLD', 'P299');
+  await receipt('R-F299-NEW', 'P299');
+  await batch('F299-OLD', 'R-F299-OLD', { batchStatus: 'ACTIVE', effectiveFrom: '2026-12-01' });
+  await batch('F299-NEW', 'R-F299-NEW', { batchStatus: 'APPROVED', effectiveFrom: '2099-09-01' });
+  assert.equal((await service.activateBatch('F299-NEW', 'Ops', 'REPLACE_ALL')).status, 'SCHEDULED');
+  assert.equal(await effTo('F299-OLD'), '2099-08-31');
+  assert.equal((await service.activateBatch('F299-NEW', 'Ops', 'REPLACE_ALL', '2099-10-01')).status, 'SCHEDULED');
+  assert.equal(await effTo('F299-OLD'), '2099-09-30', 'không để hở giá tháng 9');
+  const done = await service.activateDueScheduled(new Date('2099-10-01T03:00:00Z'));
+  assert.deepEqual(done.filter((d) => d.batch_id.startsWith('F299')).map((d) => [d.batch_id, d.superseded_batches_count]), [['F299-NEW', 1]]);
+  assert.equal(await statusOf('F299-OLD'), 'SUPERSEDED');
+
+  // Chuỗi hai bảng hẹn: bảng trước đã bị bảng sau cắt; hẹn lại bảng sau muộn hơn thì bảng trước dùng tới hôm trước ngày mới
+  await receipt('R-F299-A', 'P299B');
+  await receipt('R-F299-B', 'P299B');
+  await batch('F299-A', 'R-F299-A', { batchStatus: 'APPROVED', effectiveFrom: '2099-11-01' });
+  await batch('F299-B', 'R-F299-B', { batchStatus: 'APPROVED', effectiveFrom: '2099-12-01' });
+  await service.activateBatch('F299-A', 'Ops', 'REPLACE_ALL');
+  await service.activateBatch('F299-B', 'Ops', 'REPLACE_ALL');
+  assert.equal(await effTo('F299-A'), '2099-11-30');
+  await service.activateBatch('F299-B', 'Ops', 'REPLACE_ALL', '2099-12-15');
+  assert.equal(await effTo('F299-A'), '2099-12-14');
+
+  // Có bảng hẹn khác nằm giữa ngày cũ và ngày mới: dấu cắt của bảng đó giữ nguyên
+  await receipt('R-F299-O', 'P299C');
+  await receipt('R-F299-X', 'P299C');
+  await receipt('R-F299-Y', 'P299C');
+  await batch('F299-O', 'R-F299-O', { batchStatus: 'ACTIVE', effectiveFrom: '2026-12-01' });
+  await batch('F299-X', 'R-F299-X', { batchStatus: 'APPROVED', effectiveFrom: '2098-03-01' });
+  await batch('F299-Y', 'R-F299-Y', { batchStatus: 'APPROVED', effectiveFrom: '2098-04-01' });
+  await service.activateBatch('F299-X', 'Ops', 'REPLACE_ALL');
+  await service.activateBatch('F299-Y', 'Ops', 'REPLACE_ALL');
+  await service.activateBatch('F299-X', 'Ops', 'REPLACE_ALL', '2098-05-01', '');
+  assert.equal(await effTo('F299-O'), '2098-02-28');
+});

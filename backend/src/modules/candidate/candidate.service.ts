@@ -766,6 +766,18 @@ export class CandidateService {
 
       const isScheduledFuture = effectiveFrom > today;
       const targetStatus = isScheduledFuture ? 'SCHEDULED' : 'ACTIVE';
+      // Hẹn lại bảng đang chờ sang ngày khác: các bảng nó đã cắt theo ngày cũ phải dời dấu cắt theo, không thì hở giá giữa hai ngày
+      // và tới ngày mới bảng cũ không bị thay (activateDueScheduled tìm đúng dấu ngày trước ngày hiệu lực)
+      // Có bảng hẹn khác nằm giữa ngày cũ và ngày mới thì dấu cắt có thể là của bảng đó: để nguyên
+      const oldFrom = batch.batchStatus === 'SCHEDULED' ? batch.effectiveFrom : null;
+      const otherBetween = Boolean(oldFrom) && [...scheduled.same, ...scheduled.other]
+        .some((b) => Boolean(b.effectiveFrom) && b.effectiveFrom! >= oldFrom! && b.effectiveFrom! < effectiveFrom);
+      const oldCutMark = oldFrom && !otherBetween ? dayBeforeIso(oldFrom) : null;
+      const cutWhere = (dayBefore: string) => [
+        { effectiveTo: null },
+        { effectiveTo: { gt: dayBefore } },
+        ...(oldCutMark && oldCutMark < dayBefore ? [{ effectiveTo: oldCutMark }] : []),
+      ];
       const activatedAt = now.toISOString().replace('T', ' ').slice(0, 19);
       const activator = activatorName || 'Chưa ghi tên';
       const p0VersionId = isScheduledFuture
@@ -801,7 +813,7 @@ export class CandidateService {
       if (isScheduledFuture && earlierScheduled.length > 0) {
         const dayBefore = dayBeforeIso(effectiveFrom);
         const res = await tx.candidateBatch.updateMany({
-          where: { id: { in: earlierScheduled }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: dayBefore } }] },
+          where: { id: { in: earlierScheduled }, OR: cutWhere(dayBefore) },
           data: { effectiveTo: dayBefore },
         });
         scheduledCutoverCount += res.count;
@@ -826,7 +838,7 @@ export class CandidateService {
           const res = await tx.candidateBatch.updateMany({
             where: {
               id: { in: replacedIds },
-              OR: [{ effectiveTo: null }, { effectiveTo: { gt: dayBefore } }],
+              OR: cutWhere(dayBefore),
             },
             data: { effectiveTo: dayBefore },
           });
