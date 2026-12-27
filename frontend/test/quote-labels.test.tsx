@@ -59,3 +59,25 @@ describe('F170: lịch sử sửa giá hiện giờ VN và lý do bằng chữ',
     expect(formatEditReason(null)).toBe('Chỉnh sửa thủ công');
   });
 });
+
+describe('F298: chi phí có thể phát sinh ghi đúng đơn vị', () => {
+  it('phí theo kiện ghi /kiện, phần trăm không kèm loại tiền, thiếu loại tiền thì nói rõ', () => {
+    const quoteResult = {
+      snapshot_code: 'QT-3', quote_status: 'QUOTABLE', currency: 'VND', chargeable_weight_kg: 2,
+      level1_raw_rate: 1, level2_baseline_allin: 1, level3_final_allin: 1, is_quotable: true,
+      breakdown: [{ code: 'BASE', label_vi: 'Cước', amount: 1, status: 'CHARGED' }],
+      assumptions: [], blocking_reasons: [], warnings: [],
+      may_incur: [
+        { code: 'A', name_vi: 'Phí kiện TEST', amount: 40000, currency: 'VND', unit: 'PER_PACKAGE', source_ref: 'Ô B2' },
+        { code: 'B', name_vi: 'Phí phần trăm TEST', amount: 5, currency: 'VND', unit: 'PERCENT', source_ref: 'Ô B3' },
+        { code: 'C', name_vi: 'Phí lô TEST', amount: 15, currency: '', unit: 'PER_SHIPMENT', source_ref: 'Ô B4' },
+      ],
+    };
+    const { container } = render(<Theme><QuoteResultPanel quoteResult={quoteResult as never} /></Theme>);
+    const text = container.textContent || '';
+    expect(text).toContain('40.000 đ/kiện');
+    expect(text).toContain('5%');
+    expect(text).not.toMatch(/5 đ%/);
+    expect(text).toContain('15 (chưa rõ loại tiền)/lô');
+  });
+});

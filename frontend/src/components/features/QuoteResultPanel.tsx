@@ -296,8 +296,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           </div>
                           {m.amount !== null && m.amount > 0 && (
                             <span className="font-bold text-orange-800 tabular-nums shrink-0 text-[11px]">
-                              {m.amount.toLocaleString('vi-VN')} {m.currency === 'VND' ? 'đ' : m.currency}
-                              {m.unit === 'PER_KG' ? '/kg' : m.unit === 'PERCENT' ? '%' : '/lô'}
+                              {formatSurcharge(m.amount, m.unit, m.currency)}
                             </span>
                           )}
                         </div>
