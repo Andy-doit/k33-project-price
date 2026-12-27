@@ -489,8 +489,8 @@ function AssistantChat({
               {s.effective_to ? ` đến ${formatPlainDate(s.effective_to)}` : ''}.
             </p>
             {s.diff && (
-              <p className="mt-3 text-xs text-slate-500">
-                So với bản đang dùng {s.diff.baseline_batch_code} (bản {s.diff.baseline_version}):
+              <p className="mt-3 text-xs text-slate-500" title={`Mã bảng: ${s.diff.baseline_batch_code}`}>
+                So với bản {s.diff.baseline_version} đang dùng:
               </p>
             )}
             <div className={`${s.diff ? 'mt-2' : 'mt-3'} flex flex-wrap items-center gap-2`}>
