@@ -51,7 +51,7 @@ Mỗi cột là một vùng (zone), mỗi dòng là một mốc cân.
 
 Phía trên lưới máy liệt kê các điểm lạ: khoảng hở mốc cân (cân giữa hai mốc bị chặn báo giá), chỗ cân nặng hơn mà rẻ hơn, giá nhảy bậc bất thường, mốc cân chồng nhau, giá chưa ghi là tiền gì, hệ số DIM chưa rõ (tạm chia 5000), chưa biết PPXD/VAT đã gồm hay chưa.
 
-**So với bản trước**: "N giá tăng, N giá giảm, N dòng mới, N không đổi."
+**So với bản trước**: "So với bản 1: N giá tăng, N giá giảm, N dòng mới, N không đổi." Rê chuột vào dòng này để xem mã bảng.
 
 ### Danh sách dòng
 

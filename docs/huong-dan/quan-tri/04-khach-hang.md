@@ -12,7 +12,7 @@ Màn **Khách hàng** (nhóm KINH DOANH): "Mỗi khách có một Sales phụ tr
 |---|---|
 | Khách hàng | Tên, mã (KH…). Khách bị khóa ghi **Đã khóa** |
 | Liên hệ | Người liên hệ · số điện thoại · email |
-| Sales phụ trách | Ô chọn Sale. **Chưa giao** nếu chưa có ai. Sale đã bị khóa tài khoản: "<tên> (đã khóa, nên giao lại)" |
+| Sales phụ trách | Ô chọn Sale. **Chưa giao** nếu chưa có ai. Sale đã bị khóa tài khoản: "<tên> (đã khóa, nên giao lại)". Tài khoản đã đổi sang vai trò khác: "<tên> (không còn là Sales, nên giao lại)" |
 | (cuối dòng) | **Phiếu** (mở Lịch sử báo giá lọc theo khách), **Sửa**, **Khóa** / **Mở khóa** |
 
 Ô **Tìm khách hàng**: "Tìm theo mã, tên, số điện thoại…" (cả người liên hệ, email).
