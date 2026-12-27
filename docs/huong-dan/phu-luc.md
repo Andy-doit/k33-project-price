@@ -104,7 +104,7 @@ Lỗi khác hoặc app không mở được: chụp màn hình, ghi lại giờ 
 | Chỉ nhận file .xlsx, .xls, .csv, .pdf, .png, .jpg, .jpeg. | Đổi định dạng file |
 | Chưa đọc được file Excel kiểu cũ (.xls) hoặc file đặt mật khẩu. … | Mở bằng Excel, bỏ mật khẩu, lưu thành .xlsx |
 | File CSV không lưu dạng UTF-8 … | Mở bằng Excel, lưu thành "CSV UTF-8" |
-| Không nhận ra nhà cung cấp từ file. … | Chọn đại lý, hoặc Đại lý mới… rồi gõ tên |
+| Không nhận ra đại lý từ file. … (khung **Nạp bảng giá mới** ghi "nhà cung cấp") | Chọn đại lý, hoặc **Đại lý mới…** (khung nạp: **Nhà cung cấp mới…**) rồi gõ tên |
 | "…" gần giống nhà cung cấp đã có (…). … | Chọn đại lý có sẵn trong danh sách, trừ khi đúng là đại lý mới |
 | Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó. | Bấm Tạo bản chỉnh sửa |
 | Bảng giá này đã hết hạn ngày …. Sửa ngày hết hạn hoặc nạp bảng giá mới rồi mới áp dụng. | Sửa ngày Hết hạn, hoặc nạp file mới |
