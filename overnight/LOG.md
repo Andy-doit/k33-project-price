@@ -890,3 +890,4 @@
 - 18:22 thử nạp file cũ sau file mới cùng đại lý, cùng dịch vụ, cả hai "từ hôm nay": file cũ thay file mới (có cảnh báo giá đổi phải xác nhận) → D44/N50 (cần chủ quyết).
 - 18:28 code-review 6d1463c..HEAD → F311 (ô tỷ giá đã ẩn vẫn gửi số đã gõ) d97e4a6, F312 (ô đang xem không theo danh sách ô mới) 11c54c3; mỗi bản có test fail trên code cũ.
 - 18:35 trình duyệt (.next-t28c → BE bản sao): câu tỷ giá chỉ hiện EUR, AUD (không còn USD); gõ EUR + AUD, "người khác" đặt EUR chung, câu tải lại → chỉ còn ô AUD, bấm lưu gửi {"rates":{"AUD":16500}}, EUR chung giữ nguyên; nút "Xem ô" chọn G10 → lưới tải G10 200; console sạch.
+- 18:40–18:55 Sales trên bản sao: F313 (cột vùng ghi mã nước bị đưa cho nước khác / thiếu cho nước có tên) e8596e0, F314 (tên nước tiếng Việt không tra được bảng vùng) 2332ffd; mỗi bản có test fail trên code cũ; test báo giá liên quan (11 bộ) xanh. 73 ca trên bản sao mọi bảng đang dùng: chỉ thêm/bớt đúng các cột có mã nước, 0 giá đổi.
