@@ -325,4 +325,6 @@ export function readingText(r: AssistantReading | undefined): string[] {
 }
 
 /** Người/nguồn trả lời câu hỏi, viết cho người dùng đọc (mã nội bộ không hiện ra màn hình). */
-export const answeredByText = (by: string | null | undefined) => (by === 'SYSTEM_EXTRACTOR' ? 'hệ thống đọc từ file' : by || '');
+// Hệ thống tự ghi cả câu đọc từ file lẫn câu không từ file (tỷ giá chung đã nhập, việc đã làm ở màn chi tiết):
+// không nói "đọc từ file"; nguồn nằm trong chính câu trả lời ("Theo file: …", "Đã có tỷ giá chung")
+export const answeredByText = (by: string | null | undefined) => (by === 'SYSTEM_EXTRACTOR' ? 'hệ thống tự ghi' : by || '');

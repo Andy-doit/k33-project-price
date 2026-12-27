@@ -35,7 +35,8 @@ describe('nhãn "AI gợi ý"', () => {
 
 describe('answeredByText', () => {
   it('không hiện mã nội bộ SYSTEM_EXTRACTOR cho người dùng', () => {
-    expect(answeredByText('SYSTEM_EXTRACTOR')).toBe('hệ thống đọc từ file');
+    // F309: câu tỷ giá chung / việc đã làm ở màn chi tiết cũng do hệ thống ghi, không phải đọc từ file
+    expect(answeredByText('SYSTEM_EXTRACTOR')).toBe('hệ thống tự ghi');
     expect(answeredByText('Ops (demo)')).toBe('Ops (demo)');
     expect(answeredByText(null)).toBe('');
   });
