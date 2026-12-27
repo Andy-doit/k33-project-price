@@ -22,6 +22,7 @@ import type { PartnerSkillItem, ToastNotice } from '@/types/pricing';
 import { formatDateTime } from '@/lib/datetime';
 import { formatFuelStatus, formatVatStatus } from '@/lib/labels';
 import { formatPercent } from '@/lib/money';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 interface PartnerSkillsTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -38,6 +39,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
   const { data: skills = [], isLoading } = usePartnerSkills();
   const updateStatusMut = useUpdateSkillStatusMutation();
   const deleteMut = useDeleteSkillMutation();
+  const confirm = useConfirm();
 
   const [selectedId, setSelectedId] = useState<string>(initialSelectedSkillId || '');
   const [viewMode, setViewMode] = useState<'summary' | 'md' | 'json'>('summary');
@@ -70,6 +72,12 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
   };
 
   const handleDelete = async (skill: PartnerSkillItem) => {
+    // Máy chủ xoá hẳn (không lưu trữ), nút lại nằm ngay cạnh "Lưu trữ": hỏi lại trước khi xoá
+    const question =
+      skill.status === 'ACTIVE'
+        ? `Xóa hẳn ghi nhớ ${skill.skill_code}? Xóa rồi không khôi phục được. Nếu chỉ muốn tạm ngừng dùng, bấm "Lưu trữ".`
+        : `Xóa hẳn ghi nhớ ${skill.skill_code}? Xóa rồi không khôi phục được.`;
+    if (!(await confirm(question, { title: 'Xóa ghi nhớ của đại lý', confirmLabel: 'Xóa hẳn', danger: true }))) return;
     try {
       await deleteMut.mutateAsync(skill.id);
       if (selectedId === skill.id) setSelectedId('');
