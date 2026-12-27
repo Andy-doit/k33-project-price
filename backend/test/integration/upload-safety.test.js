@@ -1728,6 +1728,28 @@ test('thay bảng cũ cùng dịch vụ: file khác dịch vụ của cùng đ�
   assert.deepEqual([await rules(epacket), await rules(oldParcel)], [['ACTIVE'], ['SUPERSEDED']]);
 });
 
+test('F303: hai file CSV khác dịch vụ của cùng đại lý không thay nhau; cùng dịch vụ thì thay', async () => {
+  const partner = randomUUID();
+  const make = async (status, file, serviceName) => {
+    const id = await seedBatch(status);
+    await prisma.sourceReceipt.update({ where: { id }, data: { partnerId: partner, sourceFilename: file } });
+    await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { sourceSheetName: 'CSV', serviceName } });
+    return id;
+  };
+  const express = await make('ACTIVE', 'express TEST.csv', 'TEST · Express');
+  const economy = await make('APPROVED', 'economy TEST.csv', 'TEST · Economy');
+  const preview = await candidate.replacePreview(economy);
+  assert.deepEqual([preview.same.length, preview.other.map((f) => f.name)], [0, ['express TEST.csv']]);
+  await candidate.activateBatch(economy, 'QA');
+  const status = async (id) => (await prisma.candidateBatch.findUnique({ where: { id } })).batchStatus;
+  assert.deepEqual([await status(express), await status(economy)], ['ACTIVE', 'ACTIVE']);
+  // Bản mới của cùng dịch vụ Express (cũng là file CSV) thì vẫn thay bản cũ như trước
+  const express2 = await make('APPROVED', 'express TEST v2.csv', 'TEST · Express');
+  assert.deepEqual((await candidate.replacePreview(express2)).same.map((f) => f.name), ['express TEST.csv']);
+  await candidate.activateBatch(express2, 'QA');
+  assert.deepEqual([await status(express), await status(economy), await status(express2)], ['SUPERSEDED', 'ACTIVE', 'ACTIVE']);
+});
+
 test('nạp lại file cũ sau file mới: không cho giá cũ thay giá đang dùng; báo sheet sẽ mất', async () => {
   const partner = randomUUID();
   const make = async (status, name, sheets, effectiveFrom) => {
