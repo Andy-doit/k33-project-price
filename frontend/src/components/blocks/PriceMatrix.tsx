@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { BatchItemDiff, CandidateItem } from '@/types/pricing';
 import { perStepLabel } from '@/lib/labels';
+import { formatKg, kgNumber } from '@/lib/weight';
 
 /** Mã lý do cảnh báo của một dòng giá. */
 export function reasonCodes(raw: string[] | string | null | undefined): string[] {
@@ -69,11 +70,11 @@ export function money(value: number, currency?: string): string {
 /** Tên mốc cân. Giá theo kg mà file chỉ ghi một điểm thì nói thẳng là chưa rõ áp đến đâu. */
 function rowLabel(i: CandidateItem): { text: string; unclear: boolean } {
   const perKg = i.rate_unit === 'PER_KG';
-  if (i.weight_to >= 9999) return { text: `từ ${i.weight_from} kg trở lên`, unclear: false };
+  if (i.weight_to >= 9999) return { text: `từ ${formatKg(i.weight_from)} trở lên`, unclear: false };
   if (i.weight_from === i.weight_to) {
-    return perKg ? { text: `từ ${i.weight_from} kg`, unclear: true } : { text: `${i.weight_to} kg`, unclear: false };
+    return perKg ? { text: `từ ${formatKg(i.weight_from)}`, unclear: true } : { text: formatKg(i.weight_to), unclear: false };
   }
-  return { text: `${i.weight_from}–${i.weight_to} kg`, unclear: false };
+  return { text: `${kgNumber(i.weight_from)}–${kgNumber(i.weight_to)} kg`, unclear: false };
 }
 
 const SECTION_TITLE: Record<string, { title: string; hint: string }> = {

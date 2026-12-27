@@ -1,7 +1,7 @@
 'use client';
 
 import { parseMoney, formatSurcharge } from '@/lib/money';
-import { parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
+import { formatKg, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -411,7 +411,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                       <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[11px] mr-1.5">
                         {smartQueryMutation.data.parsed_intent.parsed_by === 'AI' ? 'AI' : 'Quy tắc'}
                       </span>
-                      {smartQueryMutation.data.parsed_intent.intent_summary} (Cân: {smartQueryMutation.data.parsed_intent.effective_weight_kg} kg)
+                      {smartQueryMutation.data.parsed_intent.intent_summary} (Cân: {formatKg(smartQueryMutation.data.parsed_intent.effective_weight_kg)})
                       {smartQueryMutation.data.goods_filter && (
                         <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
                           Chỉ hiện giá cho: {smartQueryMutation.data.goods_filter.join(', ')}

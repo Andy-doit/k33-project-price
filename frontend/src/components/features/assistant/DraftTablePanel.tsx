@@ -6,6 +6,7 @@ import { Button, Checkbox, Input } from '@/components/ui';
 import { useBatchDiff, useBatchItems, useBatchSheets } from '@/hooks/usePricingQueries';
 import { reasonTexts } from '@/components/blocks/PriceMatrix';
 import type { BatchItemDiff, CandidateItem } from '@/types/pricing';
+import { formatKg, kgNumber } from '@/lib/weight';
 
 /** Chỗ hội thoại muốn chỉ tới (bấm "Xem trong bảng"); đổi `n` để chỉ lại cùng chỗ */
 export interface TableFocus {
@@ -34,7 +35,7 @@ const money = (v: number | null | undefined, currency?: string) =>
   v == null ? '—' : `${v.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}${currency && currency !== 'VND' ? ` ${currency}` : ''}`;
 
 const weight = (it: CandidateItem) =>
-  it.weight_from === it.weight_to ? `${it.weight_from} kg` : `${it.weight_from}–${it.weight_to} kg`;
+  it.weight_from === it.weight_to ? formatKg(it.weight_from) : `${kgNumber(it.weight_from)}–${kgNumber(it.weight_to)} kg`;
 
 function changeLabel(d: BatchItemDiff | undefined): { text: string; cls: string } | null {
   if (!d || d.changeType === 'SAME') return null;

@@ -3,6 +3,7 @@ import { formatConfidence, formatQuoteStatus, ruleNoteText } from '@/lib/labels'
 import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
 import { formatSurcharge } from '@/lib/money';
+import { formatKg } from '@/lib/weight';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
 export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | null }) {
@@ -48,8 +49,8 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                 )}
               </div>
               <span className="text-slate-600 tabular-nums">
-                Cân tính cước: <strong>{quoteResult.chargeable_weight_kg ?? quoteResult.weight_kg} kg</strong>
-                {quoteResult.dim_weight_kg ? ` (Quy đổi: ${quoteResult.dim_weight_kg}kg)` : ''}
+                Cân tính cước: <strong>{formatKg(quoteResult.chargeable_weight_kg ?? quoteResult.weight_kg)}</strong>
+                {quoteResult.dim_weight_kg ? ` (Quy đổi: ${formatKg(quoteResult.dim_weight_kg)})` : ''}
               </span>
             </div>
           )}

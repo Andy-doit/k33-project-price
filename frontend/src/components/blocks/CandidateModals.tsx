@@ -10,6 +10,7 @@ import { reasonTexts } from '@/components/blocks/PriceMatrix';
 import { formatEditField, formatEditReason, formatEditValue, perStepLabel } from '@/lib/labels';
 import { formatStoredUtc } from '@/lib/datetime';
 import { formatAmount } from '@/lib/money';
+import { formatKg, kgNumber } from '@/lib/weight';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -68,7 +69,7 @@ export function EditCandidateModal({
         <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-0.5">
           <div className="font-bold text-slate-800">{item.service_name}</div>
           <div>
-            Mức cân: {item.weight_to} kg · Sheet {item.source_sheet_name} (Ô {item.source_cell_address})
+            Mức cân: {formatKg(item.weight_to)} · Sheet {item.source_sheet_name} (Ô {item.source_cell_address})
           </div>
         </div>
 
@@ -275,7 +276,7 @@ export function ProvenanceModal({
             <p className="text-xs text-slate-500 mt-0.5">
               {item.service_name} · {isImage ? (
                 <strong>
-                  {item.weight_from}–{item.weight_to >= 99999 ? 'trở lên' : item.weight_to} kg
+                  {item.weight_to >= 99999 ? `từ ${formatKg(item.weight_from)} trở lên` : `${kgNumber(item.weight_from)}–${kgNumber(item.weight_to)} kg`}
                 </strong>
               ) : (
                 <>

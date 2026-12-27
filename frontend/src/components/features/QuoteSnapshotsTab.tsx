@@ -171,7 +171,7 @@ export function QuoteSnapshotsTab({
                       </div>
                     </Table.Cell>
                     <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
-                      {s.chargeable_weight_kg} kg
+                      {formatKg(s.chargeable_weight_kg)}
                     </Table.Cell>
                     <Table.Cell className="text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                       {s.is_quotable && s.level3_final !== null

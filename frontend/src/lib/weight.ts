@@ -27,9 +27,15 @@ export function weightText(value: number): string {
   return String(value).replace('.', ',');
 }
 
+/** Số cân viết kiểu Việt, không kèm đơn vị: 0,5 / 1.200 (dùng cho khoảng "0,5–2 kg"). Thiếu số thì "—", không làm vỡ màn. */
+export function kgNumber(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return value.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+}
+
 /** Cân nặng viết kiểu Việt cho khách đọc: 30,5 kg (dấu chấm ở tài liệu tiếng Việt là phân cách hàng nghìn). */
-export function formatKg(value: number): string {
-  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} kg`;
+export function formatKg(value: number | null | undefined): string {
+  return `${kgNumber(value)} kg`;
 }
 
 /**

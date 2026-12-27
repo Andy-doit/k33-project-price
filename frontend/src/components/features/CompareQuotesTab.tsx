@@ -23,7 +23,7 @@ import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
-import { MAX_PACKAGES, MIN_WEIGHT_KG, parsePackageCount, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
+import { formatKg, MAX_PACKAGES, MIN_WEIGHT_KG, parsePackageCount, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 
 /** Kích thước một kiện (cm): cùng luật với ô cân ("30,5" được, "1.200" hay "50cm" phải gõ lại) */
 const cm = (v: string) => parseSizeCm(v) ?? undefined;
@@ -294,7 +294,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
             </span>
             {(opt.vat_note || opt.chargeable_weight_kg !== comparedWeight) && (
               <div className="text-[11px] font-normal text-slate-500">
-                {[opt.chargeable_weight_kg !== comparedWeight ? `tính theo ${opt.chargeable_weight_kg} kg` : null, opt.vat_note]
+                {[opt.chargeable_weight_kg !== comparedWeight ? `tính theo ${formatKg(opt.chargeable_weight_kg)}` : null, opt.vat_note]
                   .filter(Boolean)
                   .join(' · ')}
               </div>

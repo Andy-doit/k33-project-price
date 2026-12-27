@@ -12,6 +12,7 @@ import { vnTodayIso } from '@/lib/datetime';
 import { useMe } from '@/hooks/useAuth';
 import { csvCell } from '@/lib/csv';
 import { addPercent, moneyDecimals } from '@/lib/money';
+import { formatKg } from '@/lib/weight';
 
 const PAGE_SIZE = 100;
 /** Chờ người dùng gõ xong rồi mới hỏi máy chủ */
@@ -224,7 +225,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
               <div className="min-w-0">
                 <p className="font-semibold text-slate-800 [overflow-wrap:anywhere]">{r.dest_zone || r.service_name}</p>
                 <p className="mt-0.5 text-slate-500">
-                  {r.partner_name} · {formatRegionName(r.region)} · <span className="tabular-nums">{r.weight_kg} kg</span>
+                  {r.partner_name} · {formatRegionName(r.region)} · <span className="tabular-nums">{formatKg(r.weight_kg)}</span>
                 </p>
                 <p className="mt-0.5 text-slate-500">{formatFuelRate(r.fuel_status, r.fuel_rate_percent)} · {vatLabel(r)}</p>
               </div>
@@ -297,7 +298,7 @@ export function RatesMatrixTab({ onQuickQuote }: RatesMatrixTabProps = {}) {
                     {formatRegionName(r.region)}
                   </Table.Cell>
                   <Table.Cell className="text-center font-semibold tabular-nums whitespace-nowrap">
-                    <div>{r.weight_kg} kg</div>
+                    <div>{formatKg(r.weight_kg)}</div>
                     {r.min_billable_weight ? (
                       <div className="text-[11px] font-bold text-indigo-700">Min {r.min_billable_weight}kg</div>
                     ) : null}

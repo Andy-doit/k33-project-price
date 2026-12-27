@@ -7,6 +7,7 @@ import { addPercent, moneyDecimals } from '@/lib/money';
 import { noteText } from '@/lib/note-tags';
 import { Sparkles, AlertTriangle, Eye, Edit2, History } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
+import { formatKg, kgNumber } from '@/lib/weight';
 
 export function ItemsTable({ model }: { model: IntakeGateModel }) {
   const {
@@ -100,9 +101,9 @@ export function ItemsTable({ model }: { model: IntakeGateModel }) {
                 const weightLabel =
                   item.weight_from !== item.weight_to
                     ? item.weight_to >= 9999
-                      ? `${item.weight_from} kg+`
-                      : `${item.weight_from}–${item.weight_to} kg`
-                    : `${item.weight_to} kg`;
+                      ? `${formatKg(item.weight_from)}+`
+                      : `${kgNumber(item.weight_from)}–${kgNumber(item.weight_to)} kg`
+                    : formatKg(item.weight_to);
 
                 return (
                   <Table.Row
