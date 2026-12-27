@@ -50,7 +50,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             {currentBatch.batch_status === 'ACTIVE' && (
               <div className="mr-auto flex flex-wrap items-center gap-2 text-xs">
                 <span
-                  title={`Mã áp dụng: ${currentBatch.p0_handoff_id || 'P0'}`}
+                  title={currentBatch.p0_handoff_id ? `Mã áp dụng: ${currentBatch.p0_handoff_id}` : 'Bảng đang áp dụng: chỉ xem, sửa thì tạo bản chỉnh sửa'}
                   className="rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-900"
                 >
                   Chỉ xem

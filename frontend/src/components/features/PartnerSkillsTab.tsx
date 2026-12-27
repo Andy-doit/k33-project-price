@@ -235,6 +235,8 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                 </Button>
                 <Button variant="softDanger"
                   type="button"
+                  aria-label="Xóa ghi nhớ này"
+                  title="Xóa ghi nhớ này"
                   onClick={() => handleDelete(selectedSkill)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
