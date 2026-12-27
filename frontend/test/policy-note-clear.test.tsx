@@ -19,7 +19,7 @@ afterEach(() => {
 // Dữ liệu tự tạo
 const tier = { id: 'p1', customer_id: null, region: 'USA', markup_percent: 18, note: 'Ghi chú TEST', updated_by: 'a', updated_at: '2026-12-20T00:00:00Z' };
 
-describe('Mức lời: xoá ghi chú của một tầng (F283)', () => {
+describe('Mức lời: xoá ghi chú (F283) và xoá tầng (F285)', () => {
   it('nút "Xóa ghi chú" gửi chuỗi rỗng, giữ nguyên tầng và mức lời', async () => {
     const puts: unknown[] = [];
     const notices: string[] = [];
@@ -61,5 +61,41 @@ describe('Mức lời: xoá ghi chú của một tầng (F283)', () => {
     );
     await screen.findByText('18%');
     expect(screen.queryByRole('button', { name: /Xóa ghi chú/ })).toBeNull();
+  });
+
+  it('F285: xoá một tầng thì hỏi lại; bấm Thôi thì không gọi máy chủ', async () => {
+    const deletes: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = (b: unknown) => new Response(JSON.stringify(b));
+      if (init?.method === 'DELETE') {
+        deletes.push(String(url));
+        return body({ deleted: true });
+      }
+      if (url.endsWith('/pricing-policies')) return body([{ ...tier, region: null }]);
+      return body([]);
+    });
+    const asked: string[] = [];
+    let answer = false;
+    vi.stubGlobal('confirm', (msg: string) => {
+      asked.push(msg);
+      return answer;
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Theme>
+          <PoliciesScreen onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    const button = await screen.findByRole('button', { name: 'Xóa mức lời Mọi khách, mọi tuyến (mặc định)' });
+    fireEvent.click(button);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatch(/^Xóa mức lời mặc định 18%\?.*tự nhập %/);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(deletes).toEqual([]);
+    answer = true;
+    fireEvent.click(button);
+    await waitFor(() => expect(deletes).toHaveLength(1));
+    expect(deletes[0]).toMatch(/\/api\/v1\/pricing-policies\/p1$/);
   });
 });

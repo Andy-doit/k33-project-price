@@ -12,6 +12,7 @@ import { formatDateTime } from '@/lib/datetime';
 import { formatPercent } from '@/lib/money';
 import type { ToastNotice } from '@/types/pricing';
 import { Field } from './UsersScreen';
+import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Lỗi không xác định');
 
@@ -24,6 +25,7 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
   const { data: regions = [] } = useQuoteRegions();
   const save = useSavePolicy();
   const remove = useDeletePolicy();
+  const confirm = useConfirm();
   const { data: customers = [] } = useCustomers(true);
   const customerName = (id: string) => customers.find((c) => c.id === id)?.name ?? 'khách đã xóa';
   const [customerId, setCustomerId] = useState('');
@@ -162,12 +164,18 @@ export function PoliciesScreen({ onNotify }: { onNotify: (n: ToastNotice) => voi
                       type="button"
                       aria-label={`Xóa mức lời ${scope}`}
                       disabled={remove.isPending}
-                      onClick={() =>
+                      onClick={async () => {
+                        const pct = formatPercent(t.markup_percent);
+                        const question =
+                          t.customer_id === null && t.region === null
+                            ? `Xóa mức lời mặc định ${pct}? Khi chưa có mức mặc định, Sales không xem giá vốn phải tự nhập % mỗi lần báo giá.`
+                            : `Xóa mức lời ${pct} của ${scope}? Báo giá cho phạm vi này sẽ dùng mức của tầng chung hơn.`;
+                        if (!(await confirm(question, { title: 'Xóa mức lời', confirmLabel: 'Xóa', danger: true }))) return;
                         remove.mutate(t.id, {
                           onSuccess: () => onNotify({ type: 'success', message: `Đã xóa mức lời ${scope}.` }),
                           onError: (err) => onNotify({ type: 'error', message: errorText(err) }),
-                        })
-                      }
+                        });
+                      }}
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
