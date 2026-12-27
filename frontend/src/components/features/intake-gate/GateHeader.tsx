@@ -35,8 +35,9 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
             >
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.partner_name} · {shortFileName((b.source_filename || b.batch_code).normalize('NFC'))} · bản {b.version_number ?? 1} ·{' '}
-                  {formatBatchStatus(b.batch_status, b)}
+                  {/* Bản và trạng thái trước tên file: ô hẹp cắt đuôi thì vẫn thấy đang xem bản nào */}
+                  {b.partner_name} · bản {b.version_number ?? 1} · {formatBatchStatus(b.batch_status, b)} ·{' '}
+                  {shortFileName((b.source_filename || b.batch_code).normalize('NFC'))}
                 </option>
               ))}
             </Select>
