@@ -67,25 +67,33 @@ export class AuditService {
     });
   }
 
-  /** Tra một lần cho cả trang: mã bảng giá, khách, tài khoản, link gửi khách, yêu cầu báo giá */
+  /** Tra một lần cho cả trang: mã bảng giá, khách, tài khoản, link gửi khách, yêu cầu báo giá, ô giá, phụ phí */
   private async namesFor(found: string[]): Promise<Map<string, string>> {
     // SQLite giới hạn số tham số một câu lệnh: một trang tối đa 500 dòng nên 900 mã là đủ
     const ids = [...new Set(found)].slice(0, 900);
     const out = new Map<string, string>();
     if (ids.length === 0) return out;
     const where = { id: { in: ids } };
-    const [batches, customers, users, shares, requests] = await Promise.all([
+    const [batches, customers, users, shares, requests, items, rules] = await Promise.all([
       this.prisma.candidateBatch.findMany({ where, select: { id: true, batchCode: true } }),
       this.prisma.customer.findMany({ where, select: { id: true, code: true, name: true } }),
       this.prisma.user.findMany({ where, select: { id: true, username: true } }),
       this.prisma.quoteShare.findMany({ where, select: { id: true, snapshotCode: true } }),
       this.prisma.quoteRequest.findMany({ where, select: { id: true, code: true } }),
+      this.prisma.candidateItem.findMany({
+        where,
+        select: { id: true, sourceSheetName: true, sourceCellAddress: true, batch: { select: { batchCode: true } } },
+      }),
+      this.prisma.surchargeRule.findMany({ where, select: { id: true, commodityNameVi: true, commodityCode: true } }),
     ]);
     for (const b of batches) out.set(b.id, `bảng ${b.batchCode}`);
     for (const c of customers) out.set(c.id, `khách ${c.name} (${c.code})`);
     for (const u of users) out.set(u.id, `tài khoản ${u.username}`);
     for (const sh of shares) out.set(sh.id, `link của phiếu ${sh.snapshotCode}`);
     for (const q of requests) out.set(q.id, `yêu cầu ${q.code}`);
+    // F259: "Sửa dòng giá 95c9…" thành ô và sheet của bảng nào
+    for (const it of items) out.set(it.id, `ô ${it.sourceCellAddress} (${it.sourceSheetName}) của bảng ${it.batch.batchCode}`);
+    for (const r of rules) out.set(r.id, `phụ phí "${r.commodityNameVi || r.commodityCode || 'không tên'}"`);
     return out;
   }
 }

@@ -2247,3 +2247,17 @@ test('F157 dòng đọc từ file đã có % PPXD tách riêng: giá gồm PPXD 
   assert.deepEqual(candidateRows.map((r) => r.baselineAllinRate), [120000, 6.05, 100000, 100000, null]);
   assert.deepEqual(candidateRows.map((r) => r.fuelRatePercent), [20, 10, null, 0, null]);
 });
+
+test('F259: nhật ký ghi sửa dòng giá / phụ phí kèm tên ô và tên phụ phí, không chỉ mã', async () => {
+  const { AuditService } = require('../../src/modules/audit/audit.service');
+  const batchId = await seedBatch('PENDING_REVIEW');
+  const itemId = await addItem(batchId, { sourceCellAddress: 'C9', sourceSheetName: 'TEST SHEET' });
+  const rule = await addRule(batchId, { commodityNameVi: 'Phí TEST F259' });
+  for (const target of [itemId, rule.id]) {
+    await prisma.auditLog.create({ data: { id: randomUUID(), username: 'qa-f259', action: 'TEST', target, status: 200 } });
+  }
+  const rows = await new AuditService(prisma).list({ username: 'qa-f259' });
+  const names = Object.assign({}, ...rows.map((r) => r.names));
+  assert.equal(names[itemId], `ô C9 (TEST SHEET) của bảng ${batchId}`);
+  assert.equal(names[rule.id], 'phụ phí "Phí TEST F259"');
+});
