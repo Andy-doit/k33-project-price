@@ -52,16 +52,17 @@ export function formatVatStatus(status?: string | null): string {
 
 export function formatIngestionMode(mode?: string): string {
   switch (mode) {
+    // Cùng cách gọi với dòng "Đọc bởi" ở Trợ lý bảng giá
     case 'HYBRID_EXCEL_AI':
-      return 'AI Hybrid (Code số chuẩn + AI rà sheet & ghi chú)';
+      return 'hệ thống + AI (giá do hệ thống đọc, AI rà ghi chú)';
     case 'AI_VISION':
-      return 'AI Vision OCR';
+      return 'AI (file ảnh/PDF)';
     case 'RULE_ONLY_NO_AI':
-      return 'Hệ thống tự bóc (Quy tắc · Không AI)';
+      return 'hệ thống (quy tắc, không dùng AI)';
     case 'AI_UNAVAILABLE':
-      return 'Thiếu AI / Lỗi AI';
+      return 'hệ thống (AI lỗi hoặc chưa có Key)';
     default:
-      return 'Quy tắc chuẩn';
+      return 'hệ thống';
   }
 }
 

@@ -210,7 +210,7 @@ export function GateHeader({ model }: { model: IntakeGateModel }) {
                   <strong className="text-xs">
                     {currentBatch.ai_status === 'MISSING_KEY'
                       ? 'Đọc bằng quy tắc, chưa có AI đọc ghi chú'
-                      : `Chế độ bóc tách: ${formatIngestionMode(currentBatch.ingestion_mode)}`}
+                      : `Đọc bởi: ${formatIngestionMode(currentBatch.ingestion_mode)}`}
                   </strong>
                   {' — '}
                   <span>

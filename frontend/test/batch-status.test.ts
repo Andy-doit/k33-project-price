@@ -23,3 +23,13 @@ describe('tên phương án cho khách', () => {
     expect(publicOptionTitle(['SPINNING'])).toBe('Chuyển phát quốc tế');
   });
 });
+
+describe('Kiểm duyệt (chi tiết): "Đọc bởi" cùng cách gọi với Trợ lý bảng giá', () => {
+  it('không còn chữ kỹ thuật (Hybrid, OCR, Code số chuẩn)', async () => {
+    const { formatIngestionMode } = await import('@/lib/labels');
+    expect(formatIngestionMode('HYBRID_EXCEL_AI')).toBe('hệ thống + AI (giá do hệ thống đọc, AI rà ghi chú)');
+    expect(formatIngestionMode('AI_VISION')).toBe('AI (file ảnh/PDF)');
+    expect(formatIngestionMode('RULE_ONLY_NO_AI')).toBe('hệ thống (quy tắc, không dùng AI)');
+    expect(formatIngestionMode(undefined)).toBe('hệ thống');
+  });
+});
