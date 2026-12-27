@@ -291,6 +291,20 @@ test('hỏi nhanh khi không có AI: "mỹ phẩm" là loại hàng, không ph�
   assert.equal(parse('gửi 5kg đi New Zealand').country, 'New Zealand');
 });
 
+test('F325: hỏi nhanh khi không có AI nhận ra Hồng Kông, Ma Cao, Ấn Độ, Indonesia, Philippines (tên Việt và Anh)', () => {
+  const { AiGatewayService } = dist('infrastructure/ai-gateway/ai-gateway.service');
+  const parse = (q) => new AiGatewayService()['fallbackParseNaturalQuoteQuery'](q);
+  for (const [q, country] of [
+    ['đi Hồng Kông 5kg', 'Hong Kong'], ['Hong Kong 3kg', 'Hong Kong'], ['HK 2kg', 'Hong Kong'],
+    ['Ma Cao 1kg', 'Macau'], ['gửi Macau 4kg', 'Macau'],
+    ['Ấn Độ 10kg', 'India'], ['India 2kg', 'India'],
+    ['Indonesia 7kg', 'Indonesia'], ['Philippines 6kg', 'Philippines'],
+  ]) assert.equal(parse(q).country, country, q);
+  // "in" tiếng Anh không phải Ấn Độ; câu có Trung Quốc vẫn là Trung Quốc
+  assert.equal(parse('rates in USD 5kg').country, null);
+  assert.equal(parse('Trung Quốc 5kg').country, 'China');
+});
+
 test('khoảng phí viết tắt "100 - 300.000" là 100.000–300.000, không phải 100 đ', () => {
   const { parseSurchargeTiers } = dist('modules/parser/strategies/excel/money-detect');
   const tiers = (s) => JSON.parse(parseSurchargeTiers(s, 'VND') ?? '{}');

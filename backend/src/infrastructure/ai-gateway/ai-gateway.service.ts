@@ -1587,6 +1587,10 @@ Câu người dùng: "${cleanQ}"`;
       region = 'CANADA';
     } else if (hasWord('NHẬT BẢN|NHẬT|JAPAN')) {
       country = 'Japan';
+    } else if (hasWord('HỒNG\\s*KÔNG|HONG\\s*KONG|HK')) {
+      country = 'Hong Kong';
+    } else if (hasWord('MA\\s*CAO|MACAU|MACAO')) {
+      country = 'Macau';
     } else if (hasWord('TRUNG QUỐC|CHINA')) {
       country = 'China';
     } else if (hasWord('ĐỨC|GERMANY')) {
@@ -1601,6 +1605,12 @@ Câu người dùng: "${cleanQ}"`;
       country = 'Singapore';
     } else if (hasWord('ĐÀI LOAN|TAIWAN')) {
       country = 'Taiwan';
+    } else if (hasWord('ẤN\\s*ĐỘ|INDIA')) {
+      country = 'India';
+    } else if (hasWord('INDONESIA')) {
+      country = 'Indonesia';
+    } else if (hasWord('PHILIPPINES|PHILIPPIN|PHI-?LÍP-?PIN')) {
+      country = 'Philippines';
     }
 
     const wMatch = q.replace(',', '.').match(/(\d+(?:\.\d+)?)\s*kg/i);
