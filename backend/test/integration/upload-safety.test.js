@@ -1682,6 +1682,9 @@ test('F296: ZIP chuyển sang cột Ngoài Cali không dùng dòng giá bị đ�
   const all = await simulate(id + 'cali', { destinationZip: '10001', weightKg: 3 });
   assert.equal(all.is_quotable, false);
   assert.match(all.unquotable_reason, /đang bị đánh lỗi/);
+  // Còn một cột Ngoài Cali khác tốt: dùng cột đó, không chặn vì cột lỗi đứng trước
+  await addItem(id, { ...air, serviceCode: id + 'out2', destZone: 'UST NGOÀI CALI (D)', weightFrom: 0.5, weightTo: 30, baseRate: 160000 });
+  assert.equal((await simulate(id + 'cali', { destinationZip: '10001', weightKg: 3 })).level3_final_allin, 160000);
   assert.ok(bad);
 });
 

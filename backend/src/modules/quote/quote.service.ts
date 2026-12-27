@@ -758,22 +758,24 @@ export class QuoteService {
             where: { batchId, sourceSheetName: first.provenance.sheetName },
             include: { batch: { select: { receiptId: true } } },
           });
-          const targetRow = allAirUsItems.find((it) => {
+          const isTarget = (it: (typeof allAirUsItems)[number]) => {
             const dz = it.destZone.toUpperCase();
             if (!/\bUST\b/i.test(dz)) return false;
             return desiredZoneMatcher === 'CALI'
               ? /\bCALI\b/i.test(dz) && !/NGOÀI\s*CALI/i.test(dz)
               : /NGOÀI\s*CALI/i.test(dz);
-          });
+          };
+          // Như báo giá thường: dòng bị đánh lỗi (ERROR) không được dùng để tính giá. Tìm cột đích trong các dòng
+          // dùng được; chỉ khi mọi cột hợp ZIP đều bị đánh lỗi mới chặn, không quay về cột vùng khác (F296)
+          const targetRow = allAirUsItems.find((it) => it.ruleCheckStatus !== 'ERROR' && isTarget(it));
           if (targetRow && targetRow.serviceCode !== effectiveServiceCode) {
-            // Như báo giá thường: dòng bị đánh lỗi (ERROR) không được dùng để tính giá (F296)
-            const usable = allAirUsItems.filter((it) => it.serviceCode === targetRow.serviceCode && it.ruleCheckStatus !== 'ERROR');
-            if (usable.length === 0) {
-              blockReason = erroredColumn(targetRow.destZone, first.provenance.sheetName);
-            } else {
-              effectiveServiceCode = targetRow.serviceCode;
-              switchedRates = usable.map((it) => this.mapRawCandidateItem(it));
-            }
+            effectiveServiceCode = targetRow.serviceCode;
+            switchedRates = allAirUsItems
+              .filter((it) => it.serviceCode === targetRow.serviceCode && it.ruleCheckStatus !== 'ERROR')
+              .map((it) => this.mapRawCandidateItem(it));
+          } else if (!targetRow) {
+            const errored = allAirUsItems.find(isTarget);
+            if (errored && errored.serviceCode !== effectiveServiceCode) blockReason = erroredColumn(errored.destZone, first.provenance.sheetName);
           }
         }
       }
@@ -806,19 +808,21 @@ export class QuoteService {
               where: { batchId, sourceSheetName: first.provenance.sheetName },
               include: { batch: { select: { receiptId: true } } },
             });
-            const targetCol = allAirUc.find((it) => {
+            const isTarget = (it: (typeof allAirUc)[number]) => {
               const samePartner = isAuspost ? it.sourceColIndex >= 9 && it.sourceColIndex <= 13 : it.sourceColIndex <= 7;
               return samePartner && it.destZone.toUpperCase().includes(targetZoneLabel);
-            });
+            };
+            // Bỏ dòng bị đánh lỗi như ở AIR US (F296)
+            const targetCol = allAirUc.find((it) => it.ruleCheckStatus !== 'ERROR' && isTarget(it));
             if (targetCol) {
-              const usable = allAirUc.filter((it) => it.serviceCode === targetCol.serviceCode && it.ruleCheckStatus !== 'ERROR');
-              if (usable.length === 0) {
-                blockReason = erroredColumn(targetCol.destZone, first.provenance.sheetName);
-              } else {
-                effectiveServiceCode = targetCol.serviceCode;
-                switchedRates = usable.map((it) => this.mapRawCandidateItem(it));
-                skipRemoteZipCheck = true;
-              }
+              effectiveServiceCode = targetCol.serviceCode;
+              switchedRates = allAirUc
+                .filter((it) => it.serviceCode === targetCol.serviceCode && it.ruleCheckStatus !== 'ERROR')
+                .map((it) => this.mapRawCandidateItem(it));
+              skipRemoteZipCheck = true;
+            } else {
+              const errored = allAirUc.find(isTarget);
+              if (errored) blockReason = erroredColumn(errored.destZone, first.provenance.sheetName);
             }
           }
         } else {
