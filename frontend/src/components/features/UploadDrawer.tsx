@@ -114,7 +114,8 @@ export function UploadDrawer({
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Escape đóng danh sách chọn đang mở thì không đóng luôn ngăn tải (mất file đã chọn)
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

@@ -128,7 +128,8 @@ export function useIntakeGate({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (editingItem || inspectingItem || auditItemId)) {
+      // Radix đã xử lý phím này (đóng danh sách chọn đang mở, hoặc hộp đang lưu không cho đóng) thì thôi
+      if (e.key === 'Escape' && !e.defaultPrevented && (editingItem || inspectingItem || auditItemId)) {
         closeModals();
       }
     };

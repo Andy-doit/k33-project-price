@@ -52,7 +52,8 @@ export function QuoteSnapshotsTab({
   useEffect(() => {
     if (!activeSnap) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveSnap(null);
+      // Radix đã dùng phím này (vd. đóng danh sách chọn trong hộp) thì không đóng cả phiếu
+      if (e.key === 'Escape' && !e.defaultPrevented) setActiveSnap(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
