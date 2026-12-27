@@ -23,7 +23,7 @@ import {
 import { useCustomers } from '@/hooks/useCustomers';
 import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
 import { useMe } from '@/hooks/useAuth';
-import { formatBatchStatus, formatRegionName, ruleNoteText } from '@/lib/labels';
+import { formatBatchStatus, formatRegionName, ruleNoteText, shortFileName } from '@/lib/labels';
 import type { QuoteResult, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
@@ -323,7 +323,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <option value="">Bảng giá đang áp dụng</option>
             {draftBatches.map((b) => (
               <option key={b.id} value={b.id}>
-                Tính thử: {b.partner_name} · {b.batch_code} ({formatBatchStatus(b.batch_status)})
+                Tính thử: {b.partner_name} · {shortFileName((b.source_filename || b.batch_code).normalize('NFC'))} · bản {b.version_number ?? 1} ({formatBatchStatus(b.batch_status)})
               </option>
             ))}
           </Select>

@@ -76,7 +76,11 @@ export function ListTools({ model }: { model: IntakeGateModel }) {
         </div>
       )}
       {activeStep === 'review' && reviewView === 'prices' && showDiff && (
-        <p role="status" className="border-t border-slate-200 bg-blue-50/60 px-5 py-2 text-xs text-blue-950">
+        <p
+          role="status"
+          title={diffData?.baselineBatchCode ? `Mã bảng: ${diffData.baselineBatchCode}` : undefined}
+          className="border-t border-slate-200 bg-blue-50/60 px-5 py-2 text-xs text-blue-950"
+        >
           {!diffData
             ? 'Đang so với bản trước…'
             : !diffData.baselineBatchCode
@@ -84,7 +88,7 @@ export function ListTools({ model }: { model: IntakeGateModel }) {
               : (() => {
                   const all = Object.values(diffData.diffs || {});
                   const count = (t: string) => all.filter((d) => d.changeType === t).length;
-                  return `So với ${diffData.baselineBatchCode}${diffData.baselineVersion ? ` (bản v${diffData.baselineVersion})` : ''}: ${count('UP')} giá tăng, ${count('DOWN')} giá giảm, ${count('NEW')} dòng mới, ${count('SAME')} không đổi. Ô đổi giá có dấu ▲ (tăng) hoặc ▼ (giảm) trong bảng.`;
+                  return `So với bản ${diffData.baselineVersion ?? 'trước'}: ${count('UP')} giá tăng, ${count('DOWN')} giá giảm, ${count('NEW')} dòng mới, ${count('SAME')} không đổi. Ô đổi giá có dấu ▲ (tăng) hoặc ▼ (giảm) trong bảng.`;
                 })()}
         </p>
       )}

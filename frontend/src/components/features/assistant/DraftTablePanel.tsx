@@ -109,7 +109,7 @@ export function DraftTablePanel({ batchId, batchStatus, focus, onOpenDetail, onC
         <Title className="text-sm font-bold text-slate-900">Bảng giá đọc từ file</Title>
         {draft && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">BẢN NHÁP · chưa dùng để báo giá</span>}
         {diff?.baselineBatchCode && (
-          <span className="text-xs text-slate-500">so với {diff.baselineBatchCode}{diff.baselineVersion ? ` (bản ${diff.baselineVersion})` : ''}</span>
+          <span className="text-xs text-slate-500" title={`Mã bảng: ${diff.baselineBatchCode}`}>so với bản {diff.baselineVersion ?? 'trước'}</span>
         )}
         <div className="ml-auto flex items-center gap-3">
           <Input
