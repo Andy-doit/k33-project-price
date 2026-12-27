@@ -18,7 +18,7 @@ Màn **So sánh giá**: "Tìm tuyến rẻ nhất giữa các hãng theo nước
 | Zipcode / Postcode | Có thì giá sát hơn (phí vùng xa) |
 | Loại hàng & phụ thu | Mặc định **Hàng thường** |
 | Biên lãi (%) | Bấm **0%**, **+8%**, **+15%**, **+20%** hoặc gõ số khác. Xem dưới |
-| Xuất hóa đơn VAT | Tích sẵn. Bỏ tích nếu khách không lấy hóa đơn |
+| Xuất hóa đơn VAT | Tích sẵn. Bỏ tích nếu khách không lấy hóa đơn. Bảng giá của đại lý đã gồm VAT sẵn thì bỏ tích cũng không trừ được VAT: giá vẫn là giá đã gồm VAT, tin nhắn và phiếu gửi khách ghi "Đã gồm VAT" |
 | Kích thước mỗi kiện (cm) | Dài, Rộng, Cao, các kiện cùng cỡ. Có đủ cả ba thì máy tính **cân quy đổi** và giá không còn là tạm tính. Điền thiếu thì báo "Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba." |
 
 Bấm **So sánh giá**.
