@@ -39,7 +39,9 @@ export function QuestionCard({ batchId, question, index, onNotify, onDone }: Pro
   const [typing, setTyping] = useState(!hasOptions && !hasTypedForm);
   const [error, setError] = useState('');
   const cells = question.target_sheet ? cellsOf(question) : [];
-  const [cell, setCell] = useState(cells[0] ?? '');
+  const [picked, setCell] = useState(cells[0] ?? '');
+  // Lần đồng bộ sau có thể đổi danh sách ô (vd. ô chưa đọc đầu tiên đã được xử lý): ô đã chọn không còn thì về ô đầu
+  const cell = cells.includes(picked) ? picked : (cells[0] ?? '');
   const check = isCheckOnly(question);
   const busy = answer.isPending;
   const titleId = useId();

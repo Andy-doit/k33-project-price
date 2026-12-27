@@ -113,6 +113,24 @@ describe('câu gõ tay phải được xác nhận', () => {
   });
 });
 
+describe('F312: danh sách ô của câu đổi sau lần đồng bộ', () => {
+  it('ô đang xem không còn trong câu thì chuyển sang ô đầu của danh sách mới, không đứng ở ô cũ', () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    const client = new QueryClient();
+    const card = (context: string) => (
+      <QueryClientProvider client={client}>
+        <Theme>
+          <QuestionCard batchId="b1" question={q({ id: 'u', question_key: 'UNREAD_CELLS:Sheet A', context_vi: context })} index={1} onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>
+    );
+    const view = render(card('O5=169000, O6=170000'));
+    expect(screen.getByRole('button', { name: 'O5' }).getAttribute('aria-pressed')).toBe('true');
+    view.rerender(card('O9=171000, O10=172000'));
+    expect(screen.getByRole('button', { name: 'O9' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
 describe('F307: câu đã trả lời đọc ngày theo kiểu Việt Nam', () => {
   it('câu trả lời lưu ngày dạng 2026-12-27 thì hiện 27/12/2026, như nút đã bấm', () => {
     vi.stubGlobal('fetch', async () => new Response('{}'));
