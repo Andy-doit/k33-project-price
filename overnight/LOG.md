@@ -861,4 +861,4 @@
 - 11:35 code-review cả ngày (26a4079..HEAD) → F276 (bản sửa đang đọc lại); review ngắn F276 → F277 (bản kẹt INGESTING không từ chối được thì không chặn, N40).
 - 11:47 trình duyệt F267: ngày gửi 05/01/2027 cho Alpha DHL → câu "Bảng mới của đại lý này đã duyệt, hiệu lực từ 01/01/2027…" đúng. Phát hiện F278 (kết quả cũ nằm cạnh lỗi) → sửa.
 - 11:53 So sánh giá: F279 (đổi thông số sau khi so sánh không có gì báo giá cũ) → sửa; trình duyệt Sales mẫu đúng. Lịch sử báo giá: Sales không thấy mã dịch vụ (máy chủ lọc), bản in sạch.
-- 12:00 FE vitest đủ bộ 93/343. Code-review F278–F279: không có phát hiện quan trọng.
+- 11:55 FE vitest đủ bộ 93/343. Code-review F278–F279: không có phát hiện quan trọng.

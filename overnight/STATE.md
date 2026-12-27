@@ -1,9 +1,9 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 12:05 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
+## MỚI NHẤT — 27/12/2026 11:56 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi". Kế hoạch: rà tới ~13:30 → cổng 13:30–14:30 → push main 15:00.
 - Đã sửa: F245–F279 (xem FINDINGS). Backend có F256, F259, F267, F268, F271, F274–F277; không đổi schema, gói, Docker, CI (`git diff 26a4079..HEAD` chỉ .ts/.tsx/.js + docs/overnight).
-- Kiểm gần nhất: FE tsc 0, vitest 93/343 (12:00); BE đủ bộ 562 + golden (11:25, trước F276/F277: hai bản đó chỉ đổi candidate.service + upload-safety, đã chạy upload-safety 142, ingest-lock 5, finding-reviews 5). Quét diff: 0.
+- Kiểm gần nhất: FE tsc 0, vitest 93/343 (11:55); BE đủ bộ 562 + golden (11:25, trước F276/F277: hai bản đó chỉ đổi candidate.service + upload-safety, đã chạy upload-safety 142, ingest-lock 5, finding-reviews 5). Quét diff: 0.
 - Đang chạy (máy em): BE mẫu 3014 (w28b, mật khẩu TEST), FE 3017 `.next-d28n`. Chrome: trang 1 admin, 2 sale (sale27), 3 ops (ops28).
 - Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N40 (ghi nhận).
 
