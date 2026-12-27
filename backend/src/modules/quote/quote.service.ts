@@ -1234,7 +1234,12 @@ export class QuoteService {
       },
       take: 200,
     });
-    const czRows = found.filter((z) => countryTerms.some((term) => namesCountry(z.countryName, term)));
+    // "Korea" / "Hàn Quốc" là Hàn Quốc: dòng "Korea, North" của bảng vùng chỉ dùng khi hỏi đích danh Triều Tiên
+    const wantsNorthKorea = /north|dprk|triều tiên|bắc/iu.test(country || '');
+    const northKorea = /korea.*(?:north|d\.?p\.?r)|north\s*korea|dprk/i;
+    const czRows = found.filter(
+      (z) => countryTerms.some((term) => namesCountry(z.countryName, term)) && (wantsNorthKorea || !northKorea.test(z.countryName)),
+    );
 
     const matchedZones = Array.from(
       new Set(czRows.filter((z) => z.zoneCode !== 'NOT_SERVICED').map((z) => z.zoneCode.toUpperCase())),
