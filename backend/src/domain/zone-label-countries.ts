@@ -71,3 +71,18 @@ export function labelServes(destZone: string, country: string): boolean | undefi
   const code = countryCodeOf(country);
   return code ? codes.includes(code) : undefined;
 }
+
+/** Tên nước tiếng Việt → tên tiếng Anh như trong bảng vùng của hãng (tên nước châu Âu đã có ở europe.ts) */
+const VI_TO_EN: Record<string, string> = {
+  'mỹ': 'USA', 'hoa kỳ': 'USA',
+  'anh': 'United Kingdom', 'vương quốc anh': 'United Kingdom', 'anh quốc': 'United Kingdom',
+  'úc': 'Australia',
+  'nhật': 'Japan', 'nhật bản': 'Japan',
+  'hàn quốc': 'Korea', 'trung quốc': 'China', 'đài loan': 'Taiwan', 'hồng kông': 'Hong Kong',
+  'thái lan': 'Thailand', 'ấn độ': 'India', 'campuchia': 'Cambodia', 'lào': 'Laos', 'ma cao': 'Macau',
+};
+
+/** Chữ Sales gõ, đổi tên tiếng Việt sang tên tiếng Anh để tra bảng vùng; không nhận ra thì giữ nguyên */
+export function englishCountryName(input: string): string {
+  return VI_TO_EN[plain(input)] ?? input;
+}

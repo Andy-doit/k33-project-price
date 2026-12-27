@@ -6,7 +6,7 @@ import { destinationMatch, isNorthCaliOutside, sheetNamesCountry, zipFilter, zip
 import { europeanColumnServes, europeanNames } from '@domain/europe';
 import { codeSpellings, zonedColumn, zoneTableServesSheet } from '@domain/postcode-zone';
 import { namesCountry, zonesForRate, type CountryZoneRow } from '@domain/country-zone-match';
-import { labelServes } from '@domain/zone-label-countries';
+import { englishCountryName, labelServes } from '@domain/zone-label-countries';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
@@ -1193,7 +1193,8 @@ export class QuoteService {
   }
 
   private async resolveCountryZones(country?: string | null, previewBatchId?: string) {
-    const clean = country?.trim() || '';
+    // Bảng vùng của hãng ghi tên tiếng Anh: "Mỹ", "Nhật Bản" tra như "USA", "Japan"
+    const clean = englishCountryName(country?.trim() || '');
     if (!clean) {
       return {
         countryTerms: [] as string[],

@@ -2450,6 +2450,27 @@ test('F313: cột vùng ghi mã nước ("Zone 1- HK", "Zone 3-JP/CN/TW/KR") ch�
   assert.deepEqual(await zonesFor('Japan'), ['UPS SAVER 1 · Zone 3-JP/CN/TW/KR'], 'cột ghi JP thì Nhật có giá');
 });
 
+test('F314: gõ tên nước tiếng Việt ("Mỹ", "Nhật Bản", "Anh") cũng tra được bảng vùng tiếng Anh của hãng', async () => {
+  const id = await seedBatch('ACTIVE');
+  await prisma.candidateItem.deleteMany({ where: { batchId: id } });
+  const col = (destZone, seq) => addItem(id, { regionCode: 'MULTI_ZONE', destZone, rowSequence: seq, serviceCode: `${id}-${seq}`, carrierCode: 'UPS' });
+  await col('Zone 5', 1);
+  await col('Zone 3', 2);
+  await col('Zone 6', 3);
+  const zone = (countryName, zoneCode) => prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,
+    carrierCode: 'UPS', countryName, zoneCode, sourceSheetName: 'ZONE', sourceRowIndex: 1 } });
+  await zone('United States', 'Zone 5');
+  await zone('Japan*', 'Zone 3');
+  await zone('United Kingdom', 'Zone 6');
+  const zonesFor = async (country) =>
+    (await quote.compareQuotes({ region: 'ALL', country, weightKg: 1, requireVat: false, batchId: id, shipDate: '2026-06-01' }))
+      .options.filter((o) => o.is_quotable).map((o) => o.dest_zone);
+  for (const [vi, en, z] of [['Mỹ', 'USA', 'Zone 5'], ['Hoa Kỳ', 'United States', 'Zone 5'], ['Nhật Bản', 'Japan', 'Zone 3'], ['Anh', 'United Kingdom', 'Zone 6']]) {
+    assert.deepEqual(await zonesFor(en), [z], en);
+    assert.deepEqual(await zonesFor(vi), [z], `${vi} phải ra như ${en}`);
+  }
+});
+
 test('N44: chọn đích danh bảng đang dùng nhưng ngày gửi ngoài hạn của bảng: chỉ tính thử (NHAP-), không ra phiếu chính thức', async () => {
   const id = await seedBatch('ACTIVE');
   // Trong hạn: chọn đích danh vẫn là phiếu chính thức
