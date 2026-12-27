@@ -23,7 +23,7 @@ import {
 import { useCustomers } from '@/hooks/useCustomers';
 import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupControl';
 import { useMe } from '@/hooks/useAuth';
-import { formatBatchStatus, formatRegionName } from '@/lib/labels';
+import { formatBatchStatus, formatRegionName, ruleNoteText } from '@/lib/labels';
 import type { QuoteResult, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
 
@@ -816,7 +816,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                           <span>{n.notes && n.notes.length > n.title.length && n.notes.includes(n.title) ? `${n.title}…` : n.title}</span>
                         </div>
                         {n.notes && (
-                          <div className="text-[11px] text-slate-600 leading-snug">{n.notes}</div>
+                          <div className="text-[11px] text-slate-600 leading-snug">{ruleNoteText(n.notes)}</div>
                         )}
                       </div>
                       {n.amount !== null && n.amount > 0 && (

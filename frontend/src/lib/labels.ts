@@ -1,5 +1,6 @@
 import { vnTodayIso } from './datetime';
 import { noteText } from './note-tags';
+import { SURCHARGE_UNITS } from './money';
 
 type BatchDates = { effective_from?: string | null; effective_to?: string | null };
 
@@ -93,6 +94,33 @@ export function formatFuelInPrice(status: string, priced: boolean): string {
 export function formatFuelRate(status: string, percent: number | null | undefined): string {
   if (status !== 'EXCL') return formatFuelStatus(status);
   return percent === null || percent === undefined ? 'Thiếu % PPXD' : `PPXD +${percent.toLocaleString('vi-VN')}%`;
+}
+
+/** Trạng thái một khoản phụ phí / quy tắc đọc từ file */
+export const RULE_STATUS_LABEL: Record<string, string> = {
+  NEED_REVIEW: 'Cần kiểm',
+  PENDING_REVIEW: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  HOLD: 'Giữ lại',
+  ACTIVE: 'Đang áp dụng',
+  SUPERSEDED: 'Đã thay thế',
+};
+
+/**
+ * Ghi chú của khoản phụ phí cho người đọc: bỏ thẻ máy ([UNSUPPORTED_RULE], "· INFERRED_AI"),
+ * "[Lần trước: 20000 PER_SHIPMENT · ACTIVE]" thành "[Lần trước: 20.000/lô · Đang áp dụng]".
+ */
+export function ruleNoteText(notes?: string | null): string {
+  return (notes ?? '')
+    .replace(/\[Lần trước: ([\d.]+) ([A-Z_]+) · ([A-Z_]+)\]/g, (_m, amount: string, unit: string, status: string) => {
+      const n = Number(amount);
+      const value = unit === 'PERCENT' ? `${n.toLocaleString('vi-VN')}%` : `${n.toLocaleString('vi-VN')}${SURCHARGE_UNITS[unit] ?? ''}`;
+      return `[Lần trước: ${value} · ${RULE_STATUS_LABEL[status] ?? status}]`;
+    })
+    .replace(/\s*·\s*INFERRED_AI\]/g, ']')
+    .replace(/ ?\[[A-Z_]+\]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 export function formatRuleStatus(status: string): string {

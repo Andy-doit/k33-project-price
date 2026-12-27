@@ -56,7 +56,7 @@ export function addPercent(value: number, percent: number, decimals = 0): number
 /** Số lẻ khi làm tròn tiền: đồng làm tròn tới đồng, ngoại tệ giữ 2 số lẻ. */
 export const moneyDecimals = (currency: string | null | undefined): number => (currency && currency !== 'VND' ? 2 : 0);
 
-const SURCHARGE_UNITS: Record<string, string> = { PER_SHIPMENT: '/lô', PER_KG: '/kg', PER_PACKAGE: '/kiện', PER_ITEM: '/món, kiện' };
+export const SURCHARGE_UNITS: Record<string, string> = { PER_SHIPMENT: '/lô', PER_KG: '/kg', PER_PACKAGE: '/kiện', PER_ITEM: '/món, kiện' };
 
 /**
  * Mức phụ phí kèm đơn vị: "15 AUD/lô", "2.000 đ/kg", "40.000 đ/kiện", "5%". Không rõ loại tiền thì nói rõ,

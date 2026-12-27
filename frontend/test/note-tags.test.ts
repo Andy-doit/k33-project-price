@@ -35,3 +35,15 @@ describe('F258: lịch sử sửa ô không hiện mã thô', () => {
     expect(formatEditValue('fuel_rate_percent', '25')).toBe('25');
   });
 });
+
+describe('F262: ghi chú phụ phí không hiện mã máy', () => {
+  it('bỏ [UNSUPPORTED_RULE] và "· INFERRED_AI"; "Lần trước" đổi đơn vị, trạng thái thành chữ', async () => {
+    const { ruleNoteText } = await import('@/lib/labels');
+    expect(ruleNoteText('Ô B12 [UNSUPPORTED_RULE]: Phụ thu TEST')).toBe('Ô B12: Phụ thu TEST');
+    expect(ruleNoteText('[AI Đọc Sheet · B5 · INFERRED_AI] [AI gợi ý, chưa tính] Phí TEST')).toBe('[AI Đọc Sheet · B5] [AI gợi ý, chưa tính] Phí TEST');
+    expect(ruleNoteText('Phí TEST [Lần trước: 20000 PER_SHIPMENT · ACTIVE]')).toBe('Phí TEST [Lần trước: 20.000/lô · Đang áp dụng]');
+    expect(ruleNoteText('[Lần trước: 5 PERCENT · HOLD]')).toBe('[Lần trước: 5% · Giữ lại]');
+    expect(ruleNoteText(null)).toBe('');
+    expect(ruleNoteText('[AI Rà Sheet] Ghi chú TEST')).toBe('[AI Rà Sheet] Ghi chú TEST');
+  });
+});

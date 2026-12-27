@@ -3,6 +3,7 @@ import { Layers, Search } from 'lucide-react';
 import { Button, Select, Checkbox, Input } from '@/components/ui';
 import { PolicyRuleActions } from '../PolicyRuleActions';
 import { hasTiers } from '@/lib/group-rules';
+import { ruleNoteText } from '@/lib/labels';
 import { RULE_STATUS_LABEL, RULE_CATEGORY_LABEL } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
 
@@ -246,7 +247,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                   {f.commodity_name_vi || f.commodity_code || 'Quy tắc'}
                                 </div>
                                 {f.notes && f.notes !== f.commodity_name_vi && (
-                                  <div className="text-slate-600">{f.notes}</div>
+                                  <div className="text-slate-600">{ruleNoteText(f.notes)}</div>
                                 )}
                               </div>
 

@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
-import { formatConfidence, formatQuoteStatus } from '@/lib/labels';
+import { formatConfidence, formatQuoteStatus, ruleNoteText } from '@/lib/labels';
 import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
 import { formatSurcharge } from '@/lib/money';
@@ -290,7 +290,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                             <div className="font-semibold text-slate-800">{m.name_vi}</div>
                             <div className="text-[11px] text-slate-500">
                               Nguồn: {readableCellRefs(m.source_ref)}
-                              {m.notes ? ` · ${m.notes}` : ''}
+                              {m.notes ? ` · ${ruleNoteText(m.notes)}` : ''}
                             </div>
                           </div>
                           {m.amount !== null && m.amount > 0 && (
@@ -331,7 +331,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                           </span>
                         )}
                       </div>
-                      {n.notes && <div className="text-[11px] text-slate-600">{n.notes}</div>}
+                      {n.notes && <div className="text-[11px] text-slate-600">{ruleNoteText(n.notes)}</div>}
                     </div>
                     {n.amount !== null && n.amount > 0 && (
                       <span className="font-bold text-rose-700 tabular-nums shrink-0 text-[11px]">

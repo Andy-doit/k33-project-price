@@ -4,6 +4,7 @@ import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
 import { Button } from '@/components/ui';
 import { useState } from 'react';
 import { formatSurcharge } from '@/lib/money';
+import { ruleNoteText } from '@/lib/labels';
 import { CheckCircle2, MessageSquare, RefreshCw } from 'lucide-react';
 import { useBatchClarifications } from '@/hooks/usePricingQueries';
 import { BulkRulePanel } from '@/components/features/BulkRulePanel';
@@ -232,7 +233,7 @@ export function IntakeTaskBoard({
               <div className="text-sm font-semibold text-slate-900">{current.title}</div>
               {current.rule.notes && (
                 <blockquote className="whitespace-pre-wrap border-l-4 border-slate-300 bg-slate-50 px-3 py-2">
-                  {current.rule.notes}
+                  {ruleNoteText(current.rule.notes)}
                 </blockquote>
               )}
               <div>

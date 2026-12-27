@@ -1,11 +1,4 @@
-export const RULE_STATUS_LABEL: Record<string, string> = {
-  NEED_REVIEW: 'Cần kiểm',
-  PENDING_REVIEW: 'Chờ duyệt',
-  APPROVED: 'Đã duyệt',
-  HOLD: 'Giữ lại',
-  ACTIVE: 'Đang áp dụng',
-  SUPERSEDED: 'Đã thay thế',
-};
+export { RULE_STATUS_LABEL } from '@/lib/labels';
 
 export const RULE_CATEGORY_LABEL: Record<string, string> = {
   MANDATORY_FEE: 'Phụ phí bắt buộc',
