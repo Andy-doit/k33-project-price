@@ -183,8 +183,8 @@ describe('F272: bản chỉnh sửa của cùng một file', () => {
     expect(screen.queryByRole('button', { name: /Mở bản v/ })).toBeNull();
   });
 
-  it('F274: bản sửa đang đọc lại vẫn là bản đang sửa; bản sửa đã từ chối thì không', async () => {
-    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'INGESTING', 'THU-b1-REV2-ABC123')]);
+  it('F274: bản sửa AI chưa đọc được vẫn là bản đang sửa; bản sửa đã từ chối thì không', async () => {
+    stubBatches([batch('b1', 1, 'ACTIVE'), batch('b2', 2, 'AI_UNAVAILABLE', 'THU-b1-REV2-ABC123')]);
     const first = openWith(() => {});
     expect((await screen.findAllByRole('button', { name: 'Mở bản v2 đang sửa' })).length).toBeGreaterThan(0);
     first.unmount();

@@ -257,7 +257,7 @@ Trích từ mã nguồn máy chủ, chép nguyên văn. Dấu "…" là chỗ m�
 - Đợt bóc tách đang ở trạng thái …, không thể từ chối.
 - Bảng giá này đã khóa. Hãy "Tạo bản chỉnh sửa" rồi đánh dấu trên bản đó.
 - Bảng này đã có bản vN đang sửa, chưa duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.
-- Bản vN chưa duyệt: sửa thẳng trên bản này, không cần tạo bản mới.
+- Bản vN chưa duyệt: làm tiếp trên bản này (sửa, đọc lại hoặc từ chối), không cần tạo bản mới.
 - Có cảnh báo không thuộc bảng giá này. Hãy tải lại trang.
 - Không tìm thấy đợt bóc tách nguồn!
 - Không tìm thấy đợt bảng giá này.

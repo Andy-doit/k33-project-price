@@ -608,15 +608,19 @@ test('F274: bảng đã có bản chỉnh sửa đang chờ duyệt thì không 
     channel: 'TEST', receivedAt: '2026-12-06', sourceFilename: 'test.xlsx', fileSha256: upload, fileSizeBytes: 1, intakeStatus: 'PARSED' } });
   await prisma.candidateBatch.create({ data: { id: upload, receiptId: upload, batchCode: `${id}-REVIEW-TEST`, parserVersion: 'test',
     batchStatus: 'PENDING_REVIEW', totalRowsExtracted: 1, versionNumber: 9 } });
-  // Bản sửa đang đọc lại (INGESTING) hoặc AI chưa đọc được vẫn là bản nháp: vẫn chặn
-  for (const status of ['INGESTING', 'AI_UNAVAILABLE']) {
-    await prisma.candidateBatch.update({ where: { id: first.id }, data: { batchStatus: status } });
-    await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v2 đang sửa, chưa duyệt/, status);
-  }
+  // Bản sửa AI chưa đọc được vẫn là bản nháp (từ chối được): vẫn chặn
+  await prisma.candidateBatch.update({ where: { id: first.id }, data: { batchStatus: 'AI_UNAVAILABLE' } });
+  await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v2 đang sửa, chưa duyệt/);
+  // Bản kẹt ở INGESTING (đọc lại bị đứt) không từ chối được: không chặn, kẻo bảng không bao giờ tạo được bản sửa
+  await prisma.candidateBatch.update({ where: { id: first.id }, data: { batchStatus: 'INGESTING' } });
+  await assert.rejects(() => candidate.rejectBatch(first.id, 'QA'), /không thể từ chối/);
+  const unstuck = await candidate.cloneRevision(id);
+  assert.match((await prisma.candidateBatch.findUnique({ where: { id: unstuck.id } })).batchCode, new RegExp(`^${id}-REV10-[A-Z0-9]{6}$`));
+  await prisma.candidateBatch.update({ where: { id: unstuck.id }, data: { batchStatus: 'REJECTED' } });
   await prisma.candidateBatch.update({ where: { id: first.id }, data: { batchStatus: 'REJECTED' } });
   const again = await candidate.cloneRevision(id);
   const made = await prisma.candidateBatch.findUnique({ where: { id: again.id } });
-  assert.match(made.batchCode, new RegExp(`^${id}-REV10-[A-Z0-9]{6}$`));
+  assert.match(made.batchCode, new RegExp(`^${id}-REV11-[A-Z0-9]{6}$`));
   // Hai người bấm cùng lúc: người sau thấy bản người trước vừa tạo trong giao dịch cuối thì dừng và dọn phần đã chép
   await prisma.candidateBatch.update({ where: { id: again.id }, data: { batchStatus: 'REJECTED' } });
   const racer = randomUUID();
@@ -624,13 +628,13 @@ test('F274: bảng đã có bản chỉnh sửa đang chờ duyệt thì không 
   prisma.$transaction = async (fn, opts) => {
     await prisma.sourceReceipt.create({ data: { id: racer, receiptCode: racer, partnerId: id, partnerName: 'TEST', channel: 'TEST',
       receivedAt: '2026-12-06', sourceFilename: 'test.xlsx', fileSha256: racer, fileSizeBytes: 1, intakeStatus: 'PARSED' } });
-    await prisma.candidateBatch.create({ data: { id: racer, receiptId: racer, batchCode: `${id}-REV11-RACE01`, parserVersion: 'test',
-      batchStatus: 'PENDING_REVIEW', totalRowsExtracted: 1, versionNumber: 11 } });
+    await prisma.candidateBatch.create({ data: { id: racer, receiptId: racer, batchCode: `${id}-REV12-RACE01`, parserVersion: 'test',
+      batchStatus: 'PENDING_REVIEW', totalRowsExtracted: 1, versionNumber: 12 } });
     return original.call(prisma, fn, opts);
   };
   const beforeRace = await counts();
   try {
-    await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v11 đang sửa, chưa duyệt/);
+    await assert.rejects(() => candidate.cloneRevision(id), /đã có bản v12 đang sửa, chưa duyệt/);
   } finally {
     prisma.$transaction = original;
   }
@@ -641,7 +645,7 @@ test('F274: bảng đã có bản chỉnh sửa đang chờ duyệt thì không 
 test('F274: không nhân bản chính bản sửa đang chờ duyệt; đại lý mã có chữ REV: file này không chặn file kia', async () => {
   const id = await seedBatch('ACTIVE');
   const draft = await candidate.cloneRevision(id);
-  await assert.rejects(() => candidate.cloneRevision(draft.id), /Bản v2 chưa duyệt: sửa thẳng trên bản này/);
+  await assert.rejects(() => candidate.cloneRevision(draft.id), /Bản v2 chưa duyệt: làm tiếp trên bản này/);
   // Mã đại lý bắt đầu bằng REV: mã gốc vẫn là cả mã bảng, không cắt còn "BAT"
   const table = async (file) => {
     const t = randomUUID();

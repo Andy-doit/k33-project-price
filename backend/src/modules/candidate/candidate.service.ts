@@ -1094,14 +1094,16 @@ export class CandidateService {
   /**
    * Bản sửa chưa duyệt của cùng bảng gốc (mã "<gốc>-REV<n>-<6 ký tự>", cùng đại lý, cùng file), kể cả chính bản
    * đang nhân bản: có rồi thì không tạo bản song song, hai bản nháp của một bảng mà duyệt sau đè duyệt trước (F274).
-   * Bản nháp gồm cả lúc đang đọc lại (INGESTING) và AI chưa đọc được. Bản nạp mới cùng tên file không tính.
+   * Bản nháp: Chờ duyệt và AI chưa đọc được (cả hai từ chối được). Không tính INGESTING: lần đọc lại bị đứt để bảng
+   * kẹt ở đó mà không từ chối được, tính vào thì bảng không bao giờ tạo được bản sửa nữa (ghi chú cho chủ N40).
+   * Bản nạp mới cùng tên file không tính.
    */
   private async pendingRevision(db: Prisma.TransactionClient, batchCode: string, partnerId: string, sourceFilename: string) {
     const base = this.revisionBase(batchCode);
     const shape = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-REV\\d+-[A-Z0-9]{6}$`);
     const rows = await db.candidateBatch.findMany({
       where: {
-        batchStatus: { in: ['PENDING_REVIEW', 'INGESTING', 'AI_UNAVAILABLE'] },
+        batchStatus: { in: ['PENDING_REVIEW', 'AI_UNAVAILABLE'] },
         batchCode: { startsWith: `${base}-REV` },
         receipt: { partnerId, sourceFilename },
       },
@@ -1115,7 +1117,7 @@ export class CandidateService {
     const v = pending.versionNumber ?? '?';
     return new ConflictException(
       pending.id === sourceId
-        ? `Bản v${v} chưa duyệt: sửa thẳng trên bản này, không cần tạo bản mới.`
+        ? `Bản v${v} chưa duyệt: làm tiếp trên bản này (sửa, đọc lại hoặc từ chối), không cần tạo bản mới.`
         : `Bảng này đã có bản v${v} đang sửa, chưa duyệt. Mở bản đó để sửa tiếp, hoặc từ chối bản đó rồi mới tạo bản mới.`,
     );
   }
