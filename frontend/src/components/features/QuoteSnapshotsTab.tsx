@@ -322,7 +322,7 @@ export function QuoteSnapshotsTab({
               </div>
               <div>
                 <div className="text-slate-500">
-                  Tổng cước{view ? (activeSnap.request_payload?.requireVat === false ? ' (chưa gồm VAT)' : ' (đã gồm VAT)') : ''}
+                  Tổng cước{view ? ((view.vat_included ?? activeSnap.request_payload?.requireVat !== false) ? ' (đã gồm VAT)' : ' (chưa gồm VAT)') : ''}
                 </div>
                 <div className="font-bold text-emerald-700 mt-0.5 tabular-nums">
                   {activeSnap.is_quotable && activeSnap.level3_final !== null

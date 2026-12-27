@@ -122,6 +122,19 @@ test('người xem được phiếu tạo link, Sales khác thì không; khách 
   assert.ok(!JSON.stringify(logs).includes(share.body.token), 'nhật ký không ghi token');
 });
 
+test('F297: file ghi giá đã gồm VAT, bỏ tick "Xuất hóa đơn VAT" thì link khách vẫn ghi đã gồm VAT', async () => {
+  const made = await call('quantri', 'POST', '/api/v1/quotes/simulate', { service_code: 'ZETA_AIR_US', region: 'USA', weight_kg: 5, markup_percent: 20, require_vat: false });
+  assert.equal(made.status, 201, made.text);
+  const snap = await call('quantri', 'GET', `/api/v1/quotes/snapshots/${made.body.snapshot_code}`);
+  assert.equal(snap.status, 200, snap.text);
+  assert.equal(snap.body.customer_view.vat_included, true);
+  const share = await call('quantri', 'POST', `/api/v1/quotes/snapshots/${made.body.snapshot_code}/shares`);
+  assert.equal(share.status, 201, share.text);
+  const seen = await pub(share.body.token);
+  assert.equal(seen.status, 200, seen.text);
+  assert.equal(seen.body.vat_included, true);
+});
+
 test('link sai, hết hạn hoặc thu hồi đều không mở được, cùng một câu', async () => {
   const share = await call('quantri', 'POST', `/api/v1/quotes/snapshots/${code}/shares`);
   const wrong = await pub('A'.repeat(32));

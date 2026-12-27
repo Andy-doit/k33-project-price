@@ -110,6 +110,11 @@ export interface CustomerView {
   valid_until: string | null;
   /** Còn phụ phí có thể phát sinh chưa cộng vào tổng */
   extra_costs_possible: boolean;
+  /**
+   * Tổng đã gồm VAT chưa, theo dòng VAT đã tính (không theo tick "Xuất hóa đơn VAT": file ghi giá đã gồm VAT
+   * thì bỏ tick cũng không trừ VAT ra). null khi không có dòng VAT (F297)
+   */
+  vat_included: boolean | null;
 }
 
 interface StoredLine {
@@ -179,5 +184,14 @@ export function buildCustomerView(input: {
     origin: input.origin ?? null,
     valid_until: input.validUntil ?? null,
     extra_costs_possible: input.extraCostsPossible ?? false,
+    vat_included: vatIncluded(input.breakdown),
   };
+}
+
+function vatIncluded(breakdown: StoredLine[]): boolean | null {
+  const vat = breakdown.find((l) => l.code === 'TAX_VAT');
+  if (!vat) return null;
+  if (vat.status === 'INCLUDED' || vat.status === 'CHARGED') return true;
+  if (vat.status === 'EXCLUDED') return false;
+  return null;
 }

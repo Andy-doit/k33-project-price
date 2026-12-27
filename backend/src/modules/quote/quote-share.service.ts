@@ -25,7 +25,7 @@ export interface ShareableSnapshot {
   created_by_name?: string | null;
   export_block_reason: string | null;
   request_payload: Record<string, unknown> | null;
-  customer_view: { valid_until?: string | null } | null;
+  customer_view: { valid_until?: string | null; vat_included?: boolean | null } | null;
 }
 
 export interface ShareView {
@@ -136,7 +136,8 @@ export class QuoteShareService {
       currency: snap.currency,
       chargeable_weight_kg: snap.chargeable_weight_kg,
       total: snap.level3_final,
-      vat_included: req.requireVat !== false,
+      // Theo dòng VAT đã tính; phiếu không có dòng VAT thì theo tick như trước (F297)
+      vat_included: snap.customer_view?.vat_included ?? req.requireVat !== false,
       shipment: {
         country: text(req.countryHint),
         destination_zip: text(req.destinationZip),

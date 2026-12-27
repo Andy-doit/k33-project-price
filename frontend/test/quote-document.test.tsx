@@ -113,6 +113,27 @@ describe('phiếu in', () => {
     expect(within(dialog).getByText(/Người lập: Nguyễn Thử/)).toBeTruthy();
     expect(within(dialog).getByText('Thanh toán trong 7 ngày')).toBeTruthy();
   });
+
+  it('F297: phiếu in ghi VAT theo dòng VAT đã tính, không theo tick "Xuất hóa đơn VAT"', async () => {
+    const snap = (vat_included: boolean | undefined) => ({
+      id: 's1', snapshot_code: 'QT-1', is_preview: false, partner_id: null, service_code: null, region: 'USA', actual_weight_kg: 5, chargeable_weight_kg: 5,
+      level1_raw_rate: null, level2_baseline: null, level3_final: 756000, is_quotable: true, p0_handoff_id: null, customer_id: null, customer_name: 'Khách Thử',
+      created_by: 'sale1', created_by_name: null, currency: 'VND', unquotable_reason: null, request_payload: { requireVat: false }, breakdown: [], export_block_reason: null,
+      customer_view: { service_name: 'TEST', delivery_time: null, destination_country: 'Mỹ', origin: null, valid_until: '2026-12-27', lines: [], extra_costs_possible: false, area_note: null, vat_included },
+      created_at: '2026-12-20 10:00:00',
+    });
+    for (const [vat, label] of [[true, 'Tổng cước (đã gồm VAT)'], [undefined, 'Tổng cước (chưa gồm VAT)']] as const) {
+      stub((url) => {
+        if (url.endsWith('/settings/quote-document')) return DOC;
+        if (url.includes('/quotes/snapshots')) return [snap(vat)];
+        return [];
+      });
+      const { unmount } = wrap(<QuoteSnapshotsTab />);
+      fireEvent.click(await screen.findByRole('button', { name: /Xem & In PDF/ }));
+      expect(within(await screen.findByRole('dialog')).getByText(label)).toBeTruthy();
+      unmount();
+    }
+  });
 });
 
 describe('F231: lịch sử báo giá chỉ hiện 50 phiếu mới nhất', () => {

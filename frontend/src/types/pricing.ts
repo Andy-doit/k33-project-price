@@ -670,6 +670,8 @@ export interface QuoteSnapshotItem {
     origin?: string | null;
     valid_until?: string | null;
     extra_costs_possible?: boolean;
+    /** Tổng đã gồm VAT chưa theo dòng VAT đã tính (máy chủ cũ không gửi) */
+    vat_included?: boolean | null;
   } | null;
   created_at: string;
 }
