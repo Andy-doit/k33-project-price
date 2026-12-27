@@ -2566,6 +2566,18 @@ test('F323: nhãn cột — dấu ngăn lạ, nhãn bị cắt, mã viết thư�
   assert.deepEqual(await zonesFor('Macau'), ['Zone 1- HK (incl. Macau)'], 'nhãn có thêm chữ: bảng vùng quyết như trước');
 });
 
+test('F326: So sánh giá nhận thêm tên Việt Nga, Thổ Nhĩ Kỳ, Mã Lai, Miến Điện, Tân Tây Lan (và vài tên gõ không dấu)', () => {
+  const { englishCountryName } = require('../../src/domain/zone-label-countries');
+  for (const [vi, en] of [['Nga', 'Russia'], ['Thổ Nhĩ Kỳ', 'Turkey'], ['Mã Lai', 'Malaysia'], ['ma lai', 'Malaysia'], ['Miến Điện', 'Myanmar'],
+    ['mien dien', 'Myanmar'], ['Tân Tây Lan', 'New Zealand'], ['lao', 'Laos'], ['thai lan', 'Thailand'], ['trung quoc', 'China']]) {
+    assert.equal(englishCountryName(vi), en, vi);
+  }
+  assert.equal(englishCountryName('Germany'), 'Germany');
+  // Tuyến riêng New Zealand (mã NZ) cũng nhận "Tân Tây Lan"
+  const { destinationMatch } = require('../../src/domain/destination');
+  assert.equal(destinationMatch('Tân Tây Lan', { regionCode: 'NZ', destZone: 'New Zealand' }), 'OK');
+});
+
 test('F316: tìm nhanh — AI trả tên nước tiếng Việt ("Mỹ") với "Tất cả tuyến" vẫn giữ bảng giá riêng tuyến Mỹ', async () => {
   const id = await seedBatch('ACTIVE');
   await prisma.countryZoneMapping.create({ data: { id: randomUUID(), receiptId: id, partnerId: id,

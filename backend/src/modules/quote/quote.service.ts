@@ -1185,7 +1185,7 @@ export class QuoteService {
     if (/^(GB|UK|UNITED KINGDOM|ANH|ENGLAND)(?:\b|$)/.test(u)) return 'UK';
     if (/^(AU|AUS|AUSTRALIA|ÚC)(?:\b|$)/.test(u)) return 'AU';
     if (/^(CA|CAN|CANADA)(?:\b|$)/.test(u)) return 'CANADA';
-    if (/^(NZ|NZL|NEW ZEALAND)(?:\b|$)/.test(u)) return 'NZ';
+    if (/^(NZ|NZL|NEW ZEALAND|TÂN TÂY LAN)(?:\b|$)/.test(u)) return 'NZ';
     if (/^(EU|EUROPE|GERMANY|FRANCE|ITALY|SPAIN|NETHERLANDS|BELGIUM|POLAND|AUSTRIA|SWEDEN|DENMARK|ĐỨC|PHÁP|Ý|TÂY BAN NHA|CHÂU ÂU)(?:\b|$)/.test(u)) {
       return 'EU';
     }

@@ -126,6 +126,9 @@ const VI_TO_EN: Record<string, string> = {
   'nhật': 'Japan', 'nhật bản': 'Japan',
   'hàn quốc': 'Korea', 'trung quốc': 'China', 'đài loan': 'Taiwan', 'hồng kông': 'Hong Kong',
   'thái lan': 'Thailand', 'ấn độ': 'India', 'campuchia': 'Cambodia', 'lào': 'Laos', 'ma cao': 'Macau',
+  'nga': 'Russia', 'thổ nhĩ kỳ': 'Turkey', 'mã lai': 'Malaysia', 'miến điện': 'Myanmar', 'tân tây lan': 'New Zealand',
+  // Gõ không dấu
+  'ma lai': 'Malaysia', 'mien dien': 'Myanmar', 'lao': 'Laos', 'thai lan': 'Thailand', 'trung quoc': 'China',
 };
 
 /** Chữ Sales gõ, đổi tên tiếng Việt sang tên tiếng Anh để tra bảng vùng; không nhận ra thì giữ nguyên */

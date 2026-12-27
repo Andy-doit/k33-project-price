@@ -6,7 +6,7 @@ const SINGLE_COUNTRY_REGIONS: Record<string, string[]> = {
   USA: ['usa', 'us', 'united states', 'america', 'mỹ', 'hoa kỳ'],
   UK: ['uk', 'united kingdom', 'great britain', 'england', 'anh'],
   AU: ['au', 'australia', 'úc'],
-  NZ: ['nz', 'new zealand'],
+  NZ: ['nz', 'new zealand', 'tân tây lan'],
   CANADA: ['canada', 'can', 'ca'],
 };
 
