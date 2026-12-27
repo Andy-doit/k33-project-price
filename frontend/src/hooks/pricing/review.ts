@@ -289,6 +289,9 @@ export function useActivateBatchMutation() {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.mandatoryFees });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.regionServices });
       void queryClient.invalidateQueries({ queryKey: pricingKeys.readiness });
+      // Bảng mới thay hoặc nối tiếp bảng sắp hết hạn: danh sách hết hạn và chuông báo đổi ngay (F269)
+      void queryClient.invalidateQueries({ queryKey: ['expiring-tables'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 }
