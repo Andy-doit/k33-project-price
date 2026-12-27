@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { sameService, serviceScopes } from './service-scope';
 
 export interface ScheduledSuccessor {
   batch_id: string;
@@ -10,7 +11,7 @@ export interface ScheduledSuccessor {
 interface ExpiringRow {
   id: string;
   effectiveTo: string | null;
-  receipt: { partnerId: string } | null;
+  receipt: { partnerId: string; sourceFilename?: string | null } | null;
 }
 
 const nextDayIso = (iso: string) => {
@@ -20,9 +21,10 @@ const nextDayIso = (iso: string) => {
 };
 
 /**
- * Bảng hẹn ngày sẽ thay một bảng đang dùng sắp hết hạn: cùng đại lý, áp dụng đúng ngày sau ngày hết hạn.
- * Đây cũng là cách activateDueScheduled chọn bảng bị thay (lúc hẹn ngày, bảng cũ được gắn hết hạn
- * ngày trước ngày hiệu lực), nên lời nhắc "xin bảng mới" không còn đúng với các bảng này.
+ * Bảng hẹn ngày sẽ thay một bảng đang dùng sắp hết hạn: cùng đại lý, cùng dịch vụ (sameService, như lúc áp dụng
+ * thay bảng), áp dụng đúng ngày sau ngày hết hạn. Lúc hẹn ngày, bảng cũ được gắn hết hạn ngày trước ngày hiệu lực
+ * (activateDueScheduled dựa vào dấu này), nên lời nhắc "xin bảng mới" không còn đúng với các bảng này.
+ * Bảng khác dịch vụ tình cờ hết hạn cùng ngày thì không có bảng thay: vẫn nhắc xin file mới (F268).
  */
 export async function scheduledSuccessors(db: Prisma.TransactionClient, rows: ExpiringRow[]): Promise<Map<string, ScheduledSuccessor>> {
   const out = new Map<string, ScheduledSuccessor>();
@@ -37,8 +39,18 @@ export async function scheduledSuccessors(db: Prisma.TransactionClient, rows: Ex
     include: { receipt: { select: { partnerId: true, sourceFilename: true } } },
     orderBy: { createdAt: 'asc' },
   });
+  if (scheduled.length === 0) return out;
+  const scopes = await serviceScopes(db, [
+    ...wanted.map((r) => ({ id: r.id, sourceFilename: r.receipt?.sourceFilename })),
+    ...scheduled.map((b) => ({ id: b.id, sourceFilename: b.receipt?.sourceFilename })),
+  ]);
   for (const r of wanted) {
-    const s = scheduled.find((b) => b.receipt?.partnerId === r.receipt!.partnerId && b.effectiveFrom === nextDayIso(r.effectiveTo!));
+    const s = scheduled.find(
+      (b) =>
+        b.receipt?.partnerId === r.receipt!.partnerId &&
+        b.effectiveFrom === nextDayIso(r.effectiveTo!) &&
+        sameService(scopes.get(r.id)!, scopes.get(b.id)!),
+    );
     if (s) {
       out.set(r.id, { batch_id: s.id, batch_code: s.batchCode, effective_from: s.effectiveFrom!, source_filename: s.receipt?.sourceFilename ?? null });
     }

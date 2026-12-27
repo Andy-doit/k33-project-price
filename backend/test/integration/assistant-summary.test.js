@@ -172,3 +172,12 @@ test('F254: bảng sắp hết hạn có bảng hẹn ngày cùng đại lý áp
   assert.equal(by['Đại lý LECH'], null);
   assert.equal(by['Đại lý KHAC'], null);
 });
+
+test('F268: bảng hẹn ngày nối tiếp nhưng khác dịch vụ (khác sheet giá) không được tính là bảng thay', async () => {
+  await prisma.candidateBatch.updateMany({ where: { batchStatus: { in: ['ACTIVE', 'SCHEDULED'] } }, data: { batchStatus: 'SUPERSEDED' } });
+  const old = await seed({ partner: 'HAIDV', status: 'ACTIVE', effectiveTo: '2026-12-31', rows: [{ rate: 1 }] });
+  const next = await seed({ partner: 'HAIDV', status: 'SCHEDULED', effectiveFrom: '2027-01-01', rows: [{ rate: 1 }] });
+  await prisma.candidateItem.updateMany({ where: { batchId: next.id }, data: { sourceSheetName: 'DICH VU KHAC' } });
+  const list = await service.listExpiringTables(7, '2026-12-27');
+  assert.equal(list.find((r) => r.batch_id === old.id).successor, null);
+});

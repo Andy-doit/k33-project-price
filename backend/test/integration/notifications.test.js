@@ -124,6 +124,14 @@ test('F254: bảng sắp hết hạn đã có bảng hẹn ngày nối tiếp (c
   // b2 (OMEGA) hết hạn sau 3 ngày; hẹn bảng mới của OMEGA từ ngày thứ 4
   await prisma.sourceReceipt.create({ data: { id: 'r-next', receiptCode: 'R-NEXT', partnerId: 'OMEGA', partnerName: 'OMEGA EXPRESS', channel: 'UPLOAD', receivedAt: 'x', sourceFilename: 'omega-2027.xlsx', fileSha256: 's-next', fileSizeBytes: 1, intakeStatus: 'RECEIVED' } });
   await prisma.candidateBatch.create({ data: { id: 'b-next', receiptId: 'r-next', batchCode: 'B-NEXT', batchStatus: 'SCHEDULED', parserVersion: 'v1', effectiveFrom: vnDay(4) } });
+  // "Cùng dịch vụ" = trùng sheet giá (sameService), như lúc áp dụng thay bảng
+  const row = (id, batchId, sheet) => prisma.candidateItem.create({ data: {
+    id, batchId, rowSequence: 1, partnerId: 'OMEGA', serviceCode: `S_${id}`, serviceName: 'OMEGA', serviceType: 'STANDARD',
+    regionCode: 'USA', destZone: 'Z1', weightFrom: 0, weightTo: 30, rateUnit: 'PER_KG', baseRate: 1000, currency: 'VND',
+    vatStatus: 'INCLUDED', fuelStatus: 'INCLUDED', sourceSheetIndex: 0, sourceSheetName: sheet, sourceCellAddress: 'B2', sourceRowIndex: 2, sourceColIndex: 2,
+  } });
+  await row('i-b2', 'b2', 'OMEGA AIR');
+  await row('i-next', 'b-next', 'OMEGA AIR');
   try {
     const ops = await call('ops1', 'GET', '/api/v1/notifications');
     const b2 = ops.body.filter((n) => n.batch_id === 'b2');
@@ -137,11 +145,18 @@ test('F254: bảng sắp hết hạn đã có bảng hẹn ngày nối tiếp (c
     assert.ok(!sale.body.some((n) => /hết hạn trong 7 ngày/.test(n.title)), JSON.stringify(sale.body));
     assert.ok(sale.body.some((n) => n.title === '1 bảng giá đã hết hạn'), 'bảng đã hết hạn vẫn báo');
 
+    // F268: bảng hẹn ngày khác dịch vụ (sheet khác) không phải bảng thay: vẫn nhắc xin bảng mới
+    await prisma.candidateItem.update({ where: { id: 'i-next' }, data: { sourceSheetName: 'OMEGA SEA' } });
+    const other = await call('ops1', 'GET', '/api/v1/notifications');
+    assert.ok(other.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)), JSON.stringify(other.body));
+    await prisma.candidateItem.update({ where: { id: 'i-next' }, data: { sourceSheetName: 'OMEGA AIR' } });
+
     // Bảng hẹn lệch ngày (có khoảng trống) thì vẫn nhắc như cũ
     await prisma.candidateBatch.update({ where: { id: 'b-next' }, data: { effectiveFrom: vnDay(6) } });
     const gap = await call('ops1', 'GET', '/api/v1/notifications');
     assert.ok(gap.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)));
   } finally {
+    await prisma.candidateItem.deleteMany({ where: { id: { in: ['i-b2', 'i-next'] } } });
     await prisma.candidateBatch.delete({ where: { id: 'b-next' } });
     await prisma.sourceReceipt.delete({ where: { id: 'r-next' } });
   }
