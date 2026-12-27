@@ -151,12 +151,20 @@ test('F254: bảng sắp hết hạn đã có bảng hẹn ngày nối tiếp (c
     assert.ok(other.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)), JSON.stringify(other.body));
     await prisma.candidateItem.update({ where: { id: 'i-next' }, data: { sourceSheetName: 'OMEGA AIR' } });
 
+    // Bảng hẹn chỉ thay một phần (bảng cũ còn sheet OMEGA SEA mà bảng hẹn không có): sheet đó vẫn hết giá, vẫn nhắc xin bảng mới
+    await row('i-b2-sea', 'b2', 'OMEGA SEA');
+    const partial = await call('ops1', 'GET', '/api/v1/notifications');
+    assert.ok(partial.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)), JSON.stringify(partial.body));
+    const salePartial = await call('sale1', 'GET', '/api/v1/notifications');
+    assert.ok(salePartial.body.some((n) => /hết hạn trong 7 ngày/.test(n.title)), 'Sales vẫn được nhắc');
+    await prisma.candidateItem.delete({ where: { id: 'i-b2-sea' } });
+
     // Bảng hẹn lệch ngày (có khoảng trống) thì vẫn nhắc như cũ
     await prisma.candidateBatch.update({ where: { id: 'b-next' }, data: { effectiveFrom: vnDay(6) } });
     const gap = await call('ops1', 'GET', '/api/v1/notifications');
     assert.ok(gap.body.some((n) => n.batch_id === 'b2' && n.level === 'warn' && /Nên xin bảng giá mới/.test(n.detail)));
   } finally {
-    await prisma.candidateItem.deleteMany({ where: { id: { in: ['i-b2', 'i-next'] } } });
+    await prisma.candidateItem.deleteMany({ where: { id: { in: ['i-b2', 'i-next', 'i-b2-sea'] } } });
     await prisma.candidateBatch.delete({ where: { id: 'b-next' } });
     await prisma.sourceReceipt.delete({ where: { id: 'r-next' } });
   }

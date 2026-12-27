@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { sameService, serviceScopes } from './service-scope';
+import { sameService, serviceScopes, type ServiceScope } from './service-scope';
 
 export interface ScheduledSuccessor {
   batch_id: string;
@@ -28,6 +28,11 @@ const nextDayIso = (iso: string) => {
  * dù tới ngày activateDueScheduled vẫn đánh dấu nó đã bị thay theo dấu hết hạn: nhắc thừa còn hơn im lặng khi một
  * dịch vụ sắp hết giá (ghi chú cho chủ N36).
  */
+/** Bảng hẹn có đủ mọi sheet giá của bảng sắp hết hạn: thay một phần thì sheet còn lại vẫn hết giá, vẫn phải nhắc xin file */
+function coversAll(expiring: ServiceScope, next: ServiceScope): boolean {
+  return sameService(expiring, next) && [...expiring.sheets].every((s) => next.sheets.has(s));
+}
+
 export async function scheduledSuccessors(db: Prisma.TransactionClient, rows: ExpiringRow[]): Promise<Map<string, ScheduledSuccessor>> {
   const out = new Map<string, ScheduledSuccessor>();
   const wanted = rows.filter((r) => r.effectiveTo && r.receipt?.partnerId);
@@ -51,7 +56,7 @@ export async function scheduledSuccessors(db: Prisma.TransactionClient, rows: Ex
       (b) =>
         b.receipt?.partnerId === r.receipt!.partnerId &&
         b.effectiveFrom === nextDayIso(r.effectiveTo!) &&
-        sameService(scopes.get(r.id)!, scopes.get(b.id)!),
+        coversAll(scopes.get(r.id)!, scopes.get(b.id)!),
     );
     if (s) {
       out.set(r.id, { batch_id: s.id, batch_code: s.batchCode, effective_from: s.effectiveFrom!, source_filename: s.receipt?.sourceFilename ?? null });
