@@ -323,7 +323,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
             <option value="">Bảng giá đang áp dụng</option>
             {draftBatches.map((b) => (
               <option key={b.id} value={b.id}>
-                Tính thử: {b.partner_name} · {shortFileName((b.source_filename || b.batch_code).normalize('NFC'))} · bản {b.version_number ?? 1} ({formatBatchStatus(b.batch_status)})
+                Tính thử: {b.partner_name} · bản {b.version_number ?? 1} ({formatBatchStatus(b.batch_status)}) · {shortFileName((b.source_filename || b.batch_code).normalize('NFC'))}
               </option>
             ))}
           </Select>
