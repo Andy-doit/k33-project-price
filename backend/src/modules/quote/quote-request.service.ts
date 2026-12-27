@@ -159,11 +159,13 @@ export class QuoteRequestService {
     return row;
   }
 
-  async markQuoted(id: string, snapshotCode: string, username: string) {
-    await this.prisma.quoteRequest.update({
-      where: { id },
+  /** Gắn phiếu vào yêu cầu. Yêu cầu vừa bị đóng trong lúc tính giá thì để nguyên đóng, không mở lại cho khách xem phiếu. */
+  async markQuoted(id: string, snapshotCode: string, username: string): Promise<boolean> {
+    const res = await this.prisma.quoteRequest.updateMany({
+      where: { id, status: { not: 'CLOSED' } },
       data: { status: 'QUOTED', snapshotCode, handledBy: username, handledAt: new Date(), closeReason: null },
     });
+    return res.count > 0;
   }
 
   async close(user: AuthUser, id: string, reason: string) {

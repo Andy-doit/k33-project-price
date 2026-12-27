@@ -163,6 +163,31 @@ test('Sales lưu phiếu cho yêu cầu: phải đúng khách; lưu xong yêu c�
   assert.equal((await call('khach1', 'GET', `/api/v1/portal/quotes/${other.body.snapshot_code}`)).status, 404);
 });
 
+test('N47: yêu cầu bị đóng đúng lúc Sales đang tính giá: lưu phiếu xong yêu cầu vẫn đóng, khách không xem được phiếu', async () => {
+  const sent = await call('khach1', 'POST', '/api/v1/portal/requests', { country: 'Mỹ', weight_kg: 4 });
+  assert.equal(sent.status, 201, sent.text);
+  const { QuoteRequestService } = dist('modules/quote/quote-request.service');
+  const requests = app.get(QuoteRequestService);
+  const real = requests.assertQuotable;
+  // Giả lập Ops bấm đóng ngay sau khi Sales qua bước kiểm yêu cầu còn mở
+  requests.assertQuotable = async function (...args) {
+    const row = await real.apply(this, args);
+    await prisma.quoteRequest.update({ where: { id: sent.body.id }, data: { status: 'CLOSED', closeReason: 'TEST đóng giữa chừng' } });
+    return row;
+  };
+  try {
+    const cmp = await call('sale1', 'POST', '/api/v1/quotes/compare', { region: 'USA', weight_kg: 4, customer_id: customerId });
+    const saved = await call('sale1', 'POST', '/api/v1/quotes/simulate', { option_ref: cmp.body.options[0].option_ref, weight_kg: 4, customer_id: customerId, request_id: sent.body.id, country: 'Mỹ', length_cm: 30, width_cm: 20, height_cm: 10 });
+    assert.equal(saved.status, 201, saved.text);
+    const row = await prisma.quoteRequest.findUnique({ where: { id: sent.body.id } });
+    assert.equal(row.status, 'CLOSED');
+    assert.equal(row.closeReason, 'TEST đóng giữa chừng');
+    assert.equal((await call('khach1', 'GET', `/api/v1/portal/quotes/${saved.body.snapshot_code}`)).status, 404);
+  } finally {
+    requests.assertQuotable = real;
+  }
+});
+
 test('đóng yêu cầu phải ghi lý do; đóng rồi không báo giá vào nữa; khách bị khóa thì không gửi yêu cầu mới', async () => {
   const sent = await call('khach1', 'POST', '/api/v1/portal/requests', { country: 'Úc', weight_kg: 2 });
   assert.equal((await call('sale1', 'POST', `/api/v1/quote-requests/${sent.body.id}/close`, { reason: '  ' })).status, 400);
