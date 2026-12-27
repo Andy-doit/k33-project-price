@@ -881,3 +881,12 @@
 - 15:12 cổng sạch 6b06314 chạy nền (clean33); FE build .next-d28v ok; dừng BE/FE mẫu cũ; BE đủ bộ có tn/ chạy nền.
 - 15:12–15:25 cổng sạch 6b06314 đạt; BE đủ bộ 574/574 + golden; trình duyệt (.next-d28v): áp dụng lại bảng chờ hiệu lực gửi expected_status SCHEDULED → 201; API expected_status APPROVED với bảng đã hẹn → 409, ngày giữ nguyên; luồng yêu cầu khách → Sales → "Đã có báo giá" → khách mở phiếu sạch; 3 vai console/API sạch. Quét diff 26a4079..HEAD: 0 secret/IP, không tên thật.
 - 15:30 code-review cả diff so với production → F306 → 8a991a5 (test fail trên code cũ). 15:41–15:47 cổng sạch dc26a81 đạt (FE 354/354); BE đủ bộ 574/574 + golden; chuông Ops/Sales đúng trên mẫu. DEPLOY_CHECKLIST 7/7.
+
+## 27/12 chiều tối — sau khi đẩy main
+- 16:18 đẩy main e27969f; 17:31 đẩy main 6d1463c (nút tràn khung thanh áp dụng). CI, Docker, Deploy xanh 17:34; production: trang chủ 200, sẵn sàng 200, chưa đăng nhập 401, có lớp min-w-0 mới.
+- 17:35–18:10 chạy lại toàn bộ 19 file Excel trong tn/ trên DB trắng (máy em, AI tắt): 19/19 đạt, 40.549 giá = mốc, 0 lệch ô gốc. So bản cũ 26a4079 với code mới trên bản sao mọi bảng đang dùng: 73 ca, 3 ca khác đều do F295 (làm tròn DIM lên 0,01 kg). Đo so sánh giá: p50 2,5 s, p95 2,9 s → D43/N48. 0 lỗi tính giá bán, 0 giá giảm khi cân tăng.
+- Đi luồng Ops/Sales trên trình duyệt (bản sao, ghi TEST): F307 (ngày câu trả lời kiểu Việt), F308 (nút khung lỗi AI tràn ở 360 px), F309 (chữ "hệ thống tự ghi"). Ghi D41, D42, N49.
+- 18:15 F310: câu tỷ giá giữ danh sách loại tiền cũ sau khi một loại có tỷ giá chung → "Giữ nguyên ngoại tệ" bị từ chối, bảng kẹt duyệt. Sửa (5f80279), test fail trên code cũ; bảng kẹt trên bản sao duyệt + áp dụng được.
+- 18:22 thử nạp file cũ sau file mới cùng đại lý, cùng dịch vụ, cả hai "từ hôm nay": file cũ thay file mới (có cảnh báo giá đổi phải xác nhận) → D44/N50 (cần chủ quyết).
+- 18:28 code-review 6d1463c..HEAD → F311 (ô tỷ giá đã ẩn vẫn gửi số đã gõ) d97e4a6, F312 (ô đang xem không theo danh sách ô mới) 11c54c3; mỗi bản có test fail trên code cũ.
+- 18:35 trình duyệt (.next-t28c → BE bản sao): câu tỷ giá chỉ hiện EUR, AUD (không còn USD); gõ EUR + AUD, "người khác" đặt EUR chung, câu tải lại → chỉ còn ô AUD, bấm lưu gửi {"rates":{"AUD":16500}}, EUR chung giữ nguyên; nút "Xem ô" chọn G10 → lưới tải G10 200; console sạch.
