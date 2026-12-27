@@ -1,9 +1,9 @@
 # STATE
 
-## MỚI NHẤT — 27/12/2026 12:08 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
+## MỚI NHẤT — 27/12/2026 12:48 (phiên ngày, nhánh fix/2026-12-27-day từ main 26a4079, CHƯA push)
 - Chủ dự án: "kiểm tra lại các lỗi, sửa nó, rà soát kỹ… rồi đẩy lên production", sau đó "làm tới 15h chiều luôn nhé, rà soát kỹ cho tôi". Kế hoạch: rà tới ~13:30 → cổng 13:30–14:30 → push main 15:00.
-- Đã sửa: F245–F282 (xem FINDINGS). Backend có F256, F259, F267, F268, F271, F274–F277, F282; không đổi schema, gói, Docker, CI (`git diff 26a4079..HEAD` chỉ .ts/.tsx/.js + docs/overnight).
-- Kiểm gần nhất: FE tsc 0, vitest 93/343 (11:55, trước F280/F281: portal.test 10/10 sau đó); BE đủ bộ 562 + golden (11:25, trước F276/F277/F282: đã chạy riêng upload-safety 142, ingest-lock 5, finding-reviews 5, sales-view 14). Quét diff: 0. Cổng đủ bộ trên checkout sạch chạy lại lúc 13:30.
+- Đã sửa: F245–F290 (xem FINDINGS). Backend có F256, F259, F267, F268, F271, F274–F277, F282, F288–F290 (F290 thêm DELETE /api/v1/pricing-policies/:id/note, chỉ thêm mới); không đổi schema, gói, Docker, CI (`git diff 26a4079..HEAD` chỉ .ts/.tsx/.js + docs/overnight).
+- Kiểm gần nhất: FE tsc 0, vitest 93/343 (11:55, trước F280/F281: portal.test 10/10 sau đó); BE đủ bộ 562 + golden (11:25, trước F276/F277/F282: đã chạy riêng upload-safety 142, ingest-lock 5, finding-reviews 5, sales-view 14). Quét diff: 0. 12:46 bắt đầu cổng trên checkout sạch 3ee94c1 (scratch clean28, gate28.sh), sau đó BE đủ bộ có tn/ + golden trong worktree, build FE cuối, đi trình duyệt 2 vai, push main 15:00.
 - Đang chạy (máy em): BE mẫu 3014 (w28b, mật khẩu TEST), FE 3017 `.next-d28n`. Chrome: trang 1 admin, 2 sale (sale27), 3 ops (ops28).
 - Còn chờ chủ quyết: N27–N30, N34 (repo Private), N36–N40 (ghi nhận).
 
