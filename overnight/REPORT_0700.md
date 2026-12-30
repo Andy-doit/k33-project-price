@@ -14,10 +14,10 @@ Mọi lần thử đều chạy trên máy em (localhost) với dữ liệu gi�
 | **N57** | Bảng ghi "đã gồm VAT" thì phí nhập tay được coi là đã gồm VAT | Không cộng VAT cho phí nhập tay, có ghi giả định | Xác nhận với K33; muốn luôn cộng VAT thì đổi một chỗ |
 | N56 | Báo giá bằng USD có phí nhập tay thì bị khóa | Khóa, nói rõ lý do | Sau này quy đổi bằng tỷ giá FX đã lưu |
 | N59 | Ghi nhớ hiện "VAT mặc định: Chưa rõ VAT" khi VAT đọc thẳng từ file | Vô hại, có từ trước | Sửa phần hiển thị khi tiện |
-| N62 | Hai chỗ hiển thị nhỏ có từ trước (mục 4) | Ghi nhận | Làm khi tiện |
+| N62 | Ba chỗ hiển thị nhỏ có từ trước (mục 4) | Ghi nhận | Làm khi tiện |
 | N61 | Việc còn lại | Xem mục 5 | |
 
-## 1. Đã làm (10 commit code + tài liệu, đều có test)
+## 1. Đã làm (11 commit code + tài liệu, đều có test)
 
 | Commit | Việc | Người dùng thấy gì |
 |---|---|---|
@@ -27,6 +27,7 @@ Mọi lần thử đều chạy trên máy em (localhost) với dữ liệu gi�
 | da5fe89, c683a14 | **Phụ phí đọc từ ảnh/PDF** | Trước: mọi phụ phí AI đọc từ ảnh chỉ là lưu ý, không bao giờ cộng vào giá. Nay: dòng có **một mức thu rõ** (có thể kèm "tối thiểu"), ví dụ "Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ", thành loại hàng **chờ duyệt**. Chưa duyệt thì chọn loại hàng đó bị khóa giá. Duyệt rồi thì cộng, có áp mức tối thiểu. Dòng có khoảng giá, %, "liên hệ", hoặc nhiều mức vẫn là lưu ý như cũ |
 | 61c82b0 | Sửa lỗi nhỏ của B4 (em tự tìm ra khi rà lại) | Màn chi tiết: bỏ chọn ô ghi nhớ ở bảng này rồi mở bảng khác thì ô vẫn tắt. Nay mỗi bảng đều bắt đầu với ô bật (Trợ lý vốn đã đúng) |
 | a2fa861 | Sửa lỗi của phần phụ phí ảnh làm tối nay (em tự tìm ra khi rà lại) | Ở So sánh giá, một mã loại hàng được áp cho mọi đại lý có mã đó. Phụ phí ảnh của đại lý nào cũng đánh mã IMG_FEE_1, 2…, nên chọn "Phụ thu hàng pin" của đại lý A thì đại lý B bị cộng phụ phí ảnh số 1 **của B** (có thể là phí khác hẳn). Nay mã gắn với đại lý + ảnh: B không bị cộng nhầm (B bị khóa giá vì không có loại hàng đó, như với file Excel). Có test So sánh giá trên SQLite |
+| 97f6a6d | Sửa lỗi nhỏ của B3 (em tự tìm ra khi rà lại) | Máy chủ nhận tên phí chỉ gồm dấu cách, thành dòng phí không tên trên phiếu. Màn hình vốn đã chặn ("gõ tên phí"); nay máy chủ cũng trả lỗi "Tên phí không được để trống." nếu ai gọi thẳng API |
 | 72fd4f4 | Sửa lỗi **đang có trên trang thật** | Ô "Lưu ý & Các khoản còn tính trong file" ở Tính giá nhanh ghi mọi phụ phí đã duyệt là "… (chưa rõ loại tiền)", vì API không gửi loại tiền. Nay ghi đúng "50.000 đ/kg", "25 USD" |
 
 Đổi API, chỉ thêm trường mới, không bỏ trường nào:
@@ -39,7 +40,7 @@ Không đổi schema DB, gói phụ thuộc, Docker, CI.
 ## 2. Đã kiểm
 
 **Test tự động.**
-- Backend: tsc 0 lỗi. Chạy đủ bộ `npm test` + golden sau commit code cuối a2fa861: **280 + 12 + 159 + 149 = 600 qua, 0 lỗi, 0 bỏ qua; golden đạt hết**.
+- Backend: tsc 0 lỗi. Chạy đủ bộ `npm test` + golden sau commit code cuối 97f6a6d: **280 + 12 + 159 + 149 = 600 qua, 0 lỗi, 0 bỏ qua; golden đạt hết**.
 - Frontend: tsc 0 lỗi; vitest 99 file, 379/379; `next build` đạt. Chạy sau commit giao diện cuối 61c82b0.
 
 **Trên trình duyệt** (Chrome, localhost, dữ liệu giả), console và network sạch:
