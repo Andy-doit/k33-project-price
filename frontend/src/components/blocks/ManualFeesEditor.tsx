@@ -42,7 +42,7 @@ export function ManualFeesEditor({ rows, onChange, idPrefix }: Props) {
                 />
               </label>
               <label className="flex min-w-0 flex-col gap-1 text-slate-700">
-                <span>Số tiền (đ)</span>
+                <span>Số tiền phí {i + 1} (đ)</span>
                 <Input
                   id={`${idPrefix}-fee-amount-${i}`}
                   inputMode="numeric"

@@ -70,7 +70,7 @@ describe('So sánh giá: Phụ phí khác (nhập tay)', () => {
     mount('OPS', true, bodies);
     fireEvent.click(await screen.findByRole('button', { name: /Thêm phí khác/ }));
     fireEvent.change(screen.getByLabelText('Tên phí 1'), { target: { value: 'Phí Trucking' } });
-    fireEvent.change(screen.getByLabelText('Số tiền (đ)'), { target: { value: '500.000' } });
+    fireEvent.change(screen.getByLabelText('Số tiền phí 1 (đ)'), { target: { value: '500.000' } });
     clickCompare();
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].manual_fees).toEqual([{ name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }]);
