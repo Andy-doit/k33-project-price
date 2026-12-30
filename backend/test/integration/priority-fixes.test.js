@@ -707,3 +707,17 @@ test('SQLite: phụ phí từ ảnh chưa duyệt thì chọn loại hàng đó 
   const heavy = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, commodityCode: 'IMG_FEE_1', requireVat: false });
   assert.equal(heavy.level3_final_allin, 100000 + 500000);
 });
+test('SQLite: ô lưu ý ở Tính giá nhanh trả kèm loại tiền của phụ phí, không để trống', async () => {
+  const { CatalogService } = require('../../src/modules/catalog/catalog.service');
+  const id = await seed();
+  const partner = `NOTE_${id.slice(0, 8).toUpperCase()}`;
+  await addRule(id, { partnerId: partner, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'IMG_FEE_1',
+    commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG' });
+  await addRule(id, { partnerId: partner, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'DG',
+    commodityNameVi: 'Hàng nguy hiểm', surchargeAmount: 25, surchargeUnit: 'PER_SHIPMENT', currency: 'USD' });
+  const notes = await new CatalogService(prisma).getExcelNotes(partner);
+  assert.deepEqual(notes.map((n) => [n.title, n.amount, n.currency]).sort(), [
+    ['Hàng nguy hiểm', 25, 'USD'],
+    ['Phụ thu hàng pin', 50000, 'VND'],
+  ]);
+});

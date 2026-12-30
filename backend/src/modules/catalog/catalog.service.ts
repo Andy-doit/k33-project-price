@@ -194,6 +194,7 @@ export class CatalogService {
       title: string;
       amount: number | null;
       unit: string;
+      currency?: string;
       target_region: string;
       source_sheet_name: string | null;
       source_row_index: number | null;
@@ -208,6 +209,7 @@ export class CatalogService {
       title: r.commodityNameVi || r.commodityCode || 'Lưu ý bảng giá',
       amount: r.ruleStatus === 'ACTIVE' && r.surchargeAmount > 0 ? r.surchargeAmount : null,
       unit: r.surchargeUnit,
+      currency: r.currency,
       target_region: r.targetRegion,
       source_sheet_name: r.sourceSheetName,
       source_row_index: r.sourceRowIndex,
