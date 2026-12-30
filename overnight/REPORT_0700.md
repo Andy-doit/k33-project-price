@@ -42,6 +42,7 @@ Không đổi schema DB, gói phụ thuộc, Docker, CI.
 **Test tự động.**
 - Backend: tsc 0 lỗi. Chạy đủ bộ `npm test` + golden sau commit code cuối 97f6a6d: **280 + 12 + 159 + 149 = 600 qua, 0 lỗi, 0 bỏ qua; golden đạt hết**.
 - Frontend: tsc 0 lỗi; vitest 99 file, 379/379; `next build` đạt. Chạy sau commit giao diện cuối 61c82b0.
+- Cổng sạch trên bản sao mới của nhánh ở 4d3cf33 (cài lại từ đầu bằng `npm ci`): backend tsc, test, build đạt; frontend tsc, vitest 379/379, build đạt. Các test cần file bảng giá thật trong `tn/` được bỏ qua, như trên CI.
 
 **Trên trình duyệt** (Chrome, localhost, dữ liệu giả), console và network sạch:
 - **B3 Tính giá nhanh:** Alpha, 2 kg, VAT 8%, lời 20%; thêm Trucking 500.000 (chi hộ) và Fumi 10.000/kg (cộng lời). Vốn 1.190.700, giá bán 1.320.840, em đã tính tay khớp. Phiếu lưu đủ dòng. Trang khách ghi "Phí Trucking / Phí Fumi — Đã gồm trong cước", không lộ dòng nội bộ.
