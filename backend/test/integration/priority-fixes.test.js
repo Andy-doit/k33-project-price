@@ -316,6 +316,19 @@ test('kg đầu + mỗi kg tiếp theo (bước 1kg): 1kg, 5kg, 30kg ra đúng c
   assert.equal(price(1.2), 250000 + 45000);
 });
 
+test('mốc 5kg + mỗi kg tiếp theo: 10,53kg làm tròn lên 11kg = giá mốc 5kg + 6 bước; 3kg vẫn lấy đúng mốc 3kg', () => {
+  const rates = [
+    rate({ weightFrom: 3, weightTo: 3, rateUnit: 'PER_SHIPMENT', baseRate: 200000 }),
+    rate({ weightFrom: 5, weightTo: 5, rateUnit: 'PER_SHIPMENT', baseRate: 300000 }),
+    rate({ weightFrom: 6, weightTo: 30, weightStep: 1, rateUnit: 'PER_STEP', baseRate: 30000 }),
+  ];
+  const r = calculate({ rates, request: { weightKg: 10.53 } });
+  assert.equal(r.isQuotable, true);
+  assert.equal(r.chargeableWeightKg, 11);
+  assert.equal(r.level1RawRate, 300000 + 6 * 30000);
+  assert.equal(calculate({ rates, request: { weightKg: 3 } }).level1RawRate, 200000);
+});
+
 test('cân nặng đúng mốc chung của hai mức khác giá: lấy mức thấp nhưng có cảnh báo; không phải mốc thì không cảnh báo', () => {
   const rates = [
     rate({ weightFrom: 0.1, weightTo: 3, rateUnit: 'PER_KG', baseRate: 650000 }),

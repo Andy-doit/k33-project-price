@@ -81,10 +81,10 @@ export function extractStepTable(
   return items;
 }
 
-const NEXT_KG = /^\+\s*(\d+(?:[.,]\d+)?)\s*KGS?\s*TIẾP\s*THEO/i;
+const NEXT_KG = /^\+?\s*(\d+(?:[.,]\d+)?)\s*KGS?\s*TIẾP\s*THEO/i;
 
 /**
- * "1 KG = 250.000" rồi "+1KG TIẾP THEO = 45.000": giá kg đầu + giá mỗi bước cộng thêm.
+ * "1 KG = 250.000" rồi "+1KG TIẾP THEO = 45.000" (có file ghi "1 KG TIẾP THEO", không dấu cộng): giá kg đầu + giá mỗi bước cộng thêm.
  * Chỉ nhận khi biết điểm dừng (bảng bên dưới bắt đầu ở mức cân nào), nếu không thì để các mức đó bị chặn.
  */
 export function addNextKgSteps(

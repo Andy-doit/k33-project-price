@@ -192,6 +192,23 @@ test('"1 KG" rồi "+1KG TIẾP THEO" thành giá kg đầu cộng giá mỗi kg
   assert.ok(!read('THAILAND - TRUCK', rows(false)).some((i) => i.rateUnit === 'PER_STEP'));
 });
 
+test('"1 KG TIẾP THEO" không có dấu cộng, sau mốc 5kg và trước tiêu đề "HÀNG NẶNG TRÊN 30KG": vẫn thành giá mỗi kg tiếp theo tới 30kg', () => {
+  const items = read('Campuchia', [
+    [1, { A: 'TRỌNG LƯỢNG', B: 'THÀNH PHỐ', C: 'TỈNH KHÁC' }],
+    [2, { A: '1KG', B: 100000, C: 110000 }],
+    [3, { A: '2KG', B: 150000, C: 160000 }],
+    [4, { A: '5KG', B: 300000, C: 310000 }],
+    [5, { A: '1 KG TIẾP THEO', B: 20000, C: 30000 }],
+    [6, { A: 'HÀNG NẶNG TRÊN 30KG' }],
+    [7, { A: '31 - 100KG', B: 25000, C: 32000 }],
+  ]);
+  const step = items.find((i) => i.cellAddress === 'C5');
+  assert.equal(step.rateUnit, 'PER_STEP');
+  assert.deepEqual([step.weightFrom, step.weightTo, step.weightStep, step.baseRate], [6, 30, 1, 30000]);
+  assert.equal(items.find((i) => i.cellAddress === 'C4').rateUnit, 'PER_SHIPMENT');
+  assert.ok(items.some((i) => i.cellAddress === 'B5' && i.rateUnit === 'PER_STEP'));
+});
+
 test('sheet bị ẩn mà có giá được báo ra để người duyệt chọn, sheet hiện thì không', () => {
   const zip = new AdmZip();
   zip.addFile('xl/workbook.xml', Buffer.from('<workbook xmlns:r="r"><sheets><sheet name="SEA US" r:id="rId1"/><sheet name="BANG CU" state="hidden" r:id="rId2"/></sheets></workbook>'));
