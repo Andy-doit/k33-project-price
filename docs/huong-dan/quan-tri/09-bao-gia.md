@@ -18,10 +18,37 @@ Khác với Sale:
 | Tính thử trên bảng chưa duyệt (**Nguồn giá**) | Có. Phiếu ghi **BẢN TÍNH THỬ NỘI BỘ**, "Không gửi khách" | Không |
 | **Cập nhật tỷ giá** ở Tính giá nhanh | Có (cả Ops) | Không (Sale được xem giá vốn chỉ xem) |
 | Xuất Excel bảng giá đang dùng | Có | Không |
+| **Phụ phí khác** (nhập tay) ở Tính giá nhanh, So sánh giá | Có (cả Ops) | Không thấy khối này |
 
 ![Hình 30. So sánh giá](../anh/30-so-sanh-gia.jpg)
 
 *Hình 30. So sánh giá (hình chụp bằng tài khoản Sale thường; Quản trị tích ô Hiện thông tin nội bộ thì thấy thêm cột Đại lý, Cước gốc, Giá mua).*
+
+## Phụ phí khác (nhập tay)
+
+Dùng khi lô hàng có khoản phí **không có trong file đại lý**: phí Trucking, phí Fumi, phí hải quan hàng đặc biệt, phí đại lý báo riêng cho lô này.
+
+Ở **Tính giá nhanh** hoặc **So sánh giá**, khối **Phụ phí khác (nhập tay)** nằm dưới phần kích thước kiện:
+
+1. Bấm **Thêm phí khác**. Mỗi dòng là một khoản phí, tối đa 10 dòng.
+2. Gõ **Tên phí** (VD: Phí Trucking) và **Số tiền** bằng đồng, **chưa VAT** (VD: 500.000).
+3. Chọn cách tính:
+   - **Theo lô**: thu một lần cho cả lô.
+   - **Theo kg tính cước**: số tiền nhân với cân tính cước. VD: 10.000 đ/kg, lô 2 kg thì thành 20.000 đ.
+4. Chọn có cộng lời hay không:
+   - **Giữ nguyên số (chi hộ)**, mặc định: thu đúng số này, không cộng biên lãi. Dùng cho khoản K33 chi hộ khách.
+   - **Cộng lời như cước**: khoản này được cộng biên lãi giống cước.
+5. Bấm **Tính giá & lưu phiếu** (Tính giá nhanh) hoặc **So sánh giá** rồi **Tạo phiếu**.
+
+Cần biết:
+
+- **VAT theo phiếu.** Phiếu có cộng VAT 8% thì phí nhập tay cũng cộng 8%. Phiếu ghi giá đã gồm VAT thì máy coi số bạn gõ là đã gồm VAT, không cộng thêm. Phiếu không cộng VAT thì phí cũng không có VAT.
+- **Phiếu gửi khách** chỉ có một tổng. Tên phí hiện ở phần chi tiết với chữ **Đã gồm trong cước**, không hiện số tiền riêng.
+- **Bên trong** (Tính giá nhanh, Lịch sử báo giá): mỗi phí là một dòng riêng, ghi ai nhập, theo lô hay theo kg, có cộng lời hay không, và một dòng **Thuế GTGT trên phí nhập tay**.
+- **Không mở khóa giá.** Giá đang bị khóa (VD: file ghi "chưa gồm phí Trucking", PPXD hay VAT chưa rõ) vẫn bị khóa khi thêm phí nhập tay. Muốn mở khóa thì trả lời câu hỏi hoặc sửa bảng giá.
+- **Chỉ tính bằng đồng.** Bảng giá tính bằng USD thì phiếu có phí nhập tay bị khóa, máy báo "Phí nhập tay tính bằng đồng nhưng báo giá này tính bằng USD…".
+- Đổi phí sau khi đã so sánh thì máy nhắc giá đang hiện là của lần trước, bấm **So sánh giá** lại.
+- Tên phí bỏ trống hoặc số tiền không phải số lớn hơn 0 thì máy báo đúng dòng bị thiếu, VD: "Phí nhập tay dòng 2: gõ tên phí (VD: Phí Trucking)."
 
 ## Cập nhật tỷ giá
 

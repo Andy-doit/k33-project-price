@@ -51,6 +51,7 @@ Nút **Nạp bảng giá mới** và nút trạng thái AI ở thanh trên cùng
 | So sánh giá | ✅ thấy giá mua, đại lý, ô gốc khi tích "Hiện thông tin nội bộ" | ✅ như Quản trị | ✅ chỉ giá bán và tên hãng |
 | Tạo phiếu báo giá | ✅ | ✅ | ✅ (chỉ từ dòng So sánh giá, trên bảng đã duyệt) |
 | Tính giá nhanh một dịch vụ, Tìm nhanh | ✅ | ✅ | — |
+| Nhập **Phụ phí khác** (phí không có trong file đại lý) ở Tính giá nhanh, So sánh giá | ✅ (cả Ops) | — | — |
 | Tính thử trên bảng chưa duyệt | ✅ | ✅ | — |
 | Xem Bảng giá đang dùng, xuất Excel | ✅ | ✅ | — |
 | Xem phiếu báo giá | ✅ mọi phiếu | ✅ phiếu mình lập + phiếu của khách mình | ✅ phiếu mình lập + phiếu của khách mình |
