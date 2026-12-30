@@ -75,7 +75,7 @@ Danh sách điểm máy thấy lạ, chia **Phải xử lý trước khi chốt 
 | Điểm | Làm gì (theo app) |
 |---|---|
 | Giá không ghi loại tiền | Hỏi nhà cung cấp là USD hay VND, trả lời ở Trợ lý bảng giá |
-| Thiếu giá cho một khoảng cân | Trả lời câu "làm tròn thế nào" ở Trợ lý |
+| Thiếu giá cho một khoảng cân | Khoảng hở từ 20 kg trở lên: trả lời câu "làm tròn thế nào" ở Trợ lý, chọn làm tròn lên 1 kg. Khoảng hở dưới 20 kg không có câu đó: hỏi hãng cân lẻ tính theo mốc nào rồi sửa giá, hoặc trả lời câu AI hỏi về cách làm tròn nếu Trợ lý có. Không nhận cân đó thì bấm **Đúng rồi** |
 | Một mức cân có hai giá | Máy lấy dòng nhẹ hơn; sửa nếu hãng muốn dòng nặng hơn |
 | Cân nặng hơn mà giá rẻ hơn | So với file gốc; file sai thì hỏi hãng rồi sửa ô giá |
 | Không rõ hệ số DIM | Chọn hệ số của hãng ở Trợ lý. Đang tạm chia 5000 |

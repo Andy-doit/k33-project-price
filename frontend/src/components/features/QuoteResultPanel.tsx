@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus, ruleNoteText } from '@/lib/labels';
 import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
@@ -7,6 +8,13 @@ import { formatKg } from '@/lib/weight';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
 export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | null }) {
+  // Ô Cấp 3 "Tạm khóa" phải chỉ tới lý do (nằm ở khung đỏ phía trên), không để người dùng tự tìm (góp ý v1 F-004)
+  const lockReasonId = useId();
+  const showLockReason = () => {
+    const box = document.getElementById(lockReasonId);
+    box?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    box?.focus({ preventScroll: true });
+  };
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-full flex flex-col">
       <h2 className="text-base font-bold text-slate-800 mb-4">Kết quả: giá mua → giá vốn → giá bán</h2>
@@ -56,7 +64,11 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
           )}
 
           {!quoteResult.is_quotable && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-900">
+            <div
+              id={lockReasonId}
+              tabIndex={-1}
+              className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            >
               <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
               <div>
                 <div className="font-bold">BỊ CHẶN BÁO GIÁ ALL-IN (BLOCKED)</div>
@@ -129,12 +141,24 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                     <div className="text-[11px] font-bold text-emerald-700 uppercase">
                       {quoteResult.markup_percent ? `Giá Bán (+${formatPercent(quoteResult.markup_percent)})` : 'Cấp 3: ALL-IN Cuối'}
                     </div>
-                    <div className="font-extrabold text-base text-emerald-700 mt-1 tabular-nums">
+                    <div
+                      className="font-extrabold text-base text-emerald-700 mt-1 tabular-nums"
+                      aria-describedby={!quoteResult.is_quotable ? lockReasonId : undefined}
+                    >
                       {(quoteResult.sell_price ?? quoteResult.level3_final_allin)
                         ? `${(quoteResult.sell_price ?? quoteResult.level3_final_allin ?? 0).toLocaleString('vi-VN')} ${curUnit}`
                         : 'Tạm khóa'}
                     </div>
-                    {quoteResult.markup_percent ? (
+                    {!quoteResult.is_quotable && (
+                      <button
+                        type="button"
+                        onClick={showLockReason}
+                        className="mt-1 text-[11px] font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-800"
+                      >
+                        Xem lý do khóa
+                      </button>
+                    )}
+                    {quoteResult.markup_percent && quoteResult.level3_final_allin != null ? (
                       <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                         Vốn: {quoteResult.level3_final_allin?.toLocaleString('vi-VN')} {curUnit}
                       </div>

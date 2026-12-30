@@ -78,7 +78,8 @@
 | Bảng giá đổi thì phiếu cũ có đổi không | Không. Phiếu giữ nguyên như lúc tạo; muốn giá mới thì tạo phiếu mới |
 | Hạn báo giá ngắn hơn 7 ngày | Bảng giá của đại lý hết hạn sớm hơn, hoặc giá có cộng VAT 8% (tối đa tới 31/12/2026) |
 | Từ 01/01/2027 nhiều giá báo "Tạm khóa" vì VAT 8% | Xem [Luồng 6](luong-tong-quan.md#luồng-6-vat-8-hết-hạn-31122026) |
-| Có bảng mới đã duyệt mà Tính giá nhanh vẫn ra giá cũ | Bảng mới đang Chờ hiệu lực. Tới ngày hiệu lực mới dùng |
+| Có bảng mới đã duyệt mà Tính giá nhanh vẫn ra giá cũ | Bảng mới đang Chờ hiệu lực. Tới ngày hiệu lực mới dùng. Khung vàng dưới ô dịch vụ ghi bản nào chưa áp dụng; bấm **Tính thử bản N** để xem giá bản đó |
+| Phiếu tính thử trên bảng chưa duyệt ghi "Tạm khóa" | Bảng chưa duyệt chỉ làm phiếu không gửi khách được, không làm khóa giá. Lý do khóa ghi ở dòng **Tạm khóa: …** trong Lịch sử báo giá và khung **Giá đang bị khóa** trong phiếu (VD cân nằm giữa hai mốc giá). Xử lý đúng lý do đó; duyệt bảng không tự mở khóa |
 | Phiếu cũ không thấy trong Lịch sử báo giá | Màn hiện 50 phiếu mới nhất. Gõ mã QT-…, tên khách hoặc chọn khách để thấy phiếu cũ hơn |
 | Không tạo được link cho phiếu | Phiếu "chưa được phép gửi khách". Làm theo lý do ghi trên phiếu rồi tạo phiếu mới |
 

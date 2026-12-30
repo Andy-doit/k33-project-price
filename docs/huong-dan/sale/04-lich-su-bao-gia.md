@@ -30,7 +30,9 @@ Sale thấy phiếu **mình lập** và phiếu của **khách mình phụ trác
 | Hợp lệ | Gửi khách được |
 | Chưa gửi khách được | Lưu được nhưng còn điều cần xác nhận, lý do ghi bên dưới |
 | Tạm khóa | Lúc tạo phiếu giá chưa dùng được, lý do ghi bên dưới ("Bản lưu cũ không ghi lý do" với phiếu rất cũ) |
-| Không gửi khách | **BẢN TÍNH THỬ NỘI BỘ** trên bảng chưa duyệt (chỉ người được xem giá vốn tạo được) |
+| Không gửi khách | **BẢN TÍNH THỬ NỘI BỘ** trên bảng chưa duyệt (chỉ người được xem giá vốn tạo được). Giá cũng bị khóa thì có thêm dòng **Tạm khóa: …** ghi lý do |
+
+Phiếu bị khóa: bấm **Xem & In PDF**, đầu phiếu có khung **Giá đang bị khóa** ghi lý do (VD cân nằm ngoài các mốc giá, câu chưa chốt). Bảng chưa duyệt chỉ là lý do không gửi khách; duyệt bảng không tự mở khóa giá, phải xử lý đúng lý do ghi trong khung. Khung này không in ra. Cột **Tuyến & Dịch Vụ** và dòng **Nước nhận** ghi nước đã nhập lúc tính.
 
 Màn hiện **50 phiếu mới nhất** khớp bộ lọc. Khi đủ 50 phiếu, màn ghi: "Phiếu cũ hơn vẫn được lưu: gõ mã QT-…, tên khách hoặc tuyến vào ô tìm, hoặc chọn khách ở ô lọc để thấy."
 

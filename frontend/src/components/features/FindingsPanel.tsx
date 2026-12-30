@@ -29,10 +29,8 @@ export const ANSWER_IN_STEP1 = new Set(['SINGLE_PRICE_CELL', 'DIM_DIVISOR_UNKNOW
 const GUIDE: Record<string, { title: string; todo: string }> = {
   SINGLE_PRICE_CELL: { title: 'Ô giá đứng một mình', todo: 'Mở file gốc xem đây là giá cước hay khoản phí, rồi trả lời ở Trợ lý bảng giá. Nếu là phí, chọn "bỏ khỏi bảng giá".' },
   MISSING_CURRENCY: { title: 'Giá không ghi loại tiền', todo: 'Hỏi nhà cung cấp là USD hay VND, rồi trả lời ở Trợ lý bảng giá. Chưa trả lời thì các giá này không được báo.' },
-  WEIGHT_GAP: {
-    title: 'Thiếu giá cho một khoảng cân',
-    todo: 'Cân lẻ nằm giữa hai mốc đang bị chặn báo giá. Nếu là giá theo kg: trả lời câu "làm tròn thế nào" ở Trợ lý, chọn làm tròn lên 1 kg thì hết. Nếu không: hỏi hãng rồi sửa giá, hoặc bấm "Đúng rồi" nếu không nhận cân đó.',
-  },
+  // Việc cần làm của khoảng hở tùy mốc cân: xem weightGapTodo
+  WEIGHT_GAP: { title: 'Thiếu giá cho một khoảng cân', todo: '' },
   WEIGHT_OVERLAP: { title: 'Một mức cân có hai giá', todo: 'Hệ thống đang lấy dòng nhẹ hơn. Nếu hãng muốn lấy dòng nặng hơn thì sửa lại.' },
   PRICE_DROP: { title: 'Cân nặng hơn mà giá rẻ hơn', todo: 'So với file gốc. Nếu file ghi sai, hỏi lại hãng rồi sửa ô giá.' },
   CHANNEL_OFF: { title: 'Tuyến đang tạm ngưng (OFF)', todo: 'Không cần sửa. Báo giá tuyến này sẽ bị chặn.' },
@@ -49,6 +47,30 @@ const GUIDE: Record<string, { title: string; todo: string }> = {
   CSV_ROWS_SKIPPED: { title: 'Ô trong file CSV không đọc thành giá', todo: 'Tải file gốc xem các dòng được nêu. Nếu là giá thật (vd. "Liên hệ"), hỏi hãng, sửa file rồi nạp lại; nếu không phải giá thì bấm "Đúng rồi".' },
   MERGED_EMPTY: { title: 'Ô gộp để trống', todo: 'Chỉ để biết. Hệ thống không tự điền giá.' },
 };
+
+/** Câu "làm tròn thế nào" chỉ được hỏi cho giá theo kg từ mốc này (backend pricing-rules ABOVE_KG) */
+const ROUNDING_QUESTION_FROM_KG = 20;
+
+/**
+ * Khoảng hở dưới 20 kg không có câu "làm tròn thế nào" để trả lời, nên không được chỉ người dùng đi tìm câu đó
+ * (góp ý v1 S-02). Mốc trên của khoảng hở đọc từ chữ cảnh báo ("10–11kg").
+ */
+export function weightGapTodo(findings: Array<Pick<Finding, 'titleVi' | 'detailVi'>>): string {
+  const uppers = findings.flatMap((f) =>
+    Array.from(`${f.titleVi} ${f.detailVi}`.matchAll(/(\d+(?:[.,]\d+)?)\s*–\s*(\d+(?:[.,]\d+)?)\s*kg/g), (m) => Number(m[2].replace(',', '.'))),
+  );
+  const below = uppers.some((kg) => kg < ROUNDING_QUESTION_FROM_KG);
+  const above = uppers.length === 0 || uppers.some((kg) => kg >= ROUNDING_QUESTION_FROM_KG);
+  const parts = ['Cân lẻ nằm giữa hai mốc đang bị chặn báo giá.'];
+  if (above) parts.push('Giá theo kg từ 20 kg trở lên: trả lời câu "làm tròn thế nào" ở Trợ lý, chọn làm tròn lên 1 kg thì hết.');
+  if (below) {
+    parts.push(
+      'Khoảng hở dưới 20 kg không có câu đó: hỏi hãng cân lẻ tính theo mốc nào rồi sửa giá, hoặc trả lời câu AI hỏi về cách làm tròn nếu Trợ lý có.',
+    );
+  }
+  parts.push('Không nhận cân đó thì bấm "Đúng rồi".');
+  return parts.join(' ');
+}
 
 const LEVELS = [
   { severity: 'BLOCKER', label: 'Phải xử lý trước khi chốt duyệt', color: 'red' },
@@ -137,7 +159,10 @@ export function FindingsPanel({
             <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
               {rows.map(([code, list]) => {
                 const open = openCode === code;
-                const guide = GUIDE[code] ?? { title: list[0].titleVi, todo: 'Mở file gốc để đối chiếu.' };
+                const known = GUIDE[code];
+                const guide = known
+                  ? { ...known, todo: code === 'WEIGHT_GAP' ? weightGapTodo(list) : known.todo }
+                  : { title: list[0].titleVi, todo: 'Mở file gốc để đối chiếu.' };
                 const visible = showAll ? list : list.slice(0, 5);
                 return (
                   <li key={code}>

@@ -89,6 +89,13 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const markupPercent = chosenMarkup ?? policyPercent ?? 0;
   const [requireVat, setRequireVat] = useState<boolean>(true);
   const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
+  // Đổi nguồn giá thì danh sách tuyến/dịch vụ đổi theo: chọn lại từ đầu
+  const chooseSource = (batchId: string) => {
+    setDraftBatchId(batchId);
+    setSelectedRegion('');
+    setSelectedService('');
+    setQuoteResult(null);
+  };
 
 
   useEffect(() => {
@@ -148,6 +155,12 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       rawServicesInRegion.find((s) => s.service_code === selectedService),
     [servicesInRegion, rawServicesInRegion, selectedService],
   );
+
+  // Đại lý của dịch vụ đang chọn còn bảng chưa áp dụng (chờ duyệt, chờ hiệu lực): nói ra ngay chỗ chọn,
+  // để không tưởng giá bảng mới đã được dùng (góp ý v1 F-007)
+  const notAppliedYet = !draftBatchId && selectedServiceObj
+    ? draftBatches.filter((b) => b.partner_id === selectedServiceObj.partner_id)
+    : [];
 
   const { data: liveExcelNotes = [] } = useExcelNotes(
     selectedServiceObj?.partner_id,
@@ -314,12 +327,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
           <span className="font-semibold text-slate-700">Nguồn giá</span>
           <Select
             value={draftBatchId}
-            onChange={(e) => {
-              setDraftBatchId(e.target.value);
-              setSelectedRegion('');
-              setSelectedService('');
-              setQuoteResult(null);
-            }}
+            onChange={(e) => chooseSource(e.target.value)}
             className="w-full"
           >
             <option value="">Bảng giá đang áp dụng</option>
@@ -561,6 +569,35 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                     </option>
                   ))}
                 </Select>
+                {notAppliedYet.length > 0 && (
+                  <div role="note" data-not-applied className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 space-y-1">
+                    <p>
+                      Đại lý này còn bảng giá chưa áp dụng:{' '}
+                      {notAppliedYet
+                        .map((b) => {
+                          if (b.batch_status === 'SCHEDULED' && b.effective_from) {
+                            return `bản ${b.version_number ?? 1} (Chờ hiệu lực từ ${formatPlainDate(b.effective_from)})`;
+                          }
+                          const from = b.batch_status === 'APPROVED' && b.effective_from ? `, hiệu lực từ ${formatPlainDate(b.effective_from)}` : '';
+                          return `bản ${b.version_number ?? 1} (${formatBatchStatus(b.batch_status)}${from})`;
+                        })
+                        .join('; ')}
+                      . Giá ở đây đang tính theo bảng đang áp dụng.
+                    </p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {notAppliedYet.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => chooseSource(b.id)}
+                          className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
+                        >
+                          Tính thử bản {b.version_number ?? 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

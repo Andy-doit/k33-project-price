@@ -49,6 +49,7 @@ Quyền bị tắt khi đang mở màn có giá vốn: màn báo "Màn này có 
 1. **Nguồn giá**: **Bảng giá đang áp dụng** (mặc định), hoặc một bảng chưa duyệt để tính thử. Phiếu tính thử là **bản tính thử nội bộ**: "Đây là bản tính thử từ bảng giá chưa duyệt, không gửi khách được."
 2. **Tìm nhanh dịch vụ**: gõ lọc (VD: DHL, Tài liệu), hoặc hỏi "3 đại lý giá tốt nhất đi Mỹ 5kg" rồi bấm **Quy tắc** hoặc **AI lọc** (khi có AI).
 3. Chọn **Tuyến** rồi chọn dịch vụ. Mỗi dịch vụ ghi "Gốc: …", và **Đủ ALL-IN** hoặc **Tạm khóa ALL-IN**. Tuyến **Đa vùng (Zone)** thì phải chọn đúng vùng của nước nhận; chưa biết vùng nào thì làm theo gợi ý dưới ô: "Chưa biết nước thuộc vùng nào: gõ nước ở So sánh giá, máy tự chọn vùng."
+   Đại lý của dịch vụ đang chọn còn bảng chưa áp dụng (chờ duyệt, đã duyệt chờ kích hoạt, chờ hiệu lực) thì dưới ô có khung vàng: "Đại lý này còn bảng giá chưa áp dụng: bản N (…). Giá ở đây đang tính theo bảng đang áp dụng." Bấm **Tính thử bản N** để chuyển **Nguồn giá** sang bảng đó; phiếu lúc đó là bản tính thử nội bộ.
 4. Điền **Thông Số Lô Hàng Báo Giá**: khách, ngày gửi, cân, kích thước (Chiều dài, Chiều rộng, Chiều cao), số kiện (1 đến 1000), mã bưu chính (VD: 01002), loại hàng, biên lãi.
 5. Bấm **Tính giá & lưu phiếu**.
 
@@ -56,6 +57,8 @@ Kết quả đi theo ba bước:
 - **Cấp 1: Cước Gốc**: giá trong file của đại lý.
 - **Cấp 2: ALL-IN Chuẩn**: cước gốc cộng PPXD.
 - **Giá Bán (+N%)**: giá vốn (ALL-IN chuẩn cộng VAT) cộng mức lời.
+
+Ô giá ghi **Tạm khóa** thì bấm **Xem lý do khóa** ngay dưới ô: màn chuyển tới khung đỏ ghi lý do (VD "Mức cân … nằm ngoài phạm vi bảng cước …"). Khi giá bị khóa, dòng "Vốn" không hiện.
 
 Phần **Giả định & Cảnh báo** nói giá có thể đổi vì sao. Phần **Chi Tiết Cấu Thành** ghi từng khoản lấy từ ô nào trong file.
 

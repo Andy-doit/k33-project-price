@@ -20,6 +20,19 @@ import { formatPlainDate, formatStoredUtc } from '@/lib/datetime';
 /** Máy chủ trả tối đa chừng này phiếu mới nhất mỗi lần (GET /quotes/snapshots, take: 50) */
 const SNAPSHOT_LIST_LIMIT = 50;
 
+/** Lý do máy tính giá khóa phiếu; phiếu nháp cũng phải nói ra, không chỉ "chưa duyệt" (góp ý v1 F-001) */
+function lockReasonOf(s: QuoteSnapshotItem): string | null {
+  if (s.is_quotable) return null;
+  return s.unquotable_reason ?? 'Bản lưu cũ không ghi lý do';
+}
+
+/** Nước người báo giá đã nhập; phiếu bị chặn không có phần phiếu khách nên lấy từ dữ liệu nhập (S-01) */
+function destinationOf(s: QuoteSnapshotItem): string | null {
+  if (s.customer_view?.destination_country) return s.customer_view.destination_country;
+  const typed = s.request_payload?.countryHint;
+  return typeof typed === 'string' && typed.trim() ? typed.trim() : null;
+}
+
 /** Nút "Xem & In PDF" của một phiếu trong danh sách; phiếu bị lọc mất thì về ô tìm kiếm. */
 function findSnapshotButton(code: string): HTMLElement | null {
   const row = Array.from(document.querySelectorAll<HTMLElement>('button[data-snapshot-code]')).find((b) => b.dataset.snapshotCode === code);
@@ -166,7 +179,7 @@ export function QuoteSnapshotsTab({
                           : s.service_name ?? formatRegionName(s.region)}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {s.customer_view?.destination_country || formatRegionName(s.region)}
+                        {destinationOf(s) || formatRegionName(s.region)}
                         {s.service_code && <span className="font-mono"> · {s.service_code}</span>}
                       </div>
                     </Table.Cell>
@@ -180,7 +193,12 @@ export function QuoteSnapshotsTab({
                     </Table.Cell>
                     <Table.Cell className="text-center whitespace-nowrap">
                       {s.is_preview ? (
-                        <span className="text-[11px] font-bold text-red-700">Không gửi khách</span>
+                        <div className="mx-auto max-w-[220px] whitespace-normal">
+                          <span className="text-[11px] font-bold text-red-700">Không gửi khách</span>
+                          {lockReasonOf(s) && (
+                            <div className="text-[11px] text-slate-500">Tạm khóa: {lockReasonOf(s)}</div>
+                          )}
+                        </div>
                       ) : s.is_quotable && !s.export_block_reason ? (
                         <span className="text-[11px] font-medium text-emerald-700">Hợp lệ</span>
                       ) : s.is_quotable ? (
@@ -192,7 +210,7 @@ export function QuoteSnapshotsTab({
                         <div className="mx-auto max-w-[220px] whitespace-normal">
                           <span className="text-[11px] font-medium text-rose-700">Tạm khóa</span>
                           <div className="text-[11px] text-slate-500">
-                            {s.unquotable_reason ?? 'Bản lưu cũ không ghi lý do'}
+                            {lockReasonOf(s)}
                           </div>
                         </div>
                       )}
@@ -276,6 +294,12 @@ export function QuoteSnapshotsTab({
               </div>
             </div>
 
+            {lockReasonOf(activeSnap) && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 print:hidden">
+                <div className="font-bold">Giá đang bị khóa</div>
+                <div className="mt-0.5">{lockReasonOf(activeSnap)}</div>
+              </div>
+            )}
             {activeSnap.export_block_reason && (
               <>
                 <p className="text-xs font-semibold text-rose-700 print:hidden">{activeSnap.export_block_reason}</p>
@@ -295,7 +319,7 @@ export function QuoteSnapshotsTab({
               <div>
                 <div className="text-slate-500">Nước nhận</div>
                 <div className="font-bold text-slate-900 mt-0.5">
-                  {view?.destination_country ?? (view ? '—' : formatRegionName(activeSnap.region))}
+                  {destinationOf(activeSnap) ?? (view ? '—' : formatRegionName(activeSnap.region))}
                 </div>
               </div>
               <div>
