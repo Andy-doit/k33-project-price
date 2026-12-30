@@ -16,7 +16,7 @@ Mọi lần thử đều chạy trên máy em (localhost) với dữ liệu gi�
 | N62 | Hai chỗ hiển thị nhỏ có từ trước (mục 4) | Ghi nhận | Làm khi tiện |
 | N61 | Việc còn lại | Xem mục 5 | |
 
-## 1. Đã làm (8 commit, đều có test)
+## 1. Đã làm (9 commit code + tài liệu, đều có test)
 
 | Commit | Việc | Người dùng thấy gì |
 |---|---|---|
@@ -24,6 +24,7 @@ Mọi lần thử đều chạy trên máy em (localhost) với dữ liệu gi�
 | ce6abc5, 47ec466, 002f1e3 | **B3 Phí nhập tay** (D2b, D2.1, D2.2) | Khối "Phụ phí khác (nhập tay)" ở Tính giá nhanh và So sánh giá, tối đa 10 dòng. Mỗi dòng: tên, số tiền (đồng, chưa VAT), theo lô hoặc theo kg, "Giữ nguyên số (chi hộ)" (mặc định) hoặc "Cộng lời như cước". Mỗi phí là một dòng riêng trên phiếu, có ghi người nhập. Chỉ Quản trị và Ops thấy và nhập được (Sales bị máy chủ từ chối). Không gỡ khóa nào do file đặt ra |
 | 9afd707 | Tài liệu | `docs/huong-dan/quan-tri/09-bao-gia.md` có mục "Phụ phí khác (nhập tay)"; `phan-quyen.md` thêm dòng quyền |
 | da5fe89, c683a14 | **Phụ phí đọc từ ảnh/PDF** | Trước: mọi phụ phí AI đọc từ ảnh chỉ là lưu ý, không bao giờ cộng vào giá. Nay: dòng có **một mức thu rõ** (có thể kèm "tối thiểu"), ví dụ "Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ", thành loại hàng **chờ duyệt**. Chưa duyệt thì chọn loại hàng đó bị khóa giá. Duyệt rồi thì cộng, có áp mức tối thiểu. Dòng có khoảng giá, %, "liên hệ", hoặc nhiều mức vẫn là lưu ý như cũ |
+| a2fa861 | Sửa lỗi của phần phụ phí ảnh làm tối nay (em tự tìm ra khi rà lại) | Ở So sánh giá, một mã loại hàng được áp cho mọi đại lý có mã đó. Phụ phí ảnh của đại lý nào cũng đánh mã IMG_FEE_1, 2…, nên chọn "Phụ thu hàng pin" của đại lý A thì đại lý B bị cộng phụ phí ảnh số 1 **của B** (có thể là phí khác hẳn). Nay mã gắn với đại lý + ảnh: B không bị cộng nhầm (B bị khóa giá vì không có loại hàng đó, như với file Excel). Có test So sánh giá trên SQLite |
 | 72fd4f4 | Sửa lỗi **đang có trên trang thật** | Ô "Lưu ý & Các khoản còn tính trong file" ở Tính giá nhanh ghi mọi phụ phí đã duyệt là "… (chưa rõ loại tiền)", vì API không gửi loại tiền. Nay ghi đúng "50.000 đ/kg", "25 USD" |
 
 Đổi API, chỉ thêm trường mới, không bỏ trường nào:
@@ -36,7 +37,7 @@ Không đổi schema DB, gói phụ thuộc, Docker, CI.
 ## 2. Đã kiểm
 
 **Test tự động.**
-- Backend: tsc 0 lỗi. Chạy đủ bộ `npm test` + golden sau commit cuối 72fd4f4: **280 + 12 + 159 + 148 = 599 qua, 0 lỗi, 0 bỏ qua; golden đạt hết**.
+- Backend: tsc 0 lỗi. Chạy đủ bộ `npm test` + golden sau commit code cuối a2fa861: **280 + 12 + 159 + 149 = 600 qua, 0 lỗi, 0 bỏ qua; golden đạt hết**.
 - Frontend: tsc 0 lỗi; vitest 99 file, 378/378; `next build` đạt (chạy sau commit giao diện cuối 002f1e3; các commit sau chỉ đổi backend và tài liệu).
 
 **Trên trình duyệt** (Chrome, localhost, dữ liệu giả), console và network sạch:
@@ -70,6 +71,7 @@ Em đã xoá file rỗng. Mọi script từ đó truyền đường dẫn DB m�
 
 - **Màn duyệt phụ phí:** dòng tóm tắt "Số máy đọc được: 50.000 đ/kg" không ghi mức tối thiểu, với cả file Excel. Mức tối thiểu vẫn có trong câu gốc, và trong ô "Mức tối thiểu" khi mở sửa khoản đó.
 - **Ô chọn "Loại hàng & phụ thu":** tên trang tính bị lặp hai lần, ví dụ "… — Ảnh · CAMBODIA (+50.000đ/kg) · Ảnh · CAMBODIA". Gặp với mọi file.
+- **So sánh giá có chọn loại hàng:** đại lý không có loại hàng đó bị khóa giá (đúng), nhưng lý do ghi "Phụ thu cho loại hàng … chưa được duyệt", trong khi thật ra đại lý đó không có phụ thu này.
 
 ## 5. Còn lại (N61)
 
