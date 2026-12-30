@@ -2,9 +2,9 @@
 
 ## MỚI NHẤT — 31/12/2026 (chạy đêm 30→31/12, nhánh overnight/2026-12-31 từ main 4ab8ca3, CHỈ đẩy nhánh)
 - Chủ dự án chọn: B4 → B3 → phụ phí ảnh/PDF; "Chỉ đẩy nhánh", lên main khi chủ bảo "lên đi". Production vẫn 4ab8ca3.
-- Commit: 396cc90 (B4), ce6abc5 + 47ec466 + 002f1e3 (B3), 9afd707 (tài liệu), da5fe89 + c683a14 (phụ phí ảnh), 72fd4f4 (loại tiền ở ô lưu ý Tính giá nhanh, lỗi có trên production), f5f70cc (tài liệu overnight), a2fa861 (mã phụ phí ảnh riêng theo đại lý + ảnh, tránh So sánh giá cộng nhầm phí đại lý khác).
+- Commit: 396cc90 (B4), ce6abc5 + 47ec466 + 002f1e3 (B3), 9afd707 (tài liệu), da5fe89 + c683a14 (phụ phí ảnh), 72fd4f4 (loại tiền ở ô lưu ý Tính giá nhanh, lỗi có trên production), f5f70cc (tài liệu overnight), a2fa861 (mã phụ phí ảnh riêng theo đại lý + ảnh, tránh So sánh giá cộng nhầm phí đại lý khác), 61c82b0 (ô ghi nhớ bật lại theo từng bảng ở màn chi tiết).
 - Kiểm: xem REPORT_0700.md mục 2. Dữ liệu thử: data/n1231 (mẫu Alpha/Beta/Gamma; mật khẩu thử chỉ ở máy em). Không còn server nào của em đang chạy.
-- Cần chủ quyết: N55, N57, N58 (thử AI thật), N56, N59, N62; việc còn lại N61.
+- Cần chủ quyết: **N63 (trước khi đưa B4 lên)**, N55, N57, N58 (thử AI thật), N56, N59, N62; việc còn lại N61.
 - Tiếp tục: đọc REPORT_0700.md + NOTES_FOR_OWNER mục "Đêm 30→31/12". Lên main: `git fetch` → kiểm origin/main còn 4ab8ca3 → `git push origin HEAD:main` (không force) → theo dõi CI/Docker/Deploy.
 
 ## Trước đó — 27/12/2026 22:25: production = 7c08f4b (F307–F327 + tài liệu), deploy 22:21 xanh
