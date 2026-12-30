@@ -193,6 +193,7 @@ test('B3: chỉ Quản trị và Ops gửi được phí nhập tay; sai dữ li
     Array.from({ length: 11 }, () => fee),
     [{ ...fee, amount: 0 }],
     [{ ...fee, name: '' }],
+    [{ ...fee, name: '   ' }],
     [{ ...fee, unit: 'PER_ITEM' }],
     [{ ...fee, markup: 'MAYBE' }],
     [{ ...fee, name: 'x'.repeat(81) }],

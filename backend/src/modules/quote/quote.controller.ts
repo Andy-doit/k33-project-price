@@ -2,7 +2,7 @@ import { BadRequestException, Controller, ForbiddenException, HttpException, Not
 import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
 import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn, IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn, IsArray, ArrayMaxSize, ValidateNested, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MANUAL_FEE_NAME_MAX, MAX_MANUAL_FEES, type ManualFeeInput } from '@domain/manual-fees';
 import { QuoteService } from './quote.service';
@@ -21,6 +21,8 @@ export class ManualFeeDto {
   @ApiProperty({ example: 'Phí Trucking' })
   @IsString()
   @IsNotEmpty()
+  // Tên chỉ có khoảng trắng thành dòng phí không tên trên phiếu
+  @Matches(/\S/, { message: 'Tên phí không được để trống.' })
   @MaxLength(MANUAL_FEE_NAME_MAX)
   name!: string;
 
