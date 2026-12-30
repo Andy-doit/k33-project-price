@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { analyzeMoneyText } from '../money-text';
 import { FEE_RANGE, detectUnitForAmount, resolveMentionCurrency, reviewIfUncertain } from './excel/money-detect';
 import type { ExtractedSurchargeRule } from './excel/types';
@@ -65,13 +66,20 @@ export function visionFeeRules(
   ctx: { partnerId: string; targetRegion: string; sourceSheetName: string },
 ): ExtractedSurchargeRule[] {
   const texts = (Array.isArray(lines) ? lines : []).map(feeLineText).filter(Boolean);
+  // So sánh giá áp một mã loại hàng cho mọi đại lý có mã đó: mã phải khác giữa các đại lý và giữa các ảnh
+  // (nước), nhưng giữ nguyên khi đọc lại hay nạp bản sau của cùng bảng, như mã "trang + dòng" của Excel
+  const scope = createHash('sha1')
+    .update(`${ctx.partnerId}|${ctx.sourceSheetName.normalize('NFC').toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 8)
+    .toUpperCase();
   return texts.map((text, i) => {
     const note: ExtractedSurchargeRule = {
       partnerId: ctx.partnerId,
       ruleCategory: 'UNSUPPORTED_RULE',
       chargeScope: 'SHIPMENT_CONDITIONAL',
       targetRegion: ctx.targetRegion,
-      commodityCode: `IMG_FEE_${i + 1}`,
+      commodityCode: `IMG_${scope}_${i + 1}`,
       commodityNameVi: text.slice(0, 160),
       surchargeAmount: 0,
       surchargeUnit: 'NOTE_ONLY',

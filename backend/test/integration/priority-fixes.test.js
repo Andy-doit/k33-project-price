@@ -661,7 +661,13 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
     ['COMMODITY', 'Phí chứng từ', 50000, 'PER_SHIPMENT', 'VND', null, 'NEED_REVIEW'],
     ['COMMODITY', 'Hàng thực phẩm (bánh kẹo, trà)', 15000, 'PER_KG', 'VND', null, 'NEED_REVIEW'],
   ]);
-  assert.deepEqual(rules.map((r) => r.commodityCode), rules.map((_, i) => `IMG_FEE_${i + 1}`));
+  const codes = rules.map((r) => r.commodityCode);
+  assert(codes.every((c, i) => new RegExp(`^IMG_[0-9A-F]{8}_${i + 1}$`).test(c)), codes.join(','));
+  // Đọc lại cùng bảng giữ mã; đại lý khác hay ảnh nước khác thì mã khác (So sánh giá chọn theo mã)
+  const codeOf = (c) => visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], { ...ctx, ...c })[0].commodityCode;
+  assert.equal(codeOf({}), codes[0]);
+  assert.notEqual(codeOf({ partnerId: 'Q' }), codes[0]);
+  assert.notEqual(codeOf({ sourceSheetName: 'Ảnh · THAILAND' }), codes[0]);
   assert(rules.every((r) => r.chargeScope === 'SHIPMENT_CONDITIONAL' && r.notes.includes('AI đọc từ ảnh')));
   assert.match(rules[0].notes, /Phụ thu hàng pin: 50\.000đ\/kg, tối thiểu 300\.000đ/);
   assert.deepEqual(visionFeeRules(undefined, ctx), []);
@@ -683,9 +689,9 @@ test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đ�
   assert.equal(out.items.length, 1);
   const intake = Object.create(IntakeService.prototype);
   const rows = intake.buildSurchargeRows(out.surcharges, 'receipt', 'IMG_P', 'bang-gia.png');
-  assert.deepEqual(rows.map((r) => [r.ruleCategory, r.commodityCode, r.surchargeAmount, r.surchargeUnit, r.minSurchargeAmount, r.ruleStatus]), [
-    ['COMMODITY', 'IMG_FEE_1', 50000, 'PER_KG', 300000, 'NEED_REVIEW'],
-    ['UNSUPPORTED_RULE', 'IMG_FEE_2', 0, 'NOTE_ONLY', null, 'NEED_REVIEW'],
+  assert.deepEqual(rows.map((r) => [r.ruleCategory, r.commodityCode.replace(/^IMG_[0-9A-F]{8}_/, 'IMG_*_'), r.surchargeAmount, r.surchargeUnit, r.minSurchargeAmount, r.ruleStatus]), [
+    ['COMMODITY', 'IMG_*_1', 50000, 'PER_KG', 300000, 'NEED_REVIEW'],
+    ['UNSUPPORTED_RULE', 'IMG_*_2', 0, 'NOTE_ONLY', null, 'NEED_REVIEW'],
   ]);
 });
 
@@ -706,6 +712,22 @@ test('SQLite: phụ phí từ ảnh chưa duyệt thì chọn loại hàng đó 
   assert.equal(light.level3_final_allin, 100000 + 300000);
   const heavy = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, commodityCode: 'IMG_FEE_1', requireVat: false });
   assert.equal(heavy.level3_final_allin, 100000 + 500000);
+});
+test('SQLite: hai đại lý đều có phụ phí đọc từ ảnh: So sánh giá chọn phí của đại lý A không cộng phí ảnh của đại lý B', async () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const a = await seed();
+  const b = await seed();
+  const [feeA] = visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], { partnerId: a, targetRegion: 'ALL', sourceSheetName: 'TEST' });
+  const [feeB] = visionFeeRules(['Phụ thu thực phẩm: 20.000đ/kg'], { partnerId: b, targetRegion: 'ALL', sourceSheetName: 'TEST' });
+  for (const [id, fee] of [[a, feeA], [b, feeB]]) {
+    await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: fee.commodityCode,
+      commodityNameVi: fee.commodityNameVi, surchargeAmount: fee.surchargeAmount, surchargeUnit: fee.surchargeUnit, notes: fee.notes });
+  }
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: feeA.commodityCode });
+  const optA = cmp.options.find((o) => o.service_code === a);
+  const optB = cmp.options.find((o) => o.service_code === b);
+  assert.equal(optA?.level3_final_allin, 100000 + 2 * 50000);
+  assert.notEqual(optB?.level3_final_allin, 100000 + 2 * 20000, 'phụ thu thực phẩm của đại lý B không được tính thay cho hàng pin');
 });
 test('SQLite: ô lưu ý ở Tính giá nhanh trả kèm loại tiền của phụ phí, không để trống', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
