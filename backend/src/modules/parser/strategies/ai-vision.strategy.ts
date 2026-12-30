@@ -4,6 +4,7 @@ import { AiGatewayService, VisionExtractionResult } from '@infrastructure/ai-gat
 import { detectRegion } from './excel/cells';
 import type { StandardParsedItem } from '../parser.dispatcher';
 import type { ExtractedSurchargeRule } from './excel/types';
+import { visionFeeRules } from './vision-fees';
 
 export interface VisionParseOutcome {
   items: StandardParsedItem[];
@@ -131,20 +132,12 @@ export function visionItems(
     }
   }
 
-  // Phụ phí trên ảnh: hệ thống chưa tự tính, giữ lại để báo giá nhắc "chưa cộng"
-  const surcharges: ExtractedSurchargeRule[] = (notes.extra_fees ?? []).filter((line) => String(line).trim()).map((line, i) => ({
+  // Phụ phí trên ảnh: dòng có một mức thu rõ thành loại hàng & phụ thu chờ duyệt, còn lại là lưu ý chưa cộng
+  const surcharges: ExtractedSurchargeRule[] = visionFeeRules(notes.extra_fees, {
     partnerId,
-    ruleCategory: 'UNSUPPORTED_RULE',
-    chargeScope: 'SHIPMENT_CONDITIONAL',
     targetRegion: detectRegion(country.toUpperCase(), ''),
-    commodityCode: `IMG_FEE_${i + 1}`,
-    commodityNameVi: String(line).trim().slice(0, 160),
-    surchargeAmount: 0,
-    surchargeUnit: 'NOTE_ONLY',
     sourceSheetName: items[0]?.sourceSheetOrPage ?? 'Ảnh',
-    sourceRowIndex: i + 1,
-    notes: `AI đọc từ ảnh: ${String(line).trim()}`,
-  }));
+  });
 
   const date = String(notes.effective_date ?? '');
   return { items, problems, surcharges, effectiveFromHint: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined };

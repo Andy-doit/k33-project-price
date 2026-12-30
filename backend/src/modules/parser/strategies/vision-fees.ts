@@ -1,0 +1,98 @@
+import { analyzeMoneyText } from '../money-text';
+import { FEE_RANGE, detectUnitForAmount, resolveMentionCurrency, reviewIfUncertain } from './excel/money-detect';
+import type { ExtractedSurchargeRule } from './excel/types';
+
+const MIN_WORD = /tối\s*thiểu|\bmin\b/iu;
+
+/** AI phải trả mỗi phụ phí một dòng chữ nguyên văn; model khác có thể trả đối tượng, chỉ lấy phần chữ. */
+export function feeLineText(line: unknown): string {
+  const tidy = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (typeof line === 'string') return tidy(line);
+  if (!line || typeof line !== 'object') return '';
+  const o = line as Record<string, unknown>;
+  const raw = [o.raw_text, o.verbatim, o.text].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+  if (raw) return tidy(raw);
+  const name = typeof o.name === 'string' ? o.name : '';
+  const amount = typeof o.amount === 'string' || typeof o.amount === 'number' ? String(o.amount) : '';
+  return tidy([name, amount].filter(Boolean).join(': '));
+}
+
+interface PricedFee {
+  name: string;
+  amount: number;
+  unit: 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT';
+  currency: string;
+  min: number | null;
+}
+
+/**
+ * Một dòng chỉ thành phụ phí có số khi đọc ra đúng một mức thu (có thể kèm một mức "tối thiểu")
+ * và có tên phí đứng trước số. Khoảng giá, phần trăm, nhiều mức trong một câu: để người đọc file.
+ */
+function pricedFee(text: string): PricedFee | null {
+  if (text.includes('%') || FEE_RANGE.test(text)) return null;
+  const amounts = analyzeMoneyText(text).amounts.filter((m) => m.value > 0);
+  const minAt = text.search(MIN_WORD);
+  const main = amounts.filter((m) => minAt < 0 || m.index < minAt);
+  const minimum = amounts.filter((m) => minAt >= 0 && m.index > minAt);
+  if (main.length !== 1 || minimum.length > 1) return null;
+  const chosen = main[0];
+
+  const head = text.slice(0, chosen.index);
+  const colon = head.search(/[:：]/);
+  const name = (colon > 0 ? head.slice(0, colon) : head).replace(/[\s\-–—:=(,.]+$/u, '').trim();
+  if (!/\p{L}{2,}/u.test(name)) return null;
+
+  const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);
+  // Như bảng phí Excel: "/kiện" là theo từng kiện; "/kg" thì theo kg
+  const unit = /\/\s*(?:1\s*)?kiện/iu.test(after) && !/\/\s*(?:1\s*)?kg/iu.test(after) ? 'PER_ITEM' : detectUnitForAmount(text, amounts, chosen);
+  return {
+    name: name.slice(0, 80),
+    amount: chosen.value,
+    unit,
+    currency: resolveMentionCurrency(chosen, amounts, text),
+    min: minimum[0]?.value ?? null,
+  };
+}
+
+/**
+ * Phụ phí AI đọc trên ảnh/PDF. Dòng đọc ra một mức thu rõ thành loại hàng & phụ thu chờ duyệt (chưa
+ * duyệt thì chưa cộng vào giá); dòng không có số rõ vẫn là lưu ý "có thể phát sinh", không tự tính.
+ */
+export function visionFeeRules(
+  lines: unknown,
+  ctx: { partnerId: string; targetRegion: string; sourceSheetName: string },
+): ExtractedSurchargeRule[] {
+  const texts = (Array.isArray(lines) ? lines : []).map(feeLineText).filter(Boolean);
+  return texts.map((text, i) => {
+    const note: ExtractedSurchargeRule = {
+      partnerId: ctx.partnerId,
+      ruleCategory: 'UNSUPPORTED_RULE',
+      chargeScope: 'SHIPMENT_CONDITIONAL',
+      targetRegion: ctx.targetRegion,
+      commodityCode: `IMG_FEE_${i + 1}`,
+      commodityNameVi: text.slice(0, 160),
+      surchargeAmount: 0,
+      surchargeUnit: 'NOTE_ONLY',
+      sourceSheetName: ctx.sourceSheetName,
+      sourceRowIndex: i + 1,
+      notes: `AI đọc từ ảnh: ${text}`.slice(0, 1500),
+    };
+    const fee = pricedFee(text);
+    if (!fee) return note;
+    return reviewIfUncertain(
+      {
+        ...note,
+        ruleCategory: 'COMMODITY',
+        commodityNameVi: fee.name,
+        surchargeAmount: fee.amount,
+        surchargeUnit: fee.unit,
+        currency: fee.currency,
+        minSurchargeAmount: fee.min,
+        ruleStatusOverride: 'NEED_REVIEW',
+        notes: `AI đọc từ ảnh, cần đối chiếu với file: ${text}`.slice(0, 1500),
+      },
+      text,
+    );
+  });
+}

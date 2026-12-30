@@ -124,7 +124,7 @@ Bảng chưa có giá:
 | Đọc bởi: hệ thống (lúc đọc AI đang tắt hoặc chưa có Key nên AI chưa rà ghi chú). | Nên đọc ghi chú chân bảng bằng mắt, hoặc đọc lại bằng AI |
 | Đọc bởi: hệ thống. File CSV chỉ có bảng số, không có ghi chú để AI rà. | Bình thường với CSV |
 | Đọc bởi: hệ thống + AI. | Giá do hệ thống đọc; AI rà thêm ghi chú. "gợi ý N phụ phí (đang giữ, chưa tính vào giá)" |
-| Đọc bởi: AI (file ảnh/PDF). | Giá do AI đọc từ ảnh: **đối chiếu từng số với file gốc** trước khi duyệt |
+| Đọc bởi: AI (file ảnh/PDF). | Giá do AI đọc từ ảnh: **đối chiếu từng số với file gốc** trước khi duyệt. Phụ phí trên ảnh ghi một mức thu rõ (VD "Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ") thành một **loại hàng & phụ thu** chờ duyệt: chưa duyệt thì chưa cộng vào giá; duyệt ở bước **Duyệt phụ phí** (màn chi tiết) thì Sale chọn được loại hàng đó khi báo giá. Dòng ghi khoảng giá, phần trăm hoặc "liên hệ" vẫn chỉ là lưu ý "chưa cộng" |
 | Sheet …: AI chỉ đọc được bản rút gọn … CHƯA ĐỦ | Nên đọc lại file |
 | Đã dùng ghi nhớ của đại lý (…) | Câu trả lời lần trước được điền sẵn |
 

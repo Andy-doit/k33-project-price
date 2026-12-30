@@ -54,7 +54,8 @@ export interface VisionExtractionResult {
     vat_percent?: number | null;
     vat_quote?: string | null;
     dim_divisor?: number | null;
-    extra_fees?: string[];
+    /** Mỗi phần tử một chuỗi nguyên văn; model khác có thể trả đối tượng, bộ đọc chỉ lấy phần chữ */
+    extra_fees?: Array<string | Record<string, unknown>>;
   };
   errorMessage?: string;
 }
@@ -707,7 +708,7 @@ export class AiGatewayService implements OnApplicationBootstrap {
 Trả về ĐÚNG 1 JSON object:
 {
   "destination_country": "nước đến ghi ở tiêu đề, viết tiếng Anh in hoa (CAMBODIA, THAILAND...), không ghi thì để rỗng",
-  "notes": { "effective_date": "YYYY-MM-DD hoặc null", "vat_status": "INCLUDED | EXCL | UNKNOWN", "vat_percent": số hoặc null, "vat_quote": "nguyên văn câu về VAT hoặc null", "dim_divisor": số chia trọng lượng quy đổi (ví dụ 5000) hoặc null, "extra_fees": ["nguyên văn từng dòng phụ phí, phụ thu (vùng xa, loại hàng...) kèm mức thu"] },
+  "notes": { "effective_date": "YYYY-MM-DD hoặc null", "vat_status": "INCLUDED | EXCL | UNKNOWN", "vat_percent": số hoặc null, "vat_quote": "nguyên văn câu về VAT hoặc null", "dim_divisor": số chia trọng lượng quy đổi (ví dụ 5000) hoặc null, "extra_fees": ["mỗi phụ phí, phụ thu (vùng xa, loại hàng...) là MỘT chuỗi chép nguyên văn: tên phí, mức thu và đơn vị như trong ảnh, dạng \"<tên phí>: <mức thu>/<đơn vị>, tối thiểu <mức> (nếu có)\"; ảnh không có phụ phí thì để []"] },
   "rows": [ mỗi Ô GIÁ là một phần tử ]
 }
 Mỗi ô giá:

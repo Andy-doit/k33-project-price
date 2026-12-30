@@ -630,3 +630,78 @@ test('SQLite: phí nhập tay không mở khóa bảng đang bị chặn', async
   assert.equal(option.is_quotable, false);
   assert.equal(option.sell_price, null);
 });
+
+test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại hàng chờ duyệt, dòng không rõ số giữ là lưu ý', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · CAMBODIA' };
+  const rules = visionFeeRules([
+    'Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ',
+    'Phí khai báo hải quan: 350,000 VNĐ/lô',
+    'Hàng cồng kềnh: 200.000đ/kiện',
+    'Phụ thu mỹ phẩm 2 USD/kg',
+    'Phụ phí vùng xa: 300 - 700.000đ',
+    'Phụ phí cao điểm 15% cước',
+    'Hàng lỏng, bột: liên hệ',
+    '50.000đ/kg',
+    { raw_text: 'Phí chứng từ: 50k' },
+    '   ',
+  ], ctx);
+  const brief = rules.map((r) => [r.ruleCategory, r.commodityNameVi, r.surchargeAmount, r.surchargeUnit, r.currency ?? null, r.minSurchargeAmount ?? null, r.ruleStatusOverride ?? null]);
+  assert.deepEqual(brief, [
+    ['COMMODITY', 'Phụ thu hàng pin', 50000, 'PER_KG', 'VND', 300000, 'NEED_REVIEW'],
+    ['COMMODITY', 'Phí khai báo hải quan', 350000, 'PER_SHIPMENT', 'VND', null, 'NEED_REVIEW'],
+    ['COMMODITY', 'Hàng cồng kềnh', 200000, 'PER_ITEM', 'VND', null, 'NEED_REVIEW'],
+    ['COMMODITY', 'Phụ thu mỹ phẩm', 2, 'PER_KG', 'USD', null, 'NEED_REVIEW'],
+    // Khoảng giá, phần trăm, không có số, không có tên phí: không tự lấy số
+    ['UNSUPPORTED_RULE', 'Phụ phí vùng xa: 300 - 700.000đ', 0, 'NOTE_ONLY', null, null, null],
+    ['UNSUPPORTED_RULE', 'Phụ phí cao điểm 15% cước', 0, 'NOTE_ONLY', null, null, null],
+    ['UNSUPPORTED_RULE', 'Hàng lỏng, bột: liên hệ', 0, 'NOTE_ONLY', null, null, null],
+    ['UNSUPPORTED_RULE', '50.000đ/kg', 0, 'NOTE_ONLY', null, null, null],
+    ['COMMODITY', 'Phí chứng từ', 50000, 'PER_SHIPMENT', 'VND', null, 'NEED_REVIEW'],
+  ]);
+  assert.deepEqual(rules.map((r) => r.commodityCode), rules.map((_, i) => `IMG_FEE_${i + 1}`));
+  assert(rules.every((r) => r.chargeScope === 'SHIPMENT_CONDITIONAL' && r.notes.includes('AI đọc từ ảnh')));
+  assert.match(rules[0].notes, /Phụ thu hàng pin: 50\.000đ\/kg, tối thiểu 300\.000đ/);
+  assert.deepEqual(visionFeeRules(undefined, ctx), []);
+  assert.deepEqual(visionFeeRules('Phụ thu 10.000đ', ctx), []);
+});
+
+test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đưa phụ phí vào lô ở trạng thái chờ duyệt', async () => {
+  const gateway = {
+    isConfigured: () => true,
+    extractRateTableFromImage: async () => ({
+      status: 'SUCCESS',
+      destination_country: 'CAMBODIA',
+      notes: { vat_status: 'INCLUDED', extra_fees: ['Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ', 'Hàng lỏng: liên hệ'] },
+      rows: [{ column_header: 'PHNOM PENH', unit: 'PER_SHIPMENT', weight_from: 1, weight_to: 1, base_rate: 190000, currency: 'VND', raw_text: '1KG 190.000' }],
+    }),
+  };
+  const out = await new ParserDispatcher(new AiVisionParserStrategy(gateway), gateway)
+    .parseFileWithMetadata(Buffer.from('\x89PNG\r\n\x1a\nfake'), 'bang-gia.png', 'image/png', 'Đại lý ảnh', 'IMG_P');
+  assert.equal(out.items.length, 1);
+  const intake = Object.create(IntakeService.prototype);
+  const rows = intake.buildSurchargeRows(out.surcharges, 'receipt', 'IMG_P', 'bang-gia.png');
+  assert.deepEqual(rows.map((r) => [r.ruleCategory, r.commodityCode, r.surchargeAmount, r.surchargeUnit, r.minSurchargeAmount, r.ruleStatus]), [
+    ['COMMODITY', 'IMG_FEE_1', 50000, 'PER_KG', 300000, 'NEED_REVIEW'],
+    ['UNSUPPORTED_RULE', 'IMG_FEE_2', 0, 'NOTE_ONLY', null, 'NEED_REVIEW'],
+  ]);
+});
+
+test('SQLite: phụ phí từ ảnh chưa duyệt thì chọn loại hàng đó bị khóa; duyệt rồi mới cộng, có mức tối thiểu', async () => {
+  const id = await seed();
+  const rule = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'IMG_FEE_1',
+    commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG', minSurchargeAmount: 300000,
+    ruleStatus: 'NEED_REVIEW', notes: 'AI đọc từ ảnh, cần đối chiếu với file: Phụ thu hàng pin: 50.000đ/kg, tối thiểu 300.000đ' });
+  const before = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, commodityCode: 'IMG_FEE_1', requireVat: false });
+  assert.equal(before.is_quotable, false);
+  assert.equal(before.sell_price, null);
+  // Hàng thường: phụ phí chưa duyệt không được cộng vào
+  const plain = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false });
+  assert.equal(plain.level3_final_allin, 100000);
+
+  await prisma.surchargeRule.update({ where: { id: rule.id }, data: { ruleStatus: 'ACTIVE' } });
+  const light = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, commodityCode: 'IMG_FEE_1', requireVat: false });
+  assert.equal(light.level3_final_allin, 100000 + 300000);
+  const heavy = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, commodityCode: 'IMG_FEE_1', requireVat: false });
+  assert.equal(heavy.level3_final_allin, 100000 + 500000);
+});
