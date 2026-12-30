@@ -1202,6 +1202,7 @@ export class DomainPricingEngine {
     const vatSrcM = rateFootnote.match(/\[VAT_SRC:([^\]]+)\]/);
     const vatSrcRef = vatSrcM ? vatSrcM[1] : `Sheet ${selectedRate.provenance.sheetName || ''}`;
     const shouldApplyVat = req.requireVat !== false;
+    let appliedVatPercent: number | undefined;
 
     if (selectedRate.vatStatus === 'INCLUDED') {
       breakdown.push({
@@ -1238,6 +1239,7 @@ export class DomainPricingEngine {
       });
     } else if (shouldApplyVat && selectedRate.vatRatePercent !== null && selectedRate.vatRatePercent !== undefined) {
       const vatPct = selectedRate.vatRatePercent;
+      appliedVatPercent = vatPct;
       const vatAmount = roundMoney(currentTotal * (vatPct / 100), rateCurrency);
       currentTotal = roundMoney(currentTotal + vatAmount, rateCurrency);
       const vatConf: QuoteConfidence = options.isOpsConfirmedBatch ? 'OPS_CONFIRMED' : 'FROM_FILE';
@@ -1329,6 +1331,7 @@ export class DomainPricingEngine {
       level1RawRate: level1Raw,
       level2BaselineAllin: level2Baseline,
       level3FinalAllin: level3Final,
+      appliedVatPercent,
       fuelStatus: selectedRate.fuelStatus,
       quoteStatus,
       confidence: overallConfidence,

@@ -1,8 +1,10 @@
-import { BadRequestException, Controller, HttpException, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, HttpException, NotFoundException, Post, Get, Body, Query, Param } from '@nestjs/common';
 import { QuoteShareService, shareBlockReason, type ShareableSnapshot } from './quote-share.service';
 import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn, IsArray, ArrayMaxSize, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { MANUAL_FEE_NAME_MAX, MAX_MANUAL_FEES, type ManualFeeInput } from '@domain/manual-fees';
 import { QuoteService } from './quote.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
@@ -13,6 +15,40 @@ import { openOptionRef, salesCompareResponse, salesSimulateError, salesSimulateR
 
 /** Số món/chai/cái tối đa một lần tính giá: chặn số gõ nhầm làm phí theo món phình vô lý */
 const MAX_ITEM_COUNT = 100000;
+
+/** Một dòng "Phụ phí khác" nhập tay (tiền đồng, trước VAT) */
+export class ManualFeeDto {
+  @ApiProperty({ example: 'Phí Trucking' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MANUAL_FEE_NAME_MAX)
+  name!: string;
+
+  @ApiProperty({ example: 500000, description: 'Tiền đồng, trước VAT' })
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(1)
+  @Max(10_000_000_000)
+  amount!: number;
+
+  @ApiProperty({ enum: ['PER_SHIPMENT', 'PER_KG'] })
+  @IsIn(['PER_SHIPMENT', 'PER_KG'])
+  unit!: 'PER_SHIPMENT' | 'PER_KG';
+
+  @ApiProperty({ enum: ['PASS_THROUGH', 'WITH_MARKUP'], description: 'PASS_THROUGH: giữ nguyên số (chi hộ); WITH_MARKUP: cộng lời như cước' })
+  @IsIn(['PASS_THROUGH', 'WITH_MARKUP'])
+  markup!: 'PASS_THROUGH' | 'WITH_MARKUP';
+}
+
+const MANUAL_FEES_DOC = `Phí nhập tay cho lô này, tối đa ${MAX_MANUAL_FEES} dòng. Chỉ Quản trị và Ops.`;
+
+/** Phí nhập tay chỉ Quản trị và Ops được nhập (D2.1); tên phí bỏ khoảng trắng thừa */
+function manualFeesFor(user: AuthUser, fees: ManualFeeDto[] | undefined): ManualFeeInput[] {
+  if (!fees || fees.length === 0) return [];
+  if (user.role !== 'ADMIN' && user.role !== 'OPS') {
+    throw new ForbiddenException('Chỉ Quản trị và Ops được nhập phí bằng tay.');
+  }
+  return fees.map((f) => ({ name: f.name.trim().replace(/\s+/g, ' '), amount: f.amount, unit: f.unit, markup: f.markup }));
+}
 
 export class SimulateQuoteDto {
   /** Khách nhận báo giá (mã trong danh sách khách); bỏ trống = khách lẻ */
@@ -143,6 +179,14 @@ export class SimulateQuoteDto {
   @Min(0)
   @Max(MAX_MARKUP_PERCENT)
   markup_percent?: number;
+
+  @ApiProperty({ required: false, type: () => [ManualFeeDto], description: MANUAL_FEES_DOC })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_MANUAL_FEES)
+  @ValidateNested({ each: true })
+  @Type(() => ManualFeeDto)
+  manual_fees?: ManualFeeDto[];
 }
 
 export class SmartQueryDto {
@@ -279,6 +323,14 @@ export class CompareQuotesDto {
   @Min(0)
   @Max(MAX_MARKUP_PERCENT)
   markup_percent?: number;
+
+  @ApiProperty({ required: false, type: () => [ManualFeeDto], description: MANUAL_FEES_DOC })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_MANUAL_FEES)
+  @ValidateNested({ each: true })
+  @Type(() => ManualFeeDto)
+  manual_fees?: ManualFeeDto[];
 }
 
 @ApiTags('Module M01: Mô Phỏng Báo Giá Thực Tế (3 Cấp Độ Giá)')
@@ -380,6 +432,7 @@ export class QuoteController {
   @Post('simulate')
   @ApiOperation({ summary: 'Tính giá một dịch vụ và lưu phiếu báo giá' })
   async simulate(@Body() dto: SimulateQuoteDto, @CurrentUser() user: AuthUser) {
+    const manualFees = manualFeesFor(user, dto.manual_fees);
     const restricted = !seesCost(user);
     // Người không xem giá vốn chỉ lưu được lựa chọn máy chủ vừa đưa ra, trên bảng đã duyệt
     const target = restricted
@@ -413,6 +466,8 @@ export class QuoteController {
       markupPercent,
       createdBy: user.username,
       customer,
+      manualFees,
+      manualFeesBy: user.displayName || user.username,
     }).catch(async (e: unknown) => {
       // Người không xem giá vốn: câu lỗi không được lộ mã dịch vụ / tên đại lý (F237)
       if (restricted && e instanceof HttpException) throw salesSimulateError(e, target.serviceCode, await this.access.scrubber());
@@ -444,6 +499,7 @@ export class QuoteController {
   @Post('compare')
   @ApiOperation({ summary: 'So sánh giá đa hãng (P1 Best-Buy Matrix) cho một tuyến & cân nặng' })
   async compare(@Body() dto: CompareQuotesDto, @CurrentUser() user: AuthUser) {
+    const manualFees = manualFeesFor(user, dto.manual_fees);
     const restricted = !seesCost(user);
     const customer = await this.customerFor(user, dto.customer_id);
     const policyFor = await this.policies.resolver(customer?.id ?? null);
@@ -471,6 +527,8 @@ export class QuoteController {
       cliffPolicy: restricted ? undefined : dto.cliff_policy,
       markupPercent: dto.markup_percent,
       markupFor,
+      manualFees,
+      manualFeesBy: user.displayName || user.username,
     });
     if (!restricted) return result;
     return salesCompareResponse(result as unknown as Parameters<typeof salesCompareResponse>[0], await this.access.scrubber());

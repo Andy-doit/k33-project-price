@@ -174,3 +174,30 @@ test('Sales chỉ xem phiếu mình lập hoặc của khách mình; Quản tr�
   await call('quantri', 'PATCH', `/api/v1/customers/${ids.anBinh}`, { sales_user_id: sale2.id });
   assert.deepEqual((await call('sale2', 'GET', '/api/v1/quotes/snapshots')).body.map((s) => s.snapshot_code).sort(), [ids.snap, ids.snap2].sort());
 });
+
+test('B3: chỉ Quản trị và Ops gửi được phí nhập tay; sai dữ liệu thì 400', async () => {
+  const fee = { name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' };
+  for (const who of ['sale1', 'sale2']) {
+    const res = await call(who, 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees: [fee] });
+    assert.equal(res.status, 403, `${who} không được nhập phí bằng tay: ${res.text}`);
+  }
+  const plain = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, markup_percent: 0 });
+  const withFee = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, markup_percent: 0, manual_fees: [fee] });
+  assert.equal(withFee.status, 201);
+  const first = plain.body.options.find((o) => o.is_quotable);
+  const same = withFee.body.options.find((o) => o.service_code === first.service_code);
+  assert(same.sell_price >= first.sell_price + 500000, 'phí chi hộ cộng nguyên số vào giá bán');
+  assert.equal((await call('quantri', 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees: [fee] })).status, 201);
+
+  const bad = [
+    Array.from({ length: 11 }, () => fee),
+    [{ ...fee, amount: 0 }],
+    [{ ...fee, name: '' }],
+    [{ ...fee, unit: 'PER_ITEM' }],
+    [{ ...fee, markup: 'MAYBE' }],
+    [{ ...fee, name: 'x'.repeat(81) }],
+  ];
+  for (const manual_fees of bad) {
+    assert.equal((await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees })).status, 400, JSON.stringify(manual_fees).slice(0, 60));
+  }
+});

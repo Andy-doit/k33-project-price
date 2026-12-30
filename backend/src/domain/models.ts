@@ -139,6 +139,8 @@ export interface QuoteResponseModel {
   level1RawRate: number;
   level2BaselineAllin?: number;
   level3FinalAllin?: number;
+  /** Tỷ lệ VAT đã cộng vào giá (chỉ khi có dòng VAT tính theo %); phí nhập tay cộng theo đúng tỷ lệ này */
+  appliedVatPercent?: number;
   fuelStatus: FuelStatus;
   quoteStatus: QuoteStatus;
   confidence: QuoteConfidence;

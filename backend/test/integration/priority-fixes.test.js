@@ -542,3 +542,91 @@ test('SQLite F217: so sánh có ZIP tra vùng xa theo bảng, phụ phí theo t�
   // Tra theo bảng: số lần tra không tăng theo số dịch vụ
   for (const [zip, n] of perZip) assert.ok(n < services.length, `ZIP ${zip}: ${n} lần tra vùng xa cho ${services.length} dịch vụ của một bảng`);
 });
+
+// ---------- B3: phí nhập tay ("Phụ phí khác") ----------
+const { applyManualFees } = require('../../src/domain/manual-fees');
+
+test('phí nhập tay: "chi hộ" không cộng lời, "cộng lời như cước" có cộng lời; theo kg nhân cân tính cước; VAT theo phiếu', () => {
+  const fees = [
+    { name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' },
+    { name: 'Phí Fumi', amount: 10000, unit: 'PER_KG', markup: 'WITH_MARKUP' },
+  ];
+  const base = { fees, chargeableWeightKg: 2.5, currency: 'VND', isQuotable: true, costFinal: 108000, markupPercent: 10, enteredBy: 'Ops Thử' };
+  const vat = applyManualFees({ ...base, vatMode: 'CHARGED', vatPercent: 8 });
+  // Fumi 10.000 × 2,5 = 25.000; VAT 8%: trucking 40.000 + fumi 2.000
+  assert.deepEqual(vat.breakdown.map((b) => [b.code, b.amount]), [['MANUAL_FEE_1', 500000], ['MANUAL_FEE_2', 25000], ['TAX_VAT_MANUAL', 42000]]);
+  assert.equal(vat.costFinal, 108000 + 27000 + 540000);
+  assert.equal(vat.sellPrice, Math.round((108000 + 27000) * 1.1) + 540000);
+  assert.match(vat.breakdown[0].notes, /bởi Ops Thử · theo lô · giữ nguyên số \(chi hộ\)/);
+
+  const included = applyManualFees({ ...base, vatMode: 'INCLUDED' });
+  assert.equal(included.breakdown.some((b) => b.code === 'TAX_VAT_MANUAL'), false, 'bảng đã gồm VAT: không cộng VAT lần nữa');
+  assert.equal(included.costFinal, 108000 + 25000 + 500000);
+  assert.equal(included.assumptions[0].code, 'MANUAL_FEE_VAT_INCLUDED');
+
+  const noVat = applyManualFees({ ...base, vatMode: 'EXCLUDED' });
+  assert.equal(noVat.sellPrice, Math.round((108000 + 25000) * 1.1) + 500000);
+  assert.equal(noVat.assumptions.length, 0);
+});
+
+test('phí nhập tay không gỡ khóa giá; báo giá ngoại tệ thì khóa thay vì cộng lệch tiền', () => {
+  const fees = [{ name: 'Phí Fumi', amount: 300000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }];
+  const locked = applyManualFees({ fees, chargeableWeightKg: 1, currency: 'VND', isQuotable: false, costFinal: null, markupPercent: 0, vatMode: 'UNKNOWN' });
+  assert.equal(locked.sellPrice, null);
+  assert.equal(locked.costFinal, null);
+  assert.equal(locked.breakdown.length, 1, 'vẫn hiện dòng phí để người báo giá thấy đã nhập');
+
+  const usd = applyManualFees({ fees, chargeableWeightKg: 1, currency: 'USD', isQuotable: true, costFinal: 20, markupPercent: 0, vatMode: 'EXCLUDED' });
+  assert.equal(usd.sellPrice, null);
+  assert.match(usd.blockReason, /tính bằng USD/);
+
+  const none = applyManualFees({ fees: [], chargeableWeightKg: 1, currency: 'USD', isQuotable: true, costFinal: 20.5, markupPercent: 10, vatMode: 'EXCLUDED' });
+  assert.equal(none.sellPrice, 22.55, 'không có phí nhập tay thì giá như cũ (ngoại tệ giữ 2 số lẻ)');
+});
+
+test('SQLite: phí nhập tay ở Tính giá nhanh và So sánh giá: cộng đúng, lưu trên phiếu, phiếu khách in tên phí không in số', async () => {
+  const id = await seed({ vatStatus: 'EXCL', vatRatePercent: 8 });
+  const fees = [
+    { name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' },
+    { name: 'Phí Fumi', amount: 10000, unit: 'PER_KG', markup: 'WITH_MARKUP' },
+  ];
+  const req = { serviceCode: id, region: 'USA', weightKg: 2, requireVat: true, markupPercent: 10 };
+  const plain = await quote.simulateQuote(req);
+  assert.equal(plain.is_quotable, true);
+  const cost = plain.level3_final_allin;
+  const kg = plain.chargeable_weight_kg;
+  const fumi = Math.round(10000 * kg);
+  const vat = Math.round(500000 * 0.08) + Math.round(fumi * 0.08);
+  const withFees = await quote.simulateQuote({ ...req, manualFees: fees, manualFeesBy: 'Ops Thử' });
+  assert.equal(withFees.is_quotable, true);
+  assert.equal(withFees.level3_final_allin, cost + 500000 + fumi + vat);
+  const expectedSell = Math.round((cost + fumi + Math.round(fumi * 0.08)) * 1.1) + 500000 + Math.round(500000 * 0.08);
+  assert.equal(withFees.sell_price, expectedSell);
+  assert.deepEqual(withFees.breakdown.filter((b) => b.code.startsWith('MANUAL_FEE_')).map((b) => b.label_vi), ['Phí Trucking', 'Phí Fumi']);
+
+  const saved = await quote.getSnapshotByCode(withFees.snapshot_code);
+  assert.equal(saved.level3_final, expectedSell);
+  assert.deepEqual(saved.request_payload.manualFees.map((f) => f.name), ['Phí Trucking', 'Phí Fumi']);
+  const customerLines = saved.customer_view.lines.map((l) => [l.label, l.amount, l.note]);
+  assert(customerLines.some(([label, amount, note]) => label === 'Phí Trucking' && amount === null && note === 'Đã gồm trong cước'));
+  assert(!customerLines.some(([label]) => /nhập tay/i.test(label)), 'VAT riêng của phí nhập tay không in trên phiếu khách');
+  assert.equal(saved.customer_view.lines[0].amount, expectedSell);
+
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: true, markupPercent: 10, manualFees: fees, manualFeesBy: 'Ops Thử' });
+  const option = cmp.options.find((o) => o.service_code === id);
+  assert.equal(option.sell_price, expectedSell);
+  assert.equal(option.level3_final_allin, cost + 500000 + fumi + vat);
+});
+
+test('SQLite: phí nhập tay không mở khóa bảng đang bị chặn', async () => {
+  const id = await seed();
+  await addRule(id, { ruleStatus: 'NEED_REVIEW' });
+  const fees = [{ name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }];
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 1, requireVat: false, manualFees: fees });
+  assert.equal(r.is_quotable, false);
+  assert.equal(r.sell_price, null);
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 1, requireVat: false, manualFees: fees });
+  const option = cmp.options.find((o) => o.service_code === id);
+  assert.equal(option.is_quotable, false);
+  assert.equal(option.sell_price, null);
+});

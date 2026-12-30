@@ -28,6 +28,7 @@ import { safeJsonParse } from '@modules/skill/lib/shared';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { compareOptions, topPerCurrency } from './option-order';
 import { addPercent } from '@domain/percent';
+import { applyManualFees, quoteVatMode, type ManualFeeInput } from '@domain/manual-fees';
 import {
   QuoteRequestModel,
   CandidateItemModel,
@@ -304,6 +305,10 @@ export class QuoteService {
       createdBy?: string;
       /** Khách nhận báo giá (đã kiểm quyền ở controller); null = khách lẻ */
       customer?: { id: string; name: string } | null;
+      /** Phí nhập tay cho lô này (đã kiểm quyền ở controller) */
+      manualFees?: ManualFeeInput[];
+      /** Tên người nhập phí tay, in trong ghi chú của dòng phí */
+      manualFeesBy?: string;
     },
   ) {
     const targetDate = req.shipDate?.trim() || vnToday();
@@ -601,12 +606,30 @@ export class QuoteService {
       skipRemoteZipCheck: destCtx.skipRemoteZipCheck,
       blockingSheetRules,
     });
-    const sellPrice =
-      result.isQuotable && result.level3FinalAllin !== undefined
-        ? result.currency === 'VND'
-          ? addPercent(result.level3FinalAllin, markupPct)
-          : addPercent(result.level3FinalAllin, markupPct, 2)
-        : null;
+    // Phí nhập tay: cộng sau khi tính từ file; không gỡ cờ chặn nào. Lệch tiền (báo giá ngoại tệ) thì khóa.
+    const manual = applyManualFees({
+      fees: req.manualFees ?? [],
+      chargeableWeightKg: result.chargeableWeightKg,
+      currency: result.currency,
+      isQuotable: result.isQuotable,
+      costFinal: result.level3FinalAllin ?? null,
+      markupPercent: markupPct,
+      vatMode: quoteVatMode(result.breakdown),
+      vatPercent: result.appliedVatPercent,
+      enteredBy: req.manualFeesBy,
+    });
+    if (manual.breakdown.length > 0) {
+      result.breakdown.push(...manual.breakdown);
+      result.assumptions.push(...manual.assumptions);
+      if (manual.blockReason) {
+        result.isQuotable = false;
+        result.quoteStatus = 'BLOCKED';
+        result.unquotableReason = result.unquotableReason || manual.blockReason;
+      }
+      result.level3FinalAllin = manual.costFinal ?? undefined;
+      if (result.isQuotable && result.quoteStatus === 'QUOTABLE' && manual.assumptions.length > 0) result.quoteStatus = 'QUOTABLE_WITH_ASSUMPTIONS';
+    }
+    const sellPrice = result.isQuotable ? manual.sellPrice : null;
 
     // 6. Persist immutable QuoteSnapshot
     const now = new Date();
@@ -1345,6 +1368,9 @@ export class QuoteService {
     markupPercent?: number;
     /** Mức lời theo tuyến (chính sách giá); có thì dùng thay cho markupPercent */
     markupFor?: (region: string) => number;
+    /** Phí nhập tay cho lô này, cộng vào mọi lựa chọn (đã kiểm quyền ở controller) */
+    manualFees?: ManualFeeInput[];
+    manualFeesBy?: string;
   }) {
     const targetDate = input.shipDate?.trim() || vnToday();
     const markupPct = input.markupPercent && input.markupPercent > 0 ? input.markupPercent : 0;
@@ -1630,14 +1656,30 @@ export class QuoteService {
             skipRemoteZipCheck: destination.skipRemoteZipCheck,
           },
         );
-        const costFinal = res.level3FinalAllin ?? null;
         const optionPct = pctFor(res.region);
-        const sellPrice =
-          res.isQuotable && costFinal !== null
-            ? res.currency === 'VND'
-              ? addPercent(costFinal, optionPct)
-              : addPercent(costFinal, optionPct, 2)
-            : null;
+        // Phí nhập tay cộng như ở Tính giá nhanh: không gỡ cờ chặn; lựa chọn tính bằng ngoại tệ thì khóa
+        const manual = applyManualFees({
+          fees: input.manualFees ?? [],
+          chargeableWeightKg: res.chargeableWeightKg,
+          currency: res.currency,
+          isQuotable: res.isQuotable,
+          costFinal: res.level3FinalAllin ?? null,
+          markupPercent: optionPct,
+          vatMode: quoteVatMode(res.breakdown),
+          vatPercent: res.appliedVatPercent,
+          enteredBy: input.manualFeesBy,
+        });
+        if (manual.breakdown.length > 0) {
+          res.assumptions.push(...manual.assumptions);
+          if (manual.blockReason) {
+            res.isQuotable = false;
+            res.quoteStatus = 'BLOCKED';
+            res.unquotableReason = res.unquotableReason || manual.blockReason;
+          }
+          if (res.isQuotable && res.quoteStatus === 'QUOTABLE' && manual.assumptions.length > 0) res.quoteStatus = 'QUOTABLE_WITH_ASSUMPTIONS';
+        }
+        const costFinal = manual.breakdown.length > 0 ? manual.costFinal : (res.level3FinalAllin ?? null);
+        const sellPrice = res.isQuotable ? manual.sellPrice : null;
         comparisons.push({
           partner_id: res.partnerId,
           partner_name: partnerDisplay.get(res.partnerId) || res.partnerName,

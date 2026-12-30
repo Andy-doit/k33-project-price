@@ -163,7 +163,8 @@ export function buildCustomerView(input: {
   const hidden = (input.hiddenNames ?? []).flatMap((n) => [n.toLowerCase(), n.split('_')[0].toLowerCase()]).filter((n) => n.length > 2);
   const lines: CustomerLine[] = [];
   for (const line of input.breakdown) {
-    if (line.code === 'BASE_FREIGHT') continue;
+    // VAT của phí nhập tay đã nằm trong tổng, khách đã biết qua vat_included; không in thành dòng riêng
+    if (line.code === 'BASE_FREIGHT' || line.code === 'TAX_VAT_MANUAL') continue;
     const amount = line.amount ?? 0;
     if ((line.status === 'CHARGED' && amount > 0) || line.status === 'INCLUDED') {
       lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Đã gồm trong cước' });
