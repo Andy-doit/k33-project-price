@@ -40,7 +40,8 @@ function pricedFee(text: string): PricedFee | null {
 
   const head = text.slice(0, chosen.index);
   const colon = head.search(/[:：]/);
-  const name = (colon > 0 ? head.slice(0, colon) : head).replace(/[\s\-–—:=(,.]+$/u, '').trim();
+  // Bỏ gạch đầu dòng phía trước và dấu nối (":", "+", "=") phía sau tên
+  const name = (colon > 0 ? head.slice(0, colon) : head).replace(/^[\s\-–—•*+]+/u, '').replace(/[\s\-–—:=(,.+]+$/u, '').trim();
   if (!/\p{L}{2,}/u.test(name)) return null;
 
   const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);

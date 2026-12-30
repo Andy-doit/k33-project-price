@@ -645,6 +645,7 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
     '50.000đ/kg',
     { raw_text: 'Phí chứng từ: 50k' },
     '   ',
+    '- Hàng thực phẩm (bánh kẹo, trà) + 15.000 VND/kg',
   ], ctx);
   const brief = rules.map((r) => [r.ruleCategory, r.commodityNameVi, r.surchargeAmount, r.surchargeUnit, r.currency ?? null, r.minSurchargeAmount ?? null, r.ruleStatusOverride ?? null]);
   assert.deepEqual(brief, [
@@ -658,6 +659,7 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
     ['UNSUPPORTED_RULE', 'Hàng lỏng, bột: liên hệ', 0, 'NOTE_ONLY', null, null, null],
     ['UNSUPPORTED_RULE', '50.000đ/kg', 0, 'NOTE_ONLY', null, null, null],
     ['COMMODITY', 'Phí chứng từ', 50000, 'PER_SHIPMENT', 'VND', null, 'NEED_REVIEW'],
+    ['COMMODITY', 'Hàng thực phẩm (bánh kẹo, trà)', 15000, 'PER_KG', 'VND', null, 'NEED_REVIEW'],
   ]);
   assert.deepEqual(rules.map((r) => r.commodityCode), rules.map((_, i) => `IMG_FEE_${i + 1}`));
   assert(rules.every((r) => r.chargeScope === 'SHIPMENT_CONDITIONAL' && r.notes.includes('AI đọc từ ảnh')));
