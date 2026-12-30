@@ -4,6 +4,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api-client';
 import type { QuoteResult, CompareQuotesResponse, QuoteSnapshotItem, SmartQueryResponse } from '@/types/pricing';
+import type { ManualFee } from '@/lib/manual-fees';
 
 export function useSimulateQuoteMutation() {
   const queryClient = useQueryClient();
@@ -31,6 +32,8 @@ export function useSimulateQuoteMutation() {
       batch_id?: string;
       cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
       markup_percent?: number;
+      /** Phí nhập tay (chỉ Quản trị, Ops) */
+      manual_fees?: ManualFee[];
     }) =>
       fetchApi<QuoteResult>('/api/v1/quotes/simulate', {
         method: 'POST',
@@ -89,6 +92,8 @@ export function useCompareQuotesMutation() {
       batch_id?: string;
       cliff_policy?: 'LITERAL' | 'FLOOR_AT_PREV_BAND';
       markup_percent?: number;
+      /** Phí nhập tay (chỉ Quản trị, Ops) */
+      manual_fees?: ManualFee[];
     }) =>
       fetchApi<CompareQuotesResponse>('/api/v1/quotes/compare', {
         method: 'POST',

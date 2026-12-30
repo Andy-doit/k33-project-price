@@ -24,6 +24,8 @@ import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
 import { publicCommodity } from '@/lib/public-quote';
 import { formatKg, MAX_PACKAGES, MIN_WEIGHT_KG, parsePackageCount, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
+import { ManualFeesEditor } from '@/components/blocks/ManualFeesEditor';
+import { readManualFees, type ManualFeeRow } from '@/lib/manual-fees';
 
 /** Kích thước một kiện (cm): cùng luật với ô cân ("30,5" được, "1.200" hay "50cm" phải gõ lại) */
 const cm = (v: string) => parseSizeCm(v) ?? undefined;
@@ -115,7 +117,12 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   // Chỉ cho chọn tuyến đang có giá
   const { data: activeRegions = [] } = useQuoteRegions();
   const regionOptions = ['ALL', ...activeRegions.slice().sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
-  const seesCost = useMe().data?.sees_cost ?? false;
+  const me = useMe().data;
+  const seesCost = me?.sees_cost ?? false;
+  // Phí nhập tay: chỉ Quản trị và Ops (máy chủ cũng chặn Sales)
+  const entersManualFees = me?.role === 'ADMIN' || me?.role === 'OPS';
+  const [manualFeeRows, setManualFeeRows] = useState<ManualFeeRow[]>([]);
+  const manual = entersManualFees ? readManualFees(manualFeeRows) : { fees: [], error: null };
   const { data: policyTiers } = usePricingPolicies();
   const policyPercent = policyPercentFor(policyTiers, region, customerId || null);
   // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
@@ -152,6 +159,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
         require_vat: compared.require_vat,
         ...(compared.markup_percent === undefined ? {} : { markup_percent: compared.markup_percent }),
         ...(compared.customer_id ? { customer_id: compared.customer_id } : {}),
+        ...(compared.manual_fees?.length ? { manual_fees: compared.manual_fees } : {}),
         ...(fromRequest ? { request_id: fromRequest.id } : {}),
       });
       if (fromRequest) {
@@ -197,6 +205,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     require_vat: requireVat,
     ...markupPayload,
     ...customerPayload,
+    ...(manual.fees.length > 0 ? { manual_fees: manual.fees } : {}),
   };
   const { customer_id: _shownCustomer, ...shownInputs } = compareMutation.variables ?? {};
   const { customer_id: _typedCustomer, ...typedInputs } = currentRequest;
@@ -217,6 +226,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     }
     if (dimsPartial) {
       onNotify({ type: 'error', message: 'Nhập đủ Dài, Rộng, Cao (cm) của một kiện, hoặc để trống cả ba.' });
+      return;
+    }
+    if (manual.error) {
+      onNotify({ type: 'error', message: manual.error });
       return;
     }
     setGoodsFilter('ALL');
@@ -513,6 +526,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
           {dimsBad && <p id="compare-dims-error" className="mt-1 text-rose-700">{DIMS_ERROR}</p>}
           {dimsPartial && <p className="mt-1 text-rose-700">Cần đủ cả Dài, Rộng, Cao, hoặc để trống cả ba.</p>}
         </fieldset>
+
+        {entersManualFees && <ManualFeesEditor idPrefix="cmp" rows={manualFeeRows} onChange={setManualFeeRows} />}
 
         <Button variant="dark" type="submit" disabled={compareMutation.isPending} className="w-full sm:w-56">
           <ArrowUpDown className="w-3.5 h-3.5" />

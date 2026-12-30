@@ -453,6 +453,8 @@ export interface QuoteResult {
   level3_final_allin?: number | null;
   markup_percent?: number;
   sell_price?: number | null;
+  /** Có khi phiếu có phí nhập tay: tổng tiền phí, VAT của phí, phần "chi hộ" (không cộng lời, gồm VAT của nó) */
+  manual_fee_totals?: { amount: number; vat: number; pass_through: number; pass_through_vat: number };
   fuel_status: FuelStatus | string;
   quote_status?: 'QUOTABLE' | 'QUOTABLE_WITH_ASSUMPTIONS' | 'BLOCKED';
   confidence?: 'FROM_FILE' | 'INFERRED_AI' | 'OPS_CONFIRMED';

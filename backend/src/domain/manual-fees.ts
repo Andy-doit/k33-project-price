@@ -44,6 +44,8 @@ export interface ManualFeeOutcome {
   assumptions: QuoteAssumption[];
   /** Có thì giá phải khóa (vd. báo giá không tính bằng đồng) */
   blockReason?: string;
+  /** Tổng để màn hình chia tỷ trọng giá: tiền phí, VAT của phí, phần "chi hộ" (gồm VAT của nó) */
+  totals: { amount: number; vat: number; passThrough: number; passThroughVat: number };
 }
 
 /**
@@ -68,7 +70,7 @@ export function applyManualFees(input: {
   const fees = input.fees;
   if (fees.length === 0) {
     const sell = input.isQuotable && input.costFinal !== null ? addPercent(input.costFinal, input.markupPercent, input.currency === 'VND' ? 0 : 2) : null;
-    return { breakdown: [], costFinal: input.costFinal, sellPrice: sell, assumptions: [] };
+    return { breakdown: [], costFinal: input.costFinal, sellPrice: sell, assumptions: [], totals: { amount: 0, vat: 0, passThrough: 0, passThroughVat: 0 } };
   }
   const by = input.enteredBy?.trim() ? ` bởi ${input.enteredBy.trim()}` : '';
   const vatPct = input.vatMode === 'CHARGED' && input.vatPercent !== undefined && input.vatPercent > 0 ? input.vatPercent : 0;
@@ -76,12 +78,18 @@ export function applyManualFees(input: {
   let withMarkup = 0;
   let passThrough = 0;
   let vatTotal = 0;
+  let amountTotal = 0;
+  let passThroughVat = 0;
   fees.forEach((fee, i) => {
     const amount = fee.unit === 'PER_KG' ? Math.round(fee.amount * input.chargeableWeightKg) : Math.round(fee.amount);
     const vat = vatPct > 0 ? Math.round((amount * vatPct) / 100) : 0;
     vatTotal += vat;
+    amountTotal += amount;
     if (fee.markup === 'WITH_MARKUP') withMarkup += amount + vat;
-    else passThrough += amount + vat;
+    else {
+      passThrough += amount + vat;
+      passThroughVat += vat;
+    }
     const how = fee.unit === 'PER_KG' ? `${vnd(fee.amount)}/kg × ${kgText(input.chargeableWeightKg)}` : 'theo lô';
     const markupText = fee.markup === 'WITH_MARKUP' ? 'cộng lời như cước' : 'giữ nguyên số (chi hộ), không cộng lời';
     breakdown.push({
@@ -115,8 +123,10 @@ export function applyManualFees(input: {
     });
   }
 
+  const totals = { amount: amountTotal, vat: vatTotal, passThrough, passThroughVat };
   if (input.currency !== 'VND') {
     return {
+      totals,
       breakdown,
       costFinal: null,
       sellPrice: null,
@@ -125,9 +135,9 @@ export function applyManualFees(input: {
     };
   }
   if (!input.isQuotable || input.costFinal === null) {
-    return { breakdown, costFinal: null, sellPrice: null, assumptions };
+    return { breakdown, costFinal: null, sellPrice: null, assumptions, totals };
   }
   const costFinal = input.costFinal + withMarkup + passThrough;
   const sellPrice = addPercent(input.costFinal + withMarkup, input.markupPercent) + passThrough;
-  return { breakdown, costFinal, sellPrice, assumptions };
+  return { breakdown, costFinal, sellPrice, assumptions, totals };
 }

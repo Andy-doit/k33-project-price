@@ -26,6 +26,8 @@ import { useMe } from '@/hooks/useAuth';
 import { formatBatchStatus, formatRegionName, ruleNoteText, shortFileName } from '@/lib/labels';
 import type { QuoteResult, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
+import { ManualFeesEditor } from '@/components/blocks/ManualFeesEditor';
+import { readManualFees, type ManualFeeRow } from '@/lib/manual-fees';
 
 export interface QuotePrefill {
   region: string;
@@ -84,6 +86,9 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
   const seesCost = me?.sees_cost ?? false;
   // Lưu tỷ giá chỉ dành cho người sửa giá (Quản trị, Ops); Sales xem giá vốn chỉ xem tỷ giá
   const editsFx = me?.role === 'ADMIN' || me?.role === 'OPS';
+  // Phí nhập tay: chỉ Quản trị và Ops (máy chủ cũng chặn Sales)
+  const entersManualFees = me?.role === 'ADMIN' || me?.role === 'OPS';
+  const [manualFeeRows, setManualFeeRows] = useState<ManualFeeRow[]>([]);
   const policyPercent = policyPercentFor(policyTiers, selectedRegion || null, customerId || null);
   // Ô biên lãi hiện mức theo chính sách cho tới khi người dùng tự chọn, để không lỡ báo giá 0%
   const markupPercent = chosenMarkup ?? policyPercent ?? 0;
@@ -246,6 +251,12 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
       return;
     }
 
+    const manual = entersManualFees ? readManualFees(manualFeeRows) : { fees: [], error: null };
+    if (manual.error) {
+      onNotify({ type: 'error', message: manual.error });
+      return;
+    }
+
     try {
       const result = await simulateMutation.mutateAsync({
         service_code: svc,
@@ -264,6 +275,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
         batch_id: draftBatchId || undefined,
         ...(chosenMarkup === null ? {} : { markup_percent: chosenMarkup }),
         ...(customerId ? { customer_id: customerId } : {}),
+        ...(manual.fees.length > 0 ? { manual_fees: manual.fees } : {}),
       });
       setQuoteResult(result);
     } catch (err) {
@@ -747,6 +759,8 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                 />
               </div>
             </div>
+
+            {entersManualFees && <ManualFeesEditor idPrefix="quote" rows={manualFeeRows} onChange={setManualFeeRows} />}
 
             {/* Collapsible Internal FX Rate Config Bar */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[11px]">

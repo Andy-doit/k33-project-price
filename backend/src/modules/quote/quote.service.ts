@@ -696,6 +696,16 @@ export class QuoteService {
       level3_final_allin: result.level3FinalAllin,
       markup_percent: markupPct,
       sell_price: sellPrice,
+      ...(manual.breakdown.length > 0
+        ? {
+            manual_fee_totals: {
+              amount: manual.totals.amount,
+              vat: manual.totals.vat,
+              pass_through: manual.totals.passThrough,
+              pass_through_vat: manual.totals.passThroughVat,
+            },
+          }
+        : {}),
       fuel_status: result.fuelStatus,
       quote_status: result.quoteStatus,
       confidence: result.confidence,
