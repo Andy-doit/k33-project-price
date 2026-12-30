@@ -126,6 +126,42 @@ describe('màn duyệt bảng giá', () => {
     expect(sent).toContain('"reviewer_name":"Lan"');
     expect(sent).not.toContain('Trưởng phòng');
   });
+
+  it('ô "Dùng câu trả lời này cho file sau" bật lại khi chuyển sang bảng khác (mặc định bật cho từng bảng)', async () => {
+    stubApi({ status: 'PENDING_REVIEW', blockers: 0, feeStatus: 'APPROVED' });
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.split('?')[0].endsWith('/intake/batches')) {
+        const list = await (await base(url, init)).json();
+        return new Response(JSON.stringify([...list, { ...list[0], id: 'b2', batch_code: 'THU-002' }]), { status: 200 });
+      }
+      return base(url, init);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = (id: string) => (
+      <Theme>
+        <QueryClientProvider client={client}>
+          <IntakeGateTab selectedBatchId={id} onSelectBatch={() => {}} onOpenUpload={() => {}}
+            onOpenAiConfig={() => {}} onNotify={() => {}} onOpenRates={() => {}} onOpenQuote={() => {}} onOpenAssistant={() => {}} />
+        </QueryClientProvider>
+      </Theme>
+    );
+    const toStep3 = async () => {
+      const tab = await stepTab(3);
+      await vi.waitFor(() => expect(isDisabled(tab)).toBe(false));
+      fireEvent.mouseDown(tab);
+      fireEvent.click(tab);
+      return screen.findByRole('checkbox', { name: /Dùng câu trả lời này cho file sau/ });
+    };
+    const { rerender } = render(view('b1'));
+    const first = await toStep3();
+    expect(first.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(first);
+    await vi.waitFor(() => expect(first.getAttribute('aria-checked')).toBe('false'));
+    rerender(view('b2'));
+    const second = await toStep3();
+    await vi.waitFor(() => expect(second.getAttribute('aria-checked')).toBe('true'));
+  });
 });
 
 describe('F272: bản chỉnh sửa của cùng một file', () => {

@@ -75,7 +75,11 @@ export function useIntakeGate({
   const [agreed, setAgreed] = useState(false);
   // Lúc duyệt: dùng câu trả lời của bảng này cho file sau của đại lý (mặc định bật)
   const [rememberAnswers, setRememberAnswers] = useState(true);
-  useEffect(() => setAgreed(false), [selectedBatchId]);
+  // Cam kết và lựa chọn ghi nhớ là của từng bảng: đổi bảng thì về mặc định
+  useEffect(() => {
+    setAgreed(false);
+    setRememberAnswers(true);
+  }, [selectedBatchId]);
   const signer = reviewerName.trim();
 
   const [editingItem, setEditingItem] = useState<CandidateItem | null>(null);
