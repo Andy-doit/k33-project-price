@@ -10,10 +10,10 @@ import { pricingKeys } from './keys';
 export function useGeneratePartnerSkillMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ batchId, created_by = actorName() }: { batchId: string; created_by?: string }) =>
+    mutationFn: ({ batchId, created_by = actorName(), activate = false }: { batchId: string; created_by?: string; activate?: boolean }) =>
       fetchApi<PartnerSkillItem>(`/api/v1/intake/batches/${batchId}/clarifications/generate-skill`, {
         method: 'POST',
-        body: JSON.stringify({ created_by }),
+        body: JSON.stringify({ created_by, ...(activate ? { activate: true } : {}) }),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: pricingKeys.skills() });

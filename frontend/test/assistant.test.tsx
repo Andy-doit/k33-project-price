@@ -201,7 +201,7 @@ describe('duyệt trong hội thoại', () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText('Gõ tên của bạn'), { target: { value: 'Minh' } });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /chịu trách nhiệm/ }));
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
     await screen.findByText('B-1');
     expect(screen.getByText('Khoản giữ lại, không dùng để báo giá').nextElementSibling?.textContent).toBe('1');

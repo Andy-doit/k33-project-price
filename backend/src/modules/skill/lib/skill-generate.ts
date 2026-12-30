@@ -7,7 +7,10 @@ import { remoteGroupKeys, ruleMemoryKey } from '../rule-memory';
 import { answerMemoryKey } from '../answer-memory';
 import { randomUUID as uuidv4 } from 'crypto';
 
-export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: string, createdBy = 'Ops Manager') {
+/** Bảng ở các trạng thái này đã có người duyệt: ghi nhớ của nó mới được dùng ngay cho file sau */
+const REVIEWED_BATCH_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
+
+export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: string, createdBy = 'Ops Manager', activate = false) {
   const batch = await ctx.prisma.candidateBatch.findUnique({
     where: { id: batchId },
     include: { receipt: true },
@@ -179,15 +182,27 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
     createdAt: nowIso,
   });
 
-  // Luôn tạo ở dạng Nháp: chỉ tự điền cho file sau khi người dùng bấm "Kích hoạt"
-  const created = await ctx.prisma.partnerSkill.create({
+  // Mặc định là Nháp: chỉ tự điền cho file sau khi có người bấm "Kích hoạt".
+  // Người duyệt chọn "Dùng câu trả lời này cho file sau" thì dùng ngay, nhưng chỉ khi bảng đã được duyệt.
+  if (activate && !REVIEWED_BATCH_STATUSES.includes(batch.batchStatus || '')) {
+    throw new BadRequestException('Bảng chưa được duyệt nên chưa dùng ghi nhớ này cho file sau được. Duyệt bảng trước, hoặc lưu ở dạng Nháp.');
+  }
+  const created = await ctx.prisma.$transaction(async (tx) => {
+    if (activate) {
+      // Mỗi đại lý chỉ một ghi nhớ đang dùng, giống nút "Kích hoạt"
+      await tx.partnerSkill.updateMany({
+        where: { partnerId, status: 'ACTIVE' },
+        data: { status: 'ARCHIVED', updatedAt: nowIso },
+      });
+    }
+    return tx.partnerSkill.create({
     data: {
       id: uuidv4(),
       partnerId,
       partnerName,
       skillCode,
       version: nextVersion,
-      status: 'DRAFT',
+      status: activate ? 'ACTIVE' : 'DRAFT',
       sourceBatchId: batchId,
       sheetSignatureJson: JSON.stringify(Array.from(sheetSignature)),
       defaultsJson: JSON.stringify(defaults),
@@ -200,6 +215,7 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
       createdAt: nowIso,
       updatedAt: nowIso,
     },
+    });
   });
 
   return mapSkillToDto(ctx, created);

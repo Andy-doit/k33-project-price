@@ -73,6 +73,8 @@ export function useIntakeGate({
   // Ai duyệt / áp dụng / từ chối: người dùng tự gõ, không ghi tên thay
   const [reviewerName, setReviewerName] = useState('');
   const [agreed, setAgreed] = useState(false);
+  // Lúc duyệt: dùng câu trả lời của bảng này cho file sau của đại lý (mặc định bật)
+  const [rememberAnswers, setRememberAnswers] = useState(true);
   useEffect(() => setAgreed(false), [selectedBatchId]);
   const signer = reviewerName.trim();
 
@@ -536,7 +538,7 @@ export function useIntakeGate({
       setConfirmAction(null);
       onNotify({ type: 'success', message: res.handoff_message });
       generateSkillMutation.mutate(
-        { batchId: selectedBatchId, created_by: signer },
+        { batchId: selectedBatchId, created_by: signer, activate: rememberAnswers },
         { onError: () => onNotify({ type: 'info', message: 'Đã duyệt, nhưng chưa ghi nhớ được cách đọc cho lần sau.' }) },
       );
       return true;
@@ -620,7 +622,7 @@ export function useIntakeGate({
     allOnPageSelected, toggleSelectAllPage, toggleRow, handleBulkUpdate, handleReviewRule,
     handleBulkReview, reviewMutation, handleReview, openEdit, pendingEdit, setPendingEdit,
     editSheetItems, handleSaveEdit, handleApproveBatch, handleActivateBatch, handleRejectBatch,
-    reviewerName, setReviewerName, agreed, setAgreed, signer,
+    reviewerName, setReviewerName, agreed, setAgreed, signer, rememberAnswers, setRememberAnswers,
   };
 }
 

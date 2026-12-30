@@ -12,6 +12,7 @@ import {
 import { ReplaceWarning } from '@/components/features/intake-gate/ReplaceWarning';
 import { rememberReviewer, surchargeCounts } from '@/lib/assistant';
 import { ReviewerFields } from '@/components/blocks/ReviewerFields';
+import { RememberAnswersField } from '@/components/blocks/RememberAnswersField';
 import type { AssistantSummary, ReplaceMode, ToastNotice } from '@/types/pricing';
 
 interface Props {
@@ -35,6 +36,8 @@ export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [],
   const { data: batchSummary } = useBatchSummary(summary.batch_id);
   const [reviewer, setReviewer] = useState('');
   const [agreed, setAgreed] = useState(false);
+  // Mặc định bật: đại lý gửi file sau (vd. bảng HN sau HCM) không phải trả lời lại từ đầu
+  const [remember, setRemember] = useState(true);
   const [from, setFrom] = useState(summary.effective_from ?? '');
   const [to, setTo] = useState(summary.effective_to ?? '');
   const [mode, setMode] = useState<ReplaceMode>('REPLACE_SAME');
@@ -59,7 +62,10 @@ export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [],
       if (!approved) {
         await approve.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name });
         // Ghi nhớ cách trả lời cho file sau của đại lý; lỗi ở đây không chặn việc áp dụng
-        saveSkill.mutate({ batchId: summary.batch_id, created_by: name }, { onError: () => undefined });
+        saveSkill.mutate(
+          { batchId: summary.batch_id, created_by: name, activate: remember },
+          { onError: () => onNotify({ type: 'info', message: 'Đã duyệt, nhưng chưa ghi nhớ được câu trả lời cho file sau.' }) },
+        );
       }
       // Vừa duyệt ở đây hoặc màn hình thấy "đã duyệt": người khác hẹn ngày trong lúc đó thì báo, không ghi đè
       const res = await activate.mutateAsync({ batchId: summary.batch_id, replaceMode: mode, ...dates, reviewerName: name, expectedStatus: 'APPROVED' });
@@ -129,6 +135,7 @@ export function ApproveCard({ summary, onNotify, onActivated, lockedSheets = [],
           <ReplaceWarning batchId={summary.batch_id} mode={mode} effectiveFrom={from} />
       </>
 
+      {!approved && <RememberAnswersField checked={remember} onChange={setRemember} />}
       <ReviewerFields name={reviewer} onNameChange={setReviewer} agreed={agreed} onAgreedChange={setAgreed} />
       <Button variant="success" size="3" type="button" disabled={!canSubmit} onClick={() => void run()}>
         {busy ? 'Đang duyệt…' : approved ? 'Áp dụng bảng giá' : 'Duyệt & áp dụng'}

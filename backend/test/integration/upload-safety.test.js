@@ -1083,6 +1083,28 @@ test('skill tạo ở dạng Nháp, không thay skill đang chạy, chỉ học 
   assert.deepEqual(JSON.parse(row.surchargeTemplatesJson), []);
 });
 
+test('chọn "Dùng câu trả lời này cho file sau" lúc duyệt: ghi nhớ thành Đang dùng, bản đang dùng cũ lưu trữ; bảng chưa duyệt thì từ chối', async () => {
+  const pending = await seedBatch('PENDING_REVIEW');
+  await assert.rejects(() => skill.generatePartnerSkillFromBatch(pending, 'QA', true), /chưa được duyệt/);
+  assert.equal(await prisma.partnerSkill.count({ where: { partnerId: pending } }), 0, 'bị từ chối thì không tạo ghi nhớ nào');
+
+  const id = await seedBatch('APPROVED');
+  const partnerId = id;
+  const oldId = randomUUID();
+  await prisma.partnerSkill.create({ data: { id: oldId, partnerId, partnerName: 'TEST', skillCode: `OLD_${id}`, version: 1,
+    status: 'ACTIVE', sheetSignatureJson: '[]', defaultsJson: '{}', sheetOverridesJson: '[]', surchargeTemplatesJson: '[]',
+    qaHistoryJson: '[]', skillMarkdown: '', createdBy: 'QA', createdAt: '2026-01-01', updatedAt: '2026-01-01' } });
+  const created = await skill.generatePartnerSkillFromBatch(id, 'QA', true);
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: created.id } })).status, 'ACTIVE');
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: oldId } })).status, 'ARCHIVED');
+  assert.equal(await prisma.partnerSkill.count({ where: { partnerId, status: 'ACTIVE' } }), 1);
+
+  // Bỏ chọn ô đó thì vẫn như cũ: Nháp, không đụng bản đang dùng
+  const draft = await skill.generatePartnerSkillFromBatch(id, 'QA');
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: draft.id } })).status, 'DRAFT');
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: created.id } })).status, 'ACTIVE');
+});
+
 // ---------- Báo giá phải nói ra phần còn thiếu ----------
 test('cân vượt mức tối đa ghi trong file thì báo giá phải cảnh báo', async () => {
   const id = await seedBatch('PENDING_REVIEW');

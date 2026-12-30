@@ -7,6 +7,7 @@ import { PAGE_LIMIT } from './constants';
 import type { IntakeGateModel } from './useIntakeGate';
 import { ReplaceWarning } from './ReplaceWarning';
 import { ReviewerFields } from '@/components/blocks/ReviewerFields';
+import { RememberAnswersField } from '@/components/blocks/RememberAnswersField';
 
 export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
   const {
@@ -16,7 +17,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
     setConfirmAction, currentBatch, isBatchLocked, batchSummary, showMatrix, requiredQuestionCount,
     rulesToCheckCount, requiredCount, mustConfirmCount, activeStep, approveMutation, rejectMutation,
     totalItems, totalPages, handleApproveBatch, handleRejectBatch,
-    reviewerName, setReviewerName, agreed, setAgreed, signer,
+    reviewerName, setReviewerName, agreed, setAgreed, signer, rememberAnswers, setRememberAnswers,
   } = model;
   return (
     <>
@@ -182,6 +183,7 @@ export function ApprovalFooter({ model }: { model: IntakeGateModel }) {
             </Select>
             {currentBatch && <ReplaceWarning batchId={currentBatch.id} mode={replaceMode} effectiveFrom={effectiveFrom} />}
 
+            <RememberAnswersField checked={rememberAnswers} onChange={setRememberAnswers} />
             <ReviewerFields name={reviewerName} onNameChange={setReviewerName} agreed={agreed} onAgreedChange={setAgreed} />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">

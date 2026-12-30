@@ -132,6 +132,11 @@ export class GenerateSkillDto {
   @IsString()
   @MaxLength(120)
   created_by?: string;
+
+  @ApiProperty({ required: false, default: false, description: 'Dùng ngay cho file sau của đại lý (Đang dùng). Chỉ khi bảng đã duyệt.' })
+  @IsOptional()
+  @IsBoolean()
+  activate?: boolean;
 }
 
 export class UpdateSkillStatusDto {
@@ -214,7 +219,7 @@ export class SkillController {
     @Param('batchId') batchId: string,
     @Body() body: GenerateSkillDto,
   ) {
-    return this.skillService.generatePartnerSkillFromBatch(batchId, body.created_by || 'Ops Manager');
+    return this.skillService.generatePartnerSkillFromBatch(batchId, body.created_by || 'Ops Manager', body.activate === true);
   }
 
   @Get('skills')

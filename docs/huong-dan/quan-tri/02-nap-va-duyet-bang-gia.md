@@ -210,7 +210,7 @@ Lưu ý khi duyệt:
 - Câu PPXD, VAT, tỷ giá **không sửa được sau khi duyệt**: muốn đổi phải tạo bản chỉnh sửa ở màn chi tiết rồi duyệt lại. Nếu đại lý sắp trả lời, nên chờ.
 - Khoản giữ lại và phụ phí chưa duyệt không được cộng vào giá.
 - Bảng đã duyệt vẫn trả lời được các câu còn mở. Câu trả lời được áp ngay vào bảng đó.
-- Duyệt xong, máy lưu một ghi nhớ **Nháp, chưa dùng** cho đại lý đó. Muốn file sau được điền sẵn câu trả lời, vào [Ghi nhớ theo đại lý](#ghi-nhớ-theo-đại-lý) bấm **Kích hoạt**.
+- Ô **Dùng câu trả lời này cho file sau của đại lý** (bật sẵn): duyệt xong, máy lưu ghi nhớ cho đại lý đó ở trạng thái **Đang dùng**, file sau của đại lý được điền sẵn câu trả lời. Bỏ chọn ô này thì ghi nhớ lưu ở dạng **Nháp, chưa dùng**; muốn dùng thì vào [Ghi nhớ theo đại lý](#ghi-nhớ-theo-đại-lý) bấm **Kích hoạt**.
 
 ![Hình 17. Bảng Chờ hiệu lực](../anh/17-cho-hieu-luc.jpg)
 
@@ -247,11 +247,11 @@ Màn **Ghi nhớ theo đại lý** (nhóm VẬN HÀNH) có hai thẻ: **Hệ th�
 
 Mỗi lần duyệt một bảng giá (**Duyệt & áp dụng** ở Trợ lý, hoặc **Chốt duyệt bảng giá** ở màn chi tiết), máy lưu một **ghi nhớ** cho đại lý đó: các câu đã chốt (PPXD, VAT, làm tròn cân, hệ số DIM, tỷ giá…), quy tắc của từng sheet và các phụ phí đã duyệt.
 
-> **Quan trọng:** ghi nhớ mới luôn ở trạng thái **Nháp, chưa dùng**. File sau của đại lý đó chỉ được điền sẵn khi ghi nhớ đã được bấm **Kích hoạt**. Sau khi duyệt bảng đầu tiên của một đại lý, vào màn này, xem lại ghi nhớ rồi bấm **Kích hoạt**.
+> **Quan trọng:** lúc duyệt có ô **Dùng câu trả lời này cho file sau của đại lý**, bật sẵn. Để bật thì ghi nhớ mới ở trạng thái **Đang dùng** ngay. Bỏ chọn thì ghi nhớ ở trạng thái **Nháp, chưa dùng**: file sau của đại lý chỉ được điền sẵn khi có người vào màn này, xem lại rồi bấm **Kích hoạt**.
 
 | Trạng thái | Nghĩa |
 |---|---|
-| Nháp, chưa dùng | Vừa lưu sau khi duyệt. Chưa điền sẵn cho file nào |
+| Nháp, chưa dùng | Lưu lúc duyệt mà bỏ chọn ô "Dùng câu trả lời này cho file sau". Chưa điền sẵn cho file nào |
 | Đang dùng | File sau của đại lý này được điền sẵn theo ghi nhớ này. Mỗi đại lý chỉ có một ghi nhớ đang dùng: kích hoạt bản mới thì bản đang dùng tự chuyển sang **Đã lưu trữ** |
 | Đã lưu trữ | Tạm ngừng dùng. Bấm **Kích hoạt** để dùng lại |
 

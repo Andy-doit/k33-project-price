@@ -88,8 +88,8 @@ export class SkillService {
     return dto.preview ? answer() : this.inBatchOrder(batchId, answer);
   }
 
-  public generatePartnerSkillFromBatch(batchId: string, createdBy = 'Ops Manager') {
-    return generatePartnerSkillFromBatch(this.context(), batchId, createdBy);
+  public generatePartnerSkillFromBatch(batchId: string, createdBy = 'Ops Manager', activate = false) {
+    return generatePartnerSkillFromBatch(this.context(), batchId, createdBy, activate);
   }
 
   public findActiveSkillForPartner(partnerId: string) {
