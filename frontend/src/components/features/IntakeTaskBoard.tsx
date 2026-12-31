@@ -3,7 +3,7 @@
 import { isOnDemandRule, isRequiredRule } from '@/lib/rule-review';
 import { Button } from '@/components/ui';
 import { useState } from 'react';
-import { formatSurcharge } from '@/lib/money';
+import { formatSurchargeWithMin } from '@/lib/money';
 import { ruleNoteText } from '@/lib/labels';
 import { CheckCircle2, MessageSquare, RefreshCw } from 'lucide-react';
 import { useBatchClarifications } from '@/hooks/usePricingQueries';
@@ -240,7 +240,7 @@ export function IntakeTaskBoard({
                 Số máy đọc được:{' '}
                 <strong className="tabular-nums">
                   {current.rule.surcharge_amount > 0
-                    ? formatSurcharge(current.rule.surcharge_amount, current.rule.surcharge_unit, current.rule.currency)
+                    ? formatSurchargeWithMin(current.rule.surcharge_amount, current.rule.surcharge_unit, current.rule.currency, current.rule.min_surcharge_amount)
                     : 'không có số tiền'}
                 </strong>
               </div>

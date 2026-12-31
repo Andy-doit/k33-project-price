@@ -78,3 +78,14 @@ export function formatSurcharge(amount: number, unit: string | null | undefined,
   const per = unit ? SURCHARGE_UNITS[unit] ?? ` (${unit})` : '/lô';
   return `${formatAmount(amount, currency)}${per}`;
 }
+
+/** Như formatSurcharge, kèm mức tối thiểu nếu file có ghi: "50.000 đ/kg, tối thiểu 300.000 đ". */
+export function formatSurchargeWithMin(
+  amount: number,
+  unit: string | null | undefined,
+  currency: string | null | undefined,
+  min: number | null | undefined,
+): string {
+  const money = formatSurcharge(amount, unit, currency);
+  return typeof min === 'number' && min > 0 ? `${money}, tối thiểu ${formatAmount(min, currency)}` : money;
+}

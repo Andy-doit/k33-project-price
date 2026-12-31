@@ -16,6 +16,20 @@ afterEach(() => {
 });
 
 describe('duyệt gộp phụ thu', () => {
+  it('khoản có mức tối thiểu: dòng "Số máy đọc được" ghi cả mức tối thiểu', () => {
+    const groups = [
+      ['Phụ thu mặt hàng', [{ ...rule('a', 'LOG_AU'), surcharge_amount: 50000, min_surcharge_amount: 300000 }]],
+    ] as unknown as Parameters<typeof BulkRulePanel>[0]['groups'];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Theme>
+          <BulkRulePanel batchId="b1" groups={groups} onNotify={() => undefined} />
+        </Theme>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('50.000 đ/kg, tối thiểu 300.000 đ')).toBeTruthy();
+  });
+
   it('không chọn sẵn; "chọn tất cả" chọn mọi khoản ở mọi nhóm', () => {
     const groups = [
       ['Phụ thu mặt hàng', [rule('a', 'LOG_AU')]],

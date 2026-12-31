@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMoney, parsePercent } from '@/lib/money';
+import { formatSurchargeWithMin, parseMoney, parsePercent } from '@/lib/money';
 
 describe('đọc số tiền gõ tay', () => {
   it('dấu chấm hay phẩy ngăn hàng nghìn không biến 25.000 thành 25', () => {
@@ -63,5 +63,17 @@ describe('F264: phần trăm viết kiểu Việt Nam', () => {
     expect(formatPercent(null)).toBe('—');
     expect(formatPercent(undefined)).toBe('—');
     expect(percentNumber(26.25)).toBe('26,25');
+  });
+});
+
+describe('mức phụ phí kèm mức tối thiểu ở màn duyệt', () => {
+  it('file ghi tối thiểu thì dòng tóm tắt ghi cả mức tối thiểu', () => {
+    expect(formatSurchargeWithMin(50000, 'PER_KG', 'VND', 300000)).toBe('50.000 đ/kg, tối thiểu 300.000 đ');
+    expect(formatSurchargeWithMin(5, 'PER_KG', 'USD', 25)).toBe('5 USD/kg, tối thiểu 25 USD');
+  });
+  it('không ghi tối thiểu (trống hoặc 0) thì như cũ', () => {
+    expect(formatSurchargeWithMin(50000, 'PER_KG', 'VND', null)).toBe('50.000 đ/kg');
+    expect(formatSurchargeWithMin(50000, 'PER_KG', 'VND', undefined)).toBe('50.000 đ/kg');
+    expect(formatSurchargeWithMin(50000, 'PER_KG', 'VND', 0)).toBe('50.000 đ/kg');
   });
 });

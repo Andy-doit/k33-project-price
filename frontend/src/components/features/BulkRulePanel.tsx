@@ -7,13 +7,13 @@ import { groupIdenticalRules, hasTiers, placesOf, sourceText } from '@/lib/group
 import type { BatchSummaryResponse, ToastNotice } from '@/types/pricing';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
 import { checkNumberReason } from './PolicyRuleActions';
-import { formatSurcharge } from '@/lib/money';
+import { formatSurchargeWithMin } from '@/lib/money';
 
 type PolicyRule = BatchSummaryResponse['mandatory_surcharges'][number];
 
 const amountText = (rule: PolicyRule) => {
   const money = rule.surcharge_amount > 0
-    ? formatSurcharge(rule.surcharge_amount, rule.surcharge_unit, rule.currency)
+    ? formatSurchargeWithMin(rule.surcharge_amount, rule.surcharge_unit, rule.currency, rule.min_surcharge_amount)
     : 'không có số tiền';
   return hasTiers(rule.tiers_json) ? `${money}, có nhiều bậc: mở từng khoản để xem` : money;
 };
