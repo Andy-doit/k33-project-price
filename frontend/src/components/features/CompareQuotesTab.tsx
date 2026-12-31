@@ -41,9 +41,9 @@ const parseItemCount = (text: string) => {
   const n = Number(t);
   return n >= 1 && n <= MAX_ITEM_COUNT ? n : undefined;
 };
-/** Phụ thu tính theo món / chai / cái (đơn vị PER_ITEM hoặc bậc theo số món) */
-const countsItems = (c: { surcharge_unit: string; tiers_json?: string | null }) => {
-  if (c.surcharge_unit === 'PER_ITEM') return true;
+/** Phụ thu tính theo món / chai / cái (đơn vị PER_ITEM hoặc bậc theo số món; Sales không xem giá vốn chỉ nhận cờ needs_item_count) */
+const countsItems = (c: { surcharge_unit: string; tiers_json?: string | null; needs_item_count?: boolean }) => {
+  if (c.needs_item_count || c.surcharge_unit === 'PER_ITEM') return true;
   try {
     return Boolean(c.tiers_json && (JSON.parse(c.tiers_json) as { requiresItemCount?: boolean }).requiresItemCount);
   } catch {

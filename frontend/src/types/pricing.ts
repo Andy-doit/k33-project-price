@@ -548,6 +548,8 @@ export interface CommodityRuleItem {
   surcharge_unit: string;
   currency?: string;
   tiers_json?: string | null;
+  /** Chỉ có ở danh sách cho Sales không xem giá vốn (không có đơn vị): phải nhập số món / chai / cái */
+  needs_item_count?: boolean;
   rule_status?: string;
   source_sheet_name?: string | null;
   notes?: string | null;

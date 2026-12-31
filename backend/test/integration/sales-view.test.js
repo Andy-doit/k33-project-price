@@ -194,6 +194,25 @@ test('màn có giá vốn bị chặn với Sales chưa được cấp quyền; 
   assert.ok(full.body.options[0].partner_name.includes('ZETA'));
 });
 
+test('danh sách loại hàng cho Sales không xem giá vốn: nói loại nào phải nhập số món / chai / cái, không kèm số tiền, đơn vị hay bậc', () => {
+  const { makeNameScrubber, salesCommodities } = dist('modules/quote/sales-view');
+  const out = salesCommodities([
+    { partner_id: 'A', commodity_code: 'PIN', commodity_name_vi: 'Hàng pin', surcharge_amount: 50000, surcharge_unit: 'PER_KG', tiers_json: null },
+    { partner_id: 'A', commodity_code: 'MY_PHAM', commodity_name_vi: 'Mỹ phẩm', surcharge_amount: 30000, surcharge_unit: 'PER_KG', tiers_json: null },
+    { partner_id: 'A', commodity_code: 'RUOU', commodity_name_vi: 'Rượu', surcharge_amount: 20000, surcharge_unit: 'PER_ITEM', tiers_json: null },
+    { partner_id: 'A', commodity_code: 'NUOC_HOA', commodity_name_vi: 'Nước hoa', surcharge_amount: 0, surcharge_unit: 'PER_SHIPMENT', tiers_json: JSON.stringify({ requiresItemCount: true }) },
+    // Cùng mã ở đại lý khác tính theo món: So sánh giá áp mã cho mọi đại lý nên vẫn phải hỏi số lượng
+    { partner_id: 'B', commodity_code: 'PIN', commodity_name_vi: 'Hàng pin', surcharge_amount: 3000, surcharge_unit: 'PER_ITEM', tiers_json: null },
+  ], makeNameScrubber(['A', 'B']));
+  assert.deepEqual(out.map((c) => [c.commodity_code, c.needs_item_count, c.surcharge_amount, c.surcharge_unit, c.partner_id]), [
+    ['PIN', true, 0, '', ''],
+    ['MY_PHAM', false, 0, '', ''],
+    ['RUOU', true, 0, '', ''],
+    ['NUOC_HOA', true, 0, '', ''],
+  ]);
+  assert(out.every((c) => !('tiers_json' in c)));
+});
+
 test('bộ xóa tên nhà cung cấp thay mã, tên đầy đủ, tên bỏ đuôi LOGISTICS mà không đụng địa danh', () => {
   const { makeNameScrubber } = dist('modules/quote/sales-view');
   const scrub = makeNameScrubber([PARTNER, PARTNER_NAME]);

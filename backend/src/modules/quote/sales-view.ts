@@ -277,19 +277,44 @@ export function salesSnapshot(s: RawSnapshot, scrub: Scrub) {
 interface RawCommodity {
   commodity_code: string | null;
   commodity_name_vi: string | null;
+  surcharge_unit?: string | null;
+  tiers_json?: string | null;
 }
 
-/** Danh sách loại hàng để chọn: chỉ mã và tên, bỏ trùng; không có số tiền, nhà cung cấp hay ghi chú. */
+/** Phụ thu tính theo món / chai / cái: phải nhập số lượng mới tính được giá */
+function needsItemCount(c: RawCommodity): boolean {
+  if (c.surcharge_unit === 'PER_ITEM') return true;
+  try {
+    return Boolean(c.tiers_json && (JSON.parse(c.tiers_json) as { requiresItemCount?: boolean }).requiresItemCount);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Danh sách loại hàng để chọn: chỉ mã và tên, bỏ trùng; không có số tiền, đơn vị, nhà cung cấp hay ghi chú.
+ * Chỉ kèm cờ "phải nhập số món / chai / cái" để màn So sánh giá hiện ô số lượng (mã dùng chung cho mọi đại lý
+ * nên một đại lý tính theo món là phải hỏi).
+ */
 export function salesCommodities(list: RawCommodity[], scrub: Scrub) {
-  const seen = new Map<string, { partner_id: string; commodity_code: string; commodity_name_vi: string; surcharge_amount: number; surcharge_unit: string }>();
+  const seen = new Map<
+    string,
+    { partner_id: string; commodity_code: string; commodity_name_vi: string; surcharge_amount: number; surcharge_unit: string; needs_item_count: boolean }
+  >();
   for (const c of list) {
-    if (!c.commodity_code || seen.has(c.commodity_code)) continue;
+    if (!c.commodity_code) continue;
+    const known = seen.get(c.commodity_code);
+    if (known) {
+      known.needs_item_count = known.needs_item_count || needsItemCount(c);
+      continue;
+    }
     seen.set(c.commodity_code, {
       partner_id: '',
       commodity_code: c.commodity_code,
       commodity_name_vi: scrub(c.commodity_name_vi) ?? c.commodity_code,
       surcharge_amount: 0,
       surcharge_unit: '',
+      needs_item_count: needsItemCount(c),
     });
   }
   return [...seen.values()];

@@ -71,4 +71,27 @@ describe('So sánh giá: loại hàng tính theo món / chai / cái', () => {
     expect(sent[1].commodity_code).toBe('KG_FEE');
     expect(sent[1]).not.toHaveProperty('item_count');
   });
+
+  it('Sales không xem giá vốn (danh sách không có đơn vị) vẫn thấy ô số lượng nhờ cờ needs_item_count', async () => {
+    const sales = (code: string, name: string, needs: boolean) => ({
+      partner_id: '', commodity_code: code, commodity_name_vi: name, surcharge_amount: 0, surcharge_unit: '', needs_item_count: needs,
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      const body = (b: unknown) => new Response(JSON.stringify(b));
+      if (url.endsWith('/auth/me')) return body({ user: { id: 's1', username: 'sale1', display_name: 'Sale 1', role: 'SALES', role_label: 'Sales', sees_cost: false } });
+      if (url.endsWith('/quotes/regions')) return body(['USA']);
+      if (url.includes('/catalog/surcharges/commodities')) return body([sales('KG_FEE', 'Phụ thu pin', false), sales('ITEM_FEE', 'Phụ thu chai rượu', true)]);
+      return body([]);
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Theme><CompareQuotesTab onNotify={() => undefined} /></Theme>
+      </QueryClientProvider>,
+    );
+    const countBox = () => screen.queryByLabelText(/Số lượng món \/ chai \/ cái/);
+    await pick('Loại hàng & phụ thu:', /Phụ thu pin/);
+    expect(countBox()).toBeNull();
+    await pick('Loại hàng & phụ thu:', /Phụ thu chai rượu/);
+    await waitFor(() => expect(countBox()).not.toBeNull());
+  });
 });
