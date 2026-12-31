@@ -6,7 +6,7 @@ import { answerMany, listSheetRules, type RuleAnswer } from './lib/sheet-rules';
 import { splitTaxSentence, TaxCategory } from './lib/tax-sentence';
 import { AnswerPreview, SkillContext } from './lib/context';
 import { answerClarification, previousAnswers, replayPreviousAnswers, replayAnswers, recordAutoResolvedQuestions, type PreviousAnswer } from './lib/clarification-answer';
-import { generatePartnerSkillFromBatch } from './lib/skill-generate';
+import { generatePartnerSkillFromBatch, mergeDraftWithActive } from './lib/skill-generate';
 import { findActiveSkillForPartner, applySkillToParsedData } from './lib/skill-apply';
 import { FileParseOutput } from '@modules/parser/parser.dispatcher';
 import { SkillAutoApplyResult, PartnerSkillDto } from './skill.types';
@@ -142,7 +142,15 @@ export class SkillService {
     const nowIso = new Date().toISOString();
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      let merged = {};
       if (status === 'ACTIVE') {
+        // Bản Nháp (lúc duyệt bỏ chọn ô ghi nhớ) kích hoạt sau thì gộp như lúc duyệt có bật ô (N63).
+        // Bản Đã lưu trữ kích hoạt lại thì dùng đúng bản đó.
+        const current =
+          row.status === 'DRAFT'
+            ? await tx.partnerSkill.findFirst({ where: { partnerId: row.partnerId, status: 'ACTIVE', id: { not: skillId } }, orderBy: { version: 'desc' } })
+            : null;
+        if (current) merged = await mergeDraftWithActive(this.context(), tx, row, current);
         await tx.partnerSkill.updateMany({
           where: { partnerId: row.partnerId, status: 'ACTIVE', id: { not: skillId } },
           data: { status: 'ARCHIVED', updatedAt: nowIso },
@@ -150,7 +158,7 @@ export class SkillService {
       }
       return tx.partnerSkill.update({
         where: { id: skillId },
-        data: { status, updatedAt: nowIso },
+        data: { status, updatedAt: nowIso, ...merged },
       });
     });
 

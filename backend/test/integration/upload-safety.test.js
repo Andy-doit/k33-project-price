@@ -1146,6 +1146,33 @@ test('N63: duyệt file sau của cùng đại lý (ô ghi nhớ bật) thì gi�
   assert.deepEqual([output.items[0].fuelStatus, output.items[0].fuelRatePercent, output.items[0].vatStatus, output.items[0].vatRatePercent], ['EXCL', 25, 'EXCL', 8]);
 });
 
+test('N63: bản Nháp bấm "Kích hoạt" sau cũng gộp; bản Đã lưu trữ kích hoạt lại thì dùng đúng bản đó', async () => {
+  const id = await seedBatch('APPROVED');
+  const partnerId = id;
+  const oldId = randomUUID();
+  const oldCode = `OLD_${id.slice(0, 8)}`;
+  const oldOverrides = [{ sheetName: 'HCM AIR', carrierCode: 'DHL', fuelStatus: 'EXCL', fuelRatePercent: 25, vatStatus: 'EXCL', vatRatePercent: 8 }];
+  await prisma.partnerSkill.create({ data: { id: oldId, partnerId, partnerName: 'TEST', skillCode: oldCode, version: 1, status: 'ACTIVE',
+    sheetSignatureJson: JSON.stringify(['HCM AIR']), defaultsJson: '{}', sheetOverridesJson: JSON.stringify(oldOverrides),
+    surchargeTemplatesJson: '[]', qaHistoryJson: '[]', skillMarkdown: '', createdBy: 'QA', createdAt: '2026-01-01', updatedAt: '2026-01-01' } });
+
+  const draft = await skill.generatePartnerSkillFromBatch(id, 'QA');
+  await skill.updateSkillStatus(draft.id, 'ACTIVE');
+  const row = await prisma.partnerSkill.findUnique({ where: { id: draft.id } });
+  assert.equal(row.status, 'ACTIVE');
+  assert.deepEqual(JSON.parse(row.sheetOverridesJson).map((o) => [o.sheetName, o.keptFrom]), [['TEST', undefined], ['HCM AIR', oldCode]]);
+  assert.match(row.skillMarkdown, new RegExp(`Giữ lại từ \`${oldCode}\` các sheet không có trong file này: \`HCM AIR\``));
+  assert.match(row.skillMarkdown, /Sinh tự động từ file mẫu `test\.xlsx`/);
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: oldId } })).status, 'ARCHIVED');
+
+  // Dùng lại bản cũ đã lưu trữ: đúng nội dung bản đó, không gộp thêm
+  await skill.updateSkillStatus(oldId, 'ACTIVE');
+  const back = await prisma.partnerSkill.findUnique({ where: { id: oldId } });
+  assert.equal(back.status, 'ACTIVE');
+  assert.deepEqual(JSON.parse(back.sheetOverridesJson), oldOverrides);
+  assert.equal((await prisma.partnerSkill.findUnique({ where: { id: draft.id } })).status, 'ARCHIVED');
+});
+
 // ---------- Báo giá phải nói ra phần còn thiếu ----------
 test('cân vượt mức tối đa ghi trong file thì báo giá phải cảnh báo', async () => {
   const id = await seedBatch('PENDING_REVIEW');

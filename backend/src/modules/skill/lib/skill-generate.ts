@@ -7,6 +7,7 @@ import { remoteGroupKeys, ruleMemoryKey } from '../rule-memory';
 import { answerMemoryKey } from '../answer-memory';
 import { mergeSkillMemory, type MergedSkillMemory } from './skill-merge';
 import { randomUUID as uuidv4 } from 'crypto';
+import type { PartnerSkill, Prisma } from '@prisma/client';
 
 /** Bảng ở các trạng thái này đã có người duyệt: ghi nhớ của nó mới được dùng ngay cho file sau */
 const REVIEWED_BATCH_STATUSES = ['APPROVED', 'SCHEDULED', 'ACTIVE'];
@@ -81,19 +82,7 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
     });
   }
 
-  // Chỉ coi là mặc định khi mọi sheet giống nhau; khác nhau thì để "chưa rõ"
-  const defaultsOf = (overrides: SkillSheetOverride[]): SkillDefaults => {
-    const fuelDefault = unanimous(overrides.map((o) => ({ status: o.fuelStatus, ratePercent: o.fuelRatePercent })));
-    const vatDefault = unanimous(overrides.map((o) => ({ status: o.vatStatus, ratePercent: o.vatRatePercent })));
-    return {
-      vatStatus: vatDefault?.status ?? 'UNKNOWN',
-      vatRatePercent: vatDefault?.ratePercent ?? null,
-      fuelStatus: fuelDefault?.status ?? 'UNKNOWN',
-      fuelRatePercent: fuelDefault?.ratePercent ?? null,
-      currency: items[0]?.currency || 'VND',
-      dimDivisor: items[0]?.dimDivisor || 5000,
-    };
-  };
+  const defaultsOf = (overrides: SkillSheetOverride[]) => skillDefaultsOf(overrides, items[0]?.currency || 'VND', items[0]?.dimDivisor || 5000);
 
   // Chỉ nhớ khoản do người thật chốt; tên người gốc được giữ qua các lần áp lại
   const humanDecided = (s: { verifiedBy: string | null; ruleStatus: string }) =>
@@ -183,16 +172,7 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
       // sheet không có thì giữ phần của ghi nhớ đang dùng, thay vì xóa mất khi ghi nhớ cũ chuyển Lưu trữ.
       const current = await tx.partnerSkill.findFirst({ where: { partnerId, status: 'ACTIVE' }, orderBy: { version: 'desc' } });
       if (current) {
-        const merged = mergeSkillMemory(
-          learned,
-          {
-            sheetSignature: safeJsonParse<string[]>(current.sheetSignatureJson, []),
-            sheetOverrides: safeJsonParse<SkillSheetOverride[]>(current.sheetOverridesJson, []),
-            surchargeTemplates: safeJsonParse<SkillSurchargeTemplate[]>(current.surchargeTemplatesJson, []),
-            qaHistory: safeJsonParse<SkillQaEntry[]>(current.qaHistoryJson, []),
-          },
-          current.skillCode,
-        );
+        const merged = mergeSkillMemory(learned, memoryPartsOf(current), current.skillCode);
         memory = merged;
         if (merged.keptSheets.length > 0) keptFrom = { skillCode: current.skillCode, sheets: merged.keptSheets };
       }
@@ -243,6 +223,66 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
   });
 
   return mapSkillToDto(ctx, created);
+}
+
+/** Chỉ coi là mặc định khi mọi sheet giống nhau; khác nhau thì để "chưa rõ" */
+function skillDefaultsOf(overrides: SkillSheetOverride[], currency: string, dimDivisor: number): SkillDefaults {
+  const fuelDefault = unanimous(overrides.map((o) => ({ status: o.fuelStatus, ratePercent: o.fuelRatePercent })));
+  const vatDefault = unanimous(overrides.map((o) => ({ status: o.vatStatus, ratePercent: o.vatRatePercent })));
+  return {
+    vatStatus: vatDefault?.status ?? 'UNKNOWN',
+    vatRatePercent: vatDefault?.ratePercent ?? null,
+    fuelStatus: fuelDefault?.status ?? 'UNKNOWN',
+    fuelRatePercent: fuelDefault?.ratePercent ?? null,
+    currency,
+    dimDivisor,
+  };
+}
+
+function memoryPartsOf(row: PartnerSkill) {
+  return {
+    sheetSignature: safeJsonParse<string[]>(row.sheetSignatureJson, []),
+    sheetOverrides: safeJsonParse<SkillSheetOverride[]>(row.sheetOverridesJson, []),
+    surchargeTemplates: safeJsonParse<SkillSurchargeTemplate[]>(row.surchargeTemplatesJson, []),
+    qaHistory: safeJsonParse<SkillQaEntry[]>(row.qaHistoryJson, []),
+  };
+}
+
+/**
+ * Bản Nháp được bấm "Kích hoạt": gộp với ghi nhớ đang dùng như lúc duyệt có bật ô ghi nhớ (N63), để sheet
+ * không có trong bảng của bản Nháp không bị mất. Trả về các cột cần ghi lại cho bản Nháp.
+ */
+export async function mergeDraftWithActive(ctx: SkillContext, tx: Prisma.TransactionClient, draft: PartnerSkill, current: PartnerSkill) {
+  const merged = mergeSkillMemory(memoryPartsOf(draft), memoryPartsOf(current), current.skillCode);
+  const base = safeJsonParse<Partial<SkillDefaults>>(draft.defaultsJson, {});
+  const defaults = skillDefaultsOf(merged.sheetOverrides, base.currency || 'VND', base.dimDivisor || 5000);
+  const batch = draft.sourceBatchId
+    ? await tx.candidateBatch.findUnique({ where: { id: draft.sourceBatchId }, include: { receipt: true } })
+    : null;
+  const skillMarkdown = renderSkillMarkdown(ctx, {
+    skillCode: draft.skillCode,
+    version: draft.version,
+    partnerId: draft.partnerId,
+    partnerName: draft.partnerName,
+    sourceFilename: batch?.receipt.sourceFilename ?? '',
+    batchCode: batch?.batchCode ?? '',
+    sheetSignature: merged.sheetSignature,
+    defaults,
+    sheetOverrides: merged.sheetOverrides,
+    surchargeTemplates: merged.surchargeTemplates,
+    qaHistory: merged.qaHistory,
+    createdBy: draft.createdBy || '',
+    createdAt: draft.createdAt,
+    keptFrom: merged.keptSheets.length > 0 ? { skillCode: current.skillCode, sheets: merged.keptSheets } : null,
+  });
+  return {
+    sheetSignatureJson: JSON.stringify(merged.sheetSignature),
+    defaultsJson: JSON.stringify(defaults),
+    sheetOverridesJson: JSON.stringify(merged.sheetOverrides),
+    surchargeTemplatesJson: JSON.stringify(merged.surchargeTemplates),
+    qaHistoryJson: JSON.stringify(merged.qaHistory),
+    skillMarkdown,
+  };
 }
 
 export function buildAnswerScope(ctx: SkillContext, 
