@@ -24,8 +24,9 @@ export function ManualFeesEditor({ rows, onChange, idPrefix }: Props) {
     <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs">
       <legend className="px-1 font-bold text-slate-700">Phụ phí khác (nhập tay)</legend>
       <p className="text-[11px] text-slate-600">
-        Phí không có trong file đại lý, VD: Trucking, Fumi, phí hải quan hàng đặc biệt, phí đại lý báo riêng cho lô này. Số tiền bằng đồng, chưa VAT;
-        phiếu cộng VAT thì phí cũng cộng VAT cùng tỷ lệ. Phí nhập tay không mở khóa giá đang bị khóa.
+        Phí không có trong file đại lý, VD: Trucking, Fumi, phí hải quan hàng đặc biệt, phí đại lý báo riêng cho lô này. Số tiền bằng đồng, chưa VAT:
+        phiếu cộng VAT thì phí cũng cộng VAT cùng tỷ lệ. Riêng bảng giá ghi cước đã gồm VAT thì máy không cộng VAT cho phí, nên gõ số đã gồm VAT.
+        Phí nhập tay không mở khóa giá đang bị khóa.
       </p>
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2">

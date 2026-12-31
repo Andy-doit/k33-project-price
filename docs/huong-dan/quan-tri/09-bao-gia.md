@@ -31,7 +31,7 @@ Dùng khi lô hàng có khoản phí **không có trong file đại lý**: phí 
 Ở **Tính giá nhanh** hoặc **So sánh giá**, khối **Phụ phí khác (nhập tay)** nằm dưới phần kích thước kiện:
 
 1. Bấm **Thêm phí khác**. Mỗi dòng là một khoản phí, tối đa 10 dòng.
-2. Gõ **Tên phí** (VD: Phí Trucking) và **Số tiền** bằng đồng, **chưa VAT** (VD: 500.000).
+2. Gõ **Tên phí** (VD: Phí Trucking) và **Số tiền** bằng đồng, **chưa VAT** (VD: 500.000). Riêng bảng giá ghi cước **đã gồm VAT** thì gõ số đã gồm VAT (xem mục VAT bên dưới).
 3. Chọn cách tính:
    - **Theo lô**: thu một lần cho cả lô.
    - **Theo kg tính cước**: số tiền nhân với cân tính cước. VD: 10.000 đ/kg, lô 2 kg thì thành 20.000 đ.
@@ -43,7 +43,7 @@ Dùng khi lô hàng có khoản phí **không có trong file đại lý**: phí 
 
 Cần biết:
 
-- **VAT theo phiếu.** Phiếu có cộng VAT 8% thì phí nhập tay cũng cộng 8%. Phiếu ghi giá đã gồm VAT thì máy coi số bạn gõ là đã gồm VAT, không cộng thêm. Phiếu không cộng VAT thì phí cũng không có VAT.
+- **VAT theo phiếu.** Phiếu có cộng VAT 8% thì phí nhập tay cũng cộng 8%. Phiếu ghi giá đã gồm VAT thì máy không cộng VAT cho phí nhập tay, nên số bạn gõ phải là số đã gồm VAT (VD: đại lý báo 500.000 chưa VAT 8% thì gõ 540.000). Phiếu không cộng VAT thì phí cũng không có VAT.
 - **Phiếu gửi khách** chỉ có một tổng. Tên phí hiện ở phần chi tiết với chữ **Đã gồm trong cước**, không hiện số tiền riêng, không hiện nguồn / ghi chú.
 - **Bên trong** (Tính giá nhanh, Lịch sử báo giá): mỗi phí là một dòng riêng, ghi ai nhập, theo lô hay theo kg, có cộng lời hay không, nguồn / ghi chú nếu có, và một dòng **Thuế GTGT trên phí nhập tay**.
 - **Không mở khóa giá.** Giá đang bị khóa (VD: file ghi "chưa gồm phí Trucking", PPXD hay VAT chưa rõ) vẫn bị khóa khi thêm phí nhập tay. Muốn mở khóa thì trả lời câu hỏi hoặc sửa bảng giá.

@@ -121,7 +121,7 @@ export function applyManualFees(input: {
   if (input.vatMode === 'INCLUDED') {
     assumptions.push({
       code: 'MANUAL_FEE_VAT_INCLUDED',
-      messageVi: 'Bảng giá ghi cước đã gồm VAT nên phí nhập tay được coi là đã gồm VAT (không cộng thêm).',
+      messageVi: 'Bảng giá ghi cước đã gồm VAT nên phí nhập tay không cộng thêm VAT: số tiền phí phải là số đã gồm VAT.',
       priceImpact: 'NEUTRAL',
       sourceRef: 'Nhập tay',
     });
