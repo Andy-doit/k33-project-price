@@ -678,7 +678,25 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
   assert(rules.every((r) => r.chargeScope === 'SHIPMENT_CONDITIONAL' && r.notes.includes('AI đọc từ ảnh')));
   assert.match(rules[0].notes, /Phụ thu hàng pin: 50\.000đ\/kg, tối thiểu 300\.000đ/);
   assert.deepEqual(visionFeeRules(undefined, ctx), []);
-  assert.deepEqual(visionFeeRules('Phụ thu 10.000đ', ctx), []);
+});
+
+test('phụ phí đọc từ ảnh: AI trả một chuỗi hay đối tượng khóa lạ thì vẫn đọc, không bỏ mất phí', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · TEST' };
+  const brief = (lines) => visionFeeRules(lines, ctx).map((r) => [r.ruleCategory, r.commodityNameVi, r.surchargeAmount, r.surchargeUnit]);
+  // Một chuỗi (mỗi phí một dòng) thay vì danh sách; ";" không tách vì hay đứng trước "tối thiểu"
+  assert.deepEqual(brief('Phụ thu pin: 50.000đ/kg; tối thiểu 300.000đ\nPhí chứng từ: 300.000đ/lô\nHàng lỏng: liên hệ'), [
+    ['COMMODITY', 'Phụ thu pin', 50000, 'PER_KG'],
+    ['COMMODITY', 'Phí chứng từ', 300000, 'PER_SHIPMENT'],
+    ['UNSUPPORTED_RULE', 'Hàng lỏng: liên hệ', 0, 'NOTE_ONLY'],
+  ]);
+  // Đối tượng không có raw_text/name/amount: ghép các giá trị chữ và số theo thứ tự
+  assert.deepEqual(brief([{ fee: 'Phụ thu pin', price: '50.000đ/kg' }, { label: 'Phí kiểm hóa', value: 200000, unit_text: 'VND/lô' }, {}, { n: null }]), [
+    ['COMMODITY', 'Phụ thu pin', 50000, 'PER_KG'],
+    ['COMMODITY', 'Phí kiểm hóa', 200000, 'PER_SHIPMENT'],
+  ]);
+  assert.deepEqual(visionFeeRules('   ', ctx), []);
+  assert.deepEqual(visionFeeRules(42, ctx), []);
 });
 
 test('phụ phí đọc từ ảnh: đơn vị khác kg/kiện/lô giữ là lưu ý; AI trả dạng đối tượng vẫn giữ đơn vị, loại tiền và mức tối thiểu', () => {

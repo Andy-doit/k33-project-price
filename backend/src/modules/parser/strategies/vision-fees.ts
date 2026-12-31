@@ -16,6 +16,8 @@ export function feeLineText(line: unknown): string {
   const str = (v: unknown) => ((typeof v === 'string' || typeof v === 'number') && String(v).trim() !== '' ? String(v).trim() : '');
   const name = str(o.name);
   const amount = str(o.amount);
+  // Khóa lạ ({fee, price}…): ghép các giá trị chữ và số theo thứ tự để phí không bị bỏ mất
+  if (!name && !amount) return tidy(Object.values(o).map(str).filter(Boolean).join(' '));
   if (!amount) return tidy(name);
   // Giữ đơn vị, loại tiền và mức tối thiểu: thiếu "/kg" thì phí theo kg bị hiểu là theo lô
   const currency = str(o.currency);
@@ -109,7 +111,9 @@ export function visionFeeRules(
   // codeScope: ảnh có nhiều bảng (mỗi bảng một sheet) thì truyền chung một giá trị để một phí có cùng mã ở mọi bảng
   ctx: { partnerId: string; targetRegion: string; sourceSheetName: string; codeScope?: string },
 ): ExtractedSurchargeRule[] {
-  const texts = (Array.isArray(lines) ? lines : []).map(feeLineText).filter(Boolean);
+  // AI đôi khi trả một chuỗi thay vì danh sách: mỗi dòng một phí (không tách ở ";" vì hay đứng trước "tối thiểu")
+  const list = Array.isArray(lines) ? lines : typeof lines === 'string' ? lines.split(/\r?\n/) : [];
+  const texts = list.map(feeLineText).filter(Boolean);
   // So sánh giá áp một mã loại hàng cho mọi đại lý có mã đó: mã phải khác giữa các đại lý, giữa các ảnh (nước)
   // và giữa các phí. Mã theo tên phí (không theo thứ tự dòng AI trả): đọc lại hay nạp bản sau của cùng bảng
   // vẫn giữ mã, hai ảnh không ghi nước của cùng đại lý thì phí khác tên vẫn khác mã
