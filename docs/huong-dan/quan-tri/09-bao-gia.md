@@ -47,7 +47,7 @@ Cần biết:
 - **Phiếu gửi khách** chỉ có một tổng. Tên phí hiện ở phần chi tiết với chữ **Đã gồm trong cước**, không hiện số tiền riêng, không hiện nguồn / ghi chú.
 - **Bên trong** (Tính giá nhanh, Lịch sử báo giá): mỗi phí là một dòng riêng, ghi ai nhập, theo lô hay theo kg, có cộng lời hay không, nguồn / ghi chú nếu có, và một dòng **Thuế GTGT trên phí nhập tay**.
 - **Không mở khóa giá.** Giá đang bị khóa (VD: file ghi "chưa gồm phí Trucking", PPXD hay VAT chưa rõ) vẫn bị khóa khi thêm phí nhập tay. Muốn mở khóa thì trả lời câu hỏi hoặc sửa bảng giá.
-- **Chỉ tính bằng đồng.** Bảng giá tính bằng USD thì phiếu có phí nhập tay bị khóa, máy báo "Phí nhập tay tính bằng đồng nhưng báo giá này tính bằng USD…".
+- **Chỉ tính bằng đồng.** Bảng giá tính bằng USD thì phiếu có phí nhập tay bị khóa, máy báo "Phí nhập tay tính bằng đồng nhưng báo giá này tính bằng USD…". Dòng phí vẫn hiện tên, số tiền đồng nằm ở ghi chú "chưa cộng vì báo giá tính bằng USD".
 - Đổi phí sau khi đã so sánh thì máy nhắc giá đang hiện là của lần trước, bấm **So sánh giá** lại.
 - Tên phí bỏ trống hoặc số tiền không phải số lớn hơn 0 thì máy báo đúng dòng bị thiếu, VD: "Phí nhập tay dòng 2: gõ tên phí (VD: Phí Trucking)."
 

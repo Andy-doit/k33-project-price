@@ -129,9 +129,16 @@ export function applyManualFees(input: {
 
   const totals = { amount: amountTotal, vat: vatTotal, passThrough, passThroughVat };
   if (input.currency !== 'VND') {
+    // Màn hình ghi mọi số của phiếu bằng loại tiền của phiếu: dòng phí bằng đồng mà để số thì đọc thành "500.000 USD"
+    const notCounted: PriceBreakdownItem[] = breakdown.map((b) => ({
+      ...b,
+      amount: 0,
+      status: 'UNKNOWN',
+      notes: `${b.notes ?? ''} · ${vnd(b.amount)}: chưa cộng vì báo giá tính bằng ${input.currency}`.replace(/^ · /, ''),
+    }));
     return {
-      totals,
-      breakdown,
+      totals: { amount: 0, vat: 0, passThrough: 0, passThroughVat: 0 },
+      breakdown: notCounted,
       costFinal: null,
       sellPrice: null,
       assumptions,

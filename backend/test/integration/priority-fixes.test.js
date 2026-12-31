@@ -579,6 +579,12 @@ test('phí nhập tay không gỡ khóa giá; báo giá ngoại tệ thì khóa 
   const usd = applyManualFees({ fees, chargeableWeightKg: 1, currency: 'USD', isQuotable: true, costFinal: 20, markupPercent: 0, vatMode: 'EXCLUDED' });
   assert.equal(usd.sellPrice, null);
   assert.match(usd.blockReason, /tính bằng USD/);
+  // Màn hình ghi số theo loại tiền của phiếu: dòng phí bằng đồng không được để số (đọc thành "300.000 USD")
+  assert.deepEqual(usd.breakdown.map((b) => [b.labelVi, b.amount, b.status]), [['Phí Fumi', 0, 'UNKNOWN']]);
+  assert.match(usd.breakdown[0].notes, /300\.000 đ: chưa cộng vì báo giá tính bằng USD/);
+  assert.equal(usd.totals.amount, 0);
+  const usdVat = applyManualFees({ fees, chargeableWeightKg: 1, currency: 'USD', isQuotable: true, costFinal: 20, markupPercent: 0, vatMode: 'CHARGED', vatPercent: 8 });
+  assert(usdVat.breakdown.every((b) => b.amount === 0 && b.status === 'UNKNOWN'), JSON.stringify(usdVat.breakdown));
 
   const none = applyManualFees({ fees: [], chargeableWeightKg: 1, currency: 'USD', isQuotable: true, costFinal: 20.5, markupPercent: 10, vatMode: 'EXCLUDED' });
   assert.equal(none.sellPrice, 22.55, 'không có phí nhập tay thì giá như cũ (ngoại tệ giữ 2 số lẻ)');
