@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { analyzeMoneyText } from '../money-text';
-import { FEE_RANGE, detectUnitForAmount, resolveMentionCurrency, reviewIfUncertain } from './excel/money-detect';
+import { FEE_RANGE, resolveMentionCurrency, reviewIfUncertain } from './excel/money-detect';
 import type { ExtractedSurchargeRule } from './excel/types';
 
 const MIN_WORD = /tối\s*thiểu|\bmin\b/iu;
@@ -27,8 +27,10 @@ export function feeLineText(line: unknown): string {
 }
 
 /** Đơn vị sau số tiền mà máy tính được: kg, kiện/món (theo món), lô/bill/lần (theo lô). Đơn vị khác (ngày, cbm, pallet…) để người đọc file. */
-const KNOWN_UNIT = /^(?:kgs?|kiện|kien|cái|chiếc|món|chai|hộp|con|máy|lô|lo|bill|đơn|don|vận|shipment|lần|awb|hawb)$/iu;
-const UNIT_AFTER = /\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|(?:^|\s)(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*)/iu;
+const PER_KG_UNIT = /^kgs?$/iu;
+const PER_ITEM_UNIT = /^(?:kiện|kien|cái|chiếc|món|chai|hộp|con|máy)$/iu;
+const PER_SHIPMENT_UNIT = /^(?:lô|lo|bill|đơn|don|vận|shipment|lần|awb|hawb)$/iu;
+const UNIT_AFTER = /\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|(?:^|[\s(])(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*)/iu;
 
 interface PricedFee {
   name: string;
@@ -60,9 +62,9 @@ function pricedFee(text: string): PricedFee | null {
   const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);
   const said = UNIT_AFTER.exec(after.normalize('NFC'));
   const unitWord = said ? (said[1] ?? said[2]) : null;
-  if (unitWord && !KNOWN_UNIT.test(unitWord)) return null;
-  // Như bảng phí Excel: "/kiện" là theo từng kiện; "/kg" thì theo kg
-  const unit = /\/\s*(?:1\s*)?kiện/iu.test(after) && !/\/\s*(?:1\s*)?kg/iu.test(after) ? 'PER_ITEM' : detectUnitForAmount(text, amounts, chosen);
+  // Đơn vị lấy đúng chữ đứng sau số: "/kg", "/kgs", "per kg", "mỗi kg" là theo kg; "/kiện", "/kien", "/cái" theo món
+  const unit = !unitWord || PER_SHIPMENT_UNIT.test(unitWord) ? 'PER_SHIPMENT' : PER_KG_UNIT.test(unitWord) ? 'PER_KG' : PER_ITEM_UNIT.test(unitWord) ? 'PER_ITEM' : null;
+  if (!unit) return null;
   return {
     name: name.slice(0, 80),
     amount: chosen.value,
@@ -81,20 +83,26 @@ export function visionFeeRules(
   ctx: { partnerId: string; targetRegion: string; sourceSheetName: string },
 ): ExtractedSurchargeRule[] {
   const texts = (Array.isArray(lines) ? lines : []).map(feeLineText).filter(Boolean);
-  // So sánh giá áp một mã loại hàng cho mọi đại lý có mã đó: mã phải khác giữa các đại lý và giữa các ảnh
-  // (nước), nhưng giữ nguyên khi đọc lại hay nạp bản sau của cùng bảng, như mã "trang + dòng" của Excel
-  const scope = createHash('sha1')
-    .update(`${ctx.partnerId}|${ctx.sourceSheetName.normalize('NFC').toLowerCase()}`)
-    .digest('hex')
-    .slice(0, 8)
-    .toUpperCase();
+  // So sánh giá áp một mã loại hàng cho mọi đại lý có mã đó: mã phải khác giữa các đại lý, giữa các ảnh (nước)
+  // và giữa các phí. Mã theo tên phí (không theo thứ tự dòng AI trả): đọc lại hay nạp bản sau của cùng bảng
+  // vẫn giữ mã, hai ảnh không ghi nước của cùng đại lý thì phí khác tên vẫn khác mã
+  const hash = (value: string, length: number) => createHash('sha1').update(value).digest('hex').slice(0, length).toUpperCase();
+  const scope = hash(`${ctx.partnerId}|${ctx.sourceSheetName.normalize('NFC').toLowerCase()}`, 8);
+  const used = new Map<string, number>();
+  const codeFor = (key: string) => {
+    const base = `IMG_${scope}_${hash(key.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim(), 6)}`;
+    const seen = (used.get(base) ?? 0) + 1;
+    used.set(base, seen);
+    return seen === 1 ? base : `${base}_${seen}`;
+  };
   return texts.map((text, i) => {
+    const fee = pricedFee(text);
     const note: ExtractedSurchargeRule = {
       partnerId: ctx.partnerId,
       ruleCategory: 'UNSUPPORTED_RULE',
       chargeScope: 'SHIPMENT_CONDITIONAL',
       targetRegion: ctx.targetRegion,
-      commodityCode: `IMG_${scope}_${i + 1}`,
+      commodityCode: codeFor(fee?.name ?? text),
       commodityNameVi: text.slice(0, 160),
       surchargeAmount: 0,
       surchargeUnit: 'NOTE_ONLY',
@@ -102,7 +110,6 @@ export function visionFeeRules(
       sourceRowIndex: i + 1,
       notes: `AI đọc từ ảnh: ${text}`.slice(0, 1500),
     };
-    const fee = pricedFee(text);
     if (!fee) return note;
     return reviewIfUncertain(
       {

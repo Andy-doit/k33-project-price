@@ -662,7 +662,8 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
     ['COMMODITY', 'Hàng thực phẩm (bánh kẹo, trà)', 15000, 'PER_KG', 'VND', null, 'NEED_REVIEW'],
   ]);
   const codes = rules.map((r) => r.commodityCode);
-  assert(codes.every((c, i) => new RegExp(`^IMG_[0-9A-F]{8}_${i + 1}$`).test(c)), codes.join(','));
+  assert(codes.every((c) => /^IMG_[0-9A-F]{8}_[0-9A-F]{6}$/.test(c)), codes.join(','));
+  assert.equal(new Set(codes).size, codes.length);
   // Đọc lại cùng bảng giữ mã; đại lý khác hay ảnh nước khác thì mã khác (So sánh giá chọn theo mã)
   const codeOf = (c) => visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], { ...ctx, ...c })[0].commodityCode;
   assert.equal(codeOf({}), codes[0]);
@@ -706,6 +707,40 @@ test('phụ phí đọc từ ảnh: đơn vị khác kg/kiện/lô giữ là lư
   ]);
 });
 
+test('phụ phí đọc từ ảnh: "per kg", "mỗi kg", "/kgs", "/kien" ra đúng đơn vị; mã phí theo tên, không theo thứ tự dòng', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · trang 1' };
+  const units = visionFeeRules([
+    'Phí soi chiếu: 2.000 VND per kg',
+    'Phí an ninh: 2.000đ/kgs',
+    'Phụ thu pin: 30.000đ mỗi kg',
+    'Phụ thu mỹ phẩm: 20.000đ (theo kg)',
+    'Hàng cồng kềnh: 200.000đ/kien',
+    'Phí đóng gói: 15.000đ/cái',
+    'Phí chứng từ: 50.000đ per shipment',
+  ], ctx).map((r) => [r.commodityNameVi, r.surchargeUnit]);
+  assert.deepEqual(units, [
+    ['Phí soi chiếu', 'PER_KG'],
+    ['Phí an ninh', 'PER_KG'],
+    ['Phụ thu pin', 'PER_KG'],
+    ['Phụ thu mỹ phẩm', 'PER_KG'],
+    ['Hàng cồng kềnh', 'PER_ITEM'],
+    ['Phí đóng gói', 'PER_ITEM'],
+    ['Phí chứng từ', 'PER_SHIPMENT'],
+  ]);
+  // Hai ảnh không ghi nước của cùng đại lý (cùng "Ảnh · trang 1"): phí khác tên ở cùng dòng thì khác mã
+  const a = visionFeeRules(['Phí an ninh: 2.000đ/kg', 'Phí soi chiếu: 1.000đ/kg'], ctx);
+  const b = visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], ctx);
+  assert.notEqual(a[0].commodityCode, b[0].commodityCode);
+  // AI trả các dòng theo thứ tự khác khi đọc lại: mỗi phí giữ mã của nó; mức thu đổi ở bản sau vẫn giữ mã
+  const again = visionFeeRules(['Phí soi chiếu: 1.000đ/kg', 'Phí an ninh: 2.500đ/kg'], ctx);
+  assert.equal(again[0].commodityCode, a[1].commodityCode);
+  assert.equal(again[1].commodityCode, a[0].commodityCode);
+  // Hai dòng cùng tên trong một ảnh vẫn khác mã
+  const twice = visionFeeRules(['Phí an ninh: 2.000đ/kg', 'Phí an ninh: 3.000đ/kg'], ctx).map((r) => r.commodityCode);
+  assert.equal(twice[1], `${twice[0]}_2`);
+});
+
 test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đưa phụ phí vào lô ở trạng thái chờ duyệt', async () => {
   const gateway = {
     isConfigured: () => true,
@@ -721,9 +756,9 @@ test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đ�
   assert.equal(out.items.length, 1);
   const intake = Object.create(IntakeService.prototype);
   const rows = intake.buildSurchargeRows(out.surcharges, 'receipt', 'IMG_P', 'bang-gia.png');
-  assert.deepEqual(rows.map((r) => [r.ruleCategory, r.commodityCode.replace(/^IMG_[0-9A-F]{8}_/, 'IMG_*_'), r.surchargeAmount, r.surchargeUnit, r.minSurchargeAmount, r.ruleStatus]), [
-    ['COMMODITY', 'IMG_*_1', 50000, 'PER_KG', 300000, 'NEED_REVIEW'],
-    ['UNSUPPORTED_RULE', 'IMG_*_2', 0, 'NOTE_ONLY', null, 'NEED_REVIEW'],
+  assert.deepEqual(rows.map((r) => [r.ruleCategory, r.commodityCode.replace(/^IMG_[0-9A-F]{8}_[0-9A-F]{6}$/, 'IMG_*'), r.surchargeAmount, r.surchargeUnit, r.minSurchargeAmount, r.ruleStatus]), [
+    ['COMMODITY', 'IMG_*', 50000, 'PER_KG', 300000, 'NEED_REVIEW'],
+    ['UNSUPPORTED_RULE', 'IMG_*', 0, 'NOTE_ONLY', null, 'NEED_REVIEW'],
   ]);
 });
 
