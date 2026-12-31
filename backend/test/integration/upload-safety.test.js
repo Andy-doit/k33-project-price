@@ -1173,6 +1173,18 @@ test('N63: bản Nháp bấm "Kích hoạt" sau cũng gộp; bản Đã lưu tr�
   assert.equal((await prisma.partnerSkill.findUnique({ where: { id: draft.id } })).status, 'ARCHIVED');
 });
 
+test('N63: hai file của cùng đại lý duyệt cùng lúc (ô ghi nhớ bật): một bản Đang dùng, số bản khác nhau, bản sau có đủ sheet của hai file', async () => {
+  const a = await seedBatch('APPROVED');
+  const b = await seedBatch('APPROVED');
+  // File B cùng đại lý với file A, sheet khác (VD bảng HCM và bảng HN)
+  await prisma.sourceReceipt.update({ where: { id: b }, data: { partnerId: a } });
+  await prisma.candidateItem.updateMany({ where: { batchId: b }, data: { partnerId: a, sourceSheetName: 'HN AIR' } });
+  await Promise.all([skill.generatePartnerSkillFromBatch(a, 'QA', true), skill.generatePartnerSkillFromBatch(b, 'QA', true)]);
+  const rows = await prisma.partnerSkill.findMany({ where: { partnerId: a }, orderBy: { version: 'asc' } });
+  assert.deepEqual(rows.map((r) => [r.version, r.status]), [[1, 'ARCHIVED'], [2, 'ACTIVE']]);
+  assert.deepEqual(JSON.parse(rows[1].sheetOverridesJson).map((o) => o.sheetName).sort(), ['HN AIR', 'TEST']);
+});
+
 test('N63: bản Nháp tạo trước bản đang dùng thì không kích hoạt được (sẽ đè câu trả lời mới hơn), hai bản giữ nguyên', async () => {
   const partnerId = `P_${randomUUID().slice(0, 8)}`;
   const row = (version, status, vat) => ({ id: randomUUID(), partnerId, partnerName: 'TEST', skillCode: `${partnerId}_V${version}`, version, status,

@@ -150,12 +150,6 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
 
   const partnerId = batch.receipt.partnerId;
   const partnerName = batch.receipt.partnerName;
-  const existingLatest = await ctx.prisma.partnerSkill.findFirst({
-    where: { partnerId },
-    orderBy: { version: 'desc' },
-  });
-  const nextVersion = existingLatest ? existingLatest.version + 1 : 1;
-  const skillCode = `SKILL_${partnerId.replace(/[^A-Z0-9_]/gi, '_').toUpperCase()}_V${nextVersion}`;
   const nowIso = new Date().toISOString();
 
   // Mặc định là Nháp: chỉ tự điền cho file sau khi có người bấm "Kích hoạt".
@@ -165,6 +159,12 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
   }
   const learned = { sheetSignature: Array.from(sheetSignature), sheetOverrides, surchargeTemplates, qaHistory };
   const created = await ctx.prisma.$transaction(async (tx) => {
+    // Giữ quyền ghi ngay từ đầu (SQLite chỉ một người ghi): hai file của cùng đại lý duyệt gần như cùng lúc phải lần lượt,
+    // nếu không cả hai cùng đọc bản mới nhất, cùng ra một số bản và cùng thành "Đang dùng", bản sau thiếu phần của bản trước
+    await tx.partnerSkill.updateMany({ where: { partnerId }, data: { version: { increment: 0 } } });
+    const existingLatest = await tx.partnerSkill.findFirst({ where: { partnerId }, orderBy: { version: 'desc' } });
+    const nextVersion = existingLatest ? existingLatest.version + 1 : 1;
+    const skillCode = `SKILL_${partnerId.replace(/[^A-Z0-9_]/gi, '_').toUpperCase()}_V${nextVersion}`;
     let memory: typeof learned | MergedSkillMemory = learned;
     let keptFrom: { skillCode: string; sheets: string[] } | null = null;
     if (activate) {
