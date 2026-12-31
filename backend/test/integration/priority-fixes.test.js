@@ -785,6 +785,26 @@ test('SQLite: loại hàng có trong bảng nhưng chưa duyệt thì vẫn báo
   const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
   assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
 });
+test('SQLite: phí đọc từ ảnh không chọn ở "Loại hàng & phụ thu" vẫn hiện ở "Chi phí có thể phát sinh", chọn thì cộng', async () => {
+  const id = await seed();
+  const code = `IMG_${id.slice(0, 8).toUpperCase()}_1`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code,
+    commodityNameVi: 'Phí an ninh', surchargeAmount: 2000, surchargeUnit: 'PER_KG', notes: 'AI đọc từ ảnh, cần đối chiếu với file: Phí an ninh: 2.000đ/kg' });
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}2`, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phí soi chiếu', surchargeAmount: 5000, surchargeUnit: 'PER_SHIPMENT' });
+  // Loại hàng của file Excel thì không nhắc: chỉ áp khi chọn đúng loại hàng đó
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'PIN', commodityNameVi: 'Hàng pin', surchargeAmount: 30000, surchargeUnit: 'PER_KG' });
+
+  const general = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, requireVat: false });
+  const mayIncur = general.may_incur.map((m) => [m.code, m.name_vi, m.amount]);
+  assert.deepEqual(mayIncur.filter(([c]) => c.startsWith('IMG_')), [[code, 'Phí an ninh', 2000], [`${code}2`, 'Phí soi chiếu (chưa duyệt)', null]]);
+  assert(!mayIncur.some(([c]) => c === 'PIN'));
+  assert.match(general.may_incur.find((m) => m.code === code).notes, /Chỉ cộng vào giá khi chọn khoản này ở "Loại hàng & phụ thu"/);
+
+  const chosen = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, requireVat: false, commodityCode: code });
+  assert(!chosen.may_incur.some((m) => m.code === code), 'đã chọn thì đã cộng, không nhắc lại');
+  assert.equal(chosen.breakdown.find((b) => b.code === `SURCHARGE_${code}`)?.amount, 20000);
+});
 test('SQLite: ô lưu ý ở Tính giá nhanh (trước và sau khi tính) trả kèm mức tối thiểu của phụ phí', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
   const id = await seed();

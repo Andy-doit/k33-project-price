@@ -491,6 +491,23 @@ export class QuoteService {
         notes: r.notes || undefined,
       });
     }
+    // Phí đọc từ ảnh (mã IMG_…) là loại hàng để chọn, nhưng máy không biết phí đó áp cho mọi lô hay chỉ một loại hàng
+    // (VD "Phí an ninh: 2.000đ/kg"). Lô không chọn đúng loại đó thì vẫn nhắc "có thể phát sinh", không cộng vào giá.
+    for (const r of ofThisSource) {
+      if (r.ruleCategory !== 'COMMODITY' || !r.commodityCode?.startsWith('IMG_') || r.commodityCode === req.commodityCode) continue;
+      if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
+      const reviewed = this.isReviewedRule(r, isPreviewMode);
+      const baseName = r.commodityNameVi || r.commodityCode;
+      conditionalMayIncur.push({
+        code: r.commodityCode,
+        nameVi: reviewed ? baseName : `${baseName} (chưa duyệt)`,
+        amount: reviewed && r.surchargeAmount > 0 ? r.surchargeAmount : null,
+        currency: r.currency || 'VND',
+        unit: r.surchargeUnit || 'NOTE_ONLY',
+        sourceRef: r.sourceSheetName ? `Sheet ${r.sourceSheetName}${r.sourceRowIndex ? ` (R${r.sourceRowIndex})` : ''}` : 'Ghi chú đối tác',
+        notes: `Chỉ cộng vào giá khi chọn khoản này ở "Loại hàng & phụ thu". ${r.notes || ''}`.trim(),
+      });
+    }
 
     const blockingSheetRules: NonNullable<CalculateQuoteOptions['blockingSheetRules']> = allPartnerRules
       .filter(
