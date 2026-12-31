@@ -35,6 +35,21 @@ const SKILL_STATUS_LABEL: Record<string, string> = {
   ARCHIVED: 'Đã lưu trữ',
 };
 
+/**
+ * Ghi nhớ chỉ giữ câu PPXD/VAT người duyệt đã trả lời. "UNKNOWN" ở đây là không có gì để nhớ (file ghi rõ sẵn,
+ * hoặc chưa ai trả lời), không phải "chưa rõ": file sau vẫn đọc PPXD/VAT theo chính file đó.
+ */
+const NOT_REMEMBERED = 'Không ghi nhớ, đọc theo file';
+function rememberedText(status: string, label: string, rate: number | null): string {
+  if (status === 'UNKNOWN') return NOT_REMEMBERED;
+  return rate !== null ? `${label} (${formatPercent(rate)})` : label;
+}
+/** Mặc định chỉ có khi mọi sheet giống nhau; sheet khác nhau thì nói rõ là xem từng sheet */
+function defaultText(status: string, label: string, rate: number | null, sheetStatuses: string[]): string {
+  if (status === 'UNKNOWN' && sheetStatuses.some((s) => s !== 'UNKNOWN')) return 'Khác nhau theo sheet (xem bảng dưới)';
+  return rememberedText(status, label, rate);
+}
+
 export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSkillsTabProps) {
   const { data: skills = [], isLoading } = usePartnerSkills();
   const updateStatusMut = useUpdateSkillStatusMutation();
@@ -276,19 +291,23 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                     <div className="text-[11px] text-slate-500">PPXD mặc định</div>
                     <div className="font-bold text-slate-900 mt-0.5">
-                      {formatFuelStatus(selectedSkill.defaults.fuelStatus)}
-                      {selectedSkill.defaults.fuelRatePercent !== null
-                        ? ` (${formatPercent(selectedSkill.defaults.fuelRatePercent)})`
-                        : ''}
+                      {defaultText(
+                        selectedSkill.defaults.fuelStatus,
+                        formatFuelStatus(selectedSkill.defaults.fuelStatus),
+                        selectedSkill.defaults.fuelRatePercent,
+                        selectedSkill.sheet_overrides.map((o) => o.fuelStatus),
+                      )}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
                     <div className="text-[11px] text-slate-500">VAT mặc định</div>
                     <div className="font-bold text-slate-900 mt-0.5">
-                      {formatVatStatus(selectedSkill.defaults.vatStatus)}
-                      {selectedSkill.defaults.vatRatePercent !== null
-                        ? ` (${formatPercent(selectedSkill.defaults.vatRatePercent)})`
-                        : ''}
+                      {defaultText(
+                        selectedSkill.defaults.vatStatus,
+                        formatVatStatus(selectedSkill.defaults.vatStatus),
+                        selectedSkill.defaults.vatRatePercent,
+                        selectedSkill.sheet_overrides.map((o) => o.vatStatus),
+                      )}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
@@ -325,12 +344,10 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                             <Table.Cell className="font-semibold text-slate-800">{ov.sheetName}</Table.Cell>
                             <Table.Cell className="text-slate-600">{ov.carrierCode || '—'}</Table.Cell>
                             <Table.Cell className="tabular-nums">
-                              {formatFuelStatus(ov.fuelStatus)}
-                              {ov.fuelRatePercent !== null ? ` (${formatPercent(ov.fuelRatePercent)})` : ''}
+                              {rememberedText(ov.fuelStatus, formatFuelStatus(ov.fuelStatus), ov.fuelRatePercent)}
                             </Table.Cell>
                             <Table.Cell className="tabular-nums">
-                              {formatVatStatus(ov.vatStatus)}
-                              {ov.vatRatePercent !== null ? ` (${formatPercent(ov.vatRatePercent)})` : ''}
+                              {rememberedText(ov.vatStatus, formatVatStatus(ov.vatStatus), ov.vatRatePercent)}
                             </Table.Cell>
                           </Table.Row>
                         ))}
