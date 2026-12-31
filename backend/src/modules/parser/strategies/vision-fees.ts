@@ -26,13 +26,16 @@ export function feeLineText(line: unknown): string {
   return tidy([name, charge].filter(Boolean).join(': '));
 }
 
-/** Đơn vị sau số tiền mà máy tính được: kg, kiện/món (theo món), lô/bill/lần (theo lô). Đơn vị khác (ngày, cbm, pallet…) để người đọc file. */
+/** Đơn vị sau số tiền mà máy tính được: kg (theo kg), kiện (theo số kiện), cái/chai/món (theo món), lô/bill/lần (theo lô). Đơn vị khác (ngày, cbm, pallet…) để người đọc file. */
 const PER_KG_UNIT = /^kgs?$/iu;
 const PER_PACKAGE_UNIT = /^(?:kiện|kien)$/iu;
 const PER_ITEM_UNIT = /^(?:cái|chiếc|món|chai|hộp|con|máy)$/iu;
 const PER_SHIPMENT_UNIT = /^(?:lô|lo|bill|đơn|don|vận|shipment|lần|awb|hawb)$/iu;
 // Chỉ lấy đơn vị đứng ngay sau số tiền (số đã gồm chữ tiền tệ): "hàng trên 45 kg/kiện", "điện tử/máy móc" phía sau là điều kiện, không phải đơn vị
 const UNIT_AFTER = /^\s*(?:\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|\(?\s*(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*))/iu;
+// Có ghi đơn vị ngay sau số mà máy không đọc trọn: "/10kg", "mỗi 24h", "per 10 kg", hay hai tầng "/kg/ngày"
+const UNIT_SAID = /^\s*(?:\/|\(?\s*(?:mỗi|theo|trên|per)\s)/iu;
+const SECOND_UNIT = /^\s*\/\s*[\p{L}\d]/u;
 
 interface PricedFee {
   name: string;
@@ -61,8 +64,10 @@ function pricedFee(text: string): PricedFee | null {
   const name = (colon > 0 ? head.slice(0, colon) : head).replace(/^[\s\-–—•*+]+/u, '').replace(/[\s\-–—:=(,.+]+$/u, '').trim();
   if (!/\p{L}{2,}/u.test(name)) return null;
 
-  const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);
-  const said = UNIT_AFTER.exec(after.normalize('NFC'));
+  const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length).normalize('NFC');
+  const said = UNIT_AFTER.exec(after);
+  // Đơn vị ghi mà không đọc trọn thì để người đọc file, không coi là theo lô
+  if (said ? SECOND_UNIT.test(after.slice(said[0].length)) : UNIT_SAID.test(after)) return null;
   const unitWord = said ? (said[1] ?? said[2]) : null;
   // Đơn vị lấy đúng chữ đứng sau số: "/kg", "/kgs", "per kg", "mỗi kg" theo kg; "/kiện" nhân số kiện; "/cái", "/chai" theo món
   const unit = !unitWord || PER_SHIPMENT_UNIT.test(unitWord)
@@ -75,12 +80,16 @@ function pricedFee(text: string): PricedFee | null {
           ? 'PER_ITEM'
           : null;
   if (!unit) return null;
+  const currency = resolveMentionCurrency(chosen, amounts, text);
+  // Một phụ phí chỉ có một loại tiền: mức tối thiểu ghi loại tiền khác ("2 USD/kg, tối thiểu 50.000đ") thì để người đọc file
+  const min = minimum[0];
+  if (min?.currency && resolveMentionCurrency(min, amounts, text) !== currency) return null;
   return {
     name: name.slice(0, 80),
     amount: chosen.value,
     unit,
-    currency: resolveMentionCurrency(chosen, amounts, text),
-    min: minimum[0]?.value ?? null,
+    currency,
+    min: min?.value ?? null,
   };
 }
 

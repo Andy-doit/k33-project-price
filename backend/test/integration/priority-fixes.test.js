@@ -754,6 +754,28 @@ test('phụ phí đọc từ ảnh: "per kg", "mỗi kg", "/kgs", "/kien" ra đ�
   assert.equal(twice[1], `${twice[0]}_2`);
 });
 
+test('phụ phí đọc từ ảnh: đơn vị có số ("/10kg", "mỗi 24h"), hai tầng ("/kg/ngày") hay mức tối thiểu khác loại tiền thì giữ là lưu ý', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · trang 1' };
+  const brief = visionFeeRules([
+    'Phụ phí pin: 50.000đ/10kg',
+    'Phí giữ hàng: 40.000đ mỗi 24h',
+    'Phí cân hàng: 10.000 VND per 10 kg',
+    'Phí lưu kho: 5.000đ/kg/ngày',
+    'Phí xử lý: 2 USD/kg, tối thiểu 50.000đ',
+    'Phí soi chiếu: 1.000đ/1kg',
+    'Phí đóng gói: 2 USD/kg, tối thiểu 5 USD',
+    'Phí chứng từ: 300.000đ, áp dụng hàng trên 45 kg',
+  ], ctx).map((r) => [r.ruleCategory, r.surchargeUnit, r.currency ?? null, r.minSurchargeAmount ?? null]);
+  const note = ['UNSUPPORTED_RULE', 'NOTE_ONLY', null, null];
+  assert.deepEqual(brief, [
+    note, note, note, note, note,
+    ['COMMODITY', 'PER_KG', 'VND', null],
+    ['COMMODITY', 'PER_KG', 'USD', 5],
+    ['COMMODITY', 'PER_SHIPMENT', 'VND', null],
+  ]);
+});
+
 test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đưa phụ phí vào lô ở trạng thái chờ duyệt', async () => {
   const gateway = {
     isConfigured: () => true,
@@ -852,6 +874,19 @@ test('SQLite: phí đọc từ ảnh không chọn ở "Loại hàng & phụ thu
   const chosen = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, requireVat: false, commodityCode: code });
   assert(!chosen.may_incur.some((m) => m.code === code), 'đã chọn thì đã cộng, không nhắc lại');
   assert.equal(chosen.breakdown.find((b) => b.code === `SURCHARGE_${code}`)?.amount, 20000);
+});
+test('SQLite: phí ảnh của file khác cùng đại lý (cùng tên sheet) không hiện ở "Chi phí có thể phát sinh" của bảng này', async () => {
+  const id = await seed();
+  const other = await seed();
+  await prisma.sourceReceipt.update({ where: { id: other }, data: { partnerId: id } });
+  const mine = `IMG_${id.slice(0, 8).toUpperCase()}_A`;
+  const theirs = `IMG_${other.slice(0, 8).toUpperCase()}_B`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: mine,
+    commodityNameVi: 'Phí soi chiếu', surchargeAmount: 1000, surchargeUnit: 'PER_KG' });
+  await addRule(other, { partnerId: id, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: theirs,
+    commodityNameVi: 'Phí an ninh', surchargeAmount: 2000, surchargeUnit: 'PER_KG' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, requireVat: false });
+  assert.deepEqual(r.may_incur.filter((m) => m.code.startsWith('IMG_')).map((m) => [m.code, m.name_vi]), [[mine, 'Phí soi chiếu']]);
 });
 test('SQLite: ô lưu ý ở Tính giá nhanh (trước và sau khi tính) trả kèm mức tối thiểu của phụ phí', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');

@@ -495,6 +495,8 @@ export class QuoteService {
     // (VD "Phí an ninh: 2.000đ/kg"). Lô không chọn đúng loại đó thì vẫn nhắc "có thể phát sinh", không cộng vào giá.
     for (const r of ofThisSource) {
       if (r.ruleCategory !== 'COMMODITY' || !r.commodityCode?.startsWith('IMG_') || r.commodityCode === req.commodityCode) continue;
+      // Phí ảnh của file khác cùng đại lý (ảnh khác cùng tên "Ảnh · trang 1", bản cũ) không thuộc bảng này: máy tính giá cũng bỏ qua nó
+      if (r.receiptId && targetReceiptId && r.receiptId !== targetReceiptId) continue;
       if (r.sourceSheetName && targetSheetName && r.sourceSheetName.toLowerCase() !== targetSheetName.toLowerCase()) continue;
       const reviewed = this.isReviewedRule(r, isPreviewMode);
       const baseName = r.commodityNameVi || r.commodityCode;
