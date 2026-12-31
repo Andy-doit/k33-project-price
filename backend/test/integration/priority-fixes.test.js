@@ -776,6 +776,37 @@ test('phụ phí đọc từ ảnh: đơn vị có số ("/10kg", "mỗi 24h"), 
   ]);
 });
 
+test('phụ phí đọc từ ảnh: đơn vị ghi trong tên phí ("Phí an ninh/kg", "(kg)", "theo kiện") thì giữ là lưu ý; chữ tiền sau số ("2k VND/kg") không che đơn vị', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · trang 1' };
+  const brief = visionFeeRules([
+    'Phí an ninh/kg: 2.000đ',
+    'Phụ thu pin (kg): 50.000đ',
+    'Phụ thu theo kg: 20.000đ',
+    'Phí đóng gói theo kiện: 30.000đ',
+    'Phí soi chiếu: 2k VND/kg',
+    'Phí kiểm hóa mỗi lô: 200.000đ',
+    'Phí xử lý hàng điện tử/máy móc: 300.000đ',
+  ], ctx).map((r) => [r.ruleCategory, r.surchargeUnit]);
+  const note = ['UNSUPPORTED_RULE', 'NOTE_ONLY'];
+  assert.deepEqual(brief, [note, note, note, note, ['COMMODITY', 'PER_KG'], ['COMMODITY', 'PER_SHIPMENT'], ['COMMODITY', 'PER_SHIPMENT']]);
+});
+
+test('ảnh không ghi nước có hai bảng: phụ phí trên ảnh có ở cả hai bảng (mỗi bảng một mã), không chỉ bảng đầu', () => {
+  const { visionItems } = require('../../src/modules/parser/strategies/ai-vision.strategy');
+  const row = (table, column, price) => ({ table_title: table, column_header: column, unit: 'PER_SHIPMENT', weight_from: 1, weight_to: 1, base_rate: price, currency: 'VND', raw_text: `1KG ${price}` });
+  const out = visionItems({ status: 'SUCCESS', notes: { extra_fees: ['Phí an ninh: 2.000đ/kg'] }, rows: [row('EXPRESS', 'ZONE A', 190000), row('SAVER', 'ZONE B', 150000)] }, 'V', 'V', 'IMAGE_BBOX');
+  assert.deepEqual([...new Set(out.items.map((i) => i.sourceSheetOrPage))].sort(), ['Ảnh · EXPRESS', 'Ảnh · SAVER']);
+  assert.deepEqual(out.surcharges.map((r) => [r.sourceSheetName, r.commodityNameVi, r.surchargeUnit]).sort(), [
+    ['Ảnh · EXPRESS', 'Phí an ninh', 'PER_KG'],
+    ['Ảnh · SAVER', 'Phí an ninh', 'PER_KG'],
+  ]);
+  assert.notEqual(out.surcharges[0].commodityCode, out.surcharges[1].commodityCode);
+  // Ảnh ghi nước: một bảng, một bộ phụ phí như cũ
+  const one = visionItems({ status: 'SUCCESS', destination_country: 'LAOS', notes: { extra_fees: ['Phí an ninh: 2.000đ/kg'] }, rows: [row('EXPRESS', 'ZONE A', 190000), row('SAVER', 'ZONE B', 150000)] }, 'V', 'V', 'IMAGE_BBOX');
+  assert.deepEqual(one.surcharges.map((r) => r.sourceSheetName), ['Ảnh · LAOS']);
+});
+
 test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đưa phụ phí vào lô ở trạng thái chờ duyệt', async () => {
   const gateway = {
     isConfigured: () => true,

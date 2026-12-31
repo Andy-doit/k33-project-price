@@ -36,6 +36,10 @@ const UNIT_AFTER = /^\s*(?:\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|\(?\s*(?:mỗi|theo|t
 // Có ghi đơn vị ngay sau số mà máy không đọc trọn: "/10kg", "mỗi 24h", "per 10 kg", hay hai tầng "/kg/ngày"
 const UNIT_SAID = /^\s*(?:\/|\(?\s*(?:mỗi|theo|trên|per)\s)/iu;
 const SECOND_UNIT = /^\s*\/\s*[\p{L}\d]/u;
+// Tên phí ghi đơn vị tính ("Phí an ninh/kg", "Phụ thu pin (kg)", "theo kiện") mà sau số không ghi: không coi là theo lô
+const UNIT_IN_NAME = /(?:\/\s*|\(\s*|(?:^|\s)(?:mỗi|theo|per)\s+)(?:1\s*)?(?:kgs?|kiện|kien|cái|chiếc|món|chai|hộp)(?![\p{L}\d])/iu;
+// Chữ tiền sau số mà bộ đọc số chưa lấy ("2k VND/kg"): bỏ qua để đọc đơn vị phía sau
+const CURRENCY_LEFT = /^\s*(?:vnđ|vnd|đồng|đ|usd|eur|aud|cad|gbp)(?![\p{L}])/iu;
 
 interface PricedFee {
   name: string;
@@ -64,10 +68,13 @@ function pricedFee(text: string): PricedFee | null {
   const name = (colon > 0 ? head.slice(0, colon) : head).replace(/^[\s\-–—•*+]+/u, '').replace(/[\s\-–—:=(,.+]+$/u, '').trim();
   if (!/\p{L}{2,}/u.test(name)) return null;
 
-  const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length).normalize('NFC');
+  const after = text
+    .slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length)
+    .normalize('NFC')
+    .replace(CURRENCY_LEFT, '');
   const said = UNIT_AFTER.exec(after);
   // Đơn vị ghi mà không đọc trọn thì để người đọc file, không coi là theo lô
-  if (said ? SECOND_UNIT.test(after.slice(said[0].length)) : UNIT_SAID.test(after)) return null;
+  if (said ? SECOND_UNIT.test(after.slice(said[0].length)) : UNIT_SAID.test(after) || UNIT_IN_NAME.test(name.normalize('NFC'))) return null;
   const unitWord = said ? (said[1] ?? said[2]) : null;
   // Đơn vị lấy đúng chữ đứng sau số: "/kg", "/kgs", "per kg", "mỗi kg" theo kg; "/kiện" nhân số kiện; "/cái", "/chai" theo món
   const unit = !unitWord || PER_SHIPMENT_UNIT.test(unitWord)
