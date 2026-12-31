@@ -13,10 +13,22 @@ export function feeLineText(line: unknown): string {
   const o = line as Record<string, unknown>;
   const raw = [o.raw_text, o.verbatim, o.text].find((v): v is string => typeof v === 'string' && v.trim() !== '');
   if (raw) return tidy(raw);
-  const name = typeof o.name === 'string' ? o.name : '';
-  const amount = typeof o.amount === 'string' || typeof o.amount === 'number' ? String(o.amount) : '';
-  return tidy([name, amount].filter(Boolean).join(': '));
+  const str = (v: unknown) => ((typeof v === 'string' || typeof v === 'number') && String(v).trim() !== '' ? String(v).trim() : '');
+  const name = str(o.name);
+  const amount = str(o.amount);
+  if (!amount) return tidy(name);
+  // Giữ đơn vị, loại tiền và mức tối thiểu: thiếu "/kg" thì phí theo kg bị hiểu là theo lô
+  const currency = str(o.currency);
+  const unit = str(o.unit).replace(/^(?:\/|per\s+|mỗi\s+|theo\s+)/iu, '');
+  const min = str(o.min ?? o.minimum ?? o.min_amount);
+  const money = (value: string) => (currency && !/\p{L}|[$€£¥₫]/u.test(value) ? `${value} ${currency}` : value);
+  const charge = `${money(amount)}${unit ? `/${unit}` : ''}${min ? `, tối thiểu ${money(min)}` : ''}`;
+  return tidy([name, charge].filter(Boolean).join(': '));
 }
+
+/** Đơn vị sau số tiền mà máy tính được: kg, kiện/món (theo món), lô/bill/lần (theo lô). Đơn vị khác (ngày, cbm, pallet…) để người đọc file. */
+const KNOWN_UNIT = /^(?:kgs?|kiện|kien|cái|chiếc|món|chai|hộp|con|máy|lô|lo|bill|đơn|don|vận|shipment|lần|awb|hawb)$/iu;
+const UNIT_AFTER = /\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|(?:^|\s)(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*)/iu;
 
 interface PricedFee {
   name: string;
@@ -46,6 +58,9 @@ function pricedFee(text: string): PricedFee | null {
   if (!/\p{L}{2,}/u.test(name)) return null;
 
   const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);
+  const said = UNIT_AFTER.exec(after.normalize('NFC'));
+  const unitWord = said ? (said[1] ?? said[2]) : null;
+  if (unitWord && !KNOWN_UNIT.test(unitWord)) return null;
   // Như bảng phí Excel: "/kiện" là theo từng kiện; "/kg" thì theo kg
   const unit = /\/\s*(?:1\s*)?kiện/iu.test(after) && !/\/\s*(?:1\s*)?kg/iu.test(after) ? 'PER_ITEM' : detectUnitForAmount(text, amounts, chosen);
   return {

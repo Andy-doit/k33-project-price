@@ -674,6 +674,38 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
   assert.deepEqual(visionFeeRules('Phụ thu 10.000đ', ctx), []);
 });
 
+test('phụ phí đọc từ ảnh: đơn vị khác kg/kiện/lô giữ là lưu ý; AI trả dạng đối tượng vẫn giữ đơn vị, loại tiền và mức tối thiểu', () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const ctx = { partnerId: 'P', targetRegion: 'MULTI_ZONE', sourceSheetName: 'Ảnh · TEST' };
+  const rules = visionFeeRules([
+    'Phí lưu kho: 50.000đ/ngày',
+    'Phí xử lý: 100.000đ/cbm',
+    'Phí pallet: 200.000đ/pallet',
+    'Phí soi chiếu: 30.000đ/m3',
+    'Phí giữ hàng: 40.000đ mỗi ngày',
+    'Phí tờ khai: 300.000đ/tờ khai',
+    'Phí chứng từ: 50.000đ/bill',
+    'Phí kiểm hóa: 20.000đ/lần',
+    { name: 'Phụ thu pin', amount: '50.000đ', unit: 'kg', min: '300.000đ' },
+    { name: 'Phụ thu mỹ phẩm', amount: 2, currency: 'USD', unit: '/kg' },
+    { name: 'Phí lưu kho', amount: '50.000đ', unit: 'ngày' },
+  ], ctx);
+  const brief = rules.map((r) => [r.ruleCategory, r.commodityNameVi, r.surchargeAmount, r.surchargeUnit, r.currency ?? null, r.minSurchargeAmount ?? null]);
+  assert.deepEqual(brief, [
+    ['UNSUPPORTED_RULE', 'Phí lưu kho: 50.000đ/ngày', 0, 'NOTE_ONLY', null, null],
+    ['UNSUPPORTED_RULE', 'Phí xử lý: 100.000đ/cbm', 0, 'NOTE_ONLY', null, null],
+    ['UNSUPPORTED_RULE', 'Phí pallet: 200.000đ/pallet', 0, 'NOTE_ONLY', null, null],
+    ['UNSUPPORTED_RULE', 'Phí soi chiếu: 30.000đ/m3', 0, 'NOTE_ONLY', null, null],
+    ['UNSUPPORTED_RULE', 'Phí giữ hàng: 40.000đ mỗi ngày', 0, 'NOTE_ONLY', null, null],
+    ['UNSUPPORTED_RULE', 'Phí tờ khai: 300.000đ/tờ khai', 0, 'NOTE_ONLY', null, null],
+    ['COMMODITY', 'Phí chứng từ', 50000, 'PER_SHIPMENT', 'VND', null],
+    ['COMMODITY', 'Phí kiểm hóa', 20000, 'PER_SHIPMENT', 'VND', null],
+    ['COMMODITY', 'Phụ thu pin', 50000, 'PER_KG', 'VND', 300000],
+    ['COMMODITY', 'Phụ thu mỹ phẩm', 2, 'PER_KG', 'USD', null],
+    ['UNSUPPORTED_RULE', 'Phí lưu kho: 50.000đ/ngày', 0, 'NOTE_ONLY', null, null],
+  ]);
+});
+
 test('ảnh có phụ phí: bộ đọc giả lập (không gọi AI thật) đưa phụ phí vào lô ở trạng thái chờ duyệt', async () => {
   const gateway = {
     isConfigured: () => true,
