@@ -859,7 +859,7 @@ export class DomainPricingEngine {
       ) {
         // So sánh giá dùng một mã loại hàng cho mọi đại lý: bảng không có loại hàng đó thì nói đúng như vậy
         setLockReason(
-          `Bảng giá ${selectedRate.provenance.sheetName || ''} của ${selectedRate.partnerId} không có phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" ở tuyến ${selectedRate.regionCode}, nên chưa báo giá được khi chọn loại hàng này. Chọn "Hàng thông thường" hoặc một loại hàng có trong bảng giá này.`,
+          `Bảng giá ${selectedRate.provenance.sheetName || ''} không có phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" ở tuyến này, nên chưa báo giá được khi chọn loại hàng này. Chọn hàng thường (không phụ thu) hoặc một loại hàng có trong bảng giá này.`,
         );
         breakdown.push({
           code: 'SURCHARGE_CUSTOM',
