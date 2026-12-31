@@ -4,7 +4,7 @@ import { QuoteRequestService } from './quote-request.service';
 import { ApiTags, ApiOperation, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsNumber, Min, IsBoolean, IsInt, Max, MaxLength, IsIn, IsArray, ArrayMaxSize, ValidateNested, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MANUAL_FEE_NAME_MAX, MAX_MANUAL_FEES, type ManualFeeInput } from '@domain/manual-fees';
+import { MANUAL_FEE_NAME_MAX, MANUAL_FEE_NOTE_MAX, MAX_MANUAL_FEES, type ManualFeeInput } from '@domain/manual-fees';
 import { QuoteService } from './quote.service';
 import { RequiresCost, Roles, STAFF, PRICE_EDITORS, seesCost, type AuthUser } from '@modules/auth/roles';
 import { CurrentUser } from '@modules/auth/current-user.decorator';
@@ -39,6 +39,12 @@ export class ManualFeeDto {
   @ApiProperty({ enum: ['PASS_THROUGH', 'WITH_MARKUP'], description: 'PASS_THROUGH: giữ nguyên số (chi hộ); WITH_MARKUP: cộng lời như cước' })
   @IsIn(['PASS_THROUGH', 'WITH_MARKUP'])
   markup!: 'PASS_THROUGH' | 'WITH_MARKUP';
+
+  @ApiProperty({ required: false, example: 'Đại lý báo qua Zalo 31/12', description: 'Nguồn / ghi chú: ai báo, báo qua đâu, ngày nào. Chỉ người nội bộ thấy' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MANUAL_FEE_NOTE_MAX)
+  note?: string;
 }
 
 const MANUAL_FEES_DOC = `Phí nhập tay cho lô này, tối đa ${MAX_MANUAL_FEES} dòng. Chỉ Quản trị và Ops.`;
@@ -49,7 +55,10 @@ function manualFeesFor(user: AuthUser, fees: ManualFeeDto[] | undefined): Manual
   if (user.role !== 'ADMIN' && user.role !== 'OPS') {
     throw new ForbiddenException('Chỉ Quản trị và Ops được nhập phí bằng tay.');
   }
-  return fees.map((f) => ({ name: f.name.trim().replace(/\s+/g, ' '), amount: f.amount, unit: f.unit, markup: f.markup }));
+  return fees.map((f) => {
+    const note = (f.note ?? '').trim().replace(/\s+/g, ' ');
+    return { name: f.name.trim().replace(/\s+/g, ' '), amount: f.amount, unit: f.unit, markup: f.markup, ...(note ? { note } : {}) };
+  });
 }
 
 export class SimulateQuoteDto {

@@ -38,13 +38,14 @@ Dùng khi lô hàng có khoản phí **không có trong file đại lý**: phí 
 4. Chọn có cộng lời hay không:
    - **Giữ nguyên số (chi hộ)**, mặc định: thu đúng số này, không cộng biên lãi. Dùng cho khoản K33 chi hộ khách.
    - **Cộng lời như cước**: khoản này được cộng biên lãi giống cước.
-5. Bấm **Tính giá & lưu phiếu** (Tính giá nhanh) hoặc **So sánh giá** rồi **Tạo phiếu**.
+5. Nên gõ **Nguồn / ghi chú** (không bắt buộc): ai báo, báo qua đâu, ngày nào. VD: "Đại lý báo qua Zalo 31/12". Tối đa 120 ký tự.
+6. Bấm **Tính giá & lưu phiếu** (Tính giá nhanh) hoặc **So sánh giá** rồi **Tạo phiếu**.
 
 Cần biết:
 
 - **VAT theo phiếu.** Phiếu có cộng VAT 8% thì phí nhập tay cũng cộng 8%. Phiếu ghi giá đã gồm VAT thì máy coi số bạn gõ là đã gồm VAT, không cộng thêm. Phiếu không cộng VAT thì phí cũng không có VAT.
-- **Phiếu gửi khách** chỉ có một tổng. Tên phí hiện ở phần chi tiết với chữ **Đã gồm trong cước**, không hiện số tiền riêng.
-- **Bên trong** (Tính giá nhanh, Lịch sử báo giá): mỗi phí là một dòng riêng, ghi ai nhập, theo lô hay theo kg, có cộng lời hay không, và một dòng **Thuế GTGT trên phí nhập tay**.
+- **Phiếu gửi khách** chỉ có một tổng. Tên phí hiện ở phần chi tiết với chữ **Đã gồm trong cước**, không hiện số tiền riêng, không hiện nguồn / ghi chú.
+- **Bên trong** (Tính giá nhanh, Lịch sử báo giá): mỗi phí là một dòng riêng, ghi ai nhập, theo lô hay theo kg, có cộng lời hay không, nguồn / ghi chú nếu có, và một dòng **Thuế GTGT trên phí nhập tay**.
 - **Không mở khóa giá.** Giá đang bị khóa (VD: file ghi "chưa gồm phí Trucking", PPXD hay VAT chưa rõ) vẫn bị khóa khi thêm phí nhập tay. Muốn mở khóa thì trả lời câu hỏi hoặc sửa bảng giá.
 - **Chỉ tính bằng đồng.** Bảng giá tính bằng USD thì phiếu có phí nhập tay bị khóa, máy báo "Phí nhập tay tính bằng đồng nhưng báo giá này tính bằng USD…".
 - Đổi phí sau khi đã so sánh thì máy nhắc giá đang hiện là của lần trước, bấm **So sánh giá** lại.

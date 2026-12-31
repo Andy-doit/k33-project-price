@@ -15,10 +15,13 @@ export interface ManualFeeInput {
   amount: number;
   unit: ManualFeeUnit;
   markup: ManualFeeMarkup;
+  /** Ai báo, báo qua đâu, ngày nào (VD "Đại lý báo qua Zalo 31/12"). Chỉ ghi ở dòng chi tiết nội bộ, không lên phiếu khách */
+  note?: string;
 }
 
 export const MAX_MANUAL_FEES = 10;
 export const MANUAL_FEE_NAME_MAX = 80;
+export const MANUAL_FEE_NOTE_MAX = 120;
 export const MANUAL_FEE_VAT_CODE = 'TAX_VAT_MANUAL';
 export const MANUAL_FEE_CODE_PREFIX = 'MANUAL_FEE_';
 
@@ -92,6 +95,7 @@ export function applyManualFees(input: {
     }
     const how = fee.unit === 'PER_KG' ? `${vnd(fee.amount)}/kg × ${kgText(input.chargeableWeightKg)}` : 'theo lô';
     const markupText = fee.markup === 'WITH_MARKUP' ? 'cộng lời như cước' : 'giữ nguyên số (chi hộ), không cộng lời';
+    const noteText = fee.note?.trim() ? ` · Nguồn/ghi chú: ${fee.note.trim()}` : '';
     breakdown.push({
       code: `${MANUAL_FEE_CODE_PREFIX}${i + 1}`,
       labelVi: fee.name.trim(),
@@ -99,7 +103,7 @@ export function applyManualFees(input: {
       status: 'CHARGED',
       confidence: 'OPS_CONFIRMED',
       sourceRef: 'Nhập tay',
-      notes: `Phí nhập tay${by} · ${how} · ${markupText}`,
+      notes: `Phí nhập tay${by} · ${how} · ${markupText}${noteText}`,
     });
   });
   if (vatTotal > 0) {

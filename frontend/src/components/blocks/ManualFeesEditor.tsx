@@ -2,7 +2,7 @@
 
 import { Plus, X } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui';
-import { MANUAL_FEE_NAME_MAX, MAX_MANUAL_FEES, emptyManualFee, type ManualFeeRow } from '@/lib/manual-fees';
+import { MANUAL_FEE_NAME_MAX, MANUAL_FEE_NOTE_MAX, MAX_MANUAL_FEES, emptyManualFee, type ManualFeeRow } from '@/lib/manual-fees';
 
 interface Props {
   rows: ManualFeeRow[];
@@ -68,9 +68,20 @@ export function ManualFeesEditor({ rows, onChange, idPrefix }: Props) {
                 <option value="PASS_THROUGH">Giữ nguyên số (chi hộ)</option>
                 <option value="WITH_MARKUP">Cộng lời như cước</option>
               </Select>
-              <Button variant="icon" type="button" aria-label={`Bỏ phí ${i + 1}`} onClick={() => remove(row.key)}>
+              {/* Màn hẹp: nút bỏ phí xuống cuối dòng, sau ô ghi chú, để ghi chú không trông như của phí sau */}
+              <Button variant="icon" type="button" className="max-sm:order-last max-sm:justify-self-end" aria-label={`Bỏ phí ${i + 1}`} onClick={() => remove(row.key)}>
                 <X className="size-4" />
               </Button>
+              <label className="flex min-w-0 flex-col gap-1 text-slate-700 sm:col-span-5">
+                <span>Nguồn / ghi chú phí {i + 1} (không bắt buộc, chỉ người nội bộ thấy)</span>
+                <Input
+                  id={`${idPrefix}-fee-note-${i}`}
+                  value={row.note}
+                  maxLength={MANUAL_FEE_NOTE_MAX}
+                  placeholder="VD: Đại lý báo qua Zalo 31/12"
+                  onChange={(e) => update(row.key, { note: e.target.value })}
+                />
+              </label>
             </li>
           ))}
         </ul>

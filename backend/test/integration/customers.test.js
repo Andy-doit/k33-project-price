@@ -202,3 +202,28 @@ test('B3: chỉ Quản trị và Ops gửi được phí nhập tay; sai dữ li
     assert.equal((await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees })).status, 400, JSON.stringify(manual_fees).slice(0, 60));
   }
 });
+
+test('B2: phí nhập tay có ô "Nguồn / ghi chú": ghi ở dòng chi tiết nội bộ, không lên phiếu khách, không tới Sales', async () => {
+  const fee = { name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' };
+  const saved = await call('ops1', 'POST', '/api/v1/quotes/simulate', {
+    service_code: 'ZETA_AIR_US', region: 'USA', weight_kg: 5,
+    manual_fees: [{ ...fee, note: '  Đại lý báo   qua Zalo 31/12 ' }, { ...fee, name: 'Phí Fumi', note: '   ' }],
+  });
+  assert.equal(saved.status, 201, saved.text);
+  const lines = saved.body.breakdown.filter((b) => b.code.startsWith('MANUAL_FEE_'));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0].notes, /· Nguồn\/ghi chú: Đại lý báo qua Zalo 31\/12$/);
+  assert.doesNotMatch(lines[1].notes, /Nguồn\/ghi chú/, 'ghi chú chỉ có dấu cách thì không ghi gì');
+
+  const snap = await call('ops1', 'GET', `/api/v1/quotes/snapshots/${saved.body.snapshot_code}`);
+  assert.equal(snap.status, 200, snap.text);
+  assert.doesNotMatch(JSON.stringify(snap.body.customer_view), /Zalo/, 'phiếu khách không có ghi chú nội bộ');
+  // Sales không được xem giá vốn: bản lưu chỉ giữ trường cho phép, không có danh sách phí nhập tay
+  const { salesSnapshot } = dist('modules/quote/sales-view');
+  assert.doesNotMatch(JSON.stringify(salesSnapshot(snap.body, (t) => t)), /Zalo/);
+
+  const tooLong = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees: [{ ...fee, note: 'x'.repeat(121) }] });
+  assert.equal(tooLong.status, 400, 'ghi chú tối đa 120 ký tự');
+  const notText = await call('ops1', 'POST', '/api/v1/quotes/compare', { ...ASK, manual_fees: [{ ...fee, note: 5 }] });
+  assert.equal(notText.status, 400);
+});

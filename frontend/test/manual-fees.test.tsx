@@ -32,6 +32,15 @@ describe('readManualFees', () => {
     expect(readManualFees([row({ name: 'Fumi', amount: 'abc' })]).error).toMatch(/lớn hơn 0/);
     expect(readManualFees(Array.from({ length: 11 }, () => row({ name: 'A', amount: '1' }))).error).toMatch(/Tối đa 10/);
   });
+
+  it('nguồn / ghi chú: gửi kèm khi có, bỏ khoảng trắng thừa; chỉ có ghi chú mà thiếu tên phí thì báo lỗi', () => {
+    const { fees, error } = readManualFees([row({ name: 'Phí Fumi', amount: '300.000', note: '  Đại lý báo   qua Zalo 31/12 ' }), row({ name: 'Phí Trucking', amount: '1', note: '   ' })]);
+    expect(error).toBeNull();
+    expect(fees[0]).toEqual({ name: 'Phí Fumi', amount: 300000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH', note: 'Đại lý báo qua Zalo 31/12' });
+    expect('note' in fees[1]).toBe(false);
+    expect(readManualFees([row({ note: 'Đại lý báo qua Zalo' })]).error).toMatch(/gõ tên phí/);
+    expect(readManualFees([row({ name: 'Fumi', amount: '1', note: 'x'.repeat(121) })]).error).toMatch(/tối đa 120/);
+  });
 });
 
 const option = {
@@ -71,9 +80,10 @@ describe('So sánh giá: Phụ phí khác (nhập tay)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Thêm phí khác/ }));
     fireEvent.change(screen.getByLabelText('Tên phí 1'), { target: { value: 'Phí Trucking' } });
     fireEvent.change(screen.getByLabelText('Số tiền phí 1 (đ)'), { target: { value: '500.000' } });
+    fireEvent.change(screen.getByLabelText(/^Nguồn \/ ghi chú phí 1/), { target: { value: 'Đại lý báo qua Zalo 31/12' } });
     clickCompare();
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0].manual_fees).toEqual([{ name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }]);
+    expect(bodies[0].manual_fees).toEqual([{ name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH', note: 'Đại lý báo qua Zalo 31/12' }]);
   });
 
   it('không nhập phí thì không gửi trường này', async () => {
