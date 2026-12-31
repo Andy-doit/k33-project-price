@@ -1,6 +1,13 @@
 # STATE
 
-## MỚI NHẤT — 31/12/2026 (chạy đêm 30→31/12, nhánh overnight/2026-12-31 từ main 4ab8ca3, CHỈ đẩy nhánh)
+## MỚI NHẤT — 31/12/2026 tối (sau câu hỏi phụ thu của K33, cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+- Chủ dự án: "plan tất cả các việc đi, cái nào có thể làm thì đưa lên trước, cái nào cần chốt lại thì viết ra". Kế hoạch: PLAN_31-12.md. Production vẫn 4ab8ca3.
+- Đã làm (mục A, không cần ai chốt): A1 b032f97 + 3c839c0 (So sánh giá: đại lý không có loại hàng đã chọn thì báo "không có phụ thu cho loại hàng…", không còn "chưa được duyệt"; N62.3), A2 3c84da8 (màn duyệt ghi mức tối thiểu; N62.1), A3 0552bf8 (ô chọn loại hàng không lặp tên trang tính; N62.2), A4 5be9880 (ghi nhớ đại lý: "Không ghi nhớ, đọc theo file" thay "Chưa rõ"; N59), A5 11a72a3 (ô lưu ý ở Tính giá nhanh ghi mức tối thiểu).
+- Kiểm: BE `npm test` 603/603 + golden; FE typecheck 0, vitest 101 tệp 384/384; trình duyệt (dữ liệu giả data/n1231, vai Ops) đi lại A1–A5, console sạch, network 200/201.
+- Cần chủ quyết: B1–B6 trong PLAN_31-12.md (B1 = N63, chặn đưa B4 lên); cần K33 trả lời: K1–K4.
+- Lên main: chỉ khi chủ bảo "lên đi". `git fetch` → kiểm origin/main còn 4ab8ca3 → `git push origin HEAD:main` (không force) → theo dõi CI/Docker/Deploy.
+
+## Trước đó — 31/12/2026 (chạy đêm 30→31/12, nhánh overnight/2026-12-31 từ main 4ab8ca3, CHỈ đẩy nhánh)
 - Chủ dự án chọn: B4 → B3 → phụ phí ảnh/PDF; "Chỉ đẩy nhánh", lên main khi chủ bảo "lên đi". Production vẫn 4ab8ca3.
 - Commit: 396cc90 (B4), ce6abc5 + 47ec466 + 002f1e3 (B3), 9afd707 (tài liệu), da5fe89 + c683a14 (phụ phí ảnh), 72fd4f4 (loại tiền ở ô lưu ý Tính giá nhanh, lỗi có trên production), f5f70cc (tài liệu overnight), a2fa861 (mã phụ phí ảnh riêng theo đại lý + ảnh, tránh So sánh giá cộng nhầm phí đại lý khác), 61c82b0 (ô ghi nhớ bật lại theo từng bảng ở màn chi tiết), 97f6a6d (máy chủ từ chối tên phí nhập tay chỉ có dấu cách).
 - Kiểm: xem REPORT_0700.md mục 2. Dữ liệu thử: data/n1231 (mẫu Alpha/Beta/Gamma; mật khẩu thử chỉ ở máy em). Không còn server nào của em đang chạy.
