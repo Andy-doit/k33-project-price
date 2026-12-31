@@ -106,14 +106,15 @@ function pricedFee(text: string): PricedFee | null {
  */
 export function visionFeeRules(
   lines: unknown,
-  ctx: { partnerId: string; targetRegion: string; sourceSheetName: string },
+  // codeScope: ảnh có nhiều bảng (mỗi bảng một sheet) thì truyền chung một giá trị để một phí có cùng mã ở mọi bảng
+  ctx: { partnerId: string; targetRegion: string; sourceSheetName: string; codeScope?: string },
 ): ExtractedSurchargeRule[] {
   const texts = (Array.isArray(lines) ? lines : []).map(feeLineText).filter(Boolean);
   // So sánh giá áp một mã loại hàng cho mọi đại lý có mã đó: mã phải khác giữa các đại lý, giữa các ảnh (nước)
   // và giữa các phí. Mã theo tên phí (không theo thứ tự dòng AI trả): đọc lại hay nạp bản sau của cùng bảng
   // vẫn giữ mã, hai ảnh không ghi nước của cùng đại lý thì phí khác tên vẫn khác mã
   const hash = (value: string, length: number) => createHash('sha1').update(value).digest('hex').slice(0, length).toUpperCase();
-  const scope = hash(`${ctx.partnerId}|${ctx.sourceSheetName.normalize('NFC').toLowerCase()}`, 8);
+  const scope = hash(`${ctx.partnerId}|${(ctx.codeScope ?? ctx.sourceSheetName).normalize('NFC').toLowerCase()}`, 8);
   const used = new Map<string, number>();
   const codeFor = (key: string) => {
     const base = `IMG_${scope}_${hash(key.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim(), 6)}`;

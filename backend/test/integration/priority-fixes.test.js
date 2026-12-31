@@ -801,7 +801,8 @@ test('ảnh không ghi nước có hai bảng: phụ phí trên ảnh có ở c�
     ['Ảnh · EXPRESS', 'Phí an ninh', 'PER_KG'],
     ['Ảnh · SAVER', 'Phí an ninh', 'PER_KG'],
   ]);
-  assert.notEqual(out.surcharges[0].commodityCode, out.surcharges[1].commodityCode);
+  // Cùng một phí của cùng một ảnh: cùng mã ở mọi bảng, để So sánh giá chọn một lần là mọi bảng của ảnh ra giá
+  assert.equal(out.surcharges[0].commodityCode, out.surcharges[1].commodityCode);
   // Ảnh ghi nước: một bảng, một bộ phụ phí như cũ
   const one = visionItems({ status: 'SUCCESS', destination_country: 'LAOS', notes: { extra_fees: ['Phí an ninh: 2.000đ/kg'] }, rows: [row('EXPRESS', 'ZONE A', 190000), row('SAVER', 'ZONE B', 150000)] }, 'V', 'V', 'IMAGE_BBOX');
   assert.deepEqual(one.surcharges.map((r) => r.sourceSheetName), ['Ảnh · LAOS']);
@@ -918,6 +919,38 @@ test('SQLite: phí ảnh của file khác cùng đại lý (cùng tên sheet) kh
     commodityNameVi: 'Phí an ninh', surchargeAmount: 2000, surchargeUnit: 'PER_KG' });
   const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 10, requireVat: false });
   assert.deepEqual(r.may_incur.filter((m) => m.code.startsWith('IMG_')).map((m) => [m.code, m.name_vi]), [[mine, 'Phí soi chiếu']]);
+});
+test('SQLite: ảnh không ghi nước có hai bảng: chọn phí ảnh ở So sánh giá thì cả hai bảng của ảnh ra giá', async () => {
+  const { visionFeeRules } = require('../../src/modules/parser/strategies/vision-fees');
+  const id = await seed();
+  const second = `${id.slice(0, 30)}_B`;
+  const item = await prisma.candidateItem.findUnique({ where: { id } });
+  await prisma.candidateItem.create({ data: { ...item, id: randomUUID(), rowSequence: 2, serviceCode: second, sourceSheetName: 'TEST2' } });
+  const codes = [];
+  for (const sheet of ['TEST', 'TEST2']) {
+    const [fee] = visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], { partnerId: id, targetRegion: 'ALL', sourceSheetName: sheet, codeScope: 'TEST|TEST2' });
+    codes.push(fee.commodityCode);
+    await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: fee.commodityCode,
+      commodityNameVi: fee.commodityNameVi, surchargeAmount: fee.surchargeAmount, surchargeUnit: fee.surchargeUnit, sourceSheetName: sheet });
+  }
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: codes[0] });
+  for (const svc of [id, second]) assert.equal(cmp.options.find((o) => o.service_code === svc)?.level3_final_allin, 100000 + 2 * 50000, svc);
+});
+test('SQLite: lý do khóa khi chọn loại hàng không có hoặc chưa duyệt: không in trần tên sheet (Sales không xem giá vốn được che)', async () => {
+  const { makeNameScrubber } = require('../../src/modules/quote/sales-view');
+  const a = await seed();
+  const b = await seed({ sourceSheetName: 'Gia HCM T12 Express' });
+  const code = `PIN_${a.slice(0, 8)}`;
+  await addRule(a, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG' });
+  await addRule(b, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}_X`, commodityNameVi: 'Hàng lỏng', surchargeAmount: 1, surchargeUnit: 'PER_KG', sourceSheetName: 'Gia HCM T12 Express' });
+  const lacks = (await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code })).options.find((o) => o.service_code === b);
+  assert.match(lacks.unquotable_reason, /^Bảng giá này không có phụ thu cho loại hàng "Phụ thu hàng pin"/);
+  assert.doesNotMatch(lacks.unquotable_reason, /Gia HCM/);
+  await addRule(b, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}_P`, commodityNameVi: 'Pin chờ duyệt', surchargeAmount: 1, surchargeUnit: 'PER_KG', ruleStatus: 'NEED_REVIEW', sourceSheetName: 'Gia HCM T12 Express' });
+  const pending = await quote.simulateQuote({ serviceCode: b, region: 'USA', weightKg: 2, commodityCode: `${code}_P`, requireVat: false });
+  assert.match(pending.unquotable_reason, /chưa được duyệt/);
+  const scrub = makeNameScrubber([b], ['Gia HCM T12 Express']);
+  assert.doesNotMatch(scrub(pending.unquotable_reason), /Gia HCM/);
 });
 test('SQLite: ô lưu ý ở Tính giá nhanh (trước và sau khi tính) trả kèm mức tối thiểu của phụ phí', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');

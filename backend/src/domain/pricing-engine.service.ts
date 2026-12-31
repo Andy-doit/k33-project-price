@@ -872,7 +872,8 @@ export class DomainPricingEngine {
       ) {
         // So sánh giá dùng một mã loại hàng cho mọi đại lý: bảng không có loại hàng đó thì nói đúng như vậy
         setLockReason(
-          `Bảng giá ${selectedRate.provenance.sheetName || ''} không có phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" ở tuyến này, nên chưa báo giá được khi chọn loại hàng này. Chọn hàng thường (không phụ thu) hoặc một loại hàng có trong bảng giá này.`,
+          // Không in tên sheet: dòng kết quả đã cho biết bảng nào, và Sales không xem giá vốn không được thấy tên sheet
+          `Bảng giá này không có phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" ở tuyến này, nên chưa báo giá được khi chọn loại hàng này. Chọn hàng thường (không phụ thu) hoặc một loại hàng có trong bảng giá này.`,
         );
         breakdown.push({
           code: 'SURCHARGE_CUSTOM',
@@ -884,7 +885,7 @@ export class DomainPricingEngine {
         });
       } else {
         setLockReason(
-          `Phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" của ${selectedRate.partnerId} chưa được duyệt, nên chưa báo giá được (tuyến ${selectedRate.regionCode}, ${selectedRate.provenance.sheetName || ''}). Báo Ops duyệt khoản này trong danh sách phụ phí của bảng giá (mục Kiểm duyệt).`,
+          `Phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" của ${selectedRate.partnerId} chưa được duyệt, nên chưa báo giá được (tuyến ${selectedRate.regionCode}${selectedRate.provenance.sheetName ? `, sheet "${selectedRate.provenance.sheetName}"` : ''}). Báo Ops duyệt khoản này trong danh sách phụ phí của bảng giá (mục Kiểm duyệt).`,
         );
         breakdown.push({
           code: 'SURCHARGE_CUSTOM',

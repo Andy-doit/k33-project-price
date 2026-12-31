@@ -134,10 +134,12 @@ export function visionItems(
 
   // Phụ phí trên ảnh: dòng có một mức thu rõ thành loại hàng & phụ thu chờ duyệt, còn lại là lưu ý chưa cộng.
   // Phí ghi trên ảnh áp cho mọi bảng của ảnh: ảnh không ghi nước mà có nhiều bảng (mỗi bảng một sheet) thì mỗi bảng
-  // một bộ phí, nếu không phí chỉ áp được cho bảng đầu (máy so tên sheet của phí với tên sheet của giá)
+  // một bộ phí, nếu không phí chỉ áp được cho bảng đầu (máy so tên sheet của phí với tên sheet của giá).
+  // Các bộ dùng chung mã (theo các bảng của ảnh): So sánh giá chọn một phí là mọi bảng của ảnh ra giá
   const sheets = [...new Set(items.map((item) => item.sourceSheetOrPage ?? 'Ảnh'))];
+  const codeScope = sheets.length > 1 ? [...sheets].sort().join('|') : undefined;
   const surcharges: ExtractedSurchargeRule[] = (sheets.length > 0 ? sheets : ['Ảnh']).flatMap((sourceSheetName) =>
-    visionFeeRules(notes.extra_fees, { partnerId, targetRegion: detectRegion(country.toUpperCase(), ''), sourceSheetName }),
+    visionFeeRules(notes.extra_fees, { partnerId, targetRegion: detectRegion(country.toUpperCase(), ''), sourceSheetName, codeScope }),
   );
 
   const date = String(notes.effective_date ?? '');
