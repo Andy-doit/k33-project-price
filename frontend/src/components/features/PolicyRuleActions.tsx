@@ -33,6 +33,7 @@ const UNITS: Array<[string, string]> = [
   ['PER_SHIPMENT', '/lô'],
   ['PER_KG', '/kg'],
   ['PER_ITEM', '/món, kiện'],
+  ['PER_PACKAGE', '/kiện (theo số kiện)'],
   ['PERCENT', '%'],
   ['NOTE_ONLY', 'Chỉ ghi chú'],
 ];

@@ -326,6 +326,16 @@ test('phụ thu loại hàng theo món chưa nhập số lượng: khoá, câu b
   }
   const counted = run({ itemCount: 3 }, goods());
   assert.equal(counted.breakdown.find((b) => b.code === 'SURCHARGE_TEST_ITEM').amount, 60000);
+
+  // Phụ thu theo kiện (VD đọc từ ảnh "/kiện"): nhân số kiện, không hỏi số món; chưa nhập số kiện thì tính 1 kiện và ghi rõ
+  const perPackage = goods({ surchargeUnit: 'PER_PACKAGE' });
+  const two = run({ packageCount: 2 }, perPackage);
+  assert.equal(two.isQuotable, true);
+  assert.equal(two.breakdown.find((b) => b.code === 'SURCHARGE_TEST_ITEM').amount, 40000);
+  const one = run({}, perPackage);
+  assert.equal(one.breakdown.find((b) => b.code === 'SURCHARGE_TEST_ITEM').amount, 20000);
+  assert.ok(one.assumptions.some((a) => a.code === 'PACKAGE_COUNT_ASSUMED' && /Hàng TEST/.test(a.messageVi)));
+  assert.equal(run({ packageCount: 2, itemCount: 40 }, perPackage).breakdown.find((b) => b.code === 'SURCHARGE_TEST_ITEM').amount, 40000);
 });
 
 test('F127 phí cao điểm USD/kg trên bảng giá VND đổi qua tỷ giá, không cộng như tiền đồng', () => {

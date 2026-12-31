@@ -28,14 +28,16 @@ export function feeLineText(line: unknown): string {
 
 /** Đơn vị sau số tiền mà máy tính được: kg, kiện/món (theo món), lô/bill/lần (theo lô). Đơn vị khác (ngày, cbm, pallet…) để người đọc file. */
 const PER_KG_UNIT = /^kgs?$/iu;
-const PER_ITEM_UNIT = /^(?:kiện|kien|cái|chiếc|món|chai|hộp|con|máy)$/iu;
+const PER_PACKAGE_UNIT = /^(?:kiện|kien)$/iu;
+const PER_ITEM_UNIT = /^(?:cái|chiếc|món|chai|hộp|con|máy)$/iu;
 const PER_SHIPMENT_UNIT = /^(?:lô|lo|bill|đơn|don|vận|shipment|lần|awb|hawb)$/iu;
-const UNIT_AFTER = /\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|(?:^|[\s(])(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*)/iu;
+// Chỉ lấy đơn vị đứng ngay sau số tiền (số đã gồm chữ tiền tệ): "hàng trên 45 kg/kiện", "điện tử/máy móc" phía sau là điều kiện, không phải đơn vị
+const UNIT_AFTER = /^\s*(?:\/\s*(?:1\s*)?(\p{L}[\p{L}\d]*)|\(?\s*(?:mỗi|theo|trên|per)\s+(\p{L}[\p{L}\d]*))/iu;
 
 interface PricedFee {
   name: string;
   amount: number;
-  unit: 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT';
+  unit: 'PER_KG' | 'PER_ITEM' | 'PER_PACKAGE' | 'PER_SHIPMENT';
   currency: string;
   min: number | null;
 }
@@ -62,8 +64,16 @@ function pricedFee(text: string): PricedFee | null {
   const after = text.slice(chosen.end, amounts.find((m) => m.index > chosen.index)?.index ?? text.length);
   const said = UNIT_AFTER.exec(after.normalize('NFC'));
   const unitWord = said ? (said[1] ?? said[2]) : null;
-  // Đơn vị lấy đúng chữ đứng sau số: "/kg", "/kgs", "per kg", "mỗi kg" là theo kg; "/kiện", "/kien", "/cái" theo món
-  const unit = !unitWord || PER_SHIPMENT_UNIT.test(unitWord) ? 'PER_SHIPMENT' : PER_KG_UNIT.test(unitWord) ? 'PER_KG' : PER_ITEM_UNIT.test(unitWord) ? 'PER_ITEM' : null;
+  // Đơn vị lấy đúng chữ đứng sau số: "/kg", "/kgs", "per kg", "mỗi kg" theo kg; "/kiện" nhân số kiện; "/cái", "/chai" theo món
+  const unit = !unitWord || PER_SHIPMENT_UNIT.test(unitWord)
+    ? 'PER_SHIPMENT'
+    : PER_KG_UNIT.test(unitWord)
+      ? 'PER_KG'
+      : PER_PACKAGE_UNIT.test(unitWord)
+        ? 'PER_PACKAGE'
+        : PER_ITEM_UNIT.test(unitWord)
+          ? 'PER_ITEM'
+          : null;
   if (!unit) return null;
   return {
     name: name.slice(0, 80),

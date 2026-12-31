@@ -784,6 +784,19 @@ export class DomainPricingEngine {
               fee = roundMoney(fee * req.itemCount, comCurrency);
               tierNote += ` [${req.itemCount} cái/món]`;
             }
+          } else if (!handledCompositeUnit && matchedCom.surchargeUnit === 'PER_PACKAGE') {
+            // Như phí bắt buộc theo kiện: nhân số kiện; chưa nhập thì tính 1 kiện và ghi rõ
+            const pieces = req.packageCount && req.packageCount > 0 ? req.packageCount : 1;
+            if (!(req.packageCount && req.packageCount > 0)) {
+              assumptions.push({
+                code: 'PACKAGE_COUNT_ASSUMED',
+                messageVi: `Phụ thu "${matchedCom.commodityNameVi}" tính theo kiện; chưa nhập số kiện nên mới tính 1 kiện.`,
+                priceImpact: 'RAISES',
+                sourceRef: comSourceRef,
+              });
+            }
+            fee = roundMoney(fee * pieces, comCurrency);
+            tierNote += ` [${pieces} kiện]`;
           }
         }
 

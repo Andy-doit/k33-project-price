@@ -157,7 +157,7 @@ export interface SurchargeCommodityModel extends PricingRuleScope {
   commodityCode: string;
   commodityNameVi: string;
   surchargeAmount: number;
-  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PER_ITEM' | 'MANUAL_CHECK_CASE' | 'PERCENT';
+  surchargeUnit: 'PER_KG' | 'PER_SHIPMENT' | 'PER_ITEM' | 'PER_PACKAGE' | 'MANUAL_CHECK_CASE' | 'PERCENT';
   currency?: string;
   minSurchargeAmount?: number | null;
   tiersJson?: string | null;

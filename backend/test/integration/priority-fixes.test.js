@@ -657,7 +657,7 @@ test('phụ phí đọc từ ảnh: dòng có một mức thu rõ thành loại 
   assert.deepEqual(brief, [
     ['COMMODITY', 'Phụ thu hàng pin', 50000, 'PER_KG', 'VND', 300000, 'NEED_REVIEW'],
     ['COMMODITY', 'Phí khai báo hải quan', 350000, 'PER_SHIPMENT', 'VND', null, 'NEED_REVIEW'],
-    ['COMMODITY', 'Hàng cồng kềnh', 200000, 'PER_ITEM', 'VND', null, 'NEED_REVIEW'],
+    ['COMMODITY', 'Hàng cồng kềnh', 200000, 'PER_PACKAGE', 'VND', null, 'NEED_REVIEW'],
     ['COMMODITY', 'Phụ thu mỹ phẩm', 2, 'PER_KG', 'USD', null, 'NEED_REVIEW'],
     // Khoảng giá, phần trăm, không có số, không có tên phí: không tự lấy số
     ['UNSUPPORTED_RULE', 'Phụ phí vùng xa: 300 - 700.000đ', 0, 'NOTE_ONLY', null, null, null],
@@ -730,10 +730,17 @@ test('phụ phí đọc từ ảnh: "per kg", "mỗi kg", "/kgs", "/kien" ra đ�
     ['Phí an ninh', 'PER_KG'],
     ['Phụ thu pin', 'PER_KG'],
     ['Phụ thu mỹ phẩm', 'PER_KG'],
-    ['Hàng cồng kềnh', 'PER_ITEM'],
+    ['Hàng cồng kềnh', 'PER_PACKAGE'],
     ['Phí đóng gói', 'PER_ITEM'],
     ['Phí chứng từ', 'PER_SHIPMENT'],
   ]);
+  // Đơn vị phải đứng ngay sau số tiền: chữ phía sau là điều kiện áp dụng, không phải đơn vị
+  const conditions = visionFeeRules([
+    'Phí soi chiếu: 200.000đ, áp dụng hàng trên 45 kg/kiện',
+    'Phí kiểm hóa: 300.000đ hàng điện tử/máy móc',
+    'Phí xử lý: 15.000 VND/kg (hàng trên 30 kg/kiện)',
+  ], ctx).map((r) => [r.commodityNameVi, r.surchargeUnit]);
+  assert.deepEqual(conditions, [['Phí soi chiếu', 'PER_SHIPMENT'], ['Phí kiểm hóa', 'PER_SHIPMENT'], ['Phí xử lý', 'PER_KG']]);
   // Hai ảnh không ghi nước của cùng đại lý (cùng "Ảnh · trang 1"): phí khác tên ở cùng dòng thì khác mã
   const a = visionFeeRules(['Phí an ninh: 2.000đ/kg', 'Phí soi chiếu: 1.000đ/kg'], ctx);
   const b = visionFeeRules(['Phụ thu hàng pin: 50.000đ/kg'], ctx);

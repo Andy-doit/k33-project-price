@@ -177,7 +177,7 @@ export class ReviewSurchargeRuleDto {
 
   @ApiProperty({ required: false, enum: ['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PERCENT', 'NOTE_ONLY'] })
   @IsOptional()
-  @IsIn(['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PERCENT', 'NOTE_ONLY'])
+  @IsIn(['PER_SHIPMENT', 'PER_KG', 'PER_ITEM', 'PER_PACKAGE', 'PERCENT', 'NOTE_ONLY'])
   surcharge_unit?: string;
 
   @ApiProperty({ required: false, enum: ['VND', 'USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD'] })
