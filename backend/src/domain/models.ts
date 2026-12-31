@@ -188,6 +188,11 @@ export interface CalculateQuoteOptions {
   preflightAssumptions?: QuoteAssumption[];
   preflightBlockReason?: string;
   skipRemoteZipCheck?: boolean;
+  /**
+   * Mọi khoản phụ thu loại hàng mang mã đang chọn, ở bất kỳ trạng thái nào trừ "từ chối": để phân biệt
+   * bảng giá không có loại hàng đó với loại hàng có nhưng chưa duyệt. Không truyền thì giữ câu báo cũ.
+   */
+  commodityOwners?: PricingRuleScope[];
   blockingSheetRules?: Array<PricingRuleScope & {
     ruleCategory: string;
     ruleStatus: string;

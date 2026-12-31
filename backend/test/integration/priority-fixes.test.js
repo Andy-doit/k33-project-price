@@ -729,6 +729,30 @@ test('SQLite: hai đại lý đều có phụ phí đọc từ ảnh: So sánh g
   assert.equal(optA?.level3_final_allin, 100000 + 2 * 50000);
   assert.notEqual(optB?.level3_final_allin, 100000 + 2 * 20000, 'phụ thu thực phẩm của đại lý B không được tính thay cho hàng pin');
 });
+test('SQLite: So sánh giá chọn loại hàng của đại lý A: đại lý B không có loại hàng đó thì lý do khóa nói "không có", không nói "chưa được duyệt"', async () => {
+  const a = await seed();
+  const b = await seed();
+  const code = `PIN_${a.slice(0, 8)}`;
+  await addRule(a, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code,
+    commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG' });
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
+  const optB = cmp.options.find((o) => o.service_code === b);
+  assert.equal(optB?.is_quotable, false);
+  assert.match(optB.unquotable_reason, /không có phụ thu cho loại hàng "Phụ thu hàng pin"/);
+  assert.doesNotMatch(optB.unquotable_reason, /chưa được duyệt/);
+  assert.equal(cmp.options.find((o) => o.service_code === a)?.level3_final_allin, 100000 + 2 * 50000);
+});
+test('SQLite: loại hàng có trong bảng nhưng chưa duyệt thì vẫn báo "chưa được duyệt"', async () => {
+  const id = await seed();
+  const code = `PIN_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code,
+    commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG', ruleStatus: 'NEED_REVIEW' });
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, commodityCode: code, requireVat: false });
+  assert.equal(r.is_quotable, false);
+  assert.match(r.unquotable_reason, /chưa được duyệt/);
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
+  assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
+});
 test('SQLite: ô lưu ý ở Tính giá nhanh trả kèm loại tiền của phụ phí, không để trống', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
   const id = await seed();

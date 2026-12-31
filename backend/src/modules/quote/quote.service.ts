@@ -39,6 +39,7 @@ import {
   QuoteAssumption,
   MayIncurFee,
   CliffPolicy,
+  PricingRuleScope,
 } from '@domain/models';
 
 export interface ExcelNoteSummary {
@@ -372,6 +373,7 @@ export class QuoteService {
       receiptId: targetReceiptId,
     });
     const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode, commodityLabel: await this.commodityLabel(req.commodityCode) };
+    const commodityOwners = await this.commodityOwners(req.commodityCode);
     if (destCtx.switchedRates && destCtx.switchedRates.length > 0) {
       rates = destCtx.switchedRates;
       targetSheetName = rates[0].provenance.sheetName || targetSheetName;
@@ -605,6 +607,7 @@ export class QuoteService {
         : destCtx.blockReason || zipBlock || coverage?.blockReason || undefined,
       skipRemoteZipCheck: destCtx.skipRemoteZipCheck,
       blockingSheetRules,
+      commodityOwners,
     });
     // Phí nhập tay: cộng sau khi tính từ file; không gỡ cờ chặn nào. Lệch tiền (báo giá ngoại tệ) thì khóa.
     const manual = applyManualFees({
@@ -1571,6 +1574,7 @@ export class QuoteService {
     );
     const sheetOrigins = await this.titleOrigins([...byService.values()].map((r) => ({ receiptId: r[0].receiptId, sheetName: r[0].provenance.sheetName })));
     const commodityLabel = await this.commodityLabel(input.commodityCode);
+    const commodityOwners = await this.commodityOwners(input.commodityCode);
     for (const [svcCode, serviceRates] of byService.entries()) {
       try {
         // Cùng quy tắc với báo giá chi tiết: một bảng, kèm cảnh báo nếu còn bảng khác dùng song song
@@ -1645,6 +1649,7 @@ export class QuoteService {
             exemptFlags,
             isOpsConfirmedBatch: !isPreviewMode,
             blockingSheetRules: blockingByPartner.get(svcRates[0].partnerId) || [],
+            commodityOwners,
             preflightAssumptions: [
               ...(parallelTables > 1 ? [parallelTablesAssumption(parallelTables, sheetName)] : []),
               ...(coverage?.assumptions ?? []),
@@ -2470,6 +2475,25 @@ export class QuoteService {
     });
     const metaById = new Map(batches.map((b) => [b.id, b.parserVersion]));
     return (batchId, sheetName) => applySheetFixedFx(base, metaById.get(batchId), sheetName).rates;
+  }
+
+  /**
+   * Các bảng giá có loại hàng này, ở mọi trạng thái trừ "từ chối": để lý do khóa nói đúng "bảng không có loại hàng này"
+   * hay "có nhưng chưa duyệt" (So sánh giá dùng một mã loại hàng cho mọi đại lý).
+   */
+  private async commodityOwners(code: string | undefined): Promise<PricingRuleScope[] | undefined> {
+    if (!code || code === 'GENERAL') return undefined;
+    const rows = await this.prisma.surchargeRule.findMany({
+      where: { commodityCode: code, ruleCategory: { in: ['COMMODITY', 'IMPORT_SURCHARGE'] }, ruleStatus: { not: 'REJECTED' } },
+      select: { partnerId: true, receiptId: true, targetRegion: true, sourceSheetName: true, tiersJson: true },
+    });
+    return rows.map((r) => ({
+      partnerId: r.partnerId,
+      receiptId: r.receiptId,
+      targetRegion: r.targetRegion,
+      sourceSheetName: r.sourceSheetName ?? undefined,
+      tiersJson: r.tiersJson,
+    }));
   }
 
   /** Tên loại hàng đọc từ file (bỏ nhãn "(chưa duyệt)"), để lý do bị chặn không in mã nội bộ. */

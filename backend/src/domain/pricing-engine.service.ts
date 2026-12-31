@@ -847,6 +847,28 @@ export class DomainPricingEngine {
             }
           }
         }
+      } else if (
+        options.commodityOwners &&
+        partnerComs.length === 0 &&
+        !options.commodityOwners.some(
+          (c) =>
+            c.partnerId === selectedRate!.partnerId &&
+            matchesPricingRuleScope(c, selectedRate!) &&
+            matchesRegionTarget(c.targetRegion, selectedRate!.regionCode),
+        )
+      ) {
+        // So sánh giá dùng một mã loại hàng cho mọi đại lý: bảng không có loại hàng đó thì nói đúng như vậy
+        setLockReason(
+          `Bảng giá ${selectedRate.provenance.sheetName || ''} của ${selectedRate.partnerId} không có phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" ở tuyến ${selectedRate.regionCode}, nên chưa báo giá được khi chọn loại hàng này. Chọn "Hàng thông thường" hoặc một loại hàng có trong bảng giá này.`,
+        );
+        breakdown.push({
+          code: 'SURCHARGE_CUSTOM',
+          labelVi: `Phụ thu mặt hàng: ${req.commodityLabel || req.commodityCode}`,
+          amount: 0,
+          status: 'UNKNOWN',
+          confidence: 'FROM_FILE',
+          notes: 'Bảng giá này không có loại hàng đã chọn',
+        });
       } else {
         setLockReason(
           `Phụ thu cho loại hàng "${req.commodityLabel || req.commodityCode}" của ${selectedRate.partnerId} chưa được duyệt, nên chưa báo giá được (tuyến ${selectedRate.regionCode}, ${selectedRate.provenance.sheetName || ''}). Báo Ops duyệt khoản này trong danh sách phụ phí của bảng giá (mục Kiểm duyệt).`,
