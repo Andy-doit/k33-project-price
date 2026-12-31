@@ -1009,7 +1009,8 @@ test('F47: câu VAT hệ thống đã xác định từ file, sửa sang "chưa 
 
 test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có điều kiện và phí chưa duyệt không cộng; thiếu VAT thì ghi lý do', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  // VAT 10%, không dùng 8%: mức giảm 8% hết hạn 31/12/2026, từ 01/01/2027 giá cộng 8% bị khóa theo ngày chạy test
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 10 } });
   await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'APPROVED', commodityCode: 'DOC', commodityNameVi: 'Phí chứng từ', surchargeAmount: 30000 });
   await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'PENDING_REVIEW', commodityCode: 'NEW', surchargeAmount: 50000 });
   await addRule(id, { ruleCategory: 'COMMODITY', ruleStatus: 'APPROVED', commodityCode: 'BATTERY', surchargeAmount: 90000 });
@@ -1017,8 +1018,8 @@ test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có 
   assert.equal(r.selected, id);
   const [row] = r.rows;
   assert.deepEqual([row.base, row.fuel, row.other], [100000, 0, 30000]);
-  assert.equal(row.vat, 10400);
-  assert.equal(row.allin, 140400);
+  assert.equal(row.vat, 13000);
+  assert.equal(row.allin, 143000);
   assert.deepEqual(r.fees_used, ['Phí chứng từ']);
   assert.equal(r.fees_pending, 1);
   await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'UNKNOWN', vatRatePercent: null } });
@@ -1029,7 +1030,7 @@ test('Basic All-in: chỉ cộng phụ phí bắt buộc đã duyệt, phí có 
 
 test('F294: Basic All-in quy đổi phụ phí bắt buộc ghi USD, không coi là VND', async () => {
   const id = await seedBatch('PENDING_REVIEW');
-  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { vatStatus: 'EXCL', vatRatePercent: 10 } });
   const before = await prisma.fxRateConfig.findUnique({ where: { currency: 'USD' } });
   await prisma.fxRateConfig.upsert({
     where: { currency: 'USD' },
@@ -1040,7 +1041,7 @@ test('F294: Basic All-in quy đổi phụ phí bắt buộc ghi USD, không coi 
     await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'SHIPMENT', ruleStatus: 'APPROVED', commodityCode: 'DOC', commodityNameVi: 'Phí chứng từ TEST', surchargeAmount: 2, currency: 'USD' });
     const [row] = (await quote.basicAllin(id)).rows;
     assert.equal(row.other, 50000, '2 USD × 25.000 = 50.000 đ, không phải 2 đ');
-    assert.equal(row.allin, Math.round((100000 + 50000) * 1.08));
+    assert.equal(row.allin, Math.round((100000 + 50000) * 1.1));
   } finally {
     if (before) await prisma.fxRateConfig.update({ where: { currency: 'USD' }, data: { rateToVnd: before.rateToVnd, isActive: before.isActive } });
     else await prisma.fxRateConfig.delete({ where: { currency: 'USD' } });

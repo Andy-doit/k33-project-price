@@ -591,7 +591,8 @@ test('phí nhập tay không gỡ khóa giá; báo giá ngoại tệ thì khóa 
 });
 
 test('SQLite: phí nhập tay ở Tính giá nhanh và So sánh giá: cộng đúng, lưu trên phiếu, phiếu khách in tên phí không in số', async () => {
-  const id = await seed({ vatStatus: 'EXCL', vatRatePercent: 8 });
+  // VAT 10%, không dùng 8%: mức giảm 8% hết hạn 31/12/2026, So sánh giá lấy ngày gửi là hôm nay nên giá cộng 8% bị khóa
+  const id = await seed({ vatStatus: 'EXCL', vatRatePercent: 10 });
   const fees = [
     { name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' },
     { name: 'Phí Fumi', amount: 10000, unit: 'PER_KG', markup: 'WITH_MARKUP' },
@@ -602,11 +603,11 @@ test('SQLite: phí nhập tay ở Tính giá nhanh và So sánh giá: cộng đ�
   const cost = plain.level3_final_allin;
   const kg = plain.chargeable_weight_kg;
   const fumi = Math.round(10000 * kg);
-  const vat = Math.round(500000 * 0.08) + Math.round(fumi * 0.08);
+  const vat = Math.round(500000 * 0.1) + Math.round(fumi * 0.1);
   const withFees = await quote.simulateQuote({ ...req, manualFees: fees, manualFeesBy: 'Ops Thử' });
   assert.equal(withFees.is_quotable, true);
   assert.equal(withFees.level3_final_allin, cost + 500000 + fumi + vat);
-  const expectedSell = Math.round((cost + fumi + Math.round(fumi * 0.08)) * 1.1) + 500000 + Math.round(500000 * 0.08);
+  const expectedSell = Math.round((cost + fumi + Math.round(fumi * 0.1)) * 1.1) + 500000 + Math.round(500000 * 0.1);
   assert.equal(withFees.sell_price, expectedSell);
   assert.deepEqual(withFees.breakdown.filter((b) => b.code.startsWith('MANUAL_FEE_')).map((b) => b.label_vi), ['Phí Trucking', 'Phí Fumi']);
 

@@ -24,7 +24,8 @@ let temp, prisma;
 const item = (id, extra) => ({
   id, batchId: 'b1', rowSequence: 1, partnerId: 'DOI_TAC_X', serviceCode: 'CN', serviceName: 'China', serviceType: 'EXPRESS',
   regionCode: 'MULTI_ZONE', destZone: 'Dịch vụ giá rẻ', weightFrom: 1001, weightTo: 99999, baseRate: 50000,
-  baselineAllinRate: 50000, fuelStatus: 'INCLUDED', vatStatus: 'EXCL', vatRatePercent: 8, currency: 'VND',
+  // VAT 10%, không dùng 8%: mức giảm 8% hết hạn 31/12/2026 nên từ 01/01/2027 đơn giá cộng 8% bị khóa theo ngày chạy test
+  baselineAllinRate: 50000, fuelStatus: 'INCLUDED', vatStatus: 'EXCL', vatRatePercent: 10, currency: 'VND',
   sourceSheetIndex: 0, sourceSheetName: 'Ảnh · CHINA', sourceCellAddress: 'C9', sourceRowIndex: 14, sourceColIndex: 3,
   ...extra,
 });
@@ -58,7 +59,7 @@ test('màn P0 thấy cả nấc "1001+", tên đại lý đúng, đơn giá tr�
   assert.equal(rows.length, 2);
   const big = rows.find((r) => r.id === 'i1');
   assert.equal(big.partner_name, 'Đối tác X');
-  assert.equal(big.unit_allin, 54000);
+  assert.equal(big.unit_allin, 55000);
   assert.equal(big.allin_lock_reason, null);
   const unknownVat = rows.find((r) => r.id === 'i2');
   assert.equal(unknownVat.unit_allin, null);
