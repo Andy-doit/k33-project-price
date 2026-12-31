@@ -40,6 +40,11 @@ const SKILL_STATUS_LABEL: Record<string, string> = {
  * hoặc chưa ai trả lời), không phải "chưa rõ": file sau vẫn đọc PPXD/VAT theo chính file đó.
  */
 const NOT_REMEMBERED = 'Không ghi nhớ, đọc theo file';
+/** Mã ghi nhớ "SKILL_…_V3" thành "bản 3" cho người đọc; mã lạ thì giữ nguyên */
+function keptFromText(code: string): string {
+  const version = /_V(\d+)$/.exec(code)?.[1];
+  return `Giữ từ ${version ? `bản ${version}` : code}`;
+}
 function rememberedText(status: string, label: string, rate: number | null): string {
   if (status === 'UNKNOWN') return NOT_REMEMBERED;
   return rate !== null ? `${label} (${formatPercent(rate)})` : label;
@@ -328,6 +333,11 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                   <div className="font-bold text-slate-800">
                     Quy tắc từng Sheet ({selectedSkill.sheet_overrides.length} sheet)
                   </div>
+                  {selectedSkill.sheet_overrides.some((o) => o.keptFrom) && (
+                    <p className="text-[11px] text-slate-600">
+                      Sheet ghi &ldquo;Giữ từ bản …&rdquo; không có trong bảng vừa duyệt, nên giữ câu trả lời của ghi nhớ trước.
+                    </p>
+                  )}
                   <div className="border border-slate-200 rounded-lg overflow-hidden">
                     <Table.Root size="1" variant="surface" className="text-[11px]">
                       <Table.Header className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
@@ -341,7 +351,10 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                       <Table.Body className="divide-y divide-slate-100">
                         {selectedSkill.sheet_overrides.map((ov) => (
                           <Table.Row key={ov.sheetName}>
-                            <Table.Cell className="font-semibold text-slate-800">{ov.sheetName}</Table.Cell>
+                            <Table.Cell className="font-semibold text-slate-800">
+                              {ov.sheetName}
+                              {ov.keptFrom && <span className="block text-[10px] font-normal text-slate-500">{keptFromText(ov.keptFrom)}</span>}
+                            </Table.Cell>
                             <Table.Cell className="text-slate-600">{ov.carrierCode || '—'}</Table.Cell>
                             <Table.Cell className="tabular-nums">
                               {rememberedText(ov.fuelStatus, formatFuelStatus(ov.fuelStatus), ov.fuelRatePercent)}
@@ -368,6 +381,7 @@ export function PartnerSkillsTab({ onNotify, initialSelectedSkillId }: PartnerSk
                           <div className="text-emerald-700 font-semibold mt-0.5">
                             ✓ Đã chốt: {qa.answerRaw || 'N/A'}
                           </div>
+                          {qa.keptFrom && <div className="mt-0.5 text-[10px] text-slate-500">{keptFromText(qa.keptFrom)}</div>}
                         </div>
                       ))}
                     </div>

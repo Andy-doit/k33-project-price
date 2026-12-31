@@ -5,6 +5,7 @@ import { SkillSheetOverride, SkillDefaults, SkillSurchargeTemplate, SuggestedOpt
 import { learnedAnswer, unanimous } from './clarification-sync';
 import { remoteGroupKeys, ruleMemoryKey } from '../rule-memory';
 import { answerMemoryKey } from '../answer-memory';
+import { mergeSkillMemory, type MergedSkillMemory } from './skill-merge';
 import { randomUUID as uuidv4 } from 'crypto';
 
 /** Bảng ở các trạng thái này đã có người duyệt: ghi nhớ của nó mới được dùng ngay cho file sau */
@@ -81,15 +82,17 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
   }
 
   // Chỉ coi là mặc định khi mọi sheet giống nhau; khác nhau thì để "chưa rõ"
-  const fuelDefault = unanimous(sheetOverrides.map((o) => ({ status: o.fuelStatus, ratePercent: o.fuelRatePercent })));
-  const vatDefault = unanimous(sheetOverrides.map((o) => ({ status: o.vatStatus, ratePercent: o.vatRatePercent })));
-  const defaults: SkillDefaults = {
-    vatStatus: vatDefault?.status ?? 'UNKNOWN',
-    vatRatePercent: vatDefault?.ratePercent ?? null,
-    fuelStatus: fuelDefault?.status ?? 'UNKNOWN',
-    fuelRatePercent: fuelDefault?.ratePercent ?? null,
-    currency: items[0]?.currency || 'VND',
-    dimDivisor: items[0]?.dimDivisor || 5000,
+  const defaultsOf = (overrides: SkillSheetOverride[]): SkillDefaults => {
+    const fuelDefault = unanimous(overrides.map((o) => ({ status: o.fuelStatus, ratePercent: o.fuelRatePercent })));
+    const vatDefault = unanimous(overrides.map((o) => ({ status: o.vatStatus, ratePercent: o.vatRatePercent })));
+    return {
+      vatStatus: vatDefault?.status ?? 'UNKNOWN',
+      vatRatePercent: vatDefault?.ratePercent ?? null,
+      fuelStatus: fuelDefault?.status ?? 'UNKNOWN',
+      fuelRatePercent: fuelDefault?.ratePercent ?? null,
+      currency: items[0]?.currency || 'VND',
+      dimDivisor: items[0]?.dimDivisor || 5000,
+    };
   };
 
   // Chỉ nhớ khoản do người thật chốt; tên người gốc được giữ qua các lần áp lại
@@ -166,35 +169,56 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
   const skillCode = `SKILL_${partnerId.replace(/[^A-Z0-9_]/gi, '_').toUpperCase()}_V${nextVersion}`;
   const nowIso = new Date().toISOString();
 
-  const markdown = renderSkillMarkdown(ctx, {
-    skillCode,
-    version: nextVersion,
-    partnerId,
-    partnerName,
-    sourceFilename: batch.receipt.sourceFilename,
-    batchCode: batch.batchCode,
-    sheetSignature: Array.from(sheetSignature),
-    defaults,
-    sheetOverrides,
-    surchargeTemplates,
-    qaHistory,
-    createdBy,
-    createdAt: nowIso,
-  });
-
   // Mặc định là Nháp: chỉ tự điền cho file sau khi có người bấm "Kích hoạt".
   // Người duyệt chọn "Dùng câu trả lời này cho file sau" thì dùng ngay, nhưng chỉ khi bảng đã được duyệt.
   if (activate && !REVIEWED_BATCH_STATUSES.includes(batch.batchStatus || '')) {
     throw new BadRequestException('Bảng chưa được duyệt nên chưa dùng ghi nhớ này cho file sau được. Duyệt bảng trước, hoặc lưu ở dạng Nháp.');
   }
+  const learned = { sheetSignature: Array.from(sheetSignature), sheetOverrides, surchargeTemplates, qaHistory };
   const created = await ctx.prisma.$transaction(async (tx) => {
+    let memory: typeof learned | MergedSkillMemory = learned;
+    let keptFrom: { skillCode: string; sheets: string[] } | null = null;
     if (activate) {
+      // N63: đại lý gửi nhiều file mà chỉ có một ghi nhớ đang dùng. Sheet có trong bảng này lấy theo bảng này,
+      // sheet không có thì giữ phần của ghi nhớ đang dùng, thay vì xóa mất khi ghi nhớ cũ chuyển Lưu trữ.
+      const current = await tx.partnerSkill.findFirst({ where: { partnerId, status: 'ACTIVE' }, orderBy: { version: 'desc' } });
+      if (current) {
+        const merged = mergeSkillMemory(
+          learned,
+          {
+            sheetSignature: safeJsonParse<string[]>(current.sheetSignatureJson, []),
+            sheetOverrides: safeJsonParse<SkillSheetOverride[]>(current.sheetOverridesJson, []),
+            surchargeTemplates: safeJsonParse<SkillSurchargeTemplate[]>(current.surchargeTemplatesJson, []),
+            qaHistory: safeJsonParse<SkillQaEntry[]>(current.qaHistoryJson, []),
+          },
+          current.skillCode,
+        );
+        memory = merged;
+        if (merged.keptSheets.length > 0) keptFrom = { skillCode: current.skillCode, sheets: merged.keptSheets };
+      }
       // Mỗi đại lý chỉ một ghi nhớ đang dùng, giống nút "Kích hoạt"
       await tx.partnerSkill.updateMany({
         where: { partnerId, status: 'ACTIVE' },
         data: { status: 'ARCHIVED', updatedAt: nowIso },
       });
     }
+    const defaults = defaultsOf(memory.sheetOverrides);
+    const markdown = renderSkillMarkdown(ctx, {
+      skillCode,
+      version: nextVersion,
+      partnerId,
+      partnerName,
+      sourceFilename: batch.receipt.sourceFilename,
+      batchCode: batch.batchCode,
+      sheetSignature: memory.sheetSignature,
+      defaults,
+      sheetOverrides: memory.sheetOverrides,
+      surchargeTemplates: memory.surchargeTemplates,
+      qaHistory: memory.qaHistory,
+      createdBy,
+      createdAt: nowIso,
+      keptFrom,
+    });
     return tx.partnerSkill.create({
     data: {
       id: uuidv4(),
@@ -204,11 +228,11 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
       version: nextVersion,
       status: activate ? 'ACTIVE' : 'DRAFT',
       sourceBatchId: batchId,
-      sheetSignatureJson: JSON.stringify(Array.from(sheetSignature)),
+      sheetSignatureJson: JSON.stringify(memory.sheetSignature),
       defaultsJson: JSON.stringify(defaults),
-      sheetOverridesJson: JSON.stringify(sheetOverrides),
-      surchargeTemplatesJson: JSON.stringify(surchargeTemplates),
-      qaHistoryJson: JSON.stringify(qaHistory),
+      sheetOverridesJson: JSON.stringify(memory.sheetOverrides),
+      surchargeTemplatesJson: JSON.stringify(memory.surchargeTemplates),
+      qaHistoryJson: JSON.stringify(memory.qaHistory),
       skillMarkdown: markdown,
       appliedCount: 0,
       createdBy,
@@ -268,6 +292,8 @@ export function renderSkillMarkdown(ctx: SkillContext, params: {
   qaHistory: SkillQaEntry[];
   createdBy: string;
   createdAt: string;
+  /** Sheet giữ lại từ ghi nhớ đang dùng khi gộp (N63) */
+  keptFrom?: { skillCode: string; sheets: string[] } | null;
 }): string {
   const lines: string[] = [
     '---',
@@ -283,6 +309,9 @@ export function renderSkillMarkdown(ctx: SkillContext, params: {
     `# Bộ Skill Đọc & Chuẩn Hóa Bảng Giá: ${params.partnerName} (${params.skillCode})`,
     '',
     `> Sinh tự động từ file mẫu \`${params.sourceFilename}\` (Đợt \`${params.batchCode}\`).`,
+    ...(params.keptFrom
+      ? [`> Giữ lại từ \`${params.keptFrom.skillCode}\` các sheet không có trong file này: ${params.keptFrom.sheets.map((s) => `\`${s}\``).join(', ')}.`]
+      : []),
     '',
     '## 1. Dấu hiệu nhận diện Sheet',
     params.sheetSignature.length > 0

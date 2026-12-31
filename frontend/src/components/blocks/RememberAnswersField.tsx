@@ -18,8 +18,9 @@ export function RememberAnswersField({ checked, onChange }: Props) {
       <span className="flex flex-col gap-0.5">
         <span>Dùng câu trả lời này cho file sau của đại lý</span>
         <span className="text-xs text-slate-600">
-          File sau của đại lý này được điền sẵn PPXD, VAT, quy tắc và phụ phí như bảng này; phần giá vẫn phải xem lại. Bỏ chọn nếu muốn xem
-          ghi nhớ trước, rồi bấm Kích hoạt ở mục Ghi nhớ theo đại lý.
+          File sau của đại lý này được điền sẵn PPXD, VAT, quy tắc và phụ phí như bảng này; phần giá vẫn phải xem lại. Sheet không có trong
+          bảng này (VD đại lý gửi riêng bảng HCM và bảng HN) vẫn giữ ghi nhớ của file trước. Bỏ chọn nếu muốn xem ghi nhớ trước, rồi bấm
+          Kích hoạt ở mục Ghi nhớ theo đại lý.
         </span>
       </span>
     </label>

@@ -41,6 +41,8 @@ export interface SkillSheetOverride {
   fuelRatePercent: number | null;
   vatStatus: 'INCLUDED' | 'EXCL' | 'UNKNOWN';
   vatRatePercent: number | null;
+  /** Mã ghi nhớ nơi mục này được học, khi mục được giữ lại từ ghi nhớ cũ lúc gộp (N63) */
+  keptFrom?: string;
 }
 
 export interface SkillSurchargeTemplate {
@@ -56,6 +58,8 @@ export interface SkillSurchargeTemplate {
   /** Khóa theo nội dung file (rule-memory.ts); trùng khít mới được áp lại quyết định */
   sourceKey?: string;
   verifiedBy?: string;
+  /** Mã ghi nhớ nơi mục này được học, khi mục được giữ lại từ ghi nhớ cũ lúc gộp (N63) */
+  keptFrom?: string;
 }
 
 export interface SkillQaEntry {
@@ -69,6 +73,8 @@ export interface SkillQaEntry {
   memoryKey?: string;
   optionLabel?: string;
   answeredBy?: string;
+  /** Mã ghi nhớ nơi mục này được học, khi mục được giữ lại từ ghi nhớ cũ lúc gộp (N63) */
+  keptFrom?: string;
 }
 
 export interface ClarificationQuestionDto {

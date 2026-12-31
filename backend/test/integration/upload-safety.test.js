@@ -1105,6 +1105,47 @@ test('chọn "Dùng câu trả lời này cho file sau" lúc duyệt: ghi nhớ 
   assert.equal((await prisma.partnerSkill.findUnique({ where: { id: created.id } })).status, 'ACTIVE');
 });
 
+test('N63: duyệt file sau của cùng đại lý (ô ghi nhớ bật) thì giữ phần của các sheet không có trong file đó', async () => {
+  const id = await seedBatch('APPROVED');
+  const partnerId = id;
+  const oldCode = `OLD_${id.slice(0, 8)}`;
+  const qa = (targetSheet, memoryKey) => ({ questionKey: memoryKey || 'X', category: 'VAT', targetSheet, questionVi: 'Câu thử', answerRaw: 'Đã gồm VAT',
+    answeredAt: '2026-12-01', ...(memoryKey ? { memoryKey, optionLabel: 'Đã gồm VAT', answeredBy: 'QA' } : {}) });
+  const template = (sourceSheetName, sourceKey) => ({ ruleCategory: 'COMMODITY', chargeScope: 'PER_KG', targetRegion: 'ALL', commodityCode: 'PIN',
+    commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG', ruleStatus: 'APPROVED', sourceSheetName, sourceKey, verifiedBy: 'QA' });
+  await prisma.partnerSkill.create({ data: { id: randomUUID(), partnerId, partnerName: 'TEST', skillCode: oldCode, version: 1, status: 'ACTIVE',
+    sheetSignatureJson: JSON.stringify(['HCM AIR', 'TEST']), defaultsJson: '{}',
+    sheetOverridesJson: JSON.stringify([
+      { sheetName: 'HCM AIR', carrierCode: 'DHL', fuelStatus: 'EXCL', fuelRatePercent: 25, vatStatus: 'EXCL', vatRatePercent: 8 },
+      { sheetName: 'test', carrierCode: 'DHL', fuelStatus: 'INCLUDED', fuelRatePercent: 0, vatStatus: 'INCLUDED', vatRatePercent: 0 },
+    ]),
+    surchargeTemplatesJson: JSON.stringify([template('HCM AIR', 'K_HCM'), template('TEST', 'K_TEST_OLD')]),
+    qaHistoryJson: JSON.stringify([qa(null, 'BATCH_FOREIGN_CURRENCY'), qa('HCM AIR', 'VAL:hcm#1'), qa('TEST', 'VAL:test#2'), qa(null, undefined)]),
+    skillMarkdown: '', createdBy: 'QA', createdAt: '2026-01-01', updatedAt: '2026-01-01' } });
+
+  // Bỏ chọn ô ghi nhớ: Nháp, không gộp (như trước)
+  const draft = await prisma.partnerSkill.findUnique({ where: { id: (await skill.generatePartnerSkillFromBatch(id, 'QA')).id } });
+  assert.deepEqual(JSON.parse(draft.sheetOverridesJson).map((o) => o.sheetName), ['TEST']);
+
+  const created = await skill.generatePartnerSkillFromBatch(id, 'QA', true);
+  const row = await prisma.partnerSkill.findUnique({ where: { id: created.id } });
+  assert.equal(row.status, 'ACTIVE');
+  const overrides = JSON.parse(row.sheetOverridesJson);
+  // Sheet TEST có trong bảng vừa duyệt: lấy theo bảng này (chưa ai trả lời nên chưa rõ), không lấy bản cũ dù tên viết khác hoa thường
+  assert.deepEqual(overrides.map((o) => [o.sheetName, o.fuelStatus, o.keptFrom]), [['TEST', 'UNKNOWN', undefined], ['HCM AIR', 'EXCL', oldCode]]);
+  assert.deepEqual(JSON.parse(row.surchargeTemplatesJson).map((t) => [t.sourceKey, t.keptFrom]), [['K_HCM', oldCode]]);
+  assert.deepEqual(JSON.parse(row.qaHistoryJson).map((q) => q.memoryKey), ['BATCH_FOREIGN_CURRENCY', 'VAL:hcm#1'],
+    'câu của sheet TEST cũ và câu không có khóa nhớ thì bỏ');
+  assert.deepEqual(JSON.parse(row.sheetSignatureJson), ['TEST', 'HCM AIR']);
+  assert.match(row.skillMarkdown, new RegExp(`Giữ lại từ \`${oldCode}\` các sheet không có trong file này: \`HCM AIR\``));
+  assert.equal(await prisma.partnerSkill.count({ where: { partnerId, status: 'ACTIVE' } }), 1);
+
+  // File HCM gửi lại sau đó vẫn được điền PPXD/VAT từ ghi nhớ
+  const output = { items: [{ sourceSheetOrPage: 'HCM AIR', fuelStatus: 'UNKNOWN', fuelRatePercent: null, vatStatus: 'UNKNOWN', vatRatePercent: null }], surcharges: [] };
+  await skill.applySkillToParsedData(created.id, output);
+  assert.deepEqual([output.items[0].fuelStatus, output.items[0].fuelRatePercent, output.items[0].vatStatus, output.items[0].vatRatePercent], ['EXCL', 25, 'EXCL', 8]);
+});
+
 // ---------- Báo giá phải nói ra phần còn thiếu ----------
 test('cân vượt mức tối đa ghi trong file thì báo giá phải cảnh báo', async () => {
   const id = await seedBatch('PENDING_REVIEW');

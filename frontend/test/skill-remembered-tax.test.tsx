@@ -37,3 +37,25 @@ describe('ghi nhớ đại lý: PPXD / VAT không có câu trả lời để nh�
     expect(screen.queryByText(/Chưa rõ VAT|Chưa rõ PPXD/)).toBeNull();
   });
 });
+
+describe('ghi nhớ đại lý gộp từ bản trước (N63)', () => {
+  it('sheet và câu giữ lại từ ghi nhớ trước ghi "Giữ từ bản N"', async () => {
+    const merged = {
+      ...skill,
+      version: 4,
+      sheet_overrides: [
+        { sheetName: 'S1', carrierCode: null, fuelStatus: 'INCLUDED', fuelRatePercent: 0, vatStatus: 'EXCL', vatRatePercent: 8 },
+        { sheetName: 'HCM AIR', carrierCode: null, fuelStatus: 'EXCL', fuelRatePercent: 25, vatStatus: 'EXCL', vatRatePercent: 8, keptFrom: 'SKILL_NCC_TEST_V3' },
+      ],
+      qa_history: [{ questionKey: 'Q1', category: 'VAT', targetSheet: 'HCM AIR', questionVi: 'Câu thử?', answerRaw: 'Đã gồm', answeredAt: null, keptFrom: 'SKILL_NCC_TEST_V3' }],
+    };
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(String(url).includes('/api/v1/skills') ? [merged] : [])));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Theme><PartnerSkillsTab onNotify={() => undefined} /></Theme>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/không có trong bảng vừa duyệt, nên giữ câu trả lời của ghi nhớ trước/)).toBeTruthy();
+    expect(screen.getAllByText('Giữ từ bản 3')).toHaveLength(2);
+  });
+});

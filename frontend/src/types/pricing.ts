@@ -828,6 +828,8 @@ export interface PartnerSkillItem {
     fuelRatePercent: number | null;
     vatStatus: string;
     vatRatePercent: number | null;
+    /** Có khi mục được giữ lại từ ghi nhớ trước lúc gộp: mã ghi nhớ nơi nó được học */
+    keptFrom?: string;
   }>;
   surcharge_templates: Array<{
     ruleCategory: string;
@@ -839,6 +841,8 @@ export interface PartnerSkillItem {
     surchargeUnit: string;
     ruleStatus: string;
     sourceSheetName: string | null;
+    /** Có khi mục được giữ lại từ ghi nhớ trước lúc gộp: mã ghi nhớ nơi nó được học */
+    keptFrom?: string;
   }>;
   qa_history: Array<{
     questionKey: string;
@@ -847,6 +851,8 @@ export interface PartnerSkillItem {
     questionVi: string;
     answerRaw: string | null;
     answeredAt: string | null;
+    /** Có khi mục được giữ lại từ ghi nhớ trước lúc gộp: mã ghi nhớ nơi nó được học */
+    keptFrom?: string;
   }>;
   skill_markdown: string;
   applied_count: number;
