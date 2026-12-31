@@ -255,7 +255,7 @@ Mỗi lần duyệt một bảng giá (**Duyệt & áp dụng** ở Trợ lý, h
 | Đang dùng | File sau của đại lý này được điền sẵn theo ghi nhớ này. Mỗi đại lý chỉ có một ghi nhớ đang dùng: kích hoạt bản mới thì bản đang dùng tự chuyển sang **Đã lưu trữ** |
 | Đã lưu trữ | Tạm ngừng dùng. Bấm **Kích hoạt** để dùng lại |
 
-**Đại lý gửi nhiều file** (VD bảng HCM và bảng HN riêng, hoặc ảnh từng nước): duyệt file sau với ô ghi nhớ bật thì ghi nhớ mới **gộp**. Sheet có trong file vừa duyệt lấy theo file đó; sheet không có thì giữ câu trả lời của ghi nhớ trước, và ở bảng **Quy tắc từng Sheet** ghi "Giữ từ bản …". Bản **Nháp** bấm **Kích hoạt** sau cũng gộp như vậy. Bản **Đã lưu trữ** bấm **Kích hoạt** lại thì dùng đúng bản đó, không gộp.
+**Đại lý gửi nhiều file** (VD bảng HCM và bảng HN riêng, hoặc ảnh từng nước): duyệt file sau với ô ghi nhớ bật thì ghi nhớ mới **gộp**. Sheet có trong file vừa duyệt lấy theo file đó; sheet không có thì giữ câu trả lời của ghi nhớ trước, và ở bảng **Quy tắc từng Sheet** ghi "Giữ từ bản …". Bản **Nháp** bấm **Kích hoạt** sau cũng gộp như vậy; riêng bản Nháp tạo trước bản đang dùng thì máy không cho kích hoạt, vì sẽ đè câu trả lời mới hơn. Bản **Đã lưu trữ** bấm **Kích hoạt** lại thì dùng đúng bản đó, không gộp.
 
 Khi đại lý đã có ghi nhớ **Đang dùng**, nạp file mới của đại lý đó thì:
 - Câu nào trùng khít câu đã chốt (cùng câu hỏi, cùng lựa chọn) được trả lời sẵn, ghi "· tự điền theo lần trước". Các câu này nằm ở mục **Đã trả lời**: xem lại, sửa nếu đại lý đã đổi cách tính.

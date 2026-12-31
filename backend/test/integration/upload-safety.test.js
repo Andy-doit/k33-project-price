@@ -1173,6 +1173,21 @@ test('N63: bản Nháp bấm "Kích hoạt" sau cũng gộp; bản Đã lưu tr�
   assert.equal((await prisma.partnerSkill.findUnique({ where: { id: draft.id } })).status, 'ARCHIVED');
 });
 
+test('N63: bản Nháp tạo trước bản đang dùng thì không kích hoạt được (sẽ đè câu trả lời mới hơn), hai bản giữ nguyên', async () => {
+  const partnerId = `P_${randomUUID().slice(0, 8)}`;
+  const row = (version, status, vat) => ({ id: randomUUID(), partnerId, partnerName: 'TEST', skillCode: `${partnerId}_V${version}`, version, status,
+    sheetSignatureJson: JSON.stringify(['HCM AIR']), defaultsJson: '{}',
+    sheetOverridesJson: JSON.stringify([{ sheetName: 'HCM AIR', carrierCode: 'DHL', vatStatus: 'EXCL', vatRatePercent: vat }]),
+    surchargeTemplatesJson: '[]', qaHistoryJson: '[]', skillMarkdown: '', createdBy: 'QA', createdAt: '2026-01-01', updatedAt: '2026-01-01' });
+  const oldDraft = row(3, 'DRAFT', 8);
+  const active = row(4, 'ACTIVE', 10);
+  await prisma.partnerSkill.create({ data: oldDraft });
+  await prisma.partnerSkill.create({ data: active });
+  await assert.rejects(skill.updateSkillStatus(oldDraft.id, 'ACTIVE'), (e) => e.status === 409 && /tạo trước bản đang dùng/.test(e.message));
+  const after = await prisma.partnerSkill.findMany({ where: { partnerId }, orderBy: { version: 'asc' } });
+  assert.deepEqual(after.map((r) => [r.version, r.status, JSON.parse(r.sheetOverridesJson)[0].vatRatePercent]), [[3, 'DRAFT', 8], [4, 'ACTIVE', 10]]);
+});
+
 // ---------- Báo giá phải nói ra phần còn thiếu ----------
 test('cân vượt mức tối đa ghi trong file thì báo giá phải cảnh báo', async () => {
   const id = await seedBatch('PENDING_REVIEW');

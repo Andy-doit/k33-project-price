@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { AiGatewayService } from '@infrastructure/ai-gateway/ai-gateway.service';
 import { syncAndListClarifications } from './lib/clarification-sync';
@@ -150,6 +150,12 @@ export class SkillService {
           row.status === 'DRAFT'
             ? await tx.partnerSkill.findFirst({ where: { partnerId: row.partnerId, status: 'ACTIVE', id: { not: skillId } }, orderBy: { version: 'desc' } })
             : null;
+        // Bản Nháp tạo trước bản đang dùng mang câu trả lời cũ: gộp vào sẽ đè câu trả lời mới hơn của cùng sheet
+        if (current && current.version > row.version) {
+          throw new ConflictException(
+            `Bản nháp ${row.skillCode} tạo trước bản đang dùng ${current.skillCode} nên câu trả lời có thể đã cũ; kích hoạt sẽ đè câu trả lời mới hơn. Muốn đổi thì sửa ở bản đang dùng, hoặc duyệt lại file của bản nháp này.`,
+          );
+        }
         if (current) merged = await mergeDraftWithActive(this.context(), tx, row, current);
         await tx.partnerSkill.updateMany({
           where: { partnerId: row.partnerId, status: 'ACTIVE', id: { not: skillId } },
