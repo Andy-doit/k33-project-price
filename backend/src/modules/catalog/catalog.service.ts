@@ -193,6 +193,8 @@ export class CatalogService {
       charge_scope: string;
       title: string;
       amount: number | null;
+      /** Mức tối thiểu file ghi kèm (VD "tối thiểu 300.000đ"); không có thì null */
+      min_amount: number | null;
       unit: string;
       currency?: string;
       target_region: string;
@@ -208,6 +210,7 @@ export class CatalogService {
       charge_scope: r.chargeScope,
       title: r.commodityNameVi || r.commodityCode || 'Lưu ý bảng giá',
       amount: r.ruleStatus === 'ACTIVE' && r.surchargeAmount > 0 ? r.surchargeAmount : null,
+      min_amount: r.ruleStatus === 'ACTIVE' && (r.minSurchargeAmount ?? 0) > 0 ? r.minSurchargeAmount : null,
       unit: r.surchargeUnit,
       currency: r.currency,
       target_region: r.targetRegion,
@@ -245,6 +248,7 @@ export class CatalogService {
             charge_scope: 'MANDATORY_BASELINE',
             title: `AI đọc Sheet ${ins.sheet_name}${ins.dim_divisor_hint ? ` (DIM ${ins.dim_divisor_hint})` : ''}`,
             amount: null,
+            min_amount: null,
             unit: 'NOTE_ONLY',
             target_region: ins.direction || 'UNKNOWN',
             source_sheet_name: ins.sheet_name,

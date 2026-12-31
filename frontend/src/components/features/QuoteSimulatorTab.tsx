@@ -1,6 +1,6 @@
 'use client';
 
-import { parseMoney, formatSurcharge } from '@/lib/money';
+import { parseMoney, formatSurchargeWithMin } from '@/lib/money';
 import { formatKg, parseSizeCm, parseWeightKg, WEIGHT_HINT, weightText } from '@/lib/weight';
 import { formatPlainDate, vnTodayIso } from '@/lib/datetime';
 import { Button, Checkbox, Input, Select } from '@/components/ui';
@@ -874,7 +874,7 @@ export function QuoteSimulatorTab({ onNotify, prefill, onConsumedPrefill }: Quot
                       </div>
                       {n.amount !== null && n.amount > 0 && (
                         <span className="font-bold text-rose-700 tabular-nums shrink-0 text-[11px]">
-                          +{formatSurcharge(n.amount, n.unit, n.currency)}
+                          +{formatSurchargeWithMin(n.amount, n.unit, n.currency, n.min_amount)}
                         </span>
                       )}
                     </div>

@@ -753,6 +753,26 @@ test('SQLite: loại hàng có trong bảng nhưng chưa duyệt thì vẫn báo
   const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
   assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
 });
+test('SQLite: ô lưu ý ở Tính giá nhanh (trước và sau khi tính) trả kèm mức tối thiểu của phụ phí', async () => {
+  const { CatalogService } = require('../../src/modules/catalog/catalog.service');
+  const id = await seed();
+  // Ô lưu ý trước khi tính tra theo mã đại lý viết hoa; phiếu tính giá dùng đúng mã của bảng
+  const upper = `NOTE_${id.slice(0, 8).toUpperCase()}`;
+  for (const partnerId of [id, upper]) {
+    await addRule(id, { partnerId, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `PIN_${partnerId.slice(0, 13)}`,
+      commodityNameVi: 'Phụ thu hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG', minSurchargeAmount: 300000 });
+    await addRule(id, { partnerId, ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `DG_${partnerId.slice(0, 13)}`,
+      commodityNameVi: 'Hàng nguy hiểm', surchargeAmount: 25000, surchargeUnit: 'PER_KG' });
+  }
+  const notes = await new CatalogService(prisma).getExcelNotes(upper);
+  assert.deepEqual(notes.map((n) => [n.title, n.amount, n.min_amount]).sort(), [
+    ['Hàng nguy hiểm', 25000, null],
+    ['Phụ thu hàng pin', 50000, 300000],
+  ]);
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false });
+  const pin = r.excel_notes.find((n) => n.title === 'Phụ thu hàng pin');
+  assert.equal(pin?.min_amount, 300000);
+});
 test('SQLite: ô lưu ý ở Tính giá nhanh trả kèm loại tiền của phụ phí, không để trống', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
   const id = await seed();

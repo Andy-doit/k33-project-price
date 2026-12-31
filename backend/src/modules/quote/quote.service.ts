@@ -46,6 +46,8 @@ export interface ExcelNoteSummary {
   category: string;
   title: string;
   amount: number | null;
+  /** Mức tối thiểu file ghi kèm mức phí (thêm mới); không có thì null */
+  min_amount?: number | null;
   unit: string;
   /** Loại tiền của mức phí (thêm mới; ghi chú không có mức tiền thì bỏ trống). */
   currency?: string;
@@ -521,6 +523,7 @@ export class QuoteService {
         category: r.ruleCategory,
         title: r.commodityNameVi || r.commodityCode || 'Lưu ý',
         amount: this.isReviewedRule(r, isPreviewMode) && r.surchargeAmount > 0 ? r.surchargeAmount : null,
+        min_amount: this.isReviewedRule(r, isPreviewMode) && (r.minSurchargeAmount ?? 0) > 0 ? r.minSurchargeAmount : null,
         unit: r.surchargeUnit,
         currency: r.currency || 'VND',
         source_sheet: r.sourceSheetName,
@@ -1952,6 +1955,7 @@ export class QuoteService {
         category: n.ruleCategory,
         title: n.commodityNameVi || n.commodityCode || 'Lưu ý',
         amount: n.ruleStatus === 'ACTIVE' && n.surchargeAmount > 0 ? n.surchargeAmount : null,
+        min_amount: n.ruleStatus === 'ACTIVE' && (n.minSurchargeAmount ?? 0) > 0 ? n.minSurchargeAmount : null,
         unit: n.surchargeUnit,
         currency: n.currency || 'VND',
         source_sheet: n.sourceSheetName,

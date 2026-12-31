@@ -411,6 +411,8 @@ export interface ExcelNoteItem {
   charge_scope?: string;
   title: string;
   amount: number | null;
+  /** Mức tối thiểu file ghi kèm (VD "tối thiểu 300.000đ") */
+  min_amount?: number | null;
   unit: string;
   currency?: string;
   target_region?: string;

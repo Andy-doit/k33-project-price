@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
 import { formatConfidence, formatQuoteStatus, ruleNoteText } from '@/lib/labels';
 import { breakdownSourceLine, readableCellRefs } from '@/lib/cell-ref';
 import type { QuoteResult } from '@/types/pricing';
-import { formatPercent, formatSurcharge } from '@/lib/money';
+import { formatPercent, formatSurcharge, formatSurchargeWithMin } from '@/lib/money';
 import { formatKg } from '@/lib/weight';
 
 /** Khung kết quả của màn Tính giá nhanh: giá mua → giá vốn → giá bán, giả định và ghi chú từ file. */
@@ -365,7 +365,7 @@ export function QuoteResultPanel({ quoteResult }: { quoteResult: QuoteResult | n
                     </div>
                     {n.amount !== null && n.amount > 0 && (
                       <span className="font-bold text-rose-700 tabular-nums shrink-0 text-[11px]">
-                        +{formatSurcharge(n.amount, n.unit, n.currency)}
+                        +{formatSurchargeWithMin(n.amount, n.unit, n.currency, n.min_amount)}
                       </span>
                     )}
                   </div>
