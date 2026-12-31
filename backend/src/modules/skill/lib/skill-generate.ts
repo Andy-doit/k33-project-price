@@ -160,7 +160,9 @@ export async function generatePartnerSkillFromBatch(ctx: SkillContext, batchId: 
   const learned = { sheetSignature: Array.from(sheetSignature), sheetOverrides, surchargeTemplates, qaHistory };
   const created = await ctx.prisma.$transaction(async (tx) => {
     // Giữ quyền ghi ngay từ đầu (SQLite chỉ một người ghi): hai file của cùng đại lý duyệt gần như cùng lúc phải lần lượt,
-    // nếu không cả hai cùng đọc bản mới nhất, cùng ra một số bản và cùng thành "Đang dùng", bản sau thiếu phần của bản trước
+    // nếu không cả hai cùng đọc bản mới nhất, cùng ra một số bản và cùng thành "Đang dùng", bản sau thiếu phần của bản trước.
+    // Đã kiểm (Prisma 5.22): transaction SQLite mở bằng BEGIN IMMEDIATE và lệnh dưới vẫn gửi UPDATE khi đại lý chưa có
+    // ghi nhớ nào (0 dòng), nên lần ghi nhớ đầu tiên cũng được giữ quyền ghi; test "duyệt cùng lúc" dùng đúng trường hợp này
     await tx.partnerSkill.updateMany({ where: { partnerId }, data: { version: { increment: 0 } } });
     const existingLatest = await tx.partnerSkill.findFirst({ where: { partnerId }, orderBy: { version: 'desc' } });
     const nextVersion = existingLatest ? existingLatest.version + 1 : 1;
