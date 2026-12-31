@@ -1,6 +1,14 @@
 # STATE
 
-## MỚI NHẤT — 31/12/2026 tối (sau câu hỏi phụ thu của K33, cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+## MỚI NHẤT — 01/01/2027 ~02:30 (vòng rà → sửa → test từ 19:22 31/12, sang 01/01 chủ bảo "làm tiếp đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+- Chủ dự án 19:22: "rà soát thật kỹ … tới 1h sáng … test kiểm tra fix, cứ 1 vòng lặp như vậy … cái gì cần tôi trả lời cứ note lại". Production vẫn 4ab8ca3; origin/overnight/2026-12-31 = HEAD nhánh (xem `git log`).
+- Đã làm (25 commit từ cc5cec1): B2 (a) ô Nguồn / ghi chú; B1 (a) gộp ghi nhớ N63, chặn kích hoạt bản Nháp cũ hơn, đánh số bản trong khóa ghi; So sánh giá có ô số lượng món/chai/cái (cả Sales không xem giá vốn); phí nhập tay trên báo giá USD hiện "chưa cộng"; phụ phí ảnh: đơn vị per kg / mỗi kg / kiện (theo số kiện), đơn vị không đọc trọn hay ghi trong tên phí thì giữ là lưu ý, tối thiểu khác loại tiền thì giữ là lưu ý, ảnh nhiều bảng mỗi bảng một bộ phí chung mã, chỉ phí của đúng file mới "có thể phát sinh", AI trả chuỗi hay khóa lạ vẫn đọc; câu khóa loại hàng không lộ tên sheet; 4 test VAT 8% hỏng theo ngày đã đổi 10%.
+- Kiểm: 8 vòng code-review (high) cả nhánh, mỗi lỗi có test fail trên code cũ; BE `npm test` 283+12+163+162 + golden đạt (02:05 01/01); FE typecheck 0, vitest 102 tệp 388/388; trình duyệt (DB giả data/n1231, vai Ops và Sales) đi lại các luồng đã sửa, console chỉ còn cảnh báo cũ "form field id", network 200/201. Quét diff mỗi vòng 0. Chưa thử trình duyệt: phí nhập tay báo giá USD (DB giả không có bảng ngoại tệ), khóa ghi khi duyệt cùng lúc (chỉ backend).
+- GẤP: N67 — từ 01/01/2027 bảng "chưa gồm VAT, cộng 8%" khóa báo giá (đúng thiết kế), K33 cần đổi VAT theo thông báo trong app; lần đẩy main tới phải có 962c1d5 nếu không CI đỏ.
+- Cần chủ quyết (PLAN_31-12.md mục B): B1/B2 đã làm theo (a) có đổi được không; B3 (N55), B4 (N56), B5 lúc lên + thử AI thật (N58), B6 (N34 repo Private), B7 (N64), B8 (N65), B9 (N66). Cần K33: K1 (N57), K2, K3, K4, K5 (N67). Bản trả lời 5 câu cho K33: D:\work\freelance\k33\feedback-private\tra-loi-5-cau-phu-thu-31-12-2026.md (đã cập nhật theo các sửa đổi đêm nay).
+- Lên main: chỉ khi chủ bảo "lên đi". `git fetch` → kiểm origin/main còn 4ab8ca3 → `git push origin HEAD:main` (không force) → theo dõi CI/Docker/Deploy.
+
+## Trước đó — 31/12/2026 tối (sau câu hỏi phụ thu của K33, cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
 - Chủ dự án: "plan tất cả các việc đi, cái nào có thể làm thì đưa lên trước, cái nào cần chốt lại thì viết ra". Kế hoạch: PLAN_31-12.md. Production vẫn 4ab8ca3.
 - Đã làm (mục A, không cần ai chốt): A1 b032f97 + 3c839c0 (So sánh giá: đại lý không có loại hàng đã chọn thì báo "không có phụ thu cho loại hàng…", không còn "chưa được duyệt"; N62.3), A2 3c84da8 (màn duyệt ghi mức tối thiểu; N62.1), A3 0552bf8 (ô chọn loại hàng không lặp tên trang tính; N62.2), A4 5be9880 (ghi nhớ đại lý: "Không ghi nhớ, đọc theo file" thay "Chưa rõ"; N59), A5 11a72a3 (ô lưu ý ở Tính giá nhanh ghi mức tối thiểu).
 - Kiểm: BE `npm test` 603/603 + golden; FE typecheck 0, vitest 101 tệp 384/384; trình duyệt (dữ liệu giả data/n1231, vai Ops) đi lại A1–A5, console sạch, network 200/201.
