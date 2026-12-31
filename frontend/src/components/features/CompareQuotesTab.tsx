@@ -33,6 +33,23 @@ const DIMS_ERROR = `Kích thước gõ số cm, không kèm chữ. ${WEIGHT_HINT
 
 /** Loại hàng ghi trên dòng giá; dòng không ghi loại hàng là giá chung, luôn giữ lại khi lọc */
 const commoditiesOf = (opt: CompareQuoteOption) => publicCommodity(opt.dest_zone)?.split(', ') ?? [];
+/** Giống máy chủ (MAX_ITEM_COUNT) */
+const MAX_ITEM_COUNT = 100000;
+const parseItemCount = (text: string) => {
+  const t = text.trim();
+  if (!/^\d+$/.test(t)) return undefined;
+  const n = Number(t);
+  return n >= 1 && n <= MAX_ITEM_COUNT ? n : undefined;
+};
+/** Phụ thu tính theo món / chai / cái (đơn vị PER_ITEM hoặc bậc theo số món) */
+const countsItems = (c: { surcharge_unit: string; tiers_json?: string | null }) => {
+  if (c.surcharge_unit === 'PER_ITEM') return true;
+  try {
+    return Boolean(c.tiers_json && (JSON.parse(c.tiers_json) as { requiresItemCount?: boolean }).requiresItemCount);
+  } catch {
+    return false;
+  }
+};
 
 interface CompareQuotesTabProps {
   onNotify: (notice: ToastNotice) => void;
@@ -82,6 +99,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const weightInvalid = weightKg === null || weightKg < MIN_WEIGHT_KG;
   const [destinationZip, setDestinationZip] = useState<string>(fromRequest?.destination_zip ?? '');
   const [commodityCode, setCommodityCode] = useState<string>('GENERAL');
+  const [itemCountInput, setItemCountInput] = useState<string>('');
   /** null = chưa chỉnh: máy chủ tự áp mức lời theo chính sách của từng tuyến */
   const [chosenMarkup, setChosenMarkup] = useState<number | null>(null);
   const [requireVat, setRequireVat] = useState<boolean>(true);
@@ -114,6 +132,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const dimsPartial = !dimsBad && !dimsComplete && Boolean(dims.length || dims.width || dims.height);
 
   const { data: commoditiesList = [] } = useCommodities();
+  // Loại hàng tính phụ thu theo món / chai / cái: máy chủ cần số lượng, thiếu thì mọi đại lý có loại hàng đó bị khóa giá
+  const requiresItemCount = commoditiesList.some((c) => c.commodity_code === commodityCode && countsItems(c));
+  const itemCount = requiresItemCount ? parseItemCount(itemCountInput) : undefined;
   // Chỉ cho chọn tuyến đang có giá
   const { data: activeRegions = [] } = useQuoteRegions();
   const regionOptions = ['ALL', ...activeRegions.slice().sort((a, b) => formatRegionName(a).localeCompare(formatRegionName(b), 'vi'))];
@@ -155,6 +176,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
         height_cm: compared.height_cm,
         country: compared.country,
         commodity_code: compared.commodity_code,
+        item_count: compared.item_count,
         destination_zip: compared.destination_zip,
         require_vat: compared.require_vat,
         ...(compared.markup_percent === undefined ? {} : { markup_percent: compared.markup_percent }),
@@ -202,6 +224,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     ...(dimsComplete ? dimsPayload : {}),
     destination_zip: destinationZip.trim() || undefined,
     commodity_code: commodityCode,
+    ...(itemCount ? { item_count: itemCount } : {}),
     require_vat: requireVat,
     ...markupPayload,
     ...customerPayload,
@@ -226,6 +249,10 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     }
     if (dimsPartial) {
       onNotify({ type: 'error', message: 'Nhập đủ Dài, Rộng, Cao (cm) của một kiện, hoặc để trống cả ba.' });
+      return;
+    }
+    if (requiresItemCount && !itemCount) {
+      onNotify({ type: 'error', message: `Loại hàng này tính phụ thu theo món / chai / cái: nhập số lượng (số nguyên từ 1 đến ${MAX_ITEM_COUNT.toLocaleString('vi-VN')}).` });
       return;
     }
     if (manual.error) {
@@ -489,6 +516,23 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
                 </option>
               ))}
             </Select>
+            {requiresItemCount && (
+              <div className="mt-2">
+                <label htmlFor="cmp-item-count" className="font-semibold text-amber-800 block mb-1">
+                  Số lượng món / chai / cái (bắt buộc với loại hàng này):
+                </label>
+                <Input
+                  id="cmp-item-count"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={itemCountInput}
+                  onChange={(e) => setItemCountInput(e.target.value)}
+                  placeholder="VD: 3 hoặc 5"
+                  className="w-full"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col justify-end gap-2">

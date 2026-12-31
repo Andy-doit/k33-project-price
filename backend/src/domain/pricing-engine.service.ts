@@ -663,7 +663,7 @@ export class DomainPricingEngine {
               if (!req.itemCount || req.itemCount <= 0) {
                 commodityBlocked = true;
                 setLockReason(
-                  `Mặt hàng "${matchedCom.commodityNameVi}" yêu cầu nhập số lượng (số món / số chai / cái). Chưa nhập nên tạm khóa All-In (BLOCKED).`,
+                  `Mặt hàng "${matchedCom.commodityNameVi}" tính phụ thu theo số món / chai / cái: nhập số lượng ở ô "Số lượng món / chai / cái" để tính giá.`,
                 );
                 breakdown.push({
                   code: `SURCHARGE_${matchedCom.commodityCode}`,
@@ -672,7 +672,7 @@ export class DomainPricingEngine {
                   status: 'UNKNOWN',
                   confidence: 'FROM_FILE',
                   sourceRef: comSourceRef,
-                  notes: 'Thiếu số lượng (item_count) — phần cước vận chuyển vẫn hiển thị ở trên',
+                  notes: 'Thiếu số lượng món / chai / cái — phần cước vận chuyển vẫn hiển thị ở trên',
                 });
               }
             }
@@ -778,7 +778,7 @@ export class DomainPricingEngine {
             if (!req.itemCount || req.itemCount <= 0) {
               commodityBlocked = true;
               setLockReason(
-                `Mặt hàng "${matchedCom.commodityNameVi}" tính theo số cái/chai (${matchedCom.surchargeUnit}) — vui lòng nhập số lượng (item_count).`,
+                `Mặt hàng "${matchedCom.commodityNameVi}" tính phụ thu theo số món / chai / cái: nhập số lượng ở ô "Số lượng món / chai / cái" để tính giá.`,
               );
             } else {
               fee = roundMoney(fee * req.itemCount, comCurrency);
@@ -1155,7 +1155,7 @@ export class DomainPricingEngine {
         if (mf.surchargeUnit === 'PER_ITEM' && !(req.itemCount && req.itemCount > 0)) {
           setLockReason(`Phụ phí bắt buộc "${mf.commodityNameVi}" tính theo món: cần nhập số món để báo giá.`);
           breakdown.push({ code: mandCode, labelVi: mf.commodityNameVi, amount: 0, status: 'UNKNOWN',
-            notes: `${mandNotes} · Chưa có số món (item_count)` });
+            notes: `${mandNotes} · Chưa có số món / chai / cái` });
           continue;
         }
         if (mf.surchargeUnit === 'PER_PACKAGE' && !(req.packageCount && req.packageCount > 0)) {

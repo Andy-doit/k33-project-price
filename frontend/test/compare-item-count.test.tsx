@@ -1,0 +1,74 @@
+import React from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Theme } from '@radix-ui/themes';
+import { CompareQuotesTab } from '@/components/features/CompareQuotesTab';
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => undefined;
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function pick(label: string, optionName: RegExp) {
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: label }), { key: 'ArrowDown' });
+  fireEvent.keyDown(await screen.findByRole('option', { name: optionName }), { key: 'Enter' });
+}
+
+// Dữ liệu tự tạo
+const goods = (code: string, name: string, unit: string) => ({
+  id: code, partner_id: 'P1', commodity_code: code, commodity_name_vi: name, target_region: 'USA',
+  surcharge_amount: 20000, surcharge_unit: unit, currency: 'VND', rule_status: 'ACTIVE', source_sheet_name: 'TEST', source_row_index: 1, notes: null,
+});
+
+describe('So sánh giá: loại hàng tính theo món / chai / cái', () => {
+  it('hiện ô số lượng, chưa nhập thì không gửi, nhập rồi thì gửi kèm số lượng', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const notices: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = (b: unknown) => new Response(JSON.stringify(b));
+      if (url.endsWith('/auth/me')) return body({ user: { id: 'o1', username: 'ops1', display_name: 'Ops 1', role: 'OPS', role_label: 'Ops', sees_cost: true } });
+      if (url.endsWith('/quotes/regions')) return body(['USA']);
+      if (url.includes('/catalog/surcharges/commodities')) return body([goods('KG_FEE', 'Phụ thu pin', 'PER_KG'), goods('ITEM_FEE', 'Phụ thu chai rượu', 'PER_ITEM')]);
+      if (url.endsWith('/quotes/compare')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return body({ target_date: '2026-12-31', matched_zones: [], markup_percent: 20, total_options: 0, options: [] });
+      }
+      return body([]);
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Theme><CompareQuotesTab onNotify={(n) => notices.push(n.message)} /></Theme>
+      </QueryClientProvider>,
+    );
+    const compare = () => fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'So sánh giá')!);
+    const countBox = () => screen.queryByLabelText(/Số lượng món \/ chai \/ cái/);
+
+    await pick('Loại hàng & phụ thu:', /Phụ thu pin/);
+    expect(countBox()).toBeNull();
+
+    await pick('Loại hàng & phụ thu:', /Phụ thu chai rượu/);
+    await waitFor(() => expect(countBox()).not.toBeNull());
+    compare();
+    await waitFor(() => expect(notices.some((m) => m.includes('nhập số lượng'))).toBe(true));
+    expect(sent).toHaveLength(0);
+
+    fireEvent.change(countBox()!, { target: { value: '3' } });
+    compare();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ commodity_code: 'ITEM_FEE', item_count: 3 });
+
+    // Đổi về loại hàng theo kg thì không gửi số lượng nữa
+    await pick('Loại hàng & phụ thu:', /Phụ thu pin/);
+    compare();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].commodity_code).toBe('KG_FEE');
+    expect(sent[1]).not.toHaveProperty('item_count');
+  });
+});

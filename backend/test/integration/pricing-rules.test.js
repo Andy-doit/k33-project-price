@@ -311,6 +311,23 @@ test('F127 phí bắt buộc theo món mà chưa nhập số món thì khoá, kh
   assert.equal(r.isQuotable, false);
 });
 
+test('phụ thu loại hàng theo món chưa nhập số lượng: khoá, câu báo chỉ ô cần nhập, không có mã nội bộ', () => {
+  const goods = (o = {}) => ({ partnerId: 'P', receiptId: 'r', serviceCode: 'SVC', targetRegion: 'ALL', commodityCode: 'TEST_ITEM',
+    commodityNameVi: 'Hàng TEST', surchargeAmount: 20000, surchargeUnit: 'PER_ITEM', currency: 'VND', minSurchargeAmount: null,
+    tiersJson: null, sourceSheetName: 'AIR X', ...o });
+  const run = (extra, c) => engine.calculateQuote({ serviceCode: 'SVC', region: 'USA', weightKg: 20, requireVat: false, commodityCode: 'TEST_ITEM', ...extra },
+    [rate()], [c], new Map(), [], {});
+  for (const c of [goods(), goods({ tiersJson: JSON.stringify({ requiresItemCount: true }) })]) {
+    const missing = run({}, c);
+    assert.equal(missing.isQuotable, false);
+    assert.match(missing.unquotableReason, /nhập số lượng ở ô "Số lượng món \/ chai \/ cái"/);
+    const text = JSON.stringify([missing.unquotableReason, missing.breakdown]);
+    assert.doesNotMatch(text, /item_count|\(BLOCKED\)|PER_ITEM\)/);
+  }
+  const counted = run({ itemCount: 3 }, goods());
+  assert.equal(counted.breakdown.find((b) => b.code === 'SURCHARGE_TEST_ITEM').amount, 60000);
+});
+
 test('F127 phí cao điểm USD/kg trên bảng giá VND đổi qua tỷ giá, không cộng như tiền đồng', () => {
   const peak = mand({ commodityCode: 'X_PEAK_AMERICAS', targetRegion: 'AMERICAS', surchargeUnit: 'PER_KG', surchargeAmount: 0.2, currency: 'USD' });
   const ok = quoteReq({ countryHint: 'Mỹ' }, [rate()], [peak], { fxRates: { USD: 25000 } });
