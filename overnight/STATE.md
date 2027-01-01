@@ -1,8 +1,8 @@
 # STATE
 
 ## MỚI NHẤT — 01/01/2027 chiều 15:06–17:00 (chủ dự án: "làm tới 5h chiều cho tôi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
-- Production vẫn 4ab8ca3. Rà lại phần sửa từ sáng (59376da..1dbe80d): 6 chỗ sót, đã sửa (3670691 N52, 5a75642 + b0015bf N68, 82ffeef N64). Rà lần hai trên riêng phần vừa sửa: 2 chỗ, đã sửa (8a510d6 N52, 39972cd N64). Chi tiết: NOTES_FOR_OWNER.md dòng "Rà lại phần sửa sáng 01/01"; PLAN_31-12.md mục E.
-- Kiểm: mỗi chỗ có test mới, test hỏng trên code cũ; BE `npm test` 286+12+164+167 + golden đạt (trên 39972cd); FE typecheck đạt, vitest 395/395, build đạt; trình duyệt (DB giả data/n1231, vai Ops) đi lại ô "Cộng cho mọi lô" (Giữ lại khi còn tích, bỏ tích rồi Giữ lại, đơn vị theo món), console không lỗi; dòng phí thử đã trả về như cũ. Quét diff 0. Đã dừng server của em, xoá frontend/.next-n31o.
+- Production vẫn 4ab8ca3. Rà lại phần sửa từ sáng (59376da..1dbe80d): 6 chỗ sót, đã sửa (3670691 N52, 5a75642 + b0015bf N68, 82ffeef N64). Rà lần hai trên riêng phần vừa sửa: 2 chỗ, đã sửa (8a510d6 N52, 39972cd N64). Rà lần ba, bốn (phần tỷ giá): 3 chỗ, đã sửa (1625485, d377884, 8769de1: nhận "tỷ giá câu này đặt" bằng dấu lúc lưu + người lưu, không so tên). Chi tiết: NOTES_FOR_OWNER.md dòng "Rà lại phần sửa sáng 01/01"; PLAN_31-12.md mục E.
+- Kiểm: mỗi chỗ có test mới, test hỏng trên code cũ; BE `npm test` 286+12+164+167 + golden đạt (trên 39972cd và lại trên 8769de1); FE typecheck đạt, vitest 395/395, build đạt; trình duyệt (DB giả data/n1231, vai Ops) đi lại ô "Cộng cho mọi lô" (Giữ lại khi còn tích, bỏ tích rồi Giữ lại, đơn vị theo món), console không lỗi; dòng phí thử đã trả về như cũ. Quét diff 0. Đã dừng server của em, xoá frontend/.next-n31o.
 - N46 (4) chưa sửa: có test cố ý giữ cách hiện tại (bảng hẹn ngày hết hạn trước lượt chạy thì không lên dùng, Ops nhận cảnh báo đỏ); để chung đợt với (1)(2)(5).
 - Vẫn chờ: B3 + K1–K5 (K33), B5 "lên đi", B6 repo Private, N67 VAT 8% (gấp, lần đẩy main phải có 962c1d5).
 
