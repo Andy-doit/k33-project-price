@@ -1,6 +1,12 @@
 # STATE
 
-## MỚI NHẤT — 01/01/2027 ~11:00 (chủ dự án: "sửa mấy cái còn tồn đọng đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+## MỚI NHẤT — 01/01/2027 chiều 15:06–17:00 (chủ dự án: "làm tới 5h chiều cho tôi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+- Production vẫn 4ab8ca3. Rà lại phần sửa từ sáng (59376da..1dbe80d): 6 chỗ sót, đã sửa (3670691 N52, 5a75642 + b0015bf N68, 82ffeef N64). Rà lần hai trên riêng phần vừa sửa: 2 chỗ, đã sửa (8a510d6 N52, 39972cd N64). Chi tiết: NOTES_FOR_OWNER.md dòng "Rà lại phần sửa sáng 01/01"; PLAN_31-12.md mục E.
+- Kiểm: mỗi chỗ có test mới, test hỏng trên code cũ; BE `npm test` 286+12+164+167 + golden đạt (trên 39972cd); FE typecheck đạt, vitest 395/395, build đạt; trình duyệt (DB giả data/n1231, vai Ops) đi lại ô "Cộng cho mọi lô" (Giữ lại khi còn tích, bỏ tích rồi Giữ lại, đơn vị theo món), console không lỗi; dòng phí thử đã trả về như cũ. Quét diff 0. Đã dừng server của em, xoá frontend/.next-n31o.
+- N46 (4) chưa sửa: có test cố ý giữ cách hiện tại (bảng hẹn ngày hết hạn trước lượt chạy thì không lên dùng, Ops nhận cảnh báo đỏ); để chung đợt với (1)(2)(5).
+- Vẫn chờ: B3 + K1–K5 (K33), B5 "lên đi", B6 repo Private, N67 VAT 8% (gấp, lần đẩy main phải có 962c1d5).
+
+## Trước đó — 01/01/2027 ~11:00 (chủ dự án: "sửa mấy cái còn tồn đọng đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
 - Production vẫn 4ab8ca3. Làm 6 commit trên b602669/59376da: B8 N65 (b2d101e, 45e79a3), B7 N64 (1eb78fb, 82e7a5f), N68 So sánh giá trùng mã loại hàng giữa hai đại lý (636fd9e, 865a6d4). Chi tiết: NOTES_FOR_OWNER.md dòng "N64, N65" và "N68"; PLAN_31-12.md mục E.
 - Kiểm: mỗi việc có test hỏng trên code cũ; BE `npm test` 284+12+163+165 + golden đạt; FE typecheck 0, vitest 392/392, build đạt; trình duyệt (DB giả data/n1231, vai Ops): tích/bỏ tích/Giữ lại ở phí ảnh; So sánh giá với một dòng thử trùng mã (đã xoá sau khi thử) ra đúng đại lý, request gửi commodity_key, console chỉ còn cảnh báo cũ "form field id". Quét diff 0.
 - Cổng sạch (clone clean43 đưa về 2f934c8, 10:57–11:01): BE ci/tsc/test/build đạt, FE ci/tsc/test 392/392/build đạt; bỏ qua các test và golden cần file mẫu trong tn/ như mọi lần (bản chạy ở worktree có tn/ thì đạt hết). Đã dừng server của em, xoá frontend/.next-n31n; DB thật không đổi (21/12 22:21:11).
