@@ -136,6 +136,17 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const goods = useMemo(() => goodsOptions(commoditiesList, countsItems), [commoditiesList]);
   // Ô chọn giữ khóa loại hàng; máy chủ nhận mã + khóa
   const chosenGoods = goods.find((g) => g.value === commodityCode);
+  // Danh sách tải lại (loại hàng vừa duyệt, đổi tên hay bị gỡ) mà khóa đang chọn không còn: về "Hàng thường" và báo,
+  // không gửi khóa cũ thay cho mã (mọi đại lý sẽ bị khóa giá vì "không có phụ thu cho loại hàng")
+  const goodsGone = commodityCode !== 'GENERAL' && !chosenGoods;
+  useEffect(() => {
+    if (!goodsGone) return;
+    setCommodityCode('GENERAL');
+    onNotify({
+      type: 'info',
+      message: 'Loại hàng vừa chọn đã thay đổi trong danh sách (vừa được duyệt, đổi tên hoặc gỡ). Hãy chọn lại ở "Loại hàng & phụ thu".',
+    });
+  }, [goodsGone, onNotify]);
   // Loại hàng tính phụ thu theo món / chai / cái: máy chủ cần số lượng, thiếu thì mọi đại lý có loại hàng đó bị khóa giá
   const requiresItemCount = Boolean(chosenGoods?.countsItems);
   const itemCount = requiresItemCount ? parseItemCount(itemCountInput) : undefined;
@@ -228,7 +239,7 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     package_count: packageCount,
     ...(dimsComplete ? dimsPayload : {}),
     destination_zip: destinationZip.trim() || undefined,
-    commodity_code: chosenGoods?.code ?? commodityCode,
+    commodity_code: chosenGoods?.code ?? 'GENERAL',
     ...(chosenGoods?.key ? { commodity_key: chosenGoods.key } : {}),
     ...(itemCount ? { item_count: itemCount } : {}),
     require_vat: requireVat,

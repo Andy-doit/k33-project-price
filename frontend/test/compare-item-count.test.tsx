@@ -150,4 +150,36 @@ describe('So sánh giá: ô chọn loại hàng', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ option_ref: 'REF-1', commodity_code: 'FEE_12', commodity_key: 'FEE_12~bbbb2222' });
   });
+
+  it('danh sách loại hàng tải lại mà loại đang chọn không còn: về "Hàng thường", báo chọn lại, không gửi khóa cũ thay cho mã', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const notices: string[] = [];
+    let key = 'FEE_12~aaaa1111';
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = (b: unknown) => new Response(JSON.stringify(b));
+      if (url.endsWith('/auth/me')) return body({ user: { id: 'o1', username: 'ops1', display_name: 'Ops 1', role: 'OPS', role_label: 'Ops', sees_cost: true } });
+      if (url.endsWith('/quotes/regions')) return body(['USA']);
+      if (url.includes('/catalog/surcharges/commodities')) return body([{ ...goods('FEE_12', 'Phụ thu hàng pin', 'PER_KG'), goods_key: key }]);
+      if (url.endsWith('/quotes/compare')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return body({ target_date: '2026-12-31', matched_zones: [], markup_percent: 20, total_options: 0, options: [] });
+      }
+      return body([]);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Theme><CompareQuotesTab onNotify={(n) => notices.push(n.message)} /></Theme>
+      </QueryClientProvider>,
+    );
+    await pick('Loại hàng & phụ thu:', /Phụ thu hàng pin/);
+    // Người duyệt sửa tên: khóa đổi, danh sách tải lại
+    key = 'FEE_12~cccc3333';
+    await client.invalidateQueries({ queryKey: ['commodities'] });
+    await waitFor(() => expect(notices.some((m) => m.includes('chọn lại'))).toBe(true));
+    fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'So sánh giá')!);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].commodity_code).toBe('GENERAL');
+    expect(sent[0]).not.toHaveProperty('commodity_key');
+  });
 });
