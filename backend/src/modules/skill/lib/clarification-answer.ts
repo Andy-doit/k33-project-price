@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { ANSWER_REASON } from '@domain/edit-reason';
-import { withCarrySuffix } from '@domain/carry-label';
+import { withCarrySuffix, withoutCarrySuffix } from '@domain/carry-label';
 import { assertCurrencyCode, assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -458,10 +458,15 @@ export async function answerClarification(ctx: SkillContext,
       }
       if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question, ratesRaw);
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      // Cùng số với tỷ giá chung đang dùng thì không ghi lại: giữ tên người thật sự đặt số (assertFxStillMissing dựa vào đó)
+      const activeFx = new Map(
+        (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true } })).map((r) => [r.currency, r.rateToVnd]),
+      );
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {
         const cur = rawCur.trim().toUpperCase();
         const rateNum = Number(rawRate);
         if (!cur || !Number.isFinite(rateNum) || rateNum <= 0) continue;
+        if (activeFx.has(cur) && Math.abs(activeFx.get(cur)! - rateNum) <= 1e-9) continue;
         await tx.fxRateConfig.upsert({
           where: { currency: cur },
           update: { rateToVnd: rateNum, isActive: 1, updatedBy: editor, updatedAt: nowFx },
@@ -1012,7 +1017,7 @@ interface FlatBand {
  */
 async function assertFxStillMissing(
   db: Pick<Prisma.TransactionClient, 'fxRateConfig'>,
-  question: { targetCellOrRef: string | null; answerPayloadJson: string | null },
+  question: { targetCellOrRef: string | null; answerPayloadJson: string | null; answeredBy: string | null },
   rates: Record<string, unknown>,
 ) {
   const asked = question.targetCellOrRef || '';
@@ -1020,6 +1025,10 @@ async function assertFxStillMissing(
   const own = new Map(
     before.action === 'SET_FX_RATES' && before.rates ? Object.entries(before.rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const) : [],
   );
+  // Câu này đã đặt tỷ giá đó (chính người trả lời ghi, số chưa ai đổi) thì sửa lại được; chỉ trùng số với người khác thì không
+  const answeredBy = question.answeredBy ? withoutCarrySuffix(question.answeredBy) : null;
+  const ownRate = (r: { currency: string; rateToVnd: number; updatedBy: string | null }) =>
+    own.has(r.currency) && Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9 && answeredBy !== null && r.updatedBy === answeredBy;
   const wanted = new Set((asked.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).filter((c) => c !== 'VND'));
   const sent = new Map(Object.entries(rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const));
   const extra = [...sent.keys()].filter((c) => wanted.size > 0 && !wanted.has(c));
@@ -1029,7 +1038,7 @@ async function assertFxStillMissing(
     );
   }
   const taken = (await db.fxRateConfig.findMany({ where: { currency: { in: [...sent.keys()] }, isActive: 1 } })).filter(
-    (r) => Math.abs(r.rateToVnd - (sent.get(r.currency) ?? r.rateToVnd)) > 1e-9 && !(own.has(r.currency) && Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9),
+    (r) => Math.abs(r.rateToVnd - (sent.get(r.currency) ?? r.rateToVnd)) > 1e-9 && !ownRate(r),
   );
   if (taken.length === 0) return;
   const who = (r: (typeof taken)[number]) =>

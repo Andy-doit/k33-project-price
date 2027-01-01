@@ -1766,10 +1766,23 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
     // Cùng số với tỷ giá chung thì cho qua
     await skill.answerClarification(id, asked.id, { payload: { rates: { PLN: 6500, HUF: 70 } }, editor_name: 'A' });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 70);
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).updatedBy, 'Người B', 'trùng số thì không ghi lại tên người nhập');
     // Sửa lại câu trả lời của chính mình (gõ nhầm): tỷ giá chung còn đúng số câu này đặt thì cho sửa
     const answered = await fxOf();
+    // PLN do người B đặt, câu này chỉ trùng số: sửa PLN ở đây vẫn bị từ chối
+    await assert.rejects(
+      () => skill.answerClarification(id, answered.id, { payload: { rates: { PLN: 6600, HUF: 70 } }, editor_name: 'A', expected_answered_at: answered.answered_at }),
+      (e) => e.getStatus?.() === 409 && /Người B/.test(e.message),
+    );
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
     await skill.answerClarification(id, answered.id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: answered.answered_at });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72);
+    // Câu được trả lời lại sau khi đọc lại file (tên kèm "giữ từ lần đọc trước"): vẫn là câu trả lời của A
+    const carried = await fxOf();
+    await prisma.clarificationQuestion.update({ where: { id: carried.id }, data: { answeredBy: 'A · giữ từ lần đọc trước' } });
+    const carriedNow = await fxOf();
+    await skill.answerClarification(id, carriedNow.id, { payload: { rates: { PLN: 6500, HUF: 71 } }, editor_name: 'A', expected_answered_at: carriedNow.answered_at });
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 71);
     // Người khác đổi HUF sau đó thì câu cũ không đè được
     await prisma.fxRateConfig.update({ where: { currency: 'HUF' }, data: { rateToVnd: 75, updatedBy: 'Người C' } });
     const again = await fxOf();
