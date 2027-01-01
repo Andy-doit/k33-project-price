@@ -1777,6 +1777,13 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
     await skill.answerClarification(id, answered.id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: answered.answered_at });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72);
+    // Trả lời lại mà giữ nguyên số HUF (không ghi lại) thì câu vẫn sửa được HUF lần sau
+    const same = await fxOf();
+    await skill.answerClarification(id, same.id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: same.answered_at });
+    const sameNow = await fxOf();
+    await skill.answerClarification(id, sameNow.id, { payload: { rates: { PLN: 6500, HUF: 72.5 } }, editor_name: 'A', expected_answered_at: sameNow.answered_at });
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72.5);
+    await skill.answerClarification(id, (await fxOf()).id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: (await fxOf()).answered_at });
     // Đọc lại file: câu được trả lời lại tự động (tên kèm "giữ từ lần đọc trước"); tỷ giá câu cũ đặt vẫn sửa lại được ở câu mới
     const previous = await skill.previousAnswers(id);
     const reopened = await fxOf();

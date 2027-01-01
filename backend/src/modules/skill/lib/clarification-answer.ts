@@ -464,6 +464,12 @@ export async function answerClarification(ctx: SkillContext,
       if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question, ratesRaw);
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
       // Cùng số với tỷ giá chung đang dùng thì không ghi lại: giữ người và lúc thật sự đặt số
+      // Số câu này (hoặc câu cũ trước lần đọc lại) đã đặt mà chưa ai ghi lại thì câu vẫn giữ quyền sửa số đó
+      const prior = safeJsonParse<{ action?: string; fx_written?: Record<string, unknown> }>(question.answerPayloadJson, {});
+      const priorFx: Record<string, unknown> = {
+        ...(opts.carriedFx ?? {}),
+        ...(prior.action === 'SET_FX_RATES' && prior.fx_written && typeof prior.fx_written === 'object' ? prior.fx_written : {}),
+      };
       const activeFx = new Map(
         (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true, updatedAt: true } })).map((r) => [r.currency, r]),
       );
@@ -473,8 +479,7 @@ export async function answerClarification(ctx: SkillContext,
         if (!cur || !Number.isFinite(rateNum) || rateNum <= 0) continue;
         const current = activeFx.get(cur);
         if (current && Math.abs(current.rateToVnd - rateNum) <= 1e-9) {
-          // Đọc lại file: câu cũ đặt số này và chưa ai ghi lại thì câu mới vẫn là câu đặt số
-          const carried = opts.carriedFx?.[cur];
+          const carried = priorFx[cur];
           if (typeof carried === 'string' && current.updatedAt !== null && carried === current.updatedAt) fxWritten[cur] = carried;
           continue;
         }
