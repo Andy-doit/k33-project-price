@@ -1,7 +1,7 @@
 # STATE
 
-## MỚI NHẤT — 02/01/2027 ~00:30: rà bản đang chạy trên trang thật (chủ dự án: "ok bắt đầu làm đi", rồi "làm tới 1h sáng thôi"; nhánh overnight/2027-01-02 tách từ 44c42f7 = main a36778a + 2 commit tài liệu, CHỈ đẩy nhánh)
-- Production vẫn a36778a. Rà toàn bộ 4ab8ca3..a36778a (code-review high): 6 phát hiện. Đúng và đã sửa 5, mỗi cái một commit, có test hỏng trên code cũ:
+## MỚI NHẤT — 01/01/2027 tối 22:12–22:58: rà bản đang chạy trên trang thật, ĐÃ LÊN TRANG THẬT e48f9f6 (chủ dự án: "ok bắt đầu làm đi", rồi "làm tới 1h sáng thôi"; nhánh overnight/2027-01-02 tách từ 44c42f7 = main a36778a + 2 commit tài liệu, CHỈ đẩy nhánh)
+- Trước đó production chạy a36778a. Rà toàn bộ 4ab8ca3..a36778a (code-review high): 6 phát hiện. Đúng và đã sửa 5, mỗi cái một commit, có test hỏng trên code cũ:
   - dc9c320: danh sách loại hàng của Sales tính lại khóa từ nhãn "MÃ (chưa duyệt)" → loại hàng chưa duyệt không tên bị báo "không có phụ thu" thay vì "chưa được duyệt". Giờ dùng khóa máy chủ đã tính từ tên lưu trong DB.
   - 79d5784: ô chọn loại hàng bỏ trùng loại chưa duyệt theo đại lý + mã → hai loại cùng mã theo số dòng mà khác tên chỉ hiện một. Giờ bỏ trùng theo đại lý + khóa loại hàng.
   - 13d387f: phí ảnh đã đổi sang "cộng mọi lô" không được ghi nhớ cho file sau (khóa nhớ theo loại đã lưu, lần đọc mới ra loại hàng) → quay về loại hàng tùy chọn, bảng duyệt được mà thiếu phí. Giờ nhớ theo loại lúc đọc và áp lại "cộng mọi lô".
@@ -11,7 +11,7 @@
 - Kiểm: BE `npm test` 286+12+165+169 + golden đạt; FE typecheck, build đạt, vitest 396/396 (một lần chạy song song với test BE có 1 test lỗi, chạy lại 2 lần đều 396/396). Trình duyệt (DB giả data/n1231, vai Ops): So sánh giá chọn "Phụ thu hàng thực phẩm · Ảnh · THAILAND", nước THAILAND → body gửi mã + khóa, chỉ Delta có giá 624.000, đại lý khác báo "không có phụ thu cho loại hàng"; console sạch. Nhánh "danh sách tải lại" chỉ kiểm bằng vitest: trang không tự tải lại danh sách khi quay lại cửa sổ (cache 5 phút), chỉ tải lại sau thao tác duyệt.
 - Cổng sạch 4d09c87 (22:40–22:46): BE ci/tsc/test/build đạt, FE ci/tsc/test 396/396/build đạt; bỏ qua test cần tn/ như mọi lần.
 - Chưa làm (dời, theo "làm tới 1h"): N46 (4) chuỗi bảng hẹn lịch (làm được, không đổi DB); cập nhật tài liệu hướng dẫn docs/huong-dan theo tính năng mới; N66 (c). Không đổi cấu trúc DB.
-- Muốn lên trang thật: chủ dự án bảo "lên đi" → push main fast-forward (không đổi prisma, CI, package, Docker).
+- ĐÃ LÊN TRANG THẬT 22:54 02/01 theo lệnh chủ dự án "lên trang thật đi": push thường main a36778a → e48f9f6 (fast-forward, không force), quét diff 0, không đổi prisma/CI/package/Docker. CI, Docker, Deploy xanh (Deploy xong 22:58). Trang thật: readiness 200, JS công khai có câu mới "Hãy chọn lại ở". Không đăng nhập trang thật nên phần backend chưa kiểm trên đó. Hoàn tác nếu cần: `git revert --no-edit a36778a..e48f9f6` rồi push main.
 
 ## Trước đó — 01/01/2027 21:34: ĐÃ LÊN TRANG THẬT (chủ dự án: "ok push lên đi")
 - Push thường main 4ab8ca3 → a36778a (fast-forward, không force, có 962c1d5). CI, Docker, Deploy xanh (Deploy xong 21:38). Trang thật: readiness 200, JS công khai có chữ mới của đợt này ("Cộng cho mọi lô của bảng này", "Phụ phí khác (nhập tay)"). Không đăng nhập trang thật.
