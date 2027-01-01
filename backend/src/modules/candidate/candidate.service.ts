@@ -1451,7 +1451,10 @@ export class CandidateService {
       for (const rule of rules) {
         let reason = '';
         if (locked && !canReviewAfterLock(rule)) reason = 'bảng đã chốt, muốn đổi hãy tạo bản chỉnh sửa';
-        else if (ruleStatus === 'APPROVED') {
+        // Như khi giữ từng khoản: phí ảnh đang cộng mọi lô mà giữ lại thì khóa báo giá cả bảng
+        else if (ruleStatus === 'HOLD' && rule.ruleCategory === 'MANDATORY_FEE' && rule.commodityCode?.startsWith('IMG_')) {
+          reason = 'phí này đang cộng cho mọi lô, giữ lại sẽ khóa báo giá cả bảng: mở khoản này, bỏ tích "Cộng cho mọi lô của bảng này" rồi bấm Giữ lại';
+        } else if (ruleStatus === 'APPROVED') {
           if (rule.ruleCategory === 'UNSUPPORTED_RULE') reason = 'chưa có công thức tự tính';
           else if (!(rule.surchargeAmount > 0) && !hasPricedTiers(rule.tiersJson)) reason = 'không có số tiền';
         }

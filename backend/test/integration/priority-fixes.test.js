@@ -1067,6 +1067,15 @@ test('SQLite N64: phí đọc từ ảnh duyệt với "Cộng cho mọi lô c�
   // Phí đang cộng mọi lô mà bấm Giữ lại (không bỏ tích) thì khóa cả bảng: không cho; bỏ tích rồi Giữ lại thì được
   await candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS', reviewer_name: 'Ops B' });
   await assert.rejects(() => candidate.reviewSurchargeRule(fee.id, { rule_status: 'HOLD' }), /khóa báo giá cả bảng/);
+  // Giữ nhiều khoản một lần cũng vậy: khoản đó bị bỏ qua kèm lý do, khoản khác vẫn giữ
+  const other = await addRule(id, { ruleCategory: 'MANDATORY_FEE', chargeScope: 'MANDATORY_BASELINE', commodityCode: 'FUEL_X', ruleStatus: 'NEED_REVIEW' });
+  const bulk = await candidate.bulkReviewSurchargeRules(id, [fee.id, other.id], 'HOLD', 'Ops B');
+  assert.equal(bulk.updated, 1);
+  assert.deepEqual(bulk.skipped.map((s) => s.id), [fee.id]);
+  assert.match(bulk.skipped[0].reason, /khóa báo giá cả bảng/);
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: fee.id } })).ruleStatus, 'APPROVED');
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: other.id } })).ruleStatus, 'HOLD');
+  await prisma.surchargeRule.delete({ where: { id: other.id } });
   // Đổi sang theo món thì phí bắt buộc không tính được (không có ô số món)
   await assert.rejects(() => candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', surcharge_unit: 'PER_ITEM' }), /theo món/);
   await candidate.reviewSurchargeRule(fee.id, { rule_status: 'HOLD', charge_for: 'WHEN_SELECTED', reviewer_name: 'Ops B' });
