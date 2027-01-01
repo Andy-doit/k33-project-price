@@ -1734,6 +1734,43 @@ test('F310: tỷ giá một loại tiền nhập ở bảng khác thì vẫn ch�
   }
 });
 
+test('N52: màn chưa tải lại thì không đè tỷ giá chung người khác vừa nhập; cùng số thì cho qua; loại tiền câu không hỏi thì từ chối', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateItem.updateMany({ where: { batchId: id }, data: { currency: 'PLN' } });
+  await addItem(id, { currency: 'HUF', rowSequence: 2 });
+  const fxOf = async () =>
+    (await skill.syncAndListClarifications(id)).questions.find((q) => q.question_key === 'BATCH_FOREIGN_CURRENCY');
+  const asked = await fxOf();
+  assert.match(asked.target_cell_or_ref, /PLN/);
+  assert.match(asked.target_cell_or_ref, /HUF/);
+  await assert.rejects(
+    () => skill.answerClarification(id, asked.id, { payload: { rates: { PLN: 6400, HUF: 70, EUR: 27000 } }, editor_name: 'A' }),
+    /chỉ hỏi tỷ giá/,
+  );
+  // Người B vừa nhập PLN ở bảng khác; màn của A chưa tải lại nên vẫn gửi PLN
+  await prisma.fxRateConfig.create({
+    data: { id: randomUUID(), currency: 'PLN', rateToVnd: 6500, isActive: 1, updatedBy: 'Người B', updatedAt: '2027-01-01 03:00:00' },
+  });
+  try {
+    await assert.rejects(
+      () => skill.answerClarification(id, asked.id, { payload: { rates: { PLN: 6400, HUF: 70 } }, editor_name: 'A' }),
+      (e) => e.getStatus?.() === 409 && /1 PLN = 6\.500 VND/.test(e.message) && /Người B lúc 10:00 01\/01/.test(e.message),
+    );
+    // Gõ tay thì báo ngay lúc xem trước
+    await assert.rejects(
+      () => skill.answerClarification(id, asked.id, { free_text_answer: 'PLN 6.400, HUF 70', preview: true, editor_name: 'A' }),
+      /Chưa lưu tỷ giá của bạn/,
+    );
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
+    assert.equal(await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } }), null, 'không lưu nửa chừng');
+    // Cùng số với tỷ giá chung thì cho qua
+    await skill.answerClarification(id, asked.id, { payload: { rates: { PLN: 6500, HUF: 70 } }, editor_name: 'A' });
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 70);
+  } finally {
+    await prisma.fxRateConfig.deleteMany({ where: { currency: { in: ['PLN', 'HUF', 'EUR'] } } });
+  }
+});
+
 // ---------- Khoản "duyệt khi cần" ----------
 test('phụ thu mặt hàng chưa duyệt không chặn chốt bảng, nhưng không bao giờ được tự dùng tiền', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');

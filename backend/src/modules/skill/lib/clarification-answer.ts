@@ -165,6 +165,7 @@ export async function answerClarification(ctx: SkillContext,
     if (fxRates) {
       // Tỷ giá gõ tay ("USD 25.400"): đọc bằng code, kiểm mức hợp lý như nhập ở ô tỷ giá
       for (const [cur, rate] of Object.entries(fxRates)) assertPlausibleRate(cur, rate, false);
+      await assertFxStillMissing(ctx.prisma, question.targetCellOrRef || '', fxRates);
       const summary = `Đặt tỷ giá ${Object.entries(fxRates).map(([c, r]) => `1 ${c} = ${r.toLocaleString('vi-VN')} VND`).join(', ')}`;
       if (dto.preview) {
         return {
@@ -455,6 +456,7 @@ export async function answerClarification(ctx: SkillContext,
         assertCurrencyCode(cur);
         assertPlausibleRate(cur, Number(rate), payload.confirm_unusual === true);
       }
+      if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question.targetCellOrRef || '', ratesRaw);
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {
         const cur = rawCur.trim().toUpperCase();
@@ -1003,6 +1005,34 @@ interface FlatBand {
  * Người duyệt xác nhận ô chưa đọc ở dòng "< 3KG" là giá trọn gói cả lô: thêm dòng giá theo lô cho đúng mức cân đó,
  * lấy dịch vụ, tiền tệ, PPXD, VAT của các ô đã đọc cùng cột. Cột không có ô đã đọc thì không tạo gì (không đoán dịch vụ).
  */
+/**
+ * Câu "chưa có tỷ giá" chỉ đặt tỷ giá của ngoại tệ câu đang hỏi, và không đè tỷ giá chung người khác vừa nhập
+ * trong lúc màn này chưa tải lại (tỷ giá chung đổi giá của mọi đại lý). Cùng số thì cho qua.
+ */
+async function assertFxStillMissing(db: Pick<Prisma.TransactionClient, 'fxRateConfig'>, asked: string, rates: Record<string, unknown>) {
+  const wanted = new Set((asked.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).filter((c) => c !== 'VND'));
+  const sent = new Map(Object.entries(rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const));
+  const extra = [...sent.keys()].filter((c) => wanted.size > 0 && !wanted.has(c));
+  if (extra.length > 0) {
+    throw new BadRequestException(
+      `Câu này chỉ hỏi tỷ giá ${[...wanted].join(', ')}, không đặt tỷ giá ${extra.join(', ')} ở đây. Muốn đổi tỷ giá chung thì sửa ở phần cấu hình tỷ giá.`,
+    );
+  }
+  const taken = (await db.fxRateConfig.findMany({ where: { currency: { in: [...sent.keys()] }, isActive: 1 } })).filter(
+    (r) => Math.abs(r.rateToVnd - (sent.get(r.currency) ?? r.rateToVnd)) > 1e-9,
+  );
+  if (taken.length === 0) return;
+  const who = (r: (typeof taken)[number]) =>
+    `${r.updatedBy ? ` bởi ${r.updatedBy}` : ''}${r.updatedAt ? ` lúc ${vnShortTime(r.updatedAt)}` : ''}`;
+  throw new ConflictException({
+    statusCode: 409,
+    code: 'EDIT_CONFLICT',
+    message: `Tỷ giá chung vừa được nhập${taken.length === 1 ? who(taken[0]) : ''}: ${taken
+      .map((r) => `1 ${r.currency} = ${r.rateToVnd.toLocaleString('vi-VN')} VND`)
+      .join(', ')} (dùng cho mọi đại lý). Chưa lưu tỷ giá của bạn. Tải lại để xem; muốn đổi tỷ giá chung thì sửa ở phần cấu hình tỷ giá.`,
+  });
+}
+
 async function addFlatBandItems(tx: Prisma.TransactionClient, batchId: string, sheet: string, raw: unknown) {
   const bands = (Array.isArray(raw) ? raw : []) as FlatBand[];
   const last = await tx.candidateItem.aggregate({ where: { batchId }, _max: { rowSequence: true } });
