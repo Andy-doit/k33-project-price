@@ -278,6 +278,8 @@ export function salesSnapshot(s: RawSnapshot, scrub: Scrub) {
 interface RawCommodity {
   commodity_code: string | null;
   commodity_name_vi: string | null;
+  /** Khóa danh mục đã tính từ tên lưu trong DB; tên hiện có thể là nhãn "MÃ (chưa duyệt)" */
+  goods_key?: string | null;
   surcharge_unit?: string | null;
   tiers_json?: string | null;
 }
@@ -313,7 +315,7 @@ export function salesCommodities(list: RawCommodity[], scrub: Scrub) {
   for (const c of list) {
     if (!c.commodity_code) continue;
     // Một dòng cho mỗi loại hàng (mã + tên): hai đại lý trùng mã mà khác tên là hai loại hàng
-    const key = goodsKey(c.commodity_code, c.commodity_name_vi);
+    const key = c.goods_key || goodsKey(c.commodity_code, c.commodity_name_vi);
     const known = seen.get(key);
     if (known) {
       known.needs_item_count = known.needs_item_count || needsItemCount(c);

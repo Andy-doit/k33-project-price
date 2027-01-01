@@ -956,6 +956,20 @@ test('SQLite N68: loại hàng chưa duyệt không có tên: khóa ở danh sá
   const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: listed.goods_key });
   assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
 });
+test('SQLite N68: danh sách loại hàng của Sales dùng đúng khóa đã tính từ tên lưu trong DB, không từ nhãn "(chưa duyệt)"', async () => {
+  const { CatalogService } = require('../../src/modules/catalog/catalog.service');
+  const { makeNameScrubber, salesCommodities } = require('../../src/modules/quote/sales-view');
+  const id = await seed();
+  const code = `HS_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code,
+    commodityNameVi: null, surchargeAmount: 50000, surchargeUnit: 'PER_KG', ruleStatus: 'HOLD' });
+  const list = await new CatalogService(prisma).getCommodities();
+  const sale = salesCommodities(list, makeNameScrubber(list.map((c) => c.partner_id))).find((c) => c.commodity_code === code);
+  assert.match(sale.commodity_name_vi, /chưa duyệt/);
+  assert.equal(sale.goods_key, list.find((c) => c.commodity_code === code).goods_key);
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: sale.goods_key });
+  assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
+});
 test('SQLite: phí đọc từ ảnh không chọn ở "Loại hàng & phụ thu" vẫn hiện ở "Chi phí có thể phát sinh", chọn thì cộng', async () => {
   const id = await seed();
   const code = `IMG_${id.slice(0, 8).toUpperCase()}_1`;
