@@ -1777,12 +1777,22 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
     await skill.answerClarification(id, answered.id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: answered.answered_at });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72);
-    // Câu được trả lời lại sau khi đọc lại file (tên kèm "giữ từ lần đọc trước"): vẫn là câu trả lời của A
-    const carried = await fxOf();
-    await prisma.clarificationQuestion.update({ where: { id: carried.id }, data: { answeredBy: 'A · giữ từ lần đọc trước' } });
-    const carriedNow = await fxOf();
-    await skill.answerClarification(id, carriedNow.id, { payload: { rates: { PLN: 6500, HUF: 71 } }, editor_name: 'A', expected_answered_at: carriedNow.answered_at });
+    // Đọc lại file: câu được trả lời lại tự động (tên kèm "giữ từ lần đọc trước"); tỷ giá câu cũ đặt vẫn sửa lại được ở câu mới
+    const previous = await skill.previousAnswers(id);
+    const reopened = await fxOf();
+    await prisma.clarificationQuestion.update({
+      where: { id: reopened.id },
+      data: { status: 'OPEN', answerRaw: null, answerPayloadJson: null, answeredBy: null, answeredAt: null },
+    });
+    // HUF đang tắt lúc đọc lại: lần trả lời lại ghi tỷ giá dưới tên kèm "giữ từ lần đọc trước"
+    await prisma.fxRateConfig.update({ where: { currency: 'HUF' }, data: { isActive: 0 } });
+    assert.ok((await skill.replayPreviousAnswers(id, previous)) >= 1);
+    assert.match((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).updatedBy, /giữ từ lần đọc trước/);
+    const replayed = await fxOf();
+    assert.match(replayed.answered_by, /giữ từ lần đọc trước/);
+    await skill.answerClarification(id, replayed.id, { payload: { rates: { PLN: 6500, HUF: 71 } }, editor_name: 'A', expected_answered_at: replayed.answered_at });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 71);
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
     // Người khác đổi HUF sau đó thì câu cũ không đè được
     await prisma.fxRateConfig.update({ where: { currency: 'HUF' }, data: { rateToVnd: 75, updatedBy: 'Người C' } });
     const again = await fxOf();
@@ -1790,6 +1800,16 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
       () => skill.answerClarification(id, again.id, { payload: { rates: { PLN: 6500, HUF: 73 } }, editor_name: 'A', expected_answered_at: again.answered_at }),
       /Người C/,
     );
+    // Hai người cùng không ghi tên (đều thành "Ops Manager"): trùng số với tỷ giá người kia đặt thì vẫn không sửa đè được
+    await prisma.fxRateConfig.update({ where: { currency: 'PLN' }, data: { updatedBy: 'Ops Manager' } });
+    const anon = await fxOf();
+    await skill.answerClarification(id, anon.id, { payload: { rates: { PLN: 6500, HUF: 75 } }, expected_answered_at: anon.answered_at });
+    const anonNow = await fxOf();
+    await assert.rejects(
+      () => skill.answerClarification(id, anonNow.id, { payload: { rates: { PLN: 6600, HUF: 75 } }, expected_answered_at: anonNow.answered_at }),
+      (e) => e.getStatus?.() === 409,
+    );
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'PLN' } })).rateToVnd, 6500);
   } finally {
     await prisma.fxRateConfig.deleteMany({ where: { currency: { in: ['PLN', 'HUF', 'EUR'] } } });
   }

@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { ANSWER_REASON } from '@domain/edit-reason';
-import { withCarrySuffix, withoutCarrySuffix } from '@domain/carry-label';
+import { withCarrySuffix } from '@domain/carry-label';
 import { assertCurrencyCode, assertPlausibleRate } from '@domain/fx-sanity';
 import { SkillContext, AnswerInterpretation } from './context';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -83,8 +83,11 @@ export async function answerClarification(ctx: SkillContext,
     /** answered_at người trả lời đang thấy (null = chưa ai trả lời); khác trên máy chủ thì không lưu (409) */
     expected_answered_at?: string | null;
   },
-  /** sync: false khi trả lời nhiều câu liền nhau: chỉ đọc lại danh sách một lần ở cuối */
-  opts: { sync?: boolean } = {},
+  /**
+   * sync: false khi trả lời nhiều câu liền nhau: chỉ đọc lại danh sách một lần ở cuối.
+   * carriedFx: trả lời lại sau khi đọc lại file: tỷ giá câu cũ đã đặt (loại tiền → lúc ghi), chỉ máy chủ truyền.
+   */
+  opts: { sync?: boolean; carriedFx?: Record<string, unknown> } = {},
 ) {
   const batch = await ctx.prisma.candidateBatch.findUnique({
     where: { id: batchId },
@@ -269,6 +272,8 @@ export async function answerClarification(ctx: SkillContext,
   const saveToSkill = isSimulation || dto.save_to_skill === false ? 0 : 1;
 
   const filledSheets = new Set<string>();
+  // Tỷ giá chung câu này thật sự đặt (loại tiền → lúc ghi): lưu kèm câu trả lời để sau này chỉ câu này sửa lại được số đó
+  const fxWritten: Record<string, string> = {};
 
   await ctx.prisma.$transaction(async (tx) => {
     // Trạng thái bảng kiểm ở trên là lúc đọc; trong lúc hiểu câu trả lời (có thể chờ AI vài giây) bảng có thể vừa được duyệt.
@@ -458,15 +463,22 @@ export async function answerClarification(ctx: SkillContext,
       }
       if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question, ratesRaw);
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      // Cùng số với tỷ giá chung đang dùng thì không ghi lại: giữ tên người thật sự đặt số (assertFxStillMissing dựa vào đó)
+      // Cùng số với tỷ giá chung đang dùng thì không ghi lại: giữ người và lúc thật sự đặt số
       const activeFx = new Map(
-        (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true } })).map((r) => [r.currency, r.rateToVnd]),
+        (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true, updatedAt: true } })).map((r) => [r.currency, r]),
       );
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {
         const cur = rawCur.trim().toUpperCase();
         const rateNum = Number(rawRate);
         if (!cur || !Number.isFinite(rateNum) || rateNum <= 0) continue;
-        if (activeFx.has(cur) && Math.abs(activeFx.get(cur)! - rateNum) <= 1e-9) continue;
+        const current = activeFx.get(cur);
+        if (current && Math.abs(current.rateToVnd - rateNum) <= 1e-9) {
+          // Đọc lại file: câu cũ đặt số này và chưa ai ghi lại thì câu mới vẫn là câu đặt số
+          const carried = opts.carriedFx?.[cur];
+          if (typeof carried === 'string' && current.updatedAt !== null && carried === current.updatedAt) fxWritten[cur] = carried;
+          continue;
+        }
+        fxWritten[cur] = nowFx;
         await tx.fxRateConfig.upsert({
           where: { currency: cur },
           update: { rateToVnd: rateNum, isActive: 1, updatedBy: editor, updatedAt: nowFx },
@@ -807,7 +819,12 @@ export async function answerClarification(ctx: SkillContext,
         data: {
           status: nextQStatus,
           answerRaw: `${answerDisplay} (Áp dụng cho các sheet còn thiếu)`,
-          answerPayloadJson: JSON.stringify({ action: actionType, ...payload, ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}) }),
+          answerPayloadJson: JSON.stringify({
+            action: actionType,
+            ...payload,
+            ...(actionType === 'SET_FX_RATES' ? { fx_written: fxWritten } : {}),
+            ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}),
+          }),
           answeredBy: editor,
           answeredAt: nowIso,
           saveToSkill,
@@ -819,7 +836,12 @@ export async function answerClarification(ctx: SkillContext,
         data: {
           status: nextQStatus,
           answerRaw: answerDisplay,
-          answerPayloadJson: JSON.stringify({ action: actionType, ...payload, ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}) }),
+          answerPayloadJson: JSON.stringify({
+            action: actionType,
+            ...payload,
+            ...(actionType === 'SET_FX_RATES' ? { fx_written: fxWritten } : {}),
+            ...(dto.selected_option_value ? { option_value: dto.selected_option_value } : {}),
+          }),
           answeredBy: editor,
           answeredAt: nowIso,
           saveToSkill,
@@ -919,7 +941,11 @@ export async function replayPreviousAnswers(ctx: SkillContext, batchId: string, 
     }
     if (!dto) continue;
     try {
-      await answerClarification(ctx, batchId, question.id, { ...dto, editor_name: withCarrySuffix(prev.answeredBy).slice(0, 100) }, { sync: false });
+      const carriedFx = prev.payload?.fx_written;
+      await answerClarification(ctx, batchId, question.id, { ...dto, editor_name: withCarrySuffix(prev.answeredBy).slice(0, 100) }, {
+        sync: false,
+        ...(carriedFx && typeof carriedFx === 'object' ? { carriedFx: carriedFx as Record<string, unknown> } : {}),
+      });
       replayed += 1;
     } catch (err) {
       ctx.logger.warn(`Không trả lời lại được ${question.questionKey}: ${err instanceof Error ? err.message : 'lỗi'}`);
@@ -1017,18 +1043,25 @@ interface FlatBand {
  */
 async function assertFxStillMissing(
   db: Pick<Prisma.TransactionClient, 'fxRateConfig'>,
-  question: { targetCellOrRef: string | null; answerPayloadJson: string | null; answeredBy: string | null },
+  question: { targetCellOrRef: string | null; answerPayloadJson: string | null },
   rates: Record<string, unknown>,
 ) {
   const asked = question.targetCellOrRef || '';
-  const before = safeJsonParse<{ action?: string; rates?: Record<string, unknown> }>(question.answerPayloadJson, {});
+  const before = safeJsonParse<{ action?: string; rates?: Record<string, unknown>; fx_written?: Record<string, unknown> }>(
+    question.answerPayloadJson,
+    {},
+  );
   const own = new Map(
     before.action === 'SET_FX_RATES' && before.rates ? Object.entries(before.rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const) : [],
   );
-  // Câu này đã đặt tỷ giá đó (chính người trả lời ghi, số chưa ai đổi) thì sửa lại được; chỉ trùng số với người khác thì không
-  const answeredBy = question.answeredBy ? withoutCarrySuffix(question.answeredBy) : null;
-  const ownRate = (r: { currency: string; rateToVnd: number; updatedBy: string | null }) =>
-    own.has(r.currency) && Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9 && answeredBy !== null && r.updatedBy === answeredBy;
+  // Câu này đã ghi tỷ giá đó và từ đó chưa ai ghi lại (cùng lúc ghi, cùng số) thì sửa lại được; chỉ trùng số với người khác thì không
+  const written = before.action === 'SET_FX_RATES' && before.fx_written && typeof before.fx_written === 'object' ? before.fx_written : {};
+  const ownRate = (r: { currency: string; rateToVnd: number; updatedAt: string | null }) =>
+    own.has(r.currency) &&
+    Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9 &&
+    typeof written[r.currency] === 'string' &&
+    r.updatedAt !== null &&
+    written[r.currency] === r.updatedAt;
   const wanted = new Set((asked.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).filter((c) => c !== 'VND'));
   const sent = new Map(Object.entries(rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const));
   const extra = [...sent.keys()].filter((c) => wanted.size > 0 && !wanted.has(c));
