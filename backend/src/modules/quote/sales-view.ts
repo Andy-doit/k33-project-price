@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
+import { goodsKey } from '@domain/goods-key';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { PARTNER_CATALOG } from '@domain/partner-code';
 import { transportModeOf } from '@domain/transport-mode';
@@ -299,19 +300,30 @@ function needsItemCount(c: RawCommodity): boolean {
 export function salesCommodities(list: RawCommodity[], scrub: Scrub) {
   const seen = new Map<
     string,
-    { partner_id: string; commodity_code: string; commodity_name_vi: string; surcharge_amount: number; surcharge_unit: string; needs_item_count: boolean }
+    {
+      partner_id: string;
+      commodity_code: string;
+      commodity_name_vi: string;
+      goods_key: string;
+      surcharge_amount: number;
+      surcharge_unit: string;
+      needs_item_count: boolean;
+    }
   >();
   for (const c of list) {
     if (!c.commodity_code) continue;
-    const known = seen.get(c.commodity_code);
+    // Một dòng cho mỗi loại hàng (mã + tên): hai đại lý trùng mã mà khác tên là hai loại hàng
+    const key = goodsKey(c.commodity_code, c.commodity_name_vi);
+    const known = seen.get(key);
     if (known) {
       known.needs_item_count = known.needs_item_count || needsItemCount(c);
       continue;
     }
-    seen.set(c.commodity_code, {
+    seen.set(key, {
       partner_id: '',
       commodity_code: c.commodity_code,
       commodity_name_vi: scrub(c.commodity_name_vi) ?? c.commodity_code,
+      goods_key: key,
       surcharge_amount: 0,
       surcharge_unit: '',
       needs_item_count: needsItemCount(c),

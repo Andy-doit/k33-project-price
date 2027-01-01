@@ -895,6 +895,32 @@ test('SQLite: So sánh giá chọn loại hàng của đại lý A: đại lý B
   assert.doesNotMatch(optB.unquotable_reason, /chưa được duyệt/);
   assert.equal(cmp.options.find((o) => o.service_code === a)?.level3_final_allin, 100000 + 2 * 50000);
 });
+test('SQLite N68: hai đại lý trùng mã loại hàng (mã theo số dòng) mà khác tên: chọn loại của đại lý A không cộng phí của đại lý B', async () => {
+  const { goodsKey } = require('../../src/domain/goods-key');
+  const a = await seed();
+  const b = await seed();
+  const c = await seed();
+  const code = `FEE_${a.slice(0, 6)}`;
+  await addRule(a, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG' });
+  await addRule(b, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng thực phẩm', surchargeAmount: 20000, surchargeUnit: 'PER_KG' });
+  // Đại lý C có cùng loại hàng (cùng mã, cùng tên): vẫn cộng phí của C như trước
+  await addRule(c, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'hàng  PIN', surchargeAmount: 30000, surchargeUnit: 'PER_KG' });
+  const pick = (id) => (cmp) => cmp.options.find((o) => o.service_code === id);
+
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: goodsKey(code, 'Hàng pin') });
+  assert.equal(pick(a)(cmp).level3_final_allin, 100000 + 2 * 50000);
+  assert.equal(pick(b)(cmp).is_quotable, false, 'đại lý B không có hàng pin: không được cộng phí thực phẩm');
+  assert.match(pick(b)(cmp).unquotable_reason, /không có phụ thu cho loại hàng "Hàng pin"/);
+  assert.equal(pick(c)(cmp).level3_final_allin, 100000 + 2 * 30000);
+
+  const food = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: goodsKey(code, 'Hàng thực phẩm') });
+  assert.equal(pick(b)(food).level3_final_allin, 100000 + 2 * 20000);
+  assert.match(pick(a)(food).unquotable_reason, /không có phụ thu cho loại hàng "Hàng thực phẩm"/);
+
+  // Không gửi khóa (bản cũ của trang): giữ cách cũ
+  const legacy = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
+  assert.equal(pick(b)(legacy).level3_final_allin, 100000 + 2 * 20000);
+});
 test('SQLite: loại hàng có trong bảng nhưng chưa duyệt thì vẫn báo "chưa được duyệt"', async () => {
   const id = await seed();
   const code = `PIN_${id.slice(0, 8)}`;

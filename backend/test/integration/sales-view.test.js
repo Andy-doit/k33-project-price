@@ -213,6 +213,18 @@ test('danh sách loại hàng cho Sales không xem giá vốn: nói loại nào 
   assert(out.every((c) => !('tiers_json' in c)));
 });
 
+test('N68: danh sách loại hàng cho Sales tách hai đại lý trùng mã mà khác tên; trùng cả tên thì một dòng', () => {
+  const { makeNameScrubber, salesCommodities } = dist('modules/quote/sales-view');
+  const out = salesCommodities([
+    { partner_id: 'A', commodity_code: 'FEE_12', commodity_name_vi: 'Hàng pin', surcharge_amount: 50000, surcharge_unit: 'PER_KG', tiers_json: null },
+    { partner_id: 'B', commodity_code: 'FEE_12', commodity_name_vi: 'Hàng thực phẩm', surcharge_amount: 20000, surcharge_unit: 'PER_KG', tiers_json: null },
+    { partner_id: 'C', commodity_code: 'FEE_12', commodity_name_vi: 'Hàng  PIN (chưa duyệt)', surcharge_amount: 0, surcharge_unit: 'PER_KG', tiers_json: null },
+  ], makeNameScrubber(['A', 'B', 'C']));
+  assert.deepEqual(out.map((c) => [c.commodity_code, c.commodity_name_vi]), [['FEE_12', 'Hàng pin'], ['FEE_12', 'Hàng thực phẩm']]);
+  assert.notEqual(out[0].goods_key, out[1].goods_key);
+  assert.match(out[0].goods_key, /^FEE_12~[0-9a-f]{8}$/);
+});
+
 test('bộ xóa tên nhà cung cấp thay mã, tên đầy đủ, tên bỏ đuôi LOGISTICS mà không đụng địa danh', () => {
   const { makeNameScrubber } = dist('modules/quote/sales-view');
   const scrub = makeNameScrubber([PARTNER, PARTNER_NAME]);

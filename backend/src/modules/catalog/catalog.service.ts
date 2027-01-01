@@ -1,4 +1,5 @@
 import { assertCurrencyCode, assertPlausibleRate } from '@domain/fx-sanity';
+import { goodsKey } from '@domain/goods-key';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '@infrastructure/prisma/prisma.service';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -92,6 +93,7 @@ export class CatalogService {
       target_region: r.targetRegion,
       commodity_code: r.commodityCode,
       commodity_name_vi: r.commodityNameVi,
+      goods_key: r.commodityCode ? goodsKey(r.commodityCode, r.commodityNameVi) : null,
       surcharge_amount: r.surchargeAmount,
       surcharge_unit: r.surchargeUnit,
       currency: r.currency || 'VND',

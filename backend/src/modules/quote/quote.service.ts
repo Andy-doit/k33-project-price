@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { goodsKey } from '@domain/goods-key';
 import { parseViolationReasons } from '@domain/violation-reasons';
 import { vnStamp } from '@domain/vn-date';
 import { quoteCoverage, type CoverageContext } from '@domain/quote-coverage';
@@ -1393,6 +1394,8 @@ export class QuoteService {
     widthCm?: number;
     heightCm?: number;
     commodityCode?: string;
+    /** goods_key của loại hàng đã chọn: đại lý trùng mã mà khác tên không bị cộng phí của mình */
+    commodityKey?: string;
     itemCount?: number;
     packageCount?: number;
     destinationZip?: string;
@@ -1595,8 +1598,12 @@ export class QuoteService {
       await this.loadActiveFxRatesMap(),
     );
     const sheetOrigins = await this.titleOrigins([...byService.values()].map((r) => ({ receiptId: r[0].receiptId, sheetName: r[0].provenance.sheetName })));
-    const commodityLabel = await this.commodityLabel(input.commodityCode);
-    const commodityOwners = await this.commodityOwners(input.commodityCode);
+    const commodityLabel = await this.commodityLabel(input.commodityCode, input.commodityKey);
+    const commodityOwners = await this.commodityOwners(input.commodityCode, input.commodityKey);
+    // Mã theo số dòng trùng giữa các đại lý: chỉ áp cho đại lý có đúng loại hàng đã chọn (cùng mã, cùng tên)
+    const sameGoods = (c: { commodityCode: string; commodityNameVi?: string | null }) =>
+      !input.commodityKey || c.commodityCode !== input.commodityCode || goodsKey(c.commodityCode, c.commodityNameVi) === input.commodityKey;
+    const chosenGoods = commodities.filter(sameGoods);
     for (const [svcCode, serviceRates] of byService.entries()) {
       try {
         // Cùng quy tắc với báo giá chi tiết: một bảng, kèm cảnh báo nếu còn bảng khác dùng song song
@@ -1661,7 +1668,7 @@ export class QuoteService {
         const res = this.engine.calculateQuote(
           request,
           svcRates,
-          commodities,
+          chosenGoods,
           remoteZipcodes,
           mandatoryByPartner.get(svcRates[0].partnerId) || [],
           {
@@ -2504,13 +2511,13 @@ export class QuoteService {
    * Các bảng giá có loại hàng này, ở mọi trạng thái trừ "từ chối": để lý do khóa nói đúng "bảng không có loại hàng này"
    * hay "có nhưng chưa duyệt" (So sánh giá dùng một mã loại hàng cho mọi đại lý).
    */
-  private async commodityOwners(code: string | undefined): Promise<PricingRuleScope[] | undefined> {
+  private async commodityOwners(code: string | undefined, key?: string): Promise<PricingRuleScope[] | undefined> {
     if (!code || code === 'GENERAL') return undefined;
     const rows = await this.prisma.surchargeRule.findMany({
       where: { commodityCode: code, ruleCategory: { in: ['COMMODITY', 'IMPORT_SURCHARGE'] }, ruleStatus: { not: 'REJECTED' } },
-      select: { partnerId: true, receiptId: true, targetRegion: true, sourceSheetName: true, tiersJson: true },
+      select: { partnerId: true, receiptId: true, targetRegion: true, sourceSheetName: true, tiersJson: true, commodityNameVi: true },
     });
-    return rows.map((r) => ({
+    return rows.filter((r) => !key || goodsKey(code, r.commodityNameVi) === key).map((r) => ({
       partnerId: r.partnerId,
       receiptId: r.receiptId,
       targetRegion: r.targetRegion,
@@ -2520,9 +2527,10 @@ export class QuoteService {
   }
 
   /** Tên loại hàng đọc từ file (bỏ nhãn "(chưa duyệt)"), để lý do bị chặn không in mã nội bộ. */
-  private async commodityLabel(code: string | undefined): Promise<string | undefined> {
+  private async commodityLabel(code: string | undefined, key?: string): Promise<string | undefined> {
     if (!code || code === 'GENERAL') return undefined;
-    const rule = await this.prisma.surchargeRule.findFirst({ where: { commodityCode: code }, select: { commodityNameVi: true } });
+    const rules = await this.prisma.surchargeRule.findMany({ where: { commodityCode: code }, select: { commodityNameVi: true } });
+    const rule = rules.find((r) => !key || goodsKey(code, r.commodityNameVi) === key) ?? rules[0];
     const name = rule?.commodityNameVi?.replace(/\s*\(chưa duyệt\)\s*$/i, '').trim();
     return name || undefined;
   }

@@ -286,6 +286,12 @@ export class CompareQuotesDto {
   @MaxLength(80)
   commodity_code?: string;
 
+  @ApiProperty({ required: false, description: 'goods_key của loại hàng đã chọn (mã + tên): đại lý trùng mã mà khác tên thì không áp' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  commodity_key?: string;
+
   @ApiProperty({ required: false })
   @IsOptional()
   @IsInt()
@@ -529,6 +535,7 @@ export class QuoteController {
       widthCm: dto.width_cm,
       heightCm: dto.height_cm,
       commodityCode: dto.commodity_code,
+      commodityKey: dto.commodity_key,
       itemCount: dto.item_count,
       packageCount: dto.package_count,
       destinationZip: dto.destination_zip,
