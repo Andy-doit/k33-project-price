@@ -1171,3 +1171,119 @@ test('SQLite: ô lưu ý ở Tính giá nhanh trả kèm loại tiền của ph�
     ['Phụ thu hàng pin', 50000, 'VND'],
   ]);
 });
+
+// ---- Các điều đã trả lời K33 ngày 01/01/2027 (câu 1–5): mỗi điều một test, để bản sau không làm sai lời đã nói ----
+test('K33 01/01 câu 2: phụ thu loại hàng có khoảng giá: chọn thì lấy mức cao kèm cảnh báo tạm dùng cận trên; không chọn thì không cộng', async () => {
+  const id = await seed();
+  const code = `RG_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng điện tử',
+    surchargeAmount: 300000, surchargeUnit: 'PER_SHIPMENT', tiersJson: JSON.stringify({ rangeMin: 300000, rangeMax: 700000, rangeUpperFallback: true }) });
+  const chosen = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
+  assert.equal(chosen.level3_final_allin, 100000 + 700000);
+  assert.equal(chosen.assumptions.find((a) => a.code === 'SURCHARGE_RANGE_UPPER_BOUND')?.price_impact, 'RAISES');
+  const plain = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false });
+  assert.equal(plain.level3_final_allin, 100000);
+});
+
+test('K33 01/01 câu 2: phụ thu theo nấc số món lấy đúng nấc; chưa nhập số món thì khóa và chỉ ô cần nhập', async () => {
+  const id = await seed();
+  const code = `IT_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Rượu',
+    surchargeAmount: 50000, surchargeUnit: 'PER_SHIPMENT', tiersJson: JSON.stringify({ requiresItemCount: true, itemTiers: [
+      { minCount: 0, maxCount: 5, inclusiveMin: true, inclusiveMax: true, amount: 50000 },
+      { minCount: 5, maxCount: 999999, inclusiveMin: false, inclusiveMax: true, amount: 120000 },
+    ] }) });
+  const at = (itemCount) => quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, ...(itemCount ? { itemCount } : {}) });
+  assert.equal((await at(3)).level3_final_allin, 100000 + 50000);
+  assert.equal((await at(8)).level3_final_allin, 100000 + 120000);
+  const missing = await at();
+  assert.equal(missing.is_quotable, false);
+  assert.match(missing.unquotable_reason, /Số lượng món \/ chai \/ cái/);
+});
+
+test('K33 01/01 câu 2: phụ thu loại hàng theo kiện nhân số kiện; chưa nhập số kiện thì tính 1 kiện và ghi rõ', async () => {
+  const id = await seed();
+  const code = `PK_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng dễ vỡ',
+    surchargeAmount: 40000, surchargeUnit: 'PER_PACKAGE' });
+  const three = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, packageCount: 3 });
+  assert.equal(three.level3_final_allin, 100000 + 3 * 40000);
+  assert(!three.assumptions.some((a) => a.code === 'PACKAGE_COUNT_ASSUMED'));
+  const one = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
+  assert.equal(one.level3_final_allin, 100000 + 40000);
+  assert.match(one.assumptions.find((a) => a.code === 'PACKAGE_COUNT_ASSUMED')?.message_vi ?? '', /chưa nhập số kiện nên mới tính 1 kiện/);
+});
+
+test('K33 01/01 câu 2: phụ thu loại hàng bằng ngoại tệ đổi theo tỷ giá đã lưu; chưa có tỷ giá thì khóa, không đoán', async () => {
+  const id = await seed();
+  const code = `FX_${id.slice(0, 8)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Mỹ phẩm',
+    surchargeAmount: 2, surchargeUnit: 'PER_KG', currency: 'NZD' });
+  const ask = { serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code };
+  await prisma.fxRateConfig.deleteMany({ where: { currency: 'NZD' } });
+  const none = await quote.simulateQuote(ask);
+  assert.equal(none.is_quotable, false);
+  assert.match(none.unquotable_reason, /NZD.*chưa có tỷ giá/);
+  await prisma.fxRateConfig.create({ data: { id: randomUUID(), currency: 'NZD', rateToVnd: 15000, isActive: 1, updatedBy: 'test', updatedAt: '2027-01-01 00:00:00' } });
+  try {
+    assert.equal((await quote.simulateQuote(ask)).level3_final_allin, 100000 + 2 * 2 * 15000);
+  } finally {
+    await prisma.fxRateConfig.deleteMany({ where: { currency: 'NZD' } });
+  }
+});
+
+test('K33 01/01 câu 4: file ghi "chưa gồm Trucking" thì giá vẫn tính cho nội bộ nhưng chưa gửi khách được, nhập tay phí Trucking không gỡ; loại hàng "check case" thì khóa giá, nhập tay không mở', async () => {
+  const { TRUCKING_RULE_NAME } = require('../../src/domain/quote-coverage');
+  const id = await seed();
+  await addRule(id, { ruleCategory: 'UNSUPPORTED_RULE', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `TRUCKING_${id.slice(0, 6)}`,
+    commodityNameVi: TRUCKING_RULE_NAME, surchargeAmount: 0, surchargeUnit: 'NOTE_ONLY', ruleStatus: 'NEED_REVIEW', notes: 'Ô A30: Giá chưa gồm phí trucking' });
+  const fees = [{ name: 'Phí Trucking', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }];
+  const r = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, manualFees: fees });
+  assert.equal(r.is_quotable, true);
+  assert(r.sell_price > 0, 'nội bộ vẫn thấy giá');
+  assert(r.assumptions.some((a) => a.code === 'TRUCKING_FEE_NOT_INCLUDED'));
+  const snap = await quote.getSnapshotByCode(r.snapshot_code);
+  assert.match(snap.export_block_reason, /trucking/);
+  assert.equal(snap.customer_view, null);
+
+  const code = `CK_${id.slice(0, 6)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng đặc biệt',
+    surchargeAmount: 0, surchargeUnit: 'MANUAL_CHECK_CASE' });
+  const check = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, manualFees: fees });
+  assert.equal(check.is_quotable, false);
+  assert.equal(check.sell_price, null);
+  assert.match(check.unquotable_reason, /check case/);
+});
+
+test('K33 01/01 câu 4: phí nhập tay theo VAT của phiếu: bảng "đã gồm VAT" thì không cộng VAT cho phí nhập tay; bảng chưa gồm VAT 10% thì cộng 10%', async () => {
+  const fees = [{ name: 'Phí Fumi', amount: 500000, unit: 'PER_SHIPMENT', markup: 'PASS_THROUGH' }];
+  const added = async (id) => {
+    const ask = { serviceCode: id, region: 'USA', weightKg: 2, requireVat: true, markupPercent: 10 };
+    const without = await quote.simulateQuote(ask);
+    const withFee = await quote.simulateQuote({ ...ask, manualFees: fees });
+    return { diff: withFee.sell_price - without.sell_price, vat: withFee.manual_fee_totals.vat };
+  };
+  assert.deepEqual(await added(await seed()), { diff: 500000, vat: 0 });
+  assert.deepEqual(await added(await seed({ vatStatus: 'EXCL', vatRatePercent: 10 })), { diff: 550000, vat: 50000 });
+});
+
+test('K33 01/01 VAT 8% hết hạn: bảng "chưa gồm VAT 8%" khóa báo giá; tạo bản chỉnh sửa, đổi VAT cả sheet sang 10%, duyệt với ngày 01/01/2027 thì báo giá lại được, bảng cũ thành "đã thay"', async () => {
+  const id = await seed({ vatStatus: 'EXCL', vatRatePercent: 8 });
+  const ask = { serviceCode: id, region: 'USA', weightKg: 2, requireVat: true, shipDate: '2027-01-02' };
+  const locked = await quote.simulateQuote(ask);
+  assert.equal(locked.is_quotable, false);
+  assert.match(locked.unquotable_reason, /8%/);
+
+  const revision = await candidate.cloneRevision(id);
+  await candidate.bulkUpdateItems(revision.id, [], undefined, 'Ops A', undefined, 'TEST', undefined, 'EXCL', 10);
+  await candidate.approveBatch(revision.id, 'Ops A', 'REPLACE_SAME', '2027-01-01');
+  await candidate.activateBatch(revision.id, 'Ops A', 'REPLACE_SAME', '2027-01-01');
+
+  const again = await quote.simulateQuote(ask);
+  assert.equal(again.is_quotable, true, again.unquotable_reason);
+  assert.equal(again.level3_final_allin, Math.round(100000 * 1.1));
+  // Bảng cũ chuyển "đã thay" (không còn dùng để báo giá), dừng ở ngày kích hoạt bản mới
+  const old = await prisma.candidateBatch.findUnique({ where: { id } });
+  assert.deepEqual([old.batchStatus, old.supersededByBatchId], ['SUPERSEDED', revision.id]);
+  assert.equal((await prisma.candidateBatch.findUnique({ where: { id: revision.id } })).batchStatus, 'ACTIVE');
+});
