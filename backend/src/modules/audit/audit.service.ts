@@ -67,14 +67,14 @@ export class AuditService {
     });
   }
 
-  /** Tra một lần cho cả trang: mã bảng giá, khách, tài khoản, link gửi khách, yêu cầu báo giá, ô giá, phụ phí */
+  /** Tra một lần cho cả trang: mã bảng giá, khách, tài khoản, link gửi khách, yêu cầu báo giá, ô giá, phụ phí, ghi nhớ đại lý, câu hỏi, hướng dẫn đọc file */
   private async namesFor(found: string[]): Promise<Map<string, string>> {
     // SQLite giới hạn số tham số một câu lệnh: một trang tối đa 500 dòng nên 900 mã là đủ
     const ids = [...new Set(found)].slice(0, 900);
     const out = new Map<string, string>();
     if (ids.length === 0) return out;
     const where = { id: { in: ids } };
-    const [batches, customers, users, shares, requests, items, rules] = await Promise.all([
+    const [batches, customers, users, shares, requests, items, rules, skills, questions, guides] = await Promise.all([
       this.prisma.candidateBatch.findMany({ where, select: { id: true, batchCode: true } }),
       this.prisma.customer.findMany({ where, select: { id: true, code: true, name: true } }),
       this.prisma.user.findMany({ where, select: { id: true, username: true } }),
@@ -85,6 +85,9 @@ export class AuditService {
         select: { id: true, sourceSheetName: true, sourceCellAddress: true, batch: { select: { batchCode: true } } },
       }),
       this.prisma.surchargeRule.findMany({ where, select: { id: true, commodityNameVi: true, commodityCode: true } }),
+      this.prisma.partnerSkill.findMany({ where, select: { id: true, skillCode: true } }),
+      this.prisma.clarificationQuestion.findMany({ where, select: { id: true, questionVi: true } }),
+      this.prisma.guidanceDocument.findMany({ where, select: { id: true, title: true } }),
     ]);
     for (const b of batches) out.set(b.id, `bảng ${b.batchCode}`);
     for (const c of customers) out.set(c.id, `khách ${c.name} (${c.code})`);
@@ -94,6 +97,10 @@ export class AuditService {
     // F259: "Sửa dòng giá 95c9…" thành ô và sheet của bảng nào
     for (const it of items) out.set(it.id, `ô ${it.sourceCellAddress} (${it.sourceSheetName}) của bảng ${it.batch.batchCode}`);
     for (const r of rules) out.set(r.id, `phụ phí "${r.commodityNameVi || r.commodityCode || 'không tên'}"`);
+    // N32: các mã còn hiện nguyên ở "Sửa ghi nhớ theo đại lý", "Trả lời câu hỏi bảng giá", "Sửa hướng dẫn đọc file"
+    for (const sk of skills) out.set(sk.id, `ghi nhớ ${sk.skillCode}`);
+    for (const q of questions) out.set(q.id, `câu hỏi "${q.questionVi.length > 60 ? `${q.questionVi.slice(0, 60)}…` : q.questionVi}"`);
+    for (const g of guides) out.set(g.id, `hướng dẫn "${g.title}"`);
     return out;
   }
 }

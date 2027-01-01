@@ -381,6 +381,36 @@ test('nhật ký ghi ai làm gì, không ghi mật khẩu; chỉ Quản trị xe
   assert.equal((await call('GET', '/api/v1/audit', { cookie: await loginAs('ops1') })).status, 403);
 });
 
+test('N32: nhật ký hiện tên thay mã cho ghi nhớ đại lý, câu hỏi bảng giá và hướng dẫn đọc file', async () => {
+  const { AuditService } = dist('modules/audit/audit.service');
+  const BATCH = '11111111-1111-4111-8111-111111111111';
+  const SKILL = '22222222-2222-4222-8222-222222222222';
+  const QUESTION = '33333333-3333-4333-8333-333333333333';
+  const GUIDE = '44444444-4444-4444-8444-444444444444';
+  const row = (id, action, target) => ({ id, at: new Date('2027-01-01T03:00:00Z'), username: 'ops1', action, target, status: 200, detail: null });
+  const none = { findMany: async () => [] };
+  const only = (id, data) => ({ findMany: async ({ where }) => (where.id.in.includes(id) ? [{ id, ...data }] : []) });
+  const service = new AuditService({
+    auditLog: {
+      findMany: async () => [
+        row('a1', 'Sửa ghi nhớ theo đại lý', SKILL),
+        row('a2', 'Trả lời câu hỏi bảng giá', `${BATCH}, ${QUESTION}`),
+        row('a3', 'Sửa hướng dẫn đọc file', GUIDE),
+      ],
+    },
+    candidateBatch: only(BATCH, { batchCode: 'BG-MAU-01' }),
+    customer: none, user: none, quoteShare: none, quoteRequest: none, candidateItem: none, surchargeRule: none,
+    partnerSkill: only(SKILL, { skillCode: 'SK-DAI_LY_MAU-V2' }),
+    clarificationQuestion: only(QUESTION, { questionVi: 'Bảng giá dùng ngoại tệ (PLN) nhưng chưa có tỷ giá quy đổi về VND. Ops chốt tỷ giá nào để tính All-In?' }),
+    guidanceDocument: only(GUIDE, { title: 'Cách đọc bảng giá mẫu' }),
+  });
+  const [skill, answer, guide] = await service.list({});
+  assert.equal(skill.names[SKILL], 'ghi nhớ SK-DAI_LY_MAU-V2');
+  assert.equal(answer.names[BATCH], 'bảng BG-MAU-01');
+  assert.equal(answer.names[QUESTION], 'câu hỏi "Bảng giá dùng ngoại tệ (PLN) nhưng chưa có tỷ giá quy đổi về…"');
+  assert.equal(guide.names[GUIDE], 'hướng dẫn "Cách đọc bảng giá mẫu"');
+});
+
 test('F37: hai Quản trị hạ quyền nhau cùng lúc thì chỉ một bên được, luôn còn một Quản trị', async () => {
   const second = await auth.createUser({ username: 'quantri2', role: 'ADMIN', password: PASSWORD });
   const first = await prisma.user.findUnique({ where: { username: 'quantri' } });
