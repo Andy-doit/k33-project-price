@@ -956,6 +956,23 @@ test('SQLite N68: loại hàng chưa duyệt không có tên: khóa ở danh sá
   const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: listed.goods_key });
   assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
 });
+test('SQLite N68: hai loại hàng chưa duyệt cùng mã theo số dòng mà khác tên đều có trong danh sách chọn; trùng cả tên với loại đã duyệt thì một dòng', async () => {
+  const { CatalogService } = require('../../src/modules/catalog/catalog.service');
+  const id = await seed();
+  const code = `FEE_${id.slice(0, 6)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng pin',
+    surchargeAmount: 50000, surchargeUnit: 'PER_KG', ruleStatus: 'NEED_REVIEW', sourceSheetName: 'HCM', sourceRowIndex: 12 });
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Thực phẩm',
+    surchargeAmount: 20000, surchargeUnit: 'PER_KG', ruleStatus: 'PENDING_REVIEW', sourceSheetName: 'HN', sourceRowIndex: 12 });
+  // Đã có bản duyệt cùng mã, cùng tên ở sheet khác: không liệt kê thêm dòng "chưa duyệt"
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}B`, commodityNameVi: 'Hàng lạnh',
+    surchargeAmount: 70000, surchargeUnit: 'PER_KG', sourceSheetName: 'HCM', sourceRowIndex: 13 });
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}B`, commodityNameVi: 'hàng  LẠNH',
+    surchargeAmount: 70000, surchargeUnit: 'PER_KG', ruleStatus: 'HOLD', sourceSheetName: 'HN', sourceRowIndex: 13 });
+  const listed = (await new CatalogService(prisma).getCommodities()).filter((c) => c.partner_id === id);
+  assert.deepEqual(listed.map((c) => c.commodity_name_vi).sort(), ['Hàng lạnh', 'Hàng pin (chưa duyệt)', 'Thực phẩm (chưa duyệt)']);
+  assert.equal(new Set(listed.map((c) => c.goods_key)).size, 3);
+});
 test('SQLite N68: danh sách loại hàng của Sales dùng đúng khóa đã tính từ tên lưu trong DB, không từ nhãn "(chưa duyệt)"', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
   const { makeNameScrubber, salesCommodities } = require('../../src/modules/quote/sales-view');

@@ -76,9 +76,12 @@ export class CatalogService {
         },
         orderBy: [{ partnerId: 'asc' }, { sourceRowIndex: 'asc' }],
       });
-      const known = new Set(rules.map((r) => `${r.partnerId}|${r.commodityCode}`));
+      // Cùng mã mà khác tên là hai loại hàng (như khóa So sánh giá): chỉ bỏ dòng trùng cả mã lẫn tên
+      const listedAs = (r: { partnerId: string; commodityCode: string | null; commodityNameVi: string | null }) =>
+        `${r.partnerId}|${goodsKey(r.commodityCode ?? '', r.commodityNameVi)}`;
+      const known = new Set(rules.map(listedAs));
       for (const r of waiting) {
-        const key = `${r.partnerId}|${r.commodityCode}`;
+        const key = listedAs(r);
         if (known.has(key)) continue;
         known.add(key);
         storedName.set(r.id, r.commodityNameVi);
