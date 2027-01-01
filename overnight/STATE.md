@@ -4,7 +4,7 @@
 - Push thường main 4ab8ca3 → a36778a (fast-forward, không force, có 962c1d5). CI, Docker, Deploy xanh (Deploy xong 21:38). Trang thật: readiness 200, JS công khai có chữ mới của đợt này ("Cộng cho mọi lô của bảng này", "Phụ phí khác (nhập tay)"). Không đăng nhập trang thật.
 - Trước khi đẩy: thử nhanh vai Sales (So sánh giá, Lịch sử, Yêu cầu, Khách hàng; không thấy thông tin nội bộ) và Quản trị (16 màn) trên local, console sạch, không request lỗi; quét diff 0; không đổi prisma, CI, package, Docker; cổng sạch 2871c90 đạt (sau đó chỉ đổi overnight/).
 - Hoàn tác nếu cần: `git revert --no-edit 4ab8ca3..a36778a` rồi push main.
-- Việc K33 cần làm ngay: bảng "chưa gồm VAT 8%" đang khóa (N67); đọc lại bảng VTECO. Tin nhắn trả lời K33 ở feedback-private (ngoài repo). Chưa thử AI thật trên trang thật cho phụ phí ảnh (N58).
+- Việc K33 cần làm ngay: bảng "chưa gồm VAT 8%" đang khóa (N67); đọc lại bảng của NCC-A (lỗi dòng "1 KG TIẾP THEO", sửa 30/12). Tin nhắn trả lời K33 ở feedback-private (ngoài repo). Chưa thử AI thật trên trang thật cho phụ phí ảnh (N58).
 
 ## Trước đó — 01/01/2027 chiều 15:06–17:00 (chủ dự án: "làm tới 5h chiều cho tôi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
 - Production vẫn 4ab8ca3. Rà lại phần sửa từ sáng (59376da..1dbe80d): 6 chỗ sót, đã sửa (3670691 N52, 5a75642 + b0015bf N68, 82ffeef N64). Rà lần hai trên riêng phần vừa sửa: 2 chỗ, đã sửa (8a510d6 N52, 39972cd N64). Rà lần ba, bốn (phần tỷ giá): 3 chỗ, đã sửa (1625485, d377884, 8769de1: nhận "tỷ giá câu này đặt" bằng dấu lúc lưu + người lưu, không so tên). Chi tiết: NOTES_FOR_OWNER.md dòng "Rà lại phần sửa sáng 01/01"; PLAN_31-12.md mục E.
