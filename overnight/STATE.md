@@ -5,6 +5,7 @@
 - Kiểm: mỗi việc có test hỏng trên code cũ; BE `npm test` 284+12+163+165 + golden đạt; FE typecheck 0, vitest 392/392, build đạt; trình duyệt (DB giả data/n1231, vai Ops): tích/bỏ tích/Giữ lại ở phí ảnh; So sánh giá với một dòng thử trùng mã (đã xoá sau khi thử) ra đúng đại lý, request gửi commodity_key, console chỉ còn cảnh báo cũ "form field id". Quét diff 0.
 - Cổng sạch (clone clean43 đưa về 2f934c8, 10:57–11:01): BE ci/tsc/test/build đạt, FE ci/tsc/test 392/392/build đạt; bỏ qua các test và golden cần file mẫu trong tn/ như mọi lần (bản chạy ở worktree có tn/ thì đạt hết). Đã dừng server của em, xoá frontend/.next-n31n; DB thật không đổi (21/12 22:21:11).
 - DB giả còn lại sau khi thử: bản chỉnh sửa v2 của bảng Delta THAILAND đang chờ duyệt, phí thực phẩm của v2 đã đổi thành phí bắt buộc (chưa kích hoạt).
+- 12:30 thêm N45 (72e1c1b): phiếu khách ẩn tên phụ phí có tên đại lý viết có dấu. BE `npm test` 285+12+163+165 + golden đạt; test mới hỏng trên code cũ; thử API trên DB giả (đổi tạm tên một phí rồi trả lại; còn 2 phiếu thử QT-20270101… trong DB giả).
 - Vẫn chờ: B3 + K1–K5 (K33), B5 "lên đi", B6 repo Private, N67 VAT 8% (gấp, lần đẩy main phải có 962c1d5).
 
 ## Trước đó — 01/01/2027 ~02:30 (vòng rà → sửa → test từ 19:22 31/12, sang 01/01 chủ bảo "làm tiếp đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
