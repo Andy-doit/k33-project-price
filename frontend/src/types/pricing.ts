@@ -544,6 +544,8 @@ export interface CommodityRuleItem {
   target_region?: string;
   commodity_code: string | null;
   commodity_name_vi: string | null;
+  /** Khóa loại hàng (mã + tên) cho So sánh giá */
+  goods_key?: string | null;
   surcharge_amount: number;
   surcharge_unit: string;
   currency?: string;

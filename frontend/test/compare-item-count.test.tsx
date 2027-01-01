@@ -95,3 +95,46 @@ describe('So sánh giá: loại hàng tính theo món / chai / cái', () => {
     await waitFor(() => expect(countBox()).not.toBeNull());
   });
 });
+
+describe('So sánh giá: ô chọn loại hàng', () => {
+  it('N68: ảnh nhiều bảng cùng mã thì một dòng; hai đại lý trùng mã mà khác tên thì hai dòng và gửi đúng khóa', async () => {
+    const row = (partner: string, name: string, sheet: string, key: string) =>
+      ({ ...goods('FEE_12', name, 'PER_KG'), id: `${partner}-${sheet}`, partner_id: partner, source_sheet_name: sheet, goods_key: key });
+    const sent: Array<Record<string, unknown>> = [];
+    let fetched = false;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = (b: unknown) => new Response(JSON.stringify(b));
+      if (url.endsWith('/auth/me')) return body({ user: { id: 'o1', username: 'ops1', display_name: 'Ops 1', role: 'OPS', role_label: 'Ops', sees_cost: true } });
+      if (url.endsWith('/quotes/regions')) return body(['USA']);
+      if (url.includes('/catalog/surcharges/commodities')) {
+        fetched = true;
+        return body([
+          row('P1', 'Phụ thu hàng pin', 'Ảnh · HCM', 'FEE_12~aaaa1111'),
+          row('P1', 'Phụ thu hàng pin', 'Ảnh · HN', 'FEE_12~aaaa1111'),
+          row('P2', 'Phụ thu thực phẩm', 'BẢNG GIÁ', 'FEE_12~bbbb2222'),
+        ]);
+      }
+      if (url.endsWith('/quotes/compare')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return body({ target_date: '2026-12-31', matched_zones: [], markup_percent: 20, total_options: 0, options: [] });
+      }
+      return body([]);
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Theme><CompareQuotesTab onNotify={() => undefined} /></Theme>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fetched).toBe(true));
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Loại hàng & phụ thu:' }), { key: 'ArrowDown' });
+    const options = await screen.findAllByRole('option', { name: /Phụ thu/ });
+    expect(options.map((o) => o.textContent)).toEqual(['Phụ thu hàng pin · Ảnh · HCM, Ảnh · HN', 'Phụ thu thực phẩm · BẢNG GIÁ']);
+    expect(errors.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+    errors.mockRestore();
+    fireEvent.keyDown(options[1], { key: 'Enter' });
+    fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'So sánh giá')!);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ commodity_code: 'FEE_12', commodity_key: 'FEE_12~bbbb2222' });
+  });
+});

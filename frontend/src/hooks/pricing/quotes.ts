@@ -84,6 +84,8 @@ export function useCompareQuotesMutation() {
       width_cm?: number;
       height_cm?: number;
       commodity_code?: string;
+      /** goods_key của loại hàng đã chọn */
+      commodity_key?: string;
       item_count?: number;
       package_count?: number;
       destination_zip?: string;

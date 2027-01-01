@@ -2,7 +2,7 @@
 
 import { Button, Checkbox, InfoTip, Input, Select, TERM_HINTS } from '@/components/ui';
 import { Table } from '@radix-ui/themes';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api-client';
 import type { QuoteRequest } from '@/hooks/useQuoteRequests';
@@ -19,6 +19,7 @@ import { MarkupControl, MarkupPolicyNote } from '@/components/primitives/MarkupC
 import { useMe } from '@/hooks/useAuth';
 import { useCustomers } from '@/hooks/useCustomers';
 import { formatFuelInPrice, formatRegionName } from '@/lib/labels';
+import { goodsOptions } from '@/lib/goods-options';
 import { formatAmount } from '@/lib/money';
 import type { CompareQuoteOption, ToastNotice } from '@/types/pricing';
 import { TopServices } from '@/components/features/TopServices';
@@ -132,8 +133,11 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
   const dimsPartial = !dimsBad && !dimsComplete && Boolean(dims.length || dims.width || dims.height);
 
   const { data: commoditiesList = [] } = useCommodities();
+  const goods = useMemo(() => goodsOptions(commoditiesList, countsItems), [commoditiesList]);
+  // Ô chọn giữ khóa loại hàng; máy chủ nhận mã + khóa
+  const chosenGoods = goods.find((g) => g.value === commodityCode);
   // Loại hàng tính phụ thu theo món / chai / cái: máy chủ cần số lượng, thiếu thì mọi đại lý có loại hàng đó bị khóa giá
-  const requiresItemCount = commoditiesList.some((c) => c.commodity_code === commodityCode && countsItems(c));
+  const requiresItemCount = Boolean(chosenGoods?.countsItems);
   const itemCount = requiresItemCount ? parseItemCount(itemCountInput) : undefined;
   // Chỉ cho chọn tuyến đang có giá
   const { data: activeRegions = [] } = useQuoteRegions();
@@ -223,7 +227,8 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
     package_count: packageCount,
     ...(dimsComplete ? dimsPayload : {}),
     destination_zip: destinationZip.trim() || undefined,
-    commodity_code: commodityCode,
+    commodity_code: chosenGoods?.code ?? commodityCode,
+    ...(chosenGoods?.key ? { commodity_key: chosenGoods.key } : {}),
     ...(itemCount ? { item_count: itemCount } : {}),
     require_vat: requireVat,
     ...markupPayload,
@@ -510,9 +515,9 @@ export function CompareQuotesTab({ onNotify, onOpenSnapshot, fromRequest = null,
               className="w-full"
             >
               <option value="GENERAL">Hàng thường</option>
-              {commoditiesList.map((c, idx) => (
-                <option key={`${c.partner_id}_${c.commodity_code || idx}`} value={c.commodity_code || ''}>
-                  {c.commodity_name_vi}{c.source_sheet_name ? ` · ${c.source_sheet_name}` : ''}
+              {goods.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
                 </option>
               ))}
             </Select>
