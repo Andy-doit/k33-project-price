@@ -116,7 +116,16 @@ describe('So sánh giá: ô chọn loại hàng', () => {
       }
       if (url.endsWith('/quotes/compare')) {
         sent.push(JSON.parse(String(init?.body)));
-        return body({ target_date: '2026-12-31', matched_zones: [], markup_percent: 20, total_options: 0, options: [] });
+        const option = {
+          option_ref: 'REF-1', service_name: 'TEST', dest_zone: 'TEST ZONE', region: 'USA', currency: 'VND', chargeable_weight_kg: 5,
+          markup_percent: 20, sell_price: 240000, fuel_status: 'INCLUDED', vat_note: null, is_quotable: true, unquotable_reason: null,
+          assumptions: [], export_block_reason: null, customer_message: 'TEST', price_list_valid_to: null, origin: null,
+        };
+        return body({ target_date: '2026-12-31', matched_zones: [], markup_percent: 20, total_options: 1, options: [option] });
+      }
+      if (url.endsWith('/quotes/simulate')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return body({ snapshot_code: 'QT-1', sell_price: 240000, is_quotable: true });
       }
       return body([]);
     });
@@ -136,5 +145,9 @@ describe('So sánh giá: ô chọn loại hàng', () => {
     fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'So sánh giá')!);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ commodity_code: 'FEE_12', commodity_key: 'FEE_12~bbbb2222' });
+    // Tạo phiếu từ dòng đã so: phiếu tính đúng loại hàng đã so
+    fireEvent.click((await screen.findAllByRole('button', { name: /Tạo phiếu/ }))[0]);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ option_ref: 'REF-1', commodity_code: 'FEE_12', commodity_key: 'FEE_12~bbbb2222' });
   });
 });

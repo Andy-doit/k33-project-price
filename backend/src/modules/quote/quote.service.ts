@@ -307,6 +307,8 @@ export class QuoteService {
       markupPercent?: number;
       /** Người lập phiếu, ghi vào bản lưu */
       createdBy?: string;
+      /** goods_key của loại hàng đã chọn ở So sánh giá: cùng mã mà khác tên thì không áp (N68) */
+      commodityKey?: string;
       /** Khách nhận báo giá (đã kiểm quyền ở controller); null = khách lẻ */
       customer?: { id: string; name: string } | null;
       /** Phí nhập tay cho lô này (đã kiểm quyền ở controller) */
@@ -375,8 +377,8 @@ export class QuoteService {
       batchId: firstBatchId,
       receiptId: targetReceiptId,
     });
-    const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode, commodityLabel: await this.commodityLabel(req.commodityCode) };
-    const commodityOwners = await this.commodityOwners(req.commodityCode);
+    const effectiveReq: QuoteRequestModel = { ...req, serviceCode: destCtx.effectiveServiceCode, commodityLabel: await this.commodityLabel(req.commodityCode, req.commodityKey) };
+    const commodityOwners = await this.commodityOwners(req.commodityCode, req.commodityKey);
     if (destCtx.switchedRates && destCtx.switchedRates.length > 0) {
       rates = destCtx.switchedRates;
       targetSheetName = rates[0].provenance.sheetName || targetSheetName;
@@ -407,7 +409,8 @@ export class QuoteService {
         (isPreviewMode
           ? ['ACTIVE', 'APPROVED', 'PENDING_REVIEW', 'HOLD'].includes(c.ruleStatus || '')
           : c.ruleStatus === 'ACTIVE') &&
-        (c.ruleCategory === 'COMMODITY' || c.ruleCategory === 'IMPORT_SURCHARGE'),
+        (c.ruleCategory === 'COMMODITY' || c.ruleCategory === 'IMPORT_SURCHARGE') &&
+        (!req.commodityKey || c.commodityCode !== req.commodityCode || goodsKey(c.commodityCode, c.commodityNameVi) === req.commodityKey),
     );
     const commodities: SurchargeCommodityModel[] = activeComms.map((c) => ({
       partnerId: c.partnerId,

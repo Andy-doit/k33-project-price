@@ -932,6 +932,19 @@ test('SQLite: loại hàng có trong bảng nhưng chưa duyệt thì vẫn báo
   const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code });
   assert.match(cmp.options.find((o) => o.service_code === id).unquotable_reason, /chưa được duyệt/);
 });
+test('SQLite N68: tạo phiếu từ So sánh giá gửi kèm khóa loại hàng thì phiếu cộng đúng loại đã so, không lấy loại khác cùng mã', async () => {
+  const { goodsKey } = require('../../src/domain/goods-key');
+  const id = await seed();
+  const code = `FEE_${id.slice(0, 6)}`;
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng pin', surchargeAmount: 50000, surchargeUnit: 'PER_KG', sourceRowIndex: 1 });
+  await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, commodityNameVi: 'Hàng lạnh', surchargeAmount: 70000, surchargeUnit: 'PER_KG', sourceRowIndex: 2 });
+  const key = goodsKey(code, 'Hàng lạnh');
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: key });
+  const compared = cmp.options.find((o) => o.service_code === id).level3_final_allin;
+  assert.equal(compared, 100000 + 2 * 70000);
+  const saved = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: code, commodityKey: key });
+  assert.equal(saved.level3_final_allin, compared, 'phiếu lưu phải đúng giá đã so');
+});
 test('SQLite N68: loại hàng chưa duyệt không có tên: khóa ở danh sách chọn khớp khóa khi so sánh giá', async () => {
   const { CatalogService } = require('../../src/modules/catalog/catalog.service');
   const id = await seed();
