@@ -89,6 +89,8 @@ export function PolicyRuleActions({
     Boolean(rule.commodity_code?.startsWith('IMG_')) &&
     ['COMMODITY', 'MANDATORY_FEE'].includes(rule.rule_category || '');
   const chargesAll = rule.rule_category === 'MANDATORY_FEE';
+  // Phí bắt buộc không có ô số món và không tính theo nấc: phí theo món hay theo nấc chỉ cộng khi chọn
+  const allowsAll = (draft.unit || rule.surcharge_unit) !== 'PER_ITEM' && !tiered;
 
   const amountFields: Array<{ key: string; label: string; current: number }> = [
     ...(tiers.weightTiers || []).map((t, i) => ({
@@ -139,8 +141,9 @@ export function PolicyRuleActions({
   };
 
   const submit = async (status: 'APPROVED' | 'HOLD', confirmed = false) => {
-    // Số dễ nhầm mà chưa sửa gì: hỏi lại trước khi duyệt, để không duyệt luôn số máy đọc sai
-    if (status === 'APPROVED' && checkReason && !hasDraft && !confirmed) {
+    // Số dễ nhầm mà chưa sửa số nào (chỉ tích "cộng mọi lô" không tính): hỏi lại trước khi duyệt, để không duyệt luôn số máy đọc sai
+    const numberDraft = Object.entries(draft).some(([key, value]) => key !== 'chargeFor' && value.trim() !== '');
+    if (status === 'APPROVED' && checkReason && !numberDraft && !confirmed) {
       setConfirming(true);
       return;
     }
@@ -160,9 +163,18 @@ export function PolicyRuleActions({
       setError('Số không hợp lệ. Chỉ nhập số, ví dụ 800000 hoặc 800.000.');
       return;
     }
-    // Phí bắt buộc chưa duyệt khóa báo giá cả bảng
-    if (status === 'HOLD' && edits.charge_for === 'ALL_SHIPMENTS') {
-      setError('Chọn "Cộng cho mọi lô của bảng này" thì bấm Duyệt. Muốn giữ lại thì bỏ tích trước.');
+    // Phí bắt buộc chưa duyệt khóa báo giá cả bảng (cả khi đang cộng mọi lô mà bấm Giữ lại)
+    const allAfter = draft.chargeFor ? draft.chargeFor === 'ALL_SHIPMENTS' : chargesAll;
+    if (imageFee && status === 'HOLD' && allAfter) {
+      setError(
+        edits.charge_for === 'ALL_SHIPMENTS'
+          ? 'Chọn "Cộng cho mọi lô của bảng này" thì bấm Duyệt. Muốn giữ lại thì bỏ tích trước.'
+          : 'Phí này đang cộng cho mọi lô của bảng: giữ lại sẽ khóa báo giá cả bảng. Bỏ tích "Cộng cho mọi lô của bảng này" rồi bấm Giữ lại.',
+      );
+      return;
+    }
+    if (imageFee && status === 'APPROVED' && allAfter && !allowsAll) {
+      setError('Phí tính theo món / chai / cái hoặc theo nấc không cộng cho mọi lô được. Bỏ tích "Cộng cho mọi lô của bảng này".');
       return;
     }
     setError('');
@@ -207,11 +219,15 @@ export function PolicyRuleActions({
         <label className="flex max-w-md items-start justify-end gap-1.5 text-right text-[11px] text-slate-700">
           <span>
             Cộng cho mọi lô của bảng này
-            <span className="block text-slate-500">Không tích: chỉ cộng khi chọn ở &quot;Loại hàng &amp; phụ thu&quot;</span>
+            <span className="block text-slate-500">
+              {allowsAll
+                ? 'Không tích: chỉ cộng khi chọn ở "Loại hàng & phụ thu"'
+                : 'Phí theo món / chai / cái hoặc theo nấc: chỉ cộng khi chọn ở "Loại hàng & phụ thu"'}
+            </span>
           </span>
           <Checkbox
             checked={wantsAll}
-            disabled={pending}
+            disabled={pending || (!wantsAll && !allowsAll)}
             aria-label={`Cộng cho mọi lô của bảng này — ${name}`}
             onChange={(e) => setChargeAll(e.target.checked)}
           />

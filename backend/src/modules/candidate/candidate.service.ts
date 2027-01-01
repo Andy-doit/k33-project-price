@@ -1534,6 +1534,20 @@ export class CandidateService {
         throw new BadRequestException('Chọn "Cộng cho mọi lô của bảng này" thì bấm Duyệt, không bấm Giữ lại.');
       }
     }
+    // Phí ảnh đang (hoặc sắp) cộng mọi lô: giữ lại thì khóa báo giá cả bảng; theo món hay theo nấc thì phí bắt buộc không tính được
+    const endsAll = rule.commodityCode?.startsWith('IMG_') && (switchToAll || (chargesAll && dto.charge_for !== 'WHEN_SELECTED'));
+    if (endsAll) {
+      if (dto.rule_status !== 'APPROVED') {
+        throw new BadRequestException(
+          'Phí này đang cộng cho mọi lô của bảng: giữ lại sẽ khóa báo giá cả bảng. Bỏ tích "Cộng cho mọi lô của bảng này" rồi bấm Giữ lại.',
+        );
+      }
+      if ((dto.surcharge_unit || rule.surchargeUnit) === 'PER_ITEM' || hasPricedTiers(rule.tiersJson)) {
+        throw new BadRequestException(
+          'Phí tính theo món / chai / cái hoặc theo nấc không cộng cho mọi lô được (báo giá không có ô số món cho phí này). Bỏ tích "Cộng cho mọi lô của bảng này".',
+        );
+      }
+    }
 
     let surchargeAmount = dto.surcharge_amount;
     let tiersJson: string | undefined;

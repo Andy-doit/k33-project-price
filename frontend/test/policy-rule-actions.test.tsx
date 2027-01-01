@@ -130,6 +130,37 @@ describe('N64: phí đọc từ ảnh cộng cho mọi lô của bảng', () => 
     await waitFor(() => expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ charge_for: 'WHEN_SELECTED' })));
   });
 
+  it('phí đang cộng mọi lô mà bấm Giữ lại (chưa bỏ tích) thì báo, không gửi; bỏ tích rồi Giữ lại thì gửi WHEN_SELECTED', async () => {
+    const onReview = vi.fn(async () => true);
+    render(<Theme><PolicyRuleActions rule={imageRule('MANDATORY_FEE')} pending={false} onReview={onReview} /></Theme>);
+    fireEvent.click(screen.getByText('Giữ lại'));
+    expect(onReview).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('khóa báo giá cả bảng');
+    fireEvent.click(box());
+    fireEvent.click(screen.getByText('Giữ lại'));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('HOLD', expect.objectContaining({ charge_for: 'WHEN_SELECTED' })));
+  });
+
+  it('phí theo món hay theo nấc thì không tích được "cộng mọi lô"', () => {
+    const { unmount } = render(
+      <Theme><PolicyRuleActions rule={{ ...imageRule(), surcharge_unit: 'PER_ITEM' } as Rule} pending={false} onReview={vi.fn()} /></Theme>,
+    );
+    expect(box().hasAttribute('disabled') || box().getAttribute('data-disabled') !== null).toBe(true);
+    expect(screen.getByText(/Phí theo món \/ chai \/ cái hoặc theo nấc/)).toBeTruthy();
+    unmount();
+    render(<Theme><PolicyRuleActions rule={{ ...imageRule(), tiers_json: JSON.stringify({ rangeMax: 700000 }) } as Rule} pending={false} onReview={vi.fn()} /></Theme>);
+    expect(box().hasAttribute('disabled') || box().getAttribute('data-disabled') !== null).toBe(true);
+  });
+
+  it('số dễ nhầm: chỉ tích "cộng mọi lô" chưa sửa số thì vẫn hỏi lại trước khi duyệt', () => {
+    const onReview = vi.fn(async () => true);
+    render(<Theme><PolicyRuleActions rule={{ ...imageRule(), notes: 'x ⚠ Cần kiểm số: câu có 2 số tiền' } as Rule} pending={false} onReview={onReview} /></Theme>);
+    fireEvent.click(box());
+    fireEvent.click(screen.getByText('Duyệt'));
+    expect(onReview).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('câu có 2 số tiền');
+  });
+
   it('không hiện với phụ thu của file Excel, hay khi bảng đã chốt duyệt', () => {
     const { unmount } = render(<Theme><PolicyRuleActions rule={rule('x')} pending={false} onReview={vi.fn()} /></Theme>);
     expect(screen.queryByRole('checkbox')).toBeNull();

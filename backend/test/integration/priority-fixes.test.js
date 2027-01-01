@@ -1032,6 +1032,23 @@ test('SQLite N64: phí đọc từ ảnh duyệt với "Cộng cho mọi lô c�
   assert.match(back.message, /chỉ cộng khi chọn/);
   const undone = await prisma.surchargeRule.findUnique({ where: { id: fee.id } });
   assert.deepEqual([undone.ruleCategory, undone.chargeScope], ['COMMODITY', 'SHIPMENT_CONDITIONAL']);
+
+  // Phí đang cộng mọi lô mà bấm Giữ lại (không bỏ tích) thì khóa cả bảng: không cho; bỏ tích rồi Giữ lại thì được
+  await candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS', reviewer_name: 'Ops B' });
+  await assert.rejects(() => candidate.reviewSurchargeRule(fee.id, { rule_status: 'HOLD' }), /khóa báo giá cả bảng/);
+  // Đổi sang theo món thì phí bắt buộc không tính được (không có ô số món)
+  await assert.rejects(() => candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', surcharge_unit: 'PER_ITEM' }), /theo món/);
+  await candidate.reviewSurchargeRule(fee.id, { rule_status: 'HOLD', charge_for: 'WHEN_SELECTED', reviewer_name: 'Ops B' });
+  const held = await prisma.surchargeRule.findUnique({ where: { id: fee.id } });
+  assert.deepEqual([held.ruleCategory, held.ruleStatus], ['COMMODITY', 'HOLD']);
+  // Phí theo món / theo khoảng giá đọc từ ảnh: chỉ cộng khi chọn
+  const perItem = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}3`, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phụ thu rượu', surchargeAmount: 50000, surchargeUnit: 'PER_ITEM' });
+  const ranged = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}4`, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phí kiểm hóa', surchargeAmount: 300000, surchargeUnit: 'PER_SHIPMENT', tiersJson: JSON.stringify({ rangeMax: 700000 }) });
+  for (const r of [perItem, ranged]) {
+    await assert.rejects(() => candidate.reviewSurchargeRule(r.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS' }), /theo món \/ chai \/ cái hoặc theo nấc/);
+  }
 });
 test('SQLite: phí ảnh của file khác cùng đại lý (cùng tên sheet) không hiện ở "Chi phí có thể phát sinh" của bảng này', async () => {
   const id = await seed();
