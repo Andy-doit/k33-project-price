@@ -1,6 +1,19 @@
 # STATE
 
-## MỚI NHẤT — 01/01/2027 21:34: ĐÃ LÊN TRANG THẬT (chủ dự án: "ok push lên đi")
+## MỚI NHẤT — 02/01/2027 ~00:30: rà bản đang chạy trên trang thật (chủ dự án: "ok bắt đầu làm đi", rồi "làm tới 1h sáng thôi"; nhánh overnight/2027-01-02 tách từ 44c42f7 = main a36778a + 2 commit tài liệu, CHỈ đẩy nhánh)
+- Production vẫn a36778a. Rà toàn bộ 4ab8ca3..a36778a (code-review high): 6 phát hiện. Đúng và đã sửa 5, mỗi cái một commit, có test hỏng trên code cũ:
+  - dc9c320: danh sách loại hàng của Sales tính lại khóa từ nhãn "MÃ (chưa duyệt)" → loại hàng chưa duyệt không tên bị báo "không có phụ thu" thay vì "chưa được duyệt". Giờ dùng khóa máy chủ đã tính từ tên lưu trong DB.
+  - 79d5784: ô chọn loại hàng bỏ trùng loại chưa duyệt theo đại lý + mã → hai loại cùng mã theo số dòng mà khác tên chỉ hiện một. Giờ bỏ trùng theo đại lý + khóa loại hàng.
+  - 13d387f: phí ảnh đã đổi sang "cộng mọi lô" không được ghi nhớ cho file sau (khóa nhớ theo loại đã lưu, lần đọc mới ra loại hàng) → quay về loại hàng tùy chọn, bảng duyệt được mà thiếu phí. Giờ nhớ theo loại lúc đọc và áp lại "cộng mọi lô".
+  - 7b0bb4c: So sánh giá: danh sách loại hàng tải lại mà loại đang chọn không còn → gửi khóa thay cho mã, mọi đại lý bị khóa giá. Giờ về "Hàng thường" và báo chọn lại.
+  - 4d09c87: "Giữ lại" nhiều khoản một lần không chặn phí ảnh đang cộng mọi lô (chỉ gọi thẳng API mới tới được; màn giữ nhiều khoản chỉ liệt kê khoản chờ duyệt). Giờ bỏ qua kèm lý do như khi giữ từng khoản.
+  - Không sửa (báo nhầm): ô "Cộng cho mọi lô" ở bảng việc trên bảng đã chốt. Bảng đã chốt thì bước "việc cần làm" chuyển sang "xem lại giá", và phí ảnh (loại hàng) không bao giờ nằm trong danh sách bắt buộc của bảng việc.
+- Kiểm: BE `npm test` 286+12+165+169 + golden đạt; FE typecheck, build đạt, vitest 396/396 (một lần chạy song song với test BE có 1 test lỗi, chạy lại 2 lần đều 396/396). Trình duyệt (DB giả data/n1231, vai Ops): So sánh giá chọn "Phụ thu hàng thực phẩm · Ảnh · THAILAND", nước THAILAND → body gửi mã + khóa, chỉ Delta có giá 624.000, đại lý khác báo "không có phụ thu cho loại hàng"; console sạch. Nhánh "danh sách tải lại" chỉ kiểm bằng vitest: trang không tự tải lại danh sách khi quay lại cửa sổ (cache 5 phút), chỉ tải lại sau thao tác duyệt.
+- Cổng sạch 4d09c87 (22:40–22:46): BE ci/tsc/test/build đạt, FE ci/tsc/test 396/396/build đạt; bỏ qua test cần tn/ như mọi lần.
+- Chưa làm (dời, theo "làm tới 1h"): N46 (4) chuỗi bảng hẹn lịch (làm được, không đổi DB); cập nhật tài liệu hướng dẫn docs/huong-dan theo tính năng mới; N66 (c). Không đổi cấu trúc DB.
+- Muốn lên trang thật: chủ dự án bảo "lên đi" → push main fast-forward (không đổi prisma, CI, package, Docker).
+
+## Trước đó — 01/01/2027 21:34: ĐÃ LÊN TRANG THẬT (chủ dự án: "ok push lên đi")
 - Push thường main 4ab8ca3 → a36778a (fast-forward, không force, có 962c1d5). CI, Docker, Deploy xanh (Deploy xong 21:38). Trang thật: readiness 200, JS công khai có chữ mới của đợt này ("Cộng cho mọi lô của bảng này", "Phụ phí khác (nhập tay)"). Không đăng nhập trang thật.
 - Trước khi đẩy: thử nhanh vai Sales (So sánh giá, Lịch sử, Yêu cầu, Khách hàng; không thấy thông tin nội bộ) và Quản trị (16 màn) trên local, console sạch, không request lỗi; quét diff 0; không đổi prisma, CI, package, Docker; cổng sạch 2871c90 đạt (sau đó chỉ đổi overnight/).
 - Hoàn tác nếu cần: `git revert --no-edit 4ab8ca3..a36778a` rồi push main.
