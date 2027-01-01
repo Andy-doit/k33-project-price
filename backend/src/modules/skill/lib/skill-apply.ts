@@ -2,7 +2,7 @@ import { SkillContext } from './context';
 import { FileParseOutput } from '@modules/parser/parser.dispatcher';
 import { SkillAutoApplyResult, SkillSheetOverride, SkillSurchargeTemplate } from '../skill.types';
 import { safeJsonParse, normalizeSheetKey } from './shared';
-import { remoteGroupKeys, remoteGroupId, ruleMemoryKey } from '../rule-memory';
+import { memoryCategory, remoteGroupKeys, remoteGroupId, ruleMemoryKey } from '../rule-memory';
 
 /** Câu Ops đọc ở "Câu đã trả lời": chữ thay mã EXCL/INCLUDED, phần trăm kiểu Việt (22,5%) */
 function filledText(name: 'PPXD' | 'VAT', status: string, pct: number | null | undefined): string {
@@ -96,7 +96,7 @@ export async function applySkillToParsedData(ctx: SkillContext,
   const templateByKey = new Map<string, SkillSurchargeTemplate>();
   for (const t of surchargeTemplates) {
     if (!t.sourceSheetName || !t.commodityNameVi) continue;
-    const key = templateKey(t.ruleCategory, t.sourceSheetName, t.commodityNameVi);
+    const key = templateKey(memoryCategory(t), t.sourceSheetName, t.commodityNameVi);
     if (!templateByKey.has(key)) templateByKey.set(key, t);
   }
   // Cùng một khóa mà hai quyết định khác nhau thì không tự chọn
@@ -105,7 +105,9 @@ export async function applySkillToParsedData(ctx: SkillContext,
     if (!t.sourceKey) continue;
     const seen = decisions.get(t.sourceKey);
     if (seen === undefined) decisions.set(t.sourceKey, t);
-    else if (seen && (seen.ruleStatus === 'HOLD') !== (t.ruleStatus === 'HOLD')) decisions.set(t.sourceKey, null);
+    else if (seen && ((seen.ruleStatus === 'HOLD') !== (t.ruleStatus === 'HOLD') || seen.ruleCategory !== t.ruleCategory)) {
+      decisions.set(t.sourceKey, null);
+    }
   }
   const remoteKeys = remoteGroupKeys(parseOutput.surcharges);
   let decisionsReused = 0;
@@ -120,8 +122,16 @@ export async function applySkillToParsedData(ctx: SkillContext,
       // Quy tắc chưa có công thức thì không bao giờ được tự áp dụng
       if (ruleStatus === 'HOLD' || sur.ruleCategory !== 'UNSUPPORTED_RULE') {
         sur.carriedDecision = { ruleStatus, verifiedBy: `${decided.verifiedBy} · theo ${skill.skillCode}` };
+        // Lần trước người duyệt đổi phí ảnh này thành cộng mọi lô: giữ cách cộng đó, không để lại thành loại hàng tùy chọn
+        const chargesAll =
+          ruleStatus === 'APPROVED' && decided.ruleCategory === 'MANDATORY_FEE' && sur.ruleCategory === 'COMMODITY' &&
+          Boolean(sur.commodityCode?.startsWith('IMG_'));
+        if (chargesAll) {
+          sur.ruleCategory = 'MANDATORY_FEE';
+          sur.chargeScope = 'MANDATORY_BASELINE';
+        }
         if (sur.ruleCategory !== 'REMOTE_ZIPCODE') {
-          sur.notes = `${sur.notes || ''} [Áp từ ${skill.skillCode}: câu và số tiền giữ nguyên, lần trước ${ruleStatus === 'HOLD' ? 'giữ' : 'đã duyệt'}]`.trim();
+          sur.notes = `${sur.notes || ''} [Áp từ ${skill.skillCode}: câu và số tiền giữ nguyên, lần trước ${ruleStatus === 'HOLD' ? 'giữ' : 'đã duyệt'}${chargesAll ? ', cộng cho mọi lô của bảng' : ''}]`.trim();
         }
         if (sur.ruleCategory === 'REMOTE_ZIPCODE') {
           zipRowsReused += 1;
@@ -132,7 +142,7 @@ export async function applySkillToParsedData(ctx: SkillContext,
     }
     const matched =
       sur.sourceSheetName && sur.commodityNameVi
-        ? templateByKey.get(templateKey(sur.ruleCategory, sur.sourceSheetName, sur.commodityNameVi))
+        ? templateByKey.get(templateKey(memoryCategory(sur), sur.sourceSheetName, sur.commodityNameVi))
         : undefined;
     if (!matched) continue;
     // Trùng tên nhưng nội dung đã khác: chỉ gợi ý, người duyệt phải xem lại

@@ -1448,6 +1448,37 @@ test('skill nhớ theo nguyên văn: giống hệt thì áp lại, đổi một 
   assert(changed.every((s) => !s.carriedDecision && s.ruleStatusOverride === undefined));
 });
 
+test('N64: phí ảnh đã đổi thành "cộng cho mọi lô" được nhớ cho file sau của đại lý, vẫn cộng mọi lô; phí ảnh chọn như loại hàng vẫn là loại hàng', async () => {
+  const id = await seedBatch('PENDING_REVIEW');
+  await prisma.candidateBatch.update({ where: { id }, data: { batchStatus: 'ACTIVE' } });
+  const fee = (name, amount) => ({ targetRegion: 'USA', commodityCode: `IMG_A1B2C3D4_${amount}`, commodityNameVi: name,
+    surchargeAmount: amount, surchargeUnit: 'PER_KG', sourceSheetName: 'Ảnh 1', sourceRowIndex: 1,
+    notes: `AI đọc từ ảnh, cần đối chiếu với file: ${name}: ${amount}đ/kg` });
+  await addRule(id, { ...fee('Phí an ninh', 2000), ruleCategory: 'MANDATORY_FEE', chargeScope: 'MANDATORY_BASELINE', ruleStatus: 'APPROVED', verifiedBy: 'QA' });
+  await addRule(id, { ...fee('Phí soi chiếu', 5000), ruleCategory: 'COMMODITY', ruleStatus: 'APPROVED', verifiedBy: 'QA' });
+  const created = await skill.generatePartnerSkillFromBatch(id, 'QA');
+  await prisma.partnerSkill.update({ where: { id: created.id }, data: { status: 'ACTIVE' } });
+
+  // File sau: máy đọc lại ra loại hàng chờ duyệt như mọi phí ảnh
+  const read = (name, amount) => ({ ...fee(name, amount), ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', ruleStatusOverride: 'NEED_REVIEW' });
+  const next = [read('Phí an ninh', 2000), read('Phí soi chiếu', 5000)];
+  await skill.applySkillToParsedData(created.id, { items: [], surcharges: next });
+  assert.deepEqual(next.map((s) => [s.carriedDecision?.ruleStatus, s.ruleCategory, s.chargeScope]), [
+    ['APPROVED', 'MANDATORY_FEE', 'MANDATORY_BASELINE'],
+    ['APPROVED', 'COMMODITY', 'SHIPMENT_CONDITIONAL'],
+  ]);
+  assert.match(next[0].notes, /cộng cho mọi lô của bảng/);
+  assert.doesNotMatch(next[1].notes, /cộng cho mọi lô/);
+
+  // Đổi số thì là khoản mới: không nhớ, vẫn là loại hàng chờ duyệt
+  const changed = [read('Phí an ninh', 2500)];
+  changed[0].notes = 'AI đọc từ ảnh, cần đối chiếu với file: Phí an ninh: 2000đ/kg';
+  changed[0].commodityCode = 'IMG_A1B2C3D4_2000';
+  await skill.applySkillToParsedData(created.id, { items: [], surcharges: changed });
+  assert.equal(changed[0].carriedDecision, undefined);
+  assert.equal(changed[0].ruleCategory, 'COMMODITY');
+});
+
 test('so sánh phiên bản: hai dịch vụ cùng vùng cùng mốc cân không bị so nhầm với nhau', async () => {
   const oldId = await seedBatch('PENDING_REVIEW');
   const newId = await seedBatch('PENDING_REVIEW');

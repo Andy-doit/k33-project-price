@@ -40,6 +40,13 @@ const money = (rule: MemorableRule) => [
   rule.tiersJson || null,
 ];
 
+/**
+ * Phí ảnh người duyệt đã đổi thành "cộng mọi lô" (N64) vẫn được đọc ra là loại hàng ở file sau:
+ * nhớ theo loại lúc đọc để hai lần là cùng một khoản (giống lúc đọc lại file).
+ */
+export const memoryCategory = (rule: Pick<MemorableRule, 'ruleCategory' | 'commodityCode'>) =>
+  rule.ruleCategory === 'MANDATORY_FEE' && rule.commodityCode?.startsWith('IMG_') ? 'COMMODITY' : rule.ruleCategory;
+
 /** null = không đủ căn cứ để nhớ (mã ZIP lẻ, câu do AI viết, không có câu gốc). */
 export function ruleMemoryKey(rule: MemorableRule): string | null {
   if (rule.ruleCategory === 'REMOTE_ZIPCODE' || rule.ruleCategory === 'ZIP_ZONE_MAP') return null;
@@ -49,7 +56,7 @@ export function ruleMemoryKey(rule: MemorableRule): string | null {
   if (!text) return null;
   // Mục lập từ câu có số tiền: tên (nếu có) là do AI đặt nên không tính vào khóa
   const name = rule.commodityCode?.startsWith('LINE_') ? '' : clean(rule.commodityNameVi || '');
-  return JSON.stringify(['TEXT', clean(rule.sourceSheetName || ''), rule.ruleCategory, rule.targetRegion, name, text, ...money(rule)]);
+  return JSON.stringify(['TEXT', clean(rule.sourceSheetName || ''), memoryCategory(rule), rule.targetRegion, name, text, ...money(rule)]);
 }
 
 export const remoteGroupId = (rule: MemorableRule) =>
