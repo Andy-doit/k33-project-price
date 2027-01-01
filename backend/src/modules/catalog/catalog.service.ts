@@ -56,6 +56,8 @@ export class CatalogService {
       orderBy: [{ partnerId: 'asc' }, { sourceRowIndex: 'asc' }],
     });
 
+    // Khóa loại hàng tính từ tên lưu trong DB như khi so sánh giá, không từ nhãn "(chưa duyệt)" ghép mã
+    const storedName = new Map<string, string | null>();
     // Loại hàng chưa duyệt vẫn phải chọn được (kèm nhãn): ẩn đi thì người dùng chọn "hàng thường" và báo thiếu phí
     if (!selected || selected.batchStatus === 'ACTIVE') {
       const live = selected
@@ -79,6 +81,7 @@ export class CatalogService {
         const key = `${r.partnerId}|${r.commodityCode}`;
         if (known.has(key)) continue;
         known.add(key);
+        storedName.set(r.id, r.commodityNameVi);
         rules.push({
           ...r,
           commodityNameVi: `${r.commodityNameVi || r.commodityCode} (chưa duyệt)`,
@@ -93,7 +96,7 @@ export class CatalogService {
       target_region: r.targetRegion,
       commodity_code: r.commodityCode,
       commodity_name_vi: r.commodityNameVi,
-      goods_key: r.commodityCode ? goodsKey(r.commodityCode, r.commodityNameVi) : null,
+      goods_key: r.commodityCode ? goodsKey(r.commodityCode, storedName.has(r.id) ? storedName.get(r.id) : r.commodityNameVi) : null,
       surcharge_amount: r.surchargeAmount,
       surcharge_unit: r.surchargeUnit,
       currency: r.currency || 'VND',
