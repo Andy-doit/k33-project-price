@@ -1,6 +1,12 @@
 # STATE
 
-## MỚI NHẤT — 01/01/2027 ~02:30 (vòng rà → sửa → test từ 19:22 31/12, sang 01/01 chủ bảo "làm tiếp đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+## MỚI NHẤT — 01/01/2027 ~11:00 (chủ dự án: "sửa mấy cái còn tồn đọng đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
+- Production vẫn 4ab8ca3. Làm 6 commit trên b602669/59376da: B8 N65 (b2d101e, 45e79a3), B7 N64 (1eb78fb, 82e7a5f), N68 So sánh giá trùng mã loại hàng giữa hai đại lý (636fd9e, 865a6d4). Chi tiết: NOTES_FOR_OWNER.md dòng "N64, N65" và "N68"; PLAN_31-12.md mục E.
+- Kiểm: mỗi việc có test hỏng trên code cũ; BE `npm test` 284+12+163+165 + golden đạt; FE typecheck 0, vitest 392/392, build đạt; trình duyệt (DB giả data/n1231, vai Ops): tích/bỏ tích/Giữ lại ở phí ảnh; So sánh giá với một dòng thử trùng mã (đã xoá sau khi thử) ra đúng đại lý, request gửi commodity_key, console chỉ còn cảnh báo cũ "form field id". Quét diff 0.
+- DB giả còn lại sau khi thử: bản chỉnh sửa v2 của bảng Delta THAILAND đang chờ duyệt, phí thực phẩm của v2 đã đổi thành phí bắt buộc (chưa kích hoạt).
+- Vẫn chờ: B3 + K1–K5 (K33), B5 "lên đi", B6 repo Private, N67 VAT 8% (gấp, lần đẩy main phải có 962c1d5).
+
+## Trước đó — 01/01/2027 ~02:30 (vòng rà → sửa → test từ 19:22 31/12, sang 01/01 chủ bảo "làm tiếp đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
 - Chủ dự án 19:22: "rà soát thật kỹ … tới 1h sáng … test kiểm tra fix, cứ 1 vòng lặp như vậy … cái gì cần tôi trả lời cứ note lại". Production vẫn 4ab8ca3; origin/overnight/2026-12-31 = HEAD nhánh (xem `git log`).
 - Đã làm (25 commit từ cc5cec1): B2 (a) ô Nguồn / ghi chú; B1 (a) gộp ghi nhớ N63, chặn kích hoạt bản Nháp cũ hơn, đánh số bản trong khóa ghi; So sánh giá có ô số lượng món/chai/cái (cả Sales không xem giá vốn); phí nhập tay trên báo giá USD hiện "chưa cộng"; phụ phí ảnh: đơn vị per kg / mỗi kg / kiện (theo số kiện), đơn vị không đọc trọn hay ghi trong tên phí thì giữ là lưu ý, tối thiểu khác loại tiền thì giữ là lưu ý, ảnh nhiều bảng mỗi bảng một bộ phí chung mã, chỉ phí của đúng file mới "có thể phát sinh", AI trả chuỗi hay khóa lạ vẫn đọc; câu khóa loại hàng không lộ tên sheet; 4 test VAT 8% hỏng theo ngày đã đổi 10%.
 - Kiểm: 8 vòng code-review (high) cả nhánh, mỗi lỗi có test fail trên code cũ; BE `npm test` 283+12+163+162 + golden đạt (02:05 01/01); FE typecheck 0, vitest 102 tệp 388/388; trình duyệt (DB giả data/n1231, vai Ops và Sales) đi lại các luồng đã sửa, console chỉ còn cảnh báo cũ "form field id", network 200/201. Quét diff mỗi vòng 0. Chưa thử trình duyệt: phí nhập tay báo giá USD (DB giả không có bảng ngoại tệ), khóa ghi khi duyệt cùng lúc (chỉ backend).
