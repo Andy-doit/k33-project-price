@@ -537,6 +537,20 @@ export class CandidateService {
             editedAt: nowIso,
           });
         }
+        // Đổi mức VAT mà vẫn "Chưa gồm VAT" (VD 8% -> 10%) cũng ghi lịch sử: đọc lại file mới giữ được mức đã sửa
+        if (vatStatus && vatRatePercent !== undefined && (item.vatRatePercent ?? null) !== vatRatePercent) {
+          logs.push({
+            id: uuidv4(),
+            itemId: item.id,
+            batchId,
+            editedBy: editor,
+            fieldName: 'vat_rate_percent',
+            oldValue: item.vatRatePercent === null || item.vatRatePercent === undefined ? null : String(item.vatRatePercent),
+            newValue: vatRatePercent === null ? null : String(vatRatePercent),
+            reason: 'Ops Bulk VAT Verification',
+            editedAt: nowIso,
+          });
+        }
 
         const reasons: string[] = [];
         if (nextFuel === 'UNKNOWN') reasons.push('UNKNOWN_FUEL_SURCHARGE');

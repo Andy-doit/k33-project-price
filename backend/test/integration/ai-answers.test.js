@@ -444,6 +444,29 @@ test('đọc lại file: chỉ đổi % PPXD hàng loạt (không đổi trạng
   assert.deepEqual([item.fuelStatus, item.fuelRatePercent, item.baselineAllinRate], ['EXCL', 15, 115000]);
 });
 
+test('đọc lại file: đổi % VAT cả sheet mà vẫn Chưa gồm VAT (8% -> 10%) cũng có lịch sử và được giữ', async () => {
+  const { CandidateService } = dist('modules/candidate/candidate.service');
+  const { captureManualEdits, replayManualEdits } = dist('modules/intake/manual-edits-carry');
+  const candidate = new CandidateService(prisma);
+  const b = await seed();
+  await prisma.candidateItem.updateMany({ where: { batchId: b.id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  const res1 = await candidate.bulkUpdateItems(b.id, [], undefined, 'Em', undefined, 'AIR X', undefined, 'EXCL', 10);
+  assert.equal(res1.updatedCount, 3);
+  const logs = await prisma.candidateEditLog.findMany({ where: { batchId: b.id, fieldName: 'vat_rate_percent' } });
+  assert.deepEqual(logs.map((l) => [l.oldValue, l.newValue, l.editedBy]), [['8', '10', 'Em'], ['8', '10', 'Em'], ['8', '10', 'Em']]);
+  // bấm lại cùng mức: không thêm lịch sử
+  await candidate.bulkUpdateItems(b.id, [], undefined, 'Em', undefined, 'AIR X', undefined, 'EXCL', 10);
+  assert.equal(await prisma.candidateEditLog.count({ where: { batchId: b.id, fieldName: 'vat_rate_percent' } }), 3);
+  const snap = await captureManualEdits(prisma, b.id, `r-${b.id}`);
+
+  // đọc lại: file vẫn ghi 8%
+  await prisma.candidateEditLog.deleteMany({ where: { batchId: b.id } });
+  await prisma.candidateItem.updateMany({ where: { batchId: b.id }, data: { vatStatus: 'EXCL', vatRatePercent: 8 } });
+  const res = await replayManualEdits(prisma, b.id, `r-${b.id}`, snap);
+  assert.equal(res.skipped.length, 0);
+  assert.deepEqual((await items(b.id)).map((i) => [i.vatStatus, i.vatRatePercent]), [['EXCL', 10], ['EXCL', 10], ['EXCL', 10]]);
+});
+
 test('F109: Ops sửa PPXD (từng dòng, hàng loạt) trên bảng USD giữ 2 số lẻ; cộng % không thiếu 1 đ', async () => {
   const { CandidateService } = dist('modules/candidate/candidate.service');
   const { addPercent } = dist('domain/percent');
