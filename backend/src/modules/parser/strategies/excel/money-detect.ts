@@ -34,20 +34,19 @@ export function detectUnitForAmount(
   text: string,
   all: MoneyMention[],
   chosen?: MoneyMention,
-): 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT' {
+): 'PER_KG' | 'PER_ITEM' | 'PER_PACKAGE' | 'PER_SHIPMENT' {
   const normalized = (text || '').normalize('NFC');
   if (!chosen) return detectSurchargeUnit(normalized);
   const next = all.find((m) => m.index > chosen.index);
   return detectSurchargeUnit(normalized.slice(chosen.index, next?.index ?? normalized.length));
 }
 
-/** "/kg", "/ Kg", "/1kg" đều là theo kg; tương tự cho đơn vị đếm món. */
-export function detectSurchargeUnit(text: string): 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT' {
-  const t = (text || '').toLowerCase();
+/** "/kg", "/ Kg", "/1kg" đều là theo kg; "/kiện" nhân số kiện; tương tự cho đơn vị đếm món. */
+export function detectSurchargeUnit(text: string): 'PER_KG' | 'PER_ITEM' | 'PER_PACKAGE' | 'PER_SHIPMENT' {
+  const t = (text || '').normalize('NFC').toLowerCase();
   if (/\/\s*(?:1\s*)?kg(?![\p{L}])/u.test(t)) return 'PER_KG';
-  if (/\/\s*(?:1\s*)?(?:cái|chiếc|món|chai|hộp|con|máy)(?![\p{L}])/u.test(t) && !/\/\s*(?:1\s*)?kiện/.test(t)) {
-    return 'PER_ITEM';
-  }
+  if (/\/\s*(?:1\s*)?(?:kiện|kien)(?![\p{L}])/u.test(t)) return 'PER_PACKAGE';
+  if (/\/\s*(?:1\s*)?(?:cái|chiếc|món|chai|hộp|con|máy)(?![\p{L}])/u.test(t)) return 'PER_ITEM';
   return 'PER_SHIPMENT';
 }
 

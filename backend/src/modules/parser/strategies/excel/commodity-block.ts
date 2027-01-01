@@ -6,10 +6,11 @@ import { detectSurchargeCurrency, reviewIfUncertain, resolveMentionCurrency, FEE
 const HEADING = /^[^\p{L}]*phụ\s*thu\s*(?:chi\s*)?(?:hq|hải\s*quan|an\s*ninh)\s*:?\s*$/iu;
 const MIN_ENTRIES = 3;
 
-/** Đơn vị đứng sau số tiền; "/tượng", "/tranh" là theo món. */
-function unitOf(text: string): 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT' {
+/** Đơn vị đứng sau số tiền; "/tượng", "/tranh" là theo món, "/kiện" nhân số kiện. */
+function unitOf(text: string): 'PER_KG' | 'PER_ITEM' | 'PER_PACKAGE' | 'PER_SHIPMENT' {
   const unit = text.toLowerCase().match(/\/\s*(?:1\s*)?(\p{L}+)/u)?.[1];
   if (!unit || ['bill', 'lô', 'lo', 'đơn', 'shipment'].includes(unit)) return 'PER_SHIPMENT';
+  if (unit === 'kiện' || unit === 'kien') return 'PER_PACKAGE';
   return unit === 'kg' ? 'PER_KG' : 'PER_ITEM';
 }
 

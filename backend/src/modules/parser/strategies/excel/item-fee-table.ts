@@ -29,7 +29,7 @@ function unitOf(text: string): 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT' {
   return unit === 'kg' ? 'PER_KG' : 'PER_ITEM';
 }
 
-type Unit = 'PER_KG' | 'PER_ITEM' | 'PER_SHIPMENT';
+type Unit = 'PER_KG' | 'PER_ITEM' | 'PER_PACKAGE' | 'PER_SHIPMENT';
 
 interface Columns {
   name: number;
@@ -69,6 +69,8 @@ function unitFor(feeText: string, unitColumn: string | undefined): Unit | undefi
   if (unit === undefined) return 'PER_SHIPMENT';
   if (!unit) return undefined;
   if (['bill', 'lô', 'đơn', 'shipment'].includes(unit)) return 'PER_SHIPMENT';
+  // "/kiện" nhân ô Số kiện như phụ phí ảnh, không hỏi số món
+  if (unit === 'kiện' || unit === 'kien') return 'PER_PACKAGE';
   return unit === 'kg' ? 'PER_KG' : 'PER_ITEM';
 }
 

@@ -52,9 +52,9 @@ export function extractFeeScheduleSheet(
     // Không có cột đơn vị thì đơn vị nằm ngay trong ô tiền ("30.000/kg", "100k/cái")
     const surchargeUnit =
       unitCol !== undefined
-        ? /KIỆN/i.test(unitText) && !/LÔ/i.test(unitText) ? 'PER_ITEM' : 'PER_SHIPMENT'
+        ? /KIỆN/i.test(unitText) && !/LÔ/i.test(unitText) ? 'PER_PACKAGE' : 'PER_SHIPMENT'
         : /\/\s*(?:1\s*)?kiện/i.test(amountText) && !/\/\s*(?:1\s*)?kg/i.test(amountText)
-          ? 'PER_ITEM'
+          ? 'PER_PACKAGE'
           : detectSurchargeUnit(amountText);
     const rule: ExtractedSurchargeRule = {
       partnerId,

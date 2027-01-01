@@ -38,7 +38,7 @@ test('bảng mặt hàng: chỉ lấy số khi đúng một mức rõ ràng, cò
   const by = Object.fromEntries(rules.map((r) => [r.commodityNameVi, r]));
   assert.equal(rules.length, 7);
   assert.equal(by['Nước hoa'].surchargeAmount, 500000);
-  assert.equal(by['Nước hoa'].surchargeUnit, 'PER_ITEM');
+  assert.equal(by['Nước hoa'].surchargeUnit, 'PER_PACKAGE');
   assert.equal(by['Nước hoa'].ruleStatusOverride, 'NEED_REVIEW');
   for (const name of ['Sơn móng', 'Yến', 'Loa', 'Gỗ', 'Máy ảnh', 'Lưu ý phụ thu cuối bảng']) {
     assert.equal(by[name].ruleStatusOverride, 'HOLD', name);
@@ -77,4 +77,50 @@ test('số nhỏ không kèm đơn vị tiền trong câu ghi chú không đư�
   const held = reviewIfUncertain(rule, 'Hàng trên 30kg được làm tròn theo từng kg. VD: 31.1kg sẽ tính thành 32kg');
   assert.equal(held.surchargeAmount, 0);
   assert.equal(held.ruleStatusOverride, 'HOLD');
+});
+
+test('N65: phí Excel ghi "/kiện" hay cột đơn vị "KIỆN" nhân ô Số kiện, không hỏi số món', () => {
+  const { extractCommodityBlock } = require('../../src/modules/parser/strategies/excel/commodity-block');
+  const { extractFeeScheduleSheet } = require('../../src/modules/parser/strategies/excel/fee-sheets');
+  const { detectSurchargeUnit } = require('../../src/modules/parser/strategies/excel/money-detect');
+  // Bảng mặt hàng có cột đơn vị tính
+  const table = extractItemFeeTable(gridOf({
+    1: ['LOẠI HÀNG HÓA', 'PHỤ THU HẢI QUAN', 'LIÊN HỆ', 'ĐƠN VỊ TÍNH'],
+    2: ['Hàng cồng kềnh', '200000', '', 'KIỆN'],
+    3: ['Đồng hồ', '50000', '', 'Cái'],
+  }), 'Phụ Thu HQ', 'P');
+  assert.deepEqual(table.map((r) => [r.commodityNameVi, r.surchargeUnit]), [
+    ['Hàng cồng kềnh', 'PER_PACKAGE'],
+    ['Đồng hồ', 'PER_ITEM'],
+  ]);
+  // Khối "Phụ thu chi HQ:" dưới bảng giá
+  const block = extractCommodityBlock(gridOf({
+    1: ['* Phụ thu chi HQ:'],
+    2: ['Hàng gỗ', '150,000 VND/kiện'],
+    3: ['Tượng nhỏ', '100,000 VND/ tượng'],
+    4: ['Yến thô', '300,000 VND/kg'],
+  }), 'Nhật', 'P');
+  assert.deepEqual(block.map((r) => [r.commodityNameVi, r.surchargeUnit]), [
+    ['Hàng gỗ', 'PER_PACKAGE'],
+    ['Tượng nhỏ', 'PER_ITEM'],
+    ['Yến thô', 'PER_KG'],
+  ]);
+  // Bảng "TÊN MẶT HÀNG / ĐƠN GIÁ PHỤ THU", có và không có cột đơn vị
+  const withUnit = extractFeeScheduleSheet(gridOf({
+    1: ['TÊN MẶT HÀNG', 'ĐƠN GIÁ PHỤ THU', 'ĐƠN VỊ'],
+    2: ['Hàng cồng kềnh', '200.000', 'KIỆN'],
+    3: ['Hàng khai báo', '300.000', 'LÔ'],
+  }), 'PHỤ THU', 'P');
+  assert.deepEqual(withUnit.map((r) => r.surchargeUnit), ['PER_PACKAGE', 'PER_SHIPMENT']);
+  const inCell = extractFeeScheduleSheet(gridOf({
+    1: ['TÊN MẶT HÀNG', 'ĐƠN GIÁ PHỤ THU'],
+    2: ['Hàng cồng kềnh', '200.000/kiện'],
+  }), 'PHỤ THU', 'P');
+  assert.deepEqual(inCell.map((r) => r.surchargeUnit), ['PER_PACKAGE']);
+  // Câu ghi chú trong bảng giá
+  assert.equal(detectSurchargeUnit('Hàng cồng kềnh phụ thu 200.000/kiện'), 'PER_PACKAGE');
+  assert.equal(detectSurchargeUnit('Charge 50$ / Kiện'), 'PER_PACKAGE');
+  assert.equal(detectSurchargeUnit('30.000/kg/kiện'), 'PER_KG');
+  assert.equal(detectSurchargeUnit('Hàng Loa phụ thu 1,500,000/1cái'), 'PER_ITEM');
+  assert.equal(detectSurchargeUnit('Phí chứng từ 50.000/lô'), 'PER_SHIPMENT');
 });
