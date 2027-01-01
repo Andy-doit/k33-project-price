@@ -7,6 +7,7 @@
 - DB giả còn lại sau khi thử: bản chỉnh sửa v2 của bảng Delta THAILAND đang chờ duyệt, phí thực phẩm của v2 đã đổi thành phí bắt buộc (chưa kích hoạt).
 - 12:30 thêm N45 (72e1c1b): phiếu khách ẩn tên phụ phí có tên đại lý viết có dấu. BE `npm test` 285+12+163+165 + golden đạt; test mới hỏng trên code cũ; thử API trên DB giả (đổi tạm tên một phí rồi trả lại; còn 2 phiếu thử QT-20270101… trong DB giả).
 - ~13:30 thêm N52 (d2737f4: câu tỷ giá không đè tỷ giá chung người khác vừa nhập) và N32 (31f62db: Nhật ký có tên cho ghi nhớ, câu hỏi, hướng dẫn). N33 đã sửa từ 27/12 (F245), chỉ cập nhật ghi chú. BE `npm test` 286+12+164+165 + golden đạt; mỗi test mới hỏng trên code cũ; API Nhật ký trên DB giả 43/43 mã có tên. N52 chỉ kiểm bằng test (chưa dựng cảnh hai người trên trình duyệt).
+- Cổng sạch 68609f0 (14:12–14:17): BE ci/tsc/test/build đạt (có test N45, N52, N32), FE ci/tsc/test 392/392/build đạt; bỏ qua test cần tn/ như mọi lần.
 - Vẫn chờ: B3 + K1–K5 (K33), B5 "lên đi", B6 repo Private, N67 VAT 8% (gấp, lần đẩy main phải có 962c1d5).
 
 ## Trước đó — 01/01/2027 ~02:30 (vòng rà → sửa → test từ 19:22 31/12, sang 01/01 chủ bảo "làm tiếp đi"; cùng nhánh overnight/2026-12-31, CHỈ đẩy nhánh)
