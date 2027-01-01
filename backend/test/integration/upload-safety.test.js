@@ -1784,6 +1784,13 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
     await skill.answerClarification(id, sameNow.id, { payload: { rates: { PLN: 6500, HUF: 72.5 } }, editor_name: 'A', expected_answered_at: sameNow.answered_at });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72.5);
     await skill.answerClarification(id, (await fxOf()).id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: (await fxOf()).answered_at });
+    // Admin lưu đúng số đó ở trang tỷ giá trong cùng giây (lúc ghi trùng tới giây): không còn là tỷ giá câu này đặt
+    await prisma.fxRateConfig.update({ where: { currency: 'HUF' }, data: { updatedBy: 'Ops Admin' } });
+    const stamped = await fxOf();
+    await assert.rejects(
+      () => skill.answerClarification(id, stamped.id, { payload: { rates: { PLN: 6500, HUF: 73 } }, editor_name: 'A', expected_answered_at: stamped.answered_at }),
+      (e) => e.getStatus?.() === 409 && /Ops Admin/.test(e.message),
+    );
     // Đọc lại file: câu được trả lời lại tự động (tên kèm "giữ từ lần đọc trước"); tỷ giá câu cũ đặt vẫn sửa lại được ở câu mới
     const previous = await skill.previousAnswers(id);
     const reopened = await fxOf();

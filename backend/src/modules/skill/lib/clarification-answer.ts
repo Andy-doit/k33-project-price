@@ -471,7 +471,7 @@ export async function answerClarification(ctx: SkillContext,
         ...(prior.action === 'SET_FX_RATES' && prior.fx_written && typeof prior.fx_written === 'object' ? prior.fx_written : {}),
       };
       const activeFx = new Map(
-        (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true, updatedAt: true } })).map((r) => [r.currency, r]),
+        (await tx.fxRateConfig.findMany({ where: { isActive: 1 }, select: { currency: true, rateToVnd: true, updatedAt: true, updatedBy: true } })).map((r) => [r.currency, r]),
       );
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {
         const cur = rawCur.trim().toUpperCase();
@@ -480,10 +480,10 @@ export async function answerClarification(ctx: SkillContext,
         const current = activeFx.get(cur);
         if (current && Math.abs(current.rateToVnd - rateNum) <= 1e-9) {
           const carried = priorFx[cur];
-          if (typeof carried === 'string' && current.updatedAt !== null && carried === current.updatedAt) fxWritten[cur] = carried;
+          if (typeof carried === 'string' && carried === fxStamp(current.updatedAt, current.updatedBy)) fxWritten[cur] = carried;
           continue;
         }
-        fxWritten[cur] = nowFx;
+        fxWritten[cur] = fxStamp(nowFx, editor)!;
         await tx.fxRateConfig.upsert({
           where: { currency: cur },
           update: { rateToVnd: rateNum, isActive: 1, updatedBy: editor, updatedAt: nowFx },
@@ -902,6 +902,9 @@ export interface PreviousAnswer {
   answerRaw?: string;
 }
 
+/** Dấu một lần ghi tỷ giá chung: lúc ghi (tới giây) + người ghi, để lần ghi khác cùng giây không bị nhận là của câu này */
+const fxStamp = (at: string | null, by: string | null): string | null => (at ? `${at}|${by ?? ''}` : null);
+
 /** Loại câu mà số gõ tay chỉ là giá trị, không trỏ vào dòng/khoản cũ: áp lại lên dữ liệu đọc lại vẫn đúng */
 const VALUE_ONLY_ACTIONS = new Set(['SET_VAT', 'SET_FUEL', 'SET_EFFECTIVE_DATE', 'SET_FX_RATES']);
 
@@ -1061,12 +1064,11 @@ async function assertFxStillMissing(
   );
   // Câu này đã ghi tỷ giá đó và từ đó chưa ai ghi lại (cùng lúc ghi, cùng số) thì sửa lại được; chỉ trùng số với người khác thì không
   const written = before.action === 'SET_FX_RATES' && before.fx_written && typeof before.fx_written === 'object' ? before.fx_written : {};
-  const ownRate = (r: { currency: string; rateToVnd: number; updatedAt: string | null }) =>
+  const ownRate = (r: { currency: string; rateToVnd: number; updatedAt: string | null; updatedBy: string | null }) =>
     own.has(r.currency) &&
     Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9 &&
     typeof written[r.currency] === 'string' &&
-    r.updatedAt !== null &&
-    written[r.currency] === r.updatedAt;
+    written[r.currency] === fxStamp(r.updatedAt, r.updatedBy);
   const wanted = new Set((asked.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).filter((c) => c !== 'VND'));
   const sent = new Map(Object.entries(rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const));
   const extra = [...sent.keys()].filter((c) => wanted.size > 0 && !wanted.has(c));
