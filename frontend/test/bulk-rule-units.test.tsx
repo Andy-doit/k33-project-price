@@ -30,7 +30,7 @@ afterEach(() => {
 describe('đơn vị phụ phí và duyệt nhiều lượt', () => {
   it('F122: phí theo kiện ghi "/kiện", đơn vị lạ ghi nguyên mã, không đoán là "/lô"', () => {
     expect(formatSurcharge(40000, 'PER_PACKAGE', 'VND')).toBe('40.000 đ/kiện');
-    expect(formatSurcharge(3, 'PER_ITEM', 'AUD')).toBe('3 AUD/món, kiện');
+    expect(formatSurcharge(3, 'PER_ITEM', 'AUD')).toBe('3 AUD/món, chai, cái');
     expect(formatSurcharge(5, 'ZONE_MAP', 'VND')).toBe('5 đ (ZONE_MAP)');
     expect(formatSurcharge(15, null, 'VND')).toBe('15 đ/lô');
   });
