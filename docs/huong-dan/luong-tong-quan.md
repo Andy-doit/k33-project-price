@@ -73,5 +73,5 @@ Mức VAT 8% là mức giảm tạm thời, app hiểu là chỉ áp tới hết
 - Từ 14 ngày trước, chuông của Quản trị và Ops báo "N bảng giá cộng VAT 8% sẽ tạm khóa báo giá từ 01/01/2027". Qua ngày đó chuông đổi thành "N bảng giá đang tạm khóa vì VAT 8% đã hết hạn".
 
 Việc cần làm, theo đúng hướng dẫn trong thông báo:
-- **Không gia hạn mức 8%**: mở từng bảng, tạo bản sửa, đổi VAT các sheet sang mức mới rồi duyệt với ngày hiệu lực 01/01/2027.
+- **Không gia hạn mức 8%**: mở từng bảng, tạo bản sửa, đổi VAT từng sheet sang mức mới rồi duyệt với ngày hiệu lực 01/01/2027. Mỗi sheet đổi một lần: ở bước "2. Xem giá" bấm "Tìm & công cụ", gõ mức VAT (VD 10) vào ô cạnh nút "Đổi VAT cả sheet", bấm nút đó rồi bấm "Đổi VAT" để xác nhận. Đọc lại file sau đó vẫn giữ mức đã đổi.
 - **Nhà nước gia hạn**: nhờ người quản lý hệ thống sửa ngày hết mức giảm trong app. Quản trị không tự sửa được ngày này trên màn hình.

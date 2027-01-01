@@ -198,6 +198,7 @@ test('F241: bảng đang dùng có giá cộng VAT 8%: báo trước 14 ngày ch
   const locked = await vat(ops, '2027-01-02');
   assert.equal(locked[0].level, 'danger');
   assert.equal(locked[0].title, '1 bảng giá đang tạm khóa vì VAT 8% đã hết hạn');
+  assert.match(locked[0].detail, /nút "Đổi VAT cả sheet"\) rồi duyệt với ngày hiệu lực 01\/01\/2027/);
   assert.deepEqual(await vat({ ...ops, role: 'SALES' }, '2026-12-27'), [], 'Sales không nhận (không sửa được giá)');
   await prisma.candidateItem.deleteMany({ where: { id: { in: ['i8', 'i9'] } } });
   await prisma.candidateBatch.deleteMany({ where: { id: { in: ['b8', 'b9'] } } });

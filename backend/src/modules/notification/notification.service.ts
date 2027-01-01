@@ -170,7 +170,7 @@ export class NotificationService {
             : `${vat8.length} bảng giá cộng VAT ${REDUCED_VAT_RATE}% sẽ tạm khóa báo giá từ ${nextDay}`,
           detail:
             `Mức VAT ${REDUCED_VAT_RATE}% chỉ áp tới ${ddmmyyyy(REDUCED_VAT_UNTIL)}: ${names.join(', ')}${more}. ` +
-            'Nếu không gia hạn: mở từng bảng, tạo bản sửa, đổi VAT các sheet sang mức mới rồi duyệt với ngày hiệu lực ' +
+            'Nếu không gia hạn: mở từng bảng, tạo bản sửa, đổi VAT từng sheet sang mức mới (bước "2. Xem giá", "Tìm & công cụ", nút "Đổi VAT cả sheet") rồi duyệt với ngày hiệu lực ' +
             `${nextDay}. Nếu có văn bản gia hạn: nhờ người quản lý hệ thống sửa ngày hết mức giảm.`,
           nav: 'assistant',
           batch_id: vat8.length === 1 ? vat8[0].id : null,
