@@ -1,14 +1,17 @@
+import { useState } from 'react';
 import { Button, Input, Select } from '@/components/ui';
 import { Search } from 'lucide-react';
 import type { IntakeGateModel } from './useIntakeGate';
 import { useConfirm } from '@/components/blocks/ConfirmDialog';
+import { formatPercent, parsePercent } from '@/lib/money';
 
 export function ListTools({ model }: { model: IntakeGateModel }) {
   const confirm = useConfirm();
+  const [sheetVatPercent, setSheetVatPercent] = useState('');
   const {
     statusFilter, setStatusFilter, selectedSheet, setSelectedSheet, setViewMode, showDiff, searchTerm,
     setSearchTerm, reviewView, currentBatch, isBatchLocked, batchSheets, diffData, toolsOpen,
-    viewActions, showMatrix, bulkMutation, activeStep, handleBulkUpdate,
+    viewActions, showMatrix, bulkMutation, activeStep, handleBulkUpdate, onNotify,
   } = model;
   return (
     <>
@@ -64,6 +67,38 @@ export function ListTools({ model }: { model: IntakeGateModel }) {
             >
               Đánh dấu cả sheet đã gồm phụ phí xăng dầu
             </Button>
+          )}
+          {!isBatchLocked && selectedSheet && (
+            <span className="inline-flex items-center gap-2">
+              <Input
+                type="text"
+                inputMode="decimal"
+                aria-label="Mức VAT (%) cho cả sheet"
+                value={sheetVatPercent}
+                onChange={(e) => setSheetVatPercent(e.target.value)}
+                placeholder="VD: 10"
+                className="w-20"
+              />
+              <span aria-hidden="true">%</span>
+              <Button variant="link"
+                type="button"
+                disabled={bulkMutation.isPending}
+                onClick={async () => {
+                  const percent = parsePercent(sheetVatPercent);
+                  if (percent === null) {
+                    onNotify({ type: 'error', message: 'Gõ mức VAT (%) cho cả sheet, VD: 10 hoặc 8,5. Chưa đổi dòng nào.' });
+                    return;
+                  }
+                  const rowCount = batchSheets.find((s) => s.sheetName === selectedSheet)?.total ?? 0;
+                  const question = `Đổi VAT ${rowCount.toLocaleString('vi-VN')} dòng của sheet "${selectedSheet}" thành CHƯA GỒM VAT ${formatPercent(percent)}?\nGiá báo khách của các dòng này sẽ cộng thêm ${formatPercent(percent)} VAT.`;
+                  if (await confirm(question, { confirmLabel: 'Đổi VAT' })) {
+                    void handleBulkUpdate(undefined, selectedSheet, undefined, 'EXCL', percent);
+                  }
+                }}
+              >
+                Đổi VAT cả sheet
+              </Button>
+            </span>
           )}
           {currentBatch && (
             <a
