@@ -76,6 +76,7 @@ interface RuleRow {
   sourceSheetName: string | null;
   sourceRowIndex: number | null;
   ruleCategory: string;
+  chargeScope: string;
   commodityCode: string | null;
   commodityNameVi: string | null;
   targetRegion: string;
@@ -93,11 +94,15 @@ interface RuleRow {
   evidenceNotes: string | null;
 }
 
+// Phí ảnh người duyệt đã đổi thành "cộng mọi lô" (N64): lần đọc mới vẫn ra loại hàng, coi là cùng một khoản
+const readCategory = (r: RuleRow) =>
+  r.ruleCategory === 'MANDATORY_FEE' && r.commodityCode?.startsWith('IMG_') ? 'COMMODITY' : r.ruleCategory;
+
 const ruleKey = (r: RuleRow) =>
   [
     r.sourceSheetName ?? '',
     r.sourceRowIndex ?? '',
-    r.ruleCategory,
+    readCategory(r),
     r.commodityCode ?? '',
     r.commodityNameVi ?? '',
     r.targetRegion,
@@ -331,7 +336,10 @@ export async function replayManualEdits(
         continue;
       }
       const sameReview =
-        target.ruleStatus === old.ruleStatus && target.verifiedBy === old.verifiedBy && diffs.length === 0;
+        target.ruleStatus === old.ruleStatus &&
+        target.verifiedBy === old.verifiedBy &&
+        target.ruleCategory === old.ruleCategory &&
+        diffs.length === 0;
       if (!sameReview) {
         await prisma.surchargeRule.update({
           where: { id: target.id },
@@ -340,6 +348,8 @@ export async function replayManualEdits(
             surchargeUnit: old.surchargeUnit,
             currency: old.currency,
             minSurchargeAmount: old.minSurchargeAmount,
+            ruleCategory: old.ruleCategory,
+            chargeScope: old.chargeScope,
             ruleStatus: old.ruleStatus,
             verifiedBy: withCarrySuffix(old.verifiedBy ?? ''),
             verifiedAt: old.verifiedAt,

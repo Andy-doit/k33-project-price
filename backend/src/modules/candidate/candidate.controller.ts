@@ -197,6 +197,15 @@ export class ReviewSurchargeRuleDto {
   @IsObject()
   tier_amounts?: TierAmountEdits;
 
+  @ApiProperty({
+    required: false,
+    enum: ['ALL_SHIPMENTS', 'WHEN_SELECTED'],
+    description: 'Phí đọc từ ảnh/PDF: cộng cho mọi lô của bảng, hay chỉ khi chọn ở "Loại hàng & phụ thu"',
+  })
+  @IsOptional()
+  @IsIn(['ALL_SHIPMENTS', 'WHEN_SELECTED'])
+  charge_for?: 'ALL_SHIPMENTS' | 'WHEN_SELECTED';
+
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()

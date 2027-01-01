@@ -77,6 +77,8 @@ export interface ReviewSurchargeRuleInput {
   currency?: string;
   min_surcharge_amount?: number;
   tier_amounts?: TierAmountEdits;
+  /** Phí đọc từ ảnh/PDF (mã IMG_…): cộng cho mọi lô của bảng hay chỉ khi chọn như loại hàng */
+  charge_for?: 'ALL_SHIPMENTS' | 'WHEN_SELECTED';
   notes?: string;
   reviewer_name?: string;
 }
@@ -1514,6 +1516,25 @@ export class CandidateService {
       throw new ConflictException(LOCKED_MESSAGE);
     }
 
+    // Phí đọc từ ảnh/PDF chỉ là loại hàng để chọn; người duyệt đổi được thành phí cộng mọi lô của bảng (N64)
+    const chargesAll = rule.ruleCategory === 'MANDATORY_FEE';
+    const switchToAll = dto.charge_for === 'ALL_SHIPMENTS' && !chargesAll;
+    const switchCharge = switchToAll || (dto.charge_for === 'WHEN_SELECTED' && chargesAll);
+    if (switchCharge) {
+      if (!rule.commodityCode?.startsWith('IMG_') || !['COMMODITY', 'MANDATORY_FEE'].includes(rule.ruleCategory)) {
+        throw new BadRequestException('Chỉ phí đọc từ ảnh/PDF mới đổi được cách cộng ở đây.');
+      }
+      if (locked) {
+        throw new ConflictException(
+          'Bảng đã chốt duyệt: không đổi được cách cộng của phí này. Muốn đổi, tạo bản chỉnh sửa của bảng.',
+        );
+      }
+      // Phí bắt buộc chưa duyệt khóa báo giá cả bảng: chỉ đổi khi bấm Duyệt
+      if (switchToAll && dto.rule_status !== 'APPROVED') {
+        throw new BadRequestException('Chọn "Cộng cho mọi lô của bảng này" thì bấm Duyệt, không bấm Giữ lại.');
+      }
+    }
+
     let surchargeAmount = dto.surcharge_amount;
     let tiersJson: string | undefined;
     if (dto.tier_amounts) {
@@ -1544,6 +1565,7 @@ export class CandidateService {
         ? `tối thiểu ${rule.minSurchargeAmount ?? 'trống'} → ${dto.min_surcharge_amount}`
         : null,
       tiersJson ? 'sửa số theo bậc' : null,
+      switchCharge ? (switchToAll ? 'cộng cho mọi lô của bảng' : 'chỉ cộng khi chọn như loại hàng') : null,
     ].filter(Boolean);
 
     const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -1560,6 +1582,11 @@ export class CandidateService {
         ...(dto.currency ? { currency: dto.currency } : {}),
         ...(dto.min_surcharge_amount !== undefined ? { minSurchargeAmount: dto.min_surcharge_amount } : {}),
         ...(tiersJson ? { tiersJson } : {}),
+        ...(switchCharge
+          ? switchToAll
+            ? { ruleCategory: 'MANDATORY_FEE', chargeScope: 'MANDATORY_BASELINE' }
+            : { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL' }
+          : {}),
         ...(changes.length > 0
           ? { evidenceNotes: `${rule.evidenceNotes || ''} [${reviewer} ${nowIso}: ${changes.join('; ')}]`.trim() }
           : {}),
@@ -1576,7 +1603,13 @@ export class CandidateService {
       surcharge_amount: updated.surchargeAmount,
       verified_by: reviewer,
       verified_at: nowIso,
-      message: `Đã cập nhật trạng thái quy tắc "${updated.commodityNameVi || updated.commodityCode}" sang ${updated.ruleStatus}.`,
+      message: `Đã cập nhật trạng thái quy tắc "${updated.commodityNameVi || updated.commodityCode}" sang ${updated.ruleStatus}.${
+        switchCharge
+          ? switchToAll
+            ? ' Từ nay phí này cộng vào mọi lô tính theo bảng này.'
+            : ' Từ nay phí này chỉ cộng khi chọn ở "Loại hàng & phụ thu".'
+          : ''
+      }`,
     };
   }
 }

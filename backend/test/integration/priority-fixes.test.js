@@ -926,6 +926,63 @@ test('SQLite: phí đọc từ ảnh không chọn ở "Loại hàng & phụ thu
   assert(!chosen.may_incur.some((m) => m.code === code), 'đã chọn thì đã cộng, không nhắc lại');
   assert.equal(chosen.breakdown.find((b) => b.code === `SURCHARGE_${code}`)?.amount, 20000);
 });
+test('SQLite N64: phí đọc từ ảnh duyệt với "Cộng cho mọi lô của bảng này" thành phí bắt buộc, đổi lại được, giữ khi đọc lại file', async () => {
+  const { captureManualEdits, replayManualEdits } = require('../../src/modules/intake/manual-edits-carry');
+  const id = await seed();
+  await prisma.candidateBatch.update({ where: { id }, data: { batchStatus: 'PENDING_REVIEW' } });
+  const code = `IMG_${id.slice(0, 8).toUpperCase()}_HQ`;
+  const fee = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: code, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phí khai báo hải quan', surchargeAmount: 350000, surchargeUnit: 'PER_SHIPMENT',
+    notes: 'AI đọc từ ảnh, cần đối chiếu với file: Phí khai báo hải quan: 350.000đ' });
+  const excel = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: 'PIN', ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Hàng pin', surchargeAmount: 30000, surchargeUnit: 'PER_KG' });
+
+  // Phí bắt buộc chưa duyệt khóa cả bảng: chỉ đổi khi bấm Duyệt; loại hàng của file Excel không đổi ở đây
+  await assert.rejects(() => candidate.reviewSurchargeRule(fee.id, { rule_status: 'HOLD', charge_for: 'ALL_SHIPMENTS' }), /bấm Duyệt/);
+  await assert.rejects(() => candidate.reviewSurchargeRule(excel.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS' }), /ảnh\/PDF/);
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: fee.id } })).ruleCategory, 'COMMODITY');
+
+  const res = await candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS', reviewer_name: 'Ops A' });
+  assert.match(res.message, /cộng vào mọi lô tính theo bảng này/);
+  const saved = await prisma.surchargeRule.findUnique({ where: { id: fee.id } });
+  assert.deepEqual([saved.ruleCategory, saved.chargeScope, saved.ruleStatus, saved.verifiedBy], ['MANDATORY_FEE', 'MANDATORY_BASELINE', 'APPROVED', 'Ops A']);
+  assert.match(saved.evidenceNotes, /Ops A .*: cộng cho mọi lô của bảng/);
+
+  // Đọc lại file: lần đọc mới vẫn ra loại hàng; lựa chọn của người duyệt được giữ
+  const snap = await captureManualEdits(prisma, id, id);
+  await prisma.surchargeRule.update({ where: { id: fee.id }, data: { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL',
+    ruleStatus: 'NEED_REVIEW', verifiedBy: null, verifiedAt: null, evidenceNotes: null } });
+  const carried = await replayManualEdits(prisma, id, id, snap);
+  assert.deepEqual(carried.skipped, []);
+  const again = await prisma.surchargeRule.findUnique({ where: { id: fee.id } });
+  assert.deepEqual([again.ruleCategory, again.chargeScope, again.ruleStatus], ['MANDATORY_FEE', 'MANDATORY_BASELINE', 'APPROVED']);
+
+  // Lên bảng: mọi lô của bảng này đều cộng, không cần chọn, không nằm ở "có thể phát sinh"
+  await prisma.candidateBatch.update({ where: { id }, data: { batchStatus: 'ACTIVE' } });
+  await prisma.surchargeRule.updateMany({ where: { receiptId: id, ruleStatus: 'APPROVED' }, data: { ruleStatus: 'ACTIVE' } });
+  await prisma.surchargeRule.update({ where: { id: excel.id }, data: { ruleStatus: 'ACTIVE', verifiedBy: 'Ops A' } });
+  const plain = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false });
+  assert.equal(plain.level3_final_allin, 100000 + 350000);
+  assert(!plain.may_incur.some((m) => m.code === code));
+  const battery = await quote.simulateQuote({ serviceCode: id, region: 'USA', weightKg: 2, requireVat: false, commodityCode: 'PIN' });
+  assert.equal(battery.level3_final_allin, 100000 + 350000 + 2 * 30000, 'lô hàng pin cộng cả phí khai báo lẫn phụ thu pin');
+  const cmp = await quote.compareQuotes({ region: 'USA', weightKg: 2, requireVat: false });
+  assert.equal(cmp.options.find((o) => o.service_code === id)?.level3_final_allin, 100000 + 350000);
+
+  // Bảng đã chốt: không đổi cách cộng (phải tạo bản chỉnh sửa); duyệt như loại hàng thì vẫn được
+  const late = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}2`, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phí soi chiếu', surchargeAmount: 5000, surchargeUnit: 'PER_SHIPMENT' });
+  await assert.rejects(() => candidate.reviewSurchargeRule(late.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS' }), /đã chốt duyệt/);
+  await candidate.reviewSurchargeRule(late.id, { rule_status: 'APPROVED', reviewer_name: 'Ops A' });
+  assert.equal((await prisma.surchargeRule.findUnique({ where: { id: late.id } })).ruleCategory, 'COMMODITY');
+
+  // Bảng còn chờ duyệt: đổi lại "chỉ cộng khi chọn"
+  await prisma.candidateBatch.update({ where: { id }, data: { batchStatus: 'PENDING_REVIEW' } });
+  const back = await candidate.reviewSurchargeRule(fee.id, { rule_status: 'APPROVED', charge_for: 'WHEN_SELECTED', reviewer_name: 'Ops B' });
+  assert.match(back.message, /chỉ cộng khi chọn/);
+  const undone = await prisma.surchargeRule.findUnique({ where: { id: fee.id } });
+  assert.deepEqual([undone.ruleCategory, undone.chargeScope], ['COMMODITY', 'SHIPMENT_CONDITIONAL']);
+});
 test('SQLite: phí ảnh của file khác cùng đại lý (cùng tên sheet) không hiện ở "Chi phí có thể phát sinh" của bảng này', async () => {
   const id = await seed();
   const other = await seed();
