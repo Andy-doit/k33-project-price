@@ -42,7 +42,7 @@ import {
   UNREVIEWED_RULE_FILTERS,
 } from '@domain/rule-review';
 import { heldFuelSheets } from '@domain/fuel-hold';
-import { applyTierAmounts, hasPricedTiers, TierAmountEdits } from '@domain/rule-tiers';
+import { applyTierAmounts, hasPricedTiers, pricedBeyondAmount, TierAmountEdits } from '@domain/rule-tiers';
 import {
   Injectable,
   Logger,
@@ -1542,7 +1542,7 @@ export class CandidateService {
           'Phí này đang cộng cho mọi lô của bảng: giữ lại sẽ khóa báo giá cả bảng. Bỏ tích "Cộng cho mọi lô của bảng này" rồi bấm Giữ lại.',
         );
       }
-      if ((dto.surcharge_unit || rule.surchargeUnit) === 'PER_ITEM' || hasPricedTiers(rule.tiersJson)) {
+      if ((dto.surcharge_unit || rule.surchargeUnit) === 'PER_ITEM' || pricedBeyondAmount(rule.tiersJson)) {
         throw new BadRequestException(
           'Phí tính theo món / chai / cái hoặc theo nấc không cộng cho mọi lô được (báo giá không có ô số món cho phí này). Bỏ tích "Cộng cho mọi lô của bảng này".',
         );

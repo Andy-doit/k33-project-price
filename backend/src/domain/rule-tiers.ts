@@ -17,6 +17,7 @@ interface StoredTiers {
   rangeMin?: number;
   rangeMax?: number;
   extraPerPiece?: { amount: number };
+  requiresItemCount?: boolean;
 }
 
 function parseTiers(tiersJson: string | null | undefined): StoredTiers {
@@ -32,6 +33,12 @@ function parseTiers(tiersJson: string | null | undefined): StoredTiers {
 export function hasPricedTiers(tiersJson: string | null | undefined): boolean {
   const tiers = parseTiers(tiersJson);
   return Boolean(tiers.weightTiers?.length || tiers.itemTiers?.length || tiers.rangeMax);
+}
+
+/** Có phần tính ngoài một số tiền đơn (bậc, khoảng giá, cộng thêm theo món, bắt buộc số món): phí bắt buộc bỏ qua phần này */
+export function pricedBeyondAmount(tiersJson: string | null | undefined): boolean {
+  const tiers = parseTiers(tiersJson);
+  return hasPricedTiers(tiersJson) || Boolean(tiers.rangeMin || tiers.extraPerPiece || tiers.requiresItemCount);
 }
 
 /** Trả về tiersJson mới và số đại diện; ném Error nếu dữ liệu sửa không khớp cấu trúc đang có. */

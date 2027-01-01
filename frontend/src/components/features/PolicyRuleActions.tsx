@@ -29,6 +29,7 @@ interface StoredTiers {
   rangeMin?: number;
   rangeMax?: number;
   extraPerPiece?: { amount: number; unitLabel?: string };
+  requiresItemCount?: boolean;
 }
 
 const UNITS: Array<[string, string]> = [
@@ -90,7 +91,8 @@ export function PolicyRuleActions({
     ['COMMODITY', 'MANDATORY_FEE'].includes(rule.rule_category || '');
   const chargesAll = rule.rule_category === 'MANDATORY_FEE';
   // Phí bắt buộc không có ô số món và không tính theo nấc: phí theo món hay theo nấc chỉ cộng khi chọn
-  const allowsAll = (draft.unit || rule.surcharge_unit) !== 'PER_ITEM' && !tiered;
+  const itemBound = tiered || Boolean(tiers.rangeMin || tiers.extraPerPiece || tiers.requiresItemCount);
+  const allowsAll = (draft.unit || rule.surcharge_unit) !== 'PER_ITEM' && !itemBound;
 
   const amountFields: Array<{ key: string; label: string; current: number }> = [
     ...(tiers.weightTiers || []).map((t, i) => ({

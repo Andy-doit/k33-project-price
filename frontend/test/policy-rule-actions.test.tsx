@@ -148,7 +148,10 @@ describe('N64: phí đọc từ ảnh cộng cho mọi lô của bảng', () => 
     expect(box().hasAttribute('disabled') || box().getAttribute('data-disabled') !== null).toBe(true);
     expect(screen.getByText(/Phí theo món \/ chai \/ cái hoặc theo nấc/)).toBeTruthy();
     unmount();
-    render(<Theme><PolicyRuleActions rule={{ ...imageRule(), tiers_json: JSON.stringify({ rangeMax: 700000 }) } as Rule} pending={false} onReview={vi.fn()} /></Theme>);
+    const ranged = render(<Theme><PolicyRuleActions rule={{ ...imageRule(), tiers_json: JSON.stringify({ rangeMax: 700000 }) } as Rule} pending={false} onReview={vi.fn()} /></Theme>);
+    expect(box().hasAttribute('disabled') || box().getAttribute('data-disabled') !== null).toBe(true);
+    ranged.unmount();
+    render(<Theme><PolicyRuleActions rule={{ ...imageRule(), tiers_json: JSON.stringify({ extraPerPiece: { amount: 20000, unitLabel: 'món' } }) } as Rule} pending={false} onReview={vi.fn()} /></Theme>);
     expect(box().hasAttribute('disabled') || box().getAttribute('data-disabled') !== null).toBe(true);
   });
 

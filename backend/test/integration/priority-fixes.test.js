@@ -1046,7 +1046,9 @@ test('SQLite N64: phí đọc từ ảnh duyệt với "Cộng cho mọi lô c�
     commodityNameVi: 'Phụ thu rượu', surchargeAmount: 50000, surchargeUnit: 'PER_ITEM' });
   const ranged = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}4`, ruleStatus: 'NEED_REVIEW',
     commodityNameVi: 'Phí kiểm hóa', surchargeAmount: 300000, surchargeUnit: 'PER_SHIPMENT', tiersJson: JSON.stringify({ rangeMax: 700000 }) });
-  for (const r of [perItem, ranged]) {
+  const extra = await addRule(id, { ruleCategory: 'COMMODITY', chargeScope: 'SHIPMENT_CONDITIONAL', commodityCode: `${code}5`, ruleStatus: 'NEED_REVIEW',
+    commodityNameVi: 'Phí đóng gói', surchargeAmount: 300000, surchargeUnit: 'PER_SHIPMENT', tiersJson: JSON.stringify({ extraPerPiece: { amount: 20000, unitLabel: 'món' } }) });
+  for (const r of [perItem, ranged, extra]) {
     await assert.rejects(() => candidate.reviewSurchargeRule(r.id, { rule_status: 'APPROVED', charge_for: 'ALL_SHIPMENTS' }), /theo món \/ chai \/ cái hoặc theo nấc/);
   }
 });
