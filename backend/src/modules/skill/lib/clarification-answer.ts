@@ -165,7 +165,7 @@ export async function answerClarification(ctx: SkillContext,
     if (fxRates) {
       // Tỷ giá gõ tay ("USD 25.400"): đọc bằng code, kiểm mức hợp lý như nhập ở ô tỷ giá
       for (const [cur, rate] of Object.entries(fxRates)) assertPlausibleRate(cur, rate, false);
-      await assertFxStillMissing(ctx.prisma, question.targetCellOrRef || '', fxRates);
+      await assertFxStillMissing(ctx.prisma, question, fxRates);
       const summary = `Đặt tỷ giá ${Object.entries(fxRates).map(([c, r]) => `1 ${c} = ${r.toLocaleString('vi-VN')} VND`).join(', ')}`;
       if (dto.preview) {
         return {
@@ -456,7 +456,7 @@ export async function answerClarification(ctx: SkillContext,
         assertCurrencyCode(cur);
         assertPlausibleRate(cur, Number(rate), payload.confirm_unusual === true);
       }
-      if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question.targetCellOrRef || '', ratesRaw);
+      if (question.questionKey === 'BATCH_FOREIGN_CURRENCY') await assertFxStillMissing(tx, question, ratesRaw);
       const nowFx = new Date().toISOString().replace('T', ' ').slice(0, 19);
       for (const [rawCur, rawRate] of Object.entries(ratesRaw)) {
         const cur = rawCur.trim().toUpperCase();
@@ -1007,9 +1007,19 @@ interface FlatBand {
  */
 /**
  * Câu "chưa có tỷ giá" chỉ đặt tỷ giá của ngoại tệ câu đang hỏi, và không đè tỷ giá chung người khác vừa nhập
- * trong lúc màn này chưa tải lại (tỷ giá chung đổi giá của mọi đại lý). Cùng số thì cho qua.
+ * trong lúc màn này chưa tải lại (tỷ giá chung đổi giá của mọi đại lý). Cùng số thì cho qua; tỷ giá chung còn đúng số
+ * chính câu này đặt lần trước (chưa ai đổi) thì người trả lời sửa lại được.
  */
-async function assertFxStillMissing(db: Pick<Prisma.TransactionClient, 'fxRateConfig'>, asked: string, rates: Record<string, unknown>) {
+async function assertFxStillMissing(
+  db: Pick<Prisma.TransactionClient, 'fxRateConfig'>,
+  question: { targetCellOrRef: string | null; answerPayloadJson: string | null },
+  rates: Record<string, unknown>,
+) {
+  const asked = question.targetCellOrRef || '';
+  const before = safeJsonParse<{ action?: string; rates?: Record<string, unknown> }>(question.answerPayloadJson, {});
+  const own = new Map(
+    before.action === 'SET_FX_RATES' && before.rates ? Object.entries(before.rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const) : [],
+  );
   const wanted = new Set((asked.toUpperCase().match(/\b[A-Z]{3}\b/g) ?? []).filter((c) => c !== 'VND'));
   const sent = new Map(Object.entries(rates).map(([c, r]) => [c.trim().toUpperCase(), Number(r)] as const));
   const extra = [...sent.keys()].filter((c) => wanted.size > 0 && !wanted.has(c));
@@ -1019,7 +1029,7 @@ async function assertFxStillMissing(db: Pick<Prisma.TransactionClient, 'fxRateCo
     );
   }
   const taken = (await db.fxRateConfig.findMany({ where: { currency: { in: [...sent.keys()] }, isActive: 1 } })).filter(
-    (r) => Math.abs(r.rateToVnd - (sent.get(r.currency) ?? r.rateToVnd)) > 1e-9,
+    (r) => Math.abs(r.rateToVnd - (sent.get(r.currency) ?? r.rateToVnd)) > 1e-9 && !(own.has(r.currency) && Math.abs(r.rateToVnd - own.get(r.currency)!) <= 1e-9),
   );
   if (taken.length === 0) return;
   const who = (r: (typeof taken)[number]) =>

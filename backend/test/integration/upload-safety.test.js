@@ -1766,6 +1766,17 @@ test('N52: màn chưa tải lại thì không đè tỷ giá chung người khá
     // Cùng số với tỷ giá chung thì cho qua
     await skill.answerClarification(id, asked.id, { payload: { rates: { PLN: 6500, HUF: 70 } }, editor_name: 'A' });
     assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 70);
+    // Sửa lại câu trả lời của chính mình (gõ nhầm): tỷ giá chung còn đúng số câu này đặt thì cho sửa
+    const answered = await fxOf();
+    await skill.answerClarification(id, answered.id, { payload: { rates: { PLN: 6500, HUF: 72 } }, editor_name: 'A', expected_answered_at: answered.answered_at });
+    assert.equal((await prisma.fxRateConfig.findUnique({ where: { currency: 'HUF' } })).rateToVnd, 72);
+    // Người khác đổi HUF sau đó thì câu cũ không đè được
+    await prisma.fxRateConfig.update({ where: { currency: 'HUF' }, data: { rateToVnd: 75, updatedBy: 'Người C' } });
+    const again = await fxOf();
+    await assert.rejects(
+      () => skill.answerClarification(id, again.id, { payload: { rates: { PLN: 6500, HUF: 73 } }, editor_name: 'A', expected_answered_at: again.answered_at }),
+      /Người C/,
+    );
   } finally {
     await prisma.fxRateConfig.deleteMany({ where: { currency: { in: ['PLN', 'HUF', 'EUR'] } } });
   }
