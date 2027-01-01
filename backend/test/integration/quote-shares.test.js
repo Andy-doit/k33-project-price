@@ -175,3 +175,24 @@ test('thu hồi lại một link đã thu hồi: giữ người và giờ thu h�
   assert.equal(after.revokedAt.getTime(), first.revokedAt.getTime());
   assert.equal(after.revokedBy, first.revokedBy);
 });
+
+test('N45: phiếu khách ẩn tên phụ phí có tên đại lý kể cả khi viết có dấu hay viết rời; tên phụ phí thường không bị ẩn nhầm', () => {
+  const { buildCustomerView } = dist('modules/quote/customer-view');
+  const labels = (hiddenNames, names) =>
+    buildCustomerView({
+      total: 1_000_000,
+      hiddenNames,
+      serviceTexts: [],
+      breakdown: names.map((labelVi, i) => ({ code: `MANDATORY_${i}`, labelVi, amount: 10_000, status: 'CHARGED' })),
+    }).lines.slice(1).map((l) => l.label);
+  // Đại lý giả: người dùng gõ "Việt Nhật Express" nên mã là VIET_NHAT_EXPRESS
+  assert.deepEqual(
+    labels(['VIET_NHAT_EXPRESS'], ['Phụ phí Việt Nhật', 'Phí VIỆT-NHẬT Express', 'Phụ thu hàng Việt Nam', 'Phí xuất khẩu', 'Phụ phí Express']),
+    ['Phụ phí khác', 'Phụ phí khác', 'Phụ thu hàng Việt Nam', 'Phí xuất khẩu', 'Phụ phí Express'],
+  );
+  // Tên trong danh mục khác mã: so cả tên, bỏ chữ chung "Công ty TNHH", "Logistics"
+  assert.deepEqual(
+    labels(['ACME', 'Công ty TNHH Bình Minh Logistics'], ['Phụ phí Bình Minh', 'Phí BINH MINH', 'Phí giao buổi sáng', 'Phụ phí ACME']),
+    ['Phụ phí khác', 'Phụ phí khác', 'Phí giao buổi sáng', 'Phụ phí khác'],
+  );
+});

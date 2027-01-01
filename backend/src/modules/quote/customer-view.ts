@@ -133,14 +133,44 @@ const LABEL_BY_CODE: Record<string, string> = {
   VAT: 'Thuế VAT',
 };
 
-function lineLabel(line: StoredLine, hidden: string[]): string {
+/** Bỏ dấu rồi tách chữ: "Phụ phí Việt-Nhật" → phu, phi, viet, nhat */
+const foldedWords = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Chữ chung của tên công ty: bỏ đi thì "Việt Nhật Express" vẫn nhận ra "Phụ phí Việt Nhật" */
+const COMPANY_WORDS = new Set(['cong', 'ty', 'tnhh', 'co', 'ltd', 'jsc', 'corp', 'company', 'group', 'express', 'logistics', 'logistic', 'international', 'global', 'vn', 'vietnam']);
+
+/** Tên đại lý viết liền, cả bản bỏ chữ chung của tên công ty; ngắn quá thì không dùng để khỏi che nhầm */
+function partnerForms(names: string[]): string[] {
+  const forms = names.flatMap((n) => {
+    const words = foldedWords(n);
+    return [words.join(''), words.filter((w) => !COMPANY_WORDS.has(w)).join('')];
+  });
+  return [...new Set(forms.filter((f) => f.length >= 3))];
+}
+
+/** Tên phụ phí có tên đại lý, so theo chữ đã bỏ dấu: vài chữ liền nhau ghép lại đúng bằng tên ("VIETNHAT" khớp "Việt Nhật") */
+function namesPartner(label: string, forms: string[]): boolean {
+  const words = foldedWords(label);
+  for (let i = 0; i < words.length; i++) {
+    let joined = '';
+    for (let j = i; j < words.length; j++) {
+      joined += words[j];
+      if (forms.includes(joined)) return true;
+      if (!forms.some((f) => f.startsWith(joined))) break;
+    }
+  }
+  return false;
+}
+
+function lineLabel(line: StoredLine, hidden: string[], forms: string[]): string {
   const code = line.code || '';
   if (LABEL_BY_CODE[code]) return LABEL_BY_CODE[code];
   if (code.startsWith('VAT')) return LABEL_BY_CODE.VAT;
-  // Tên phụ phí trong file thì giữ, trừ khi lẫn địa chỉ ô, tên sheet hoặc tên đại lý
+  // Tên phụ phí trong file thì giữ, trừ khi lẫn địa chỉ ô, tên sheet hoặc tên đại lý (cả khi viết có dấu)
   const name = (line.labelVi || line.label_vi || '').replace(/\([^)]*\)/g, '').trim();
   const lower = name.toLowerCase();
-  const leaks = name.length > 60 || /sheet|ô\s?[A-Z]+\d+/i.test(name) || hidden.some((h) => h && lower.includes(h));
+  const leaks = name.length > 60 || /sheet|ô\s?[A-Z]+\d+/i.test(name) || hidden.some((h) => h && lower.includes(h)) || namesPartner(name, forms);
   return name && !leaks ? name : 'Phụ phí khác';
 }
 
@@ -161,15 +191,16 @@ export function buildCustomerView(input: {
   extraCostsPossible?: boolean;
 }): CustomerView {
   const hidden = (input.hiddenNames ?? []).flatMap((n) => [n.toLowerCase(), n.split('_')[0].toLowerCase()]).filter((n) => n.length > 2);
+  const forms = partnerForms(input.hiddenNames ?? []);
   const lines: CustomerLine[] = [];
   for (const line of input.breakdown) {
     // VAT của phí nhập tay đã nằm trong tổng, khách đã biết qua vat_included; không in thành dòng riêng
     if (line.code === 'BASE_FREIGHT' || line.code === 'TAX_VAT_MANUAL') continue;
     const amount = line.amount ?? 0;
     if ((line.status === 'CHARGED' && amount > 0) || line.status === 'INCLUDED') {
-      lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Đã gồm trong cước' });
+      lines.push({ label: lineLabel(line, hidden, forms), amount: null, note: 'Đã gồm trong cước' });
     } else if (line.status === 'UNKNOWN') {
-      lines.push({ label: lineLabel(line, hidden), amount: null, note: 'Chưa xác nhận' });
+      lines.push({ label: lineLabel(line, hidden, forms), amount: null, note: 'Chưa xác nhận' });
     }
   }
   const total = input.total;

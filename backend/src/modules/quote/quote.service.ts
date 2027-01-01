@@ -2455,7 +2455,8 @@ export class QuoteService {
             breakdown,
             serviceTexts,
             areaDependent,
-            hiddenNames: [r.partnerId],
+            // Mã đại lý và tên trong danh mục (tên người nhập thì mã đã là tên đó bỏ dấu)
+            hiddenNames: [r.partnerId, PARTNER_CATALOG[r.partnerId]].filter((n): n is string => Boolean(n)),
             country: typeof payload.countryHint === 'string' ? payload.countryHint : null,
             origin: typeof payload.originLabel === 'string' ? payload.originLabel : null,
             validUntil: typeof payload.quoteValidUntil === 'string' ? payload.quoteValidUntil : null,
