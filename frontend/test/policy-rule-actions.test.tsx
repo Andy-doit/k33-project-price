@@ -95,3 +95,46 @@ describe('F156: sửa phụ thu ngoại tệ', () => {
     await waitFor(() => expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ surcharge_amount: 4.5 })));
   });
 });
+
+describe('N64: phí đọc từ ảnh cộng cho mọi lô của bảng', () => {
+  const imageRule = (category = 'COMMODITY') =>
+    ({ ...(rule('AI đọc từ ảnh') as object), commodity_code: 'IMG_ABCDEF12_123456', rule_category: category }) as unknown as Rule;
+  const box = () => screen.getByRole('checkbox', { name: 'Cộng cho mọi lô của bảng này — Hàng thử' });
+
+  it('tích rồi Duyệt thì gửi charge_for ALL_SHIPMENTS; không tích thì không gửi gì về cách cộng', async () => {
+    const onReview = vi.fn(async () => true);
+    const { unmount } = render(<Theme><PolicyRuleActions rule={imageRule()} pending={false} onReview={onReview} /></Theme>);
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(box());
+    fireEvent.click(screen.getByText('Duyệt'));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ charge_for: 'ALL_SHIPMENTS' })));
+    unmount();
+    const plain = vi.fn(async () => true);
+    render(<Theme><PolicyRuleActions rule={imageRule()} pending={false} onReview={plain} /></Theme>);
+    fireEvent.click(screen.getByText('Duyệt'));
+    await waitFor(() => expect(plain).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ charge_for: undefined })));
+  });
+
+  it('tích mà bấm Giữ lại thì báo, không gửi; phí đã là phí bắt buộc thì bỏ tích gửi WHEN_SELECTED', async () => {
+    const onReview = vi.fn(async () => true);
+    const { unmount } = render(<Theme><PolicyRuleActions rule={imageRule()} pending={false} onReview={onReview} /></Theme>);
+    fireEvent.click(box());
+    fireEvent.click(screen.getByText('Giữ lại'));
+    expect(onReview).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('thì bấm Duyệt');
+    unmount();
+    render(<Theme><PolicyRuleActions rule={imageRule('MANDATORY_FEE')} pending={false} onReview={onReview} /></Theme>);
+    expect(box().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(box());
+    fireEvent.click(screen.getByText('Duyệt'));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('APPROVED', expect.objectContaining({ charge_for: 'WHEN_SELECTED' })));
+  });
+
+  it('không hiện với phụ thu của file Excel, hay khi bảng đã chốt duyệt', () => {
+    const { unmount } = render(<Theme><PolicyRuleActions rule={rule('x')} pending={false} onReview={vi.fn()} /></Theme>);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    unmount();
+    render(<Theme><PolicyRuleActions rule={imageRule()} pending={false} onReview={vi.fn()} allowChargeChange={false} /></Theme>);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});

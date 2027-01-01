@@ -279,6 +279,7 @@ export function PolicyPanel({ model }: { model: IntakeGateModel }) {
                                     rule={f}
                                     pending={reviewRuleMutation.isPending || isBulkReviewing}
                                     onReview={(status, edits) => handleReviewRule(f.id, status, edits)}
+                                    allowChargeChange={!isBatchLocked}
                                   />
                                 )}
                               </div>

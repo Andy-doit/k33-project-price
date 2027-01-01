@@ -155,6 +155,7 @@ export function useReviewSurchargeRuleMutation() {
       currency,
       min_surcharge_amount,
       tier_amounts,
+      charge_for,
       notes,
     }: {
       ruleId: string;
@@ -165,6 +166,7 @@ export function useReviewSurchargeRuleMutation() {
       currency?: string;
       min_surcharge_amount?: number;
       tier_amounts?: Record<string, number | number[] | undefined>;
+      charge_for?: 'ALL_SHIPMENTS' | 'WHEN_SELECTED';
       notes?: string;
     }) =>
       fetchApi<{ status: string; message: string; rule_status: string }>(
@@ -178,6 +180,7 @@ export function useReviewSurchargeRuleMutation() {
             currency,
             min_surcharge_amount,
             tier_amounts,
+            charge_for,
             notes,
             reviewer_name: actorName(),
           }),
